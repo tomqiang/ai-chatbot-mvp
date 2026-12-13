@@ -1,4 +1,5 @@
 import { createClient } from 'redis'
+import { redisSocketOptions } from '@/shared/lib/redisErrors'
 
 // Redis client for logging (reuse connection pattern)
 let redisClient: ReturnType<typeof createClient> | null = null
@@ -27,12 +28,8 @@ async function getRedisClient() {
   try {
     redisClient = createClient({ 
       url: redisUrl,
-      socket: {
-        reconnectStrategy: (retries) => {
-          if (retries > 3) return new Error('Too many reconnection attempts')
-          return Math.min(retries * 100, 1000)
-        },
-      },
+      // Fail within a few seconds when the database is unreachable
+      socket: redisSocketOptions,
     })
     
     redisClient.on('error', (err: Error) => {

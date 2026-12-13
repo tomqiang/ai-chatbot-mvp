@@ -1,4 +1,5 @@
 import { createClient } from 'redis'
+import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
 // Legacy keys (for migration)
 const LEGACY_STATE_KEY = 'story:state'
@@ -64,7 +65,36 @@ export interface StoryEntry {
 
 // Redis client singleton for serverless (reused across invocations in the same container)
 let redisClient: ReturnType<typeof createClient> | null = null
-let isConnecting = false
+let connecting: Promise<ReturnType<typeof createClient>> | null = null
+
+async function connectRedis(): Promise<ReturnType<typeof createClient>> {
+  // Vercel Redis Marketplace sets REDIS_URL automatically
+  const redisUrl = process.env.REDIS_URL
+
+  if (!redisUrl) {
+    throw new Error(
+      'REDIS_URL 没有设置。请在 Vercel 项目的 Settings → Environment Variables 里确认 REDIS_URL 存在。'
+    )
+  }
+
+  const client = createClient({
+    url: redisUrl,
+    // Fail within a few seconds when the database is unreachable
+    socket: redisSocketOptions,
+  })
+
+  client.on('error', (err: Error) => {
+    console.error('Redis Client Error:', describeRedisError(err))
+  })
+
+  try {
+    await client.connect()
+  } catch (error) {
+    client.disconnect().catch(() => {})
+    throw error
+  }
+  return client
+}
 
 async function getRedisClient() {
   // In serverless, we reuse the connection if it exists and is connected
@@ -72,67 +102,35 @@ async function getRedisClient() {
     return redisClient
   }
 
-  // Prevent multiple simultaneous connection attempts
-  if (isConnecting && redisClient) {
-    // Wait for the connection to complete
-    while (!redisClient.isOpen && isConnecting) {
-      await new Promise(resolve => setTimeout(resolve, 100))
-    }
-    if (redisClient.isOpen) {
-      return redisClient
-    }
+  // Share one connection attempt between concurrent callers
+  if (!connecting) {
+    connecting = connectRedis()
+      .then(client => {
+        redisClient = client
+        return client
+      })
+      .catch(error => {
+        redisClient = null
+        throw toRedisFailure('无法连接 Redis', error)
+      })
+      .finally(() => {
+        connecting = null
+      })
   }
-
-  // Vercel Redis Marketplace sets REDIS_URL automatically
-  const redisUrl = process.env.REDIS_URL
-
-  if (!redisUrl) {
-    throw new Error(
-      'Redis is not configured. Please set REDIS_URL environment variable.\n' +
-      'If you installed Redis from Vercel Marketplace, the REDIS_URL should be automatically set.\n' +
-      'Check your Vercel project settings → Environment Variables to verify REDIS_URL is present.'
-    )
-  }
-
-  isConnecting = true
-
-  try {
-    redisClient = createClient({ 
-      url: redisUrl,
-      socket: {
-        // Serverless-friendly settings
-        reconnectStrategy: (retries) => {
-          if (retries > 3) {
-            return new Error('Too many reconnection attempts')
-          }
-          return Math.min(retries * 100, 1000)
-        },
-      },
-    })
-    
-    redisClient.on('error', (err: Error) => {
-      console.error('Redis Client Error:', err)
-    })
-
-    await redisClient.connect()
-    isConnecting = false
-    return redisClient
-  } catch (error) {
-    isConnecting = false
-    redisClient = null
-    throw error
-  }
+  return connecting
 }
 
-// Simple lock implementation using Redis SET with NX and EX
+// Simple lock implementation using Redis SET with NX and EX.
+// Returns false only when someone else holds the lock; a Redis failure is
+// thrown so the caller can show the real reason.
 async function acquireLock(lockKey: string, ttlSeconds: number): Promise<boolean> {
+  const client = await getRedisClient()
   try {
-    const client = await getRedisClient()
     const result = await client.set(lockKey, '1', { NX: true, EX: ttlSeconds })
     return result === 'OK'
   } catch (error) {
-    console.error(`Error acquiring lock ${lockKey}:`, error)
-    return false
+    console.error(`Error acquiring lock ${lockKey}:`, describeRedisError(error))
+    throw toRedisFailure('Redis 出错', error)
   }
 }
 
@@ -141,7 +139,7 @@ async function releaseLock(lockKey: string): Promise<void> {
     const client = await getRedisClient()
     await client.del(lockKey)
   } catch (error) {
-    console.error(`Error releasing lock ${lockKey}:`, error)
+    console.error(`Error releasing lock ${lockKey}:`, describeRedisError(error))
   }
 }
 
@@ -165,7 +163,11 @@ export async function withStoryLock<T>(
   const client = await getRedisClient()
   const lockKey = `lock:story:write:${storyId}`
   const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`
-  const acquired = await client.set(lockKey, token, { NX: true, EX: ttlSeconds })
+  const acquired = await client
+    .set(lockKey, token, { NX: true, EX: ttlSeconds })
+    .catch((error: unknown) => {
+      throw toRedisFailure('Redis 出错', error)
+    })
   if (acquired !== 'OK') {
     throw new StoryBusyError(storyId)
   }
@@ -386,7 +388,7 @@ export async function createStory(
   const acquired = await acquireLock(lockKey, 30)
   
   if (!acquired) {
-    throw new Error('Could not acquire lock for story creation')
+    throw new Error('正在创建另一个新故事，请等几秒再试。')
   }
 
   try {
@@ -427,6 +429,8 @@ export async function createStory(
 
     // Set as active
     await client.set(ACTIVE_STORY_KEY, storyId)
+  } catch (error) {
+    throw toRedisFailure('保存新故事时 Redis 出错', error)
   } finally {
     await releaseLock(lockKey)
   }

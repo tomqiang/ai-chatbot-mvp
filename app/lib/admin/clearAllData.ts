@@ -1,4 +1,5 @@
 import { createClient } from 'redis'
+import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
 // Redis client for admin operations
 let redisClient: ReturnType<typeof createClient> | null = null
@@ -27,12 +28,8 @@ async function getRedisClient() {
   try {
     redisClient = createClient({ 
       url: redisUrl,
-      socket: {
-        reconnectStrategy: (retries) => {
-          if (retries > 3) return new Error('Too many reconnection attempts')
-          return Math.min(retries * 100, 1000)
-        },
-      },
+      // Fail within a few seconds when the database is unreachable
+      socket: redisSocketOptions,
     })
     
     redisClient.on('error', (err: Error) => {
@@ -53,6 +50,8 @@ const LOCK_KEY = 'lock:danger:clear'
 const LOCK_TTL = 30 // seconds
 
 // Acquire lock
+// Returns false only when another clear holds the lock; a Redis failure is
+// thrown so the caller can report the real reason.
 async function acquireLock(): Promise<boolean> {
   try {
     const client = await getRedisClient()
@@ -63,8 +62,8 @@ async function acquireLock(): Promise<boolean> {
     })
     return result === 'OK'
   } catch (error) {
-    console.error('Failed to acquire lock:', error)
-    return false
+    console.error('Failed to acquire lock:', describeRedisError(error))
+    throw toRedisFailure('无法连接 Redis', error)
   }
 }
 
@@ -115,7 +114,17 @@ export async function clearAllData(): Promise<{ ok: boolean; deleted: number; to
   const startTime = Date.now()
 
   // Acquire lock
-  const lockAcquired = await acquireLock()
+  let lockAcquired: boolean
+  try {
+    lockAcquired = await acquireLock()
+  } catch (error) {
+    return {
+      ok: false,
+      deleted: 0,
+      tookMs: Date.now() - startTime,
+      error: error instanceof Error ? error.message : '无法连接 Redis',
+    }
+  }
   if (!lockAcquired) {
     return {
       ok: false,
@@ -177,12 +186,12 @@ export async function clearAllData(): Promise<{ ok: boolean; deleted: number; to
       tookMs,
     }
   } catch (error) {
-    console.error('[Clear All] Error:', error)
+    console.error('[Clear All] Error:', describeRedisError(error))
     return {
       ok: false,
       deleted: 0,
       tookMs: Date.now() - startTime,
-      error: error instanceof Error ? error.message : 'Unknown error occurred',
+      error: toRedisFailure('清空数据时 Redis 出错', error).message,
     }
   } finally {
     // Always release lock
