@@ -1,9 +1,6 @@
-import OpenAI from 'openai'
+import { getOpenAI } from '../llm/client'
 import { callLLMWithLog } from '../logging/llmLogger'
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-})
 
 const model = process.env.OPENAI_MODEL || 'gpt-4o-mini'
 
@@ -156,8 +153,8 @@ export async function generateAnchoredSuggestions(
         input: { summary, userEvent, storyTail, prompt },
         meta: { ...meta },
       },
-      async () => {
-        const completion = await openai.chat.completions.create({
+      async (log) => {
+        const completion = await getOpenAI().chat.completions.create({
           model,
           messages: [
             {
@@ -172,6 +169,7 @@ export async function generateAnchoredSuggestions(
           temperature: 0.5,
           max_tokens: 600,
         })
+        log.recordUsage(completion.usage)
 
         const text = completion.choices[0]?.message?.content?.trim()
         if (!text) {

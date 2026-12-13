@@ -12,4 +12,6 @@ export {
   saveStoryEntry,
   updateStoryEntry,
   getStoryEntryByDay,
+  withStoryLock,
+  StoryBusyError,
 } from './kvStorage'

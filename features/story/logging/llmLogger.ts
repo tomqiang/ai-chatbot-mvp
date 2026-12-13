@@ -195,10 +195,17 @@ async function logToRedis(result: LLMLogResult): Promise<void> {
   }
 }
 
+// Passed to the wrapped function so it can report token usage.
+// The wrapped function usually returns parsed data, not the raw OpenAI
+// response, so usage has to be handed over explicitly.
+export interface LLMCallContext {
+  recordUsage: (usage?: { prompt_tokens?: number; completion_tokens?: number } | null) => void
+}
+
 // Wrapper function to log LLM calls
 export async function callLLMWithLog<T>(
   { op, route, model, input, meta = {} }: LLMLogInput,
-  fnCallOpenAI: () => Promise<T>
+  fnCallOpenAI: (log: LLMCallContext) => Promise<T>
 ): Promise<T> {
   const startTime = Date.now()
   const logId = generateLogId()
@@ -209,17 +216,16 @@ export async function callLLMWithLog<T>(
   let tokensIn: number | undefined
   let tokensOut: number | undefined
 
+  const context: LLMCallContext = {
+    recordUsage: (usage) => {
+      if (!usage) return
+      tokensIn = usage.prompt_tokens
+      tokensOut = usage.completion_tokens
+    },
+  }
+
   try {
-    output = await fnCallOpenAI()
-    
-    // Try to extract token usage from OpenAI response
-    if (output && typeof output === 'object' && 'usage' in output) {
-      const usage = (output as { usage?: { prompt_tokens?: number; completion_tokens?: number } }).usage
-      if (usage) {
-        tokensIn = usage.prompt_tokens
-        tokensOut = usage.completion_tokens
-      }
-    }
+    output = await fnCallOpenAI(context)
 
     const latencyMs = Date.now() - startTime
 
@@ -275,7 +281,9 @@ export async function getLogs(options: {
   status?: 'all' | 'error'
   op?: string
 }): Promise<{ items: LLMLogResult[]; nextCursor?: number }> {
-  const { cursor, limit = 20, status = 'all', op } = options
+  const { cursor, status = 'all', op } = options
+  // Guard against NaN/0/huge values coming from the query string
+  const limit = Number.isFinite(options.limit) ? Math.min(Math.max(Math.floor(options.limit as number), 1), 100) : 20
 
   try {
     const client = await getRedisClient()
@@ -286,7 +294,8 @@ export async function getLogs(options: {
 
     // Get log IDs from index (most recent first)
     // Get all items with scores, then filter by range
-    const maxScore = cursor ? cursor : nowMs
+    // The cursor is the index score of the last item on the previous page
+    // (exclusive), so the next page starts right after it.
     const minScore = cutoffMs
     
     // Get all items with their scores (zRange with WITHSCORES)
@@ -294,13 +303,13 @@ export async function getLogs(options: {
     
     // Filter by score range and sort by score descending (newest first)
     const filteredItems = allItems
-      .filter(item => item.score >= minScore && item.score <= maxScore)
+      .filter(item => item.score >= minScore && (cursor === undefined ? item.score <= nowMs : item.score < cursor))
       .sort((a, b) => b.score - a.score)
       .slice(0, limit + 1)
     
     const logIds = filteredItems.map(item => item.value)
     
-    console.log('[LLM Logger] Found log IDs:', logIds.length, 'from', allItems.length, 'total items, filtered by range', { minScore, maxScore, indexKey: INDEX_KEY })
+    console.log('[LLM Logger] Found log IDs:', logIds.length, 'from', allItems.length, 'total items, filtered by range', { minScore, cursor, indexKey: INDEX_KEY })
 
     const hasMore = logIds.length > limit
     const idsToFetch = hasMore ? logIds.slice(0, limit) : logIds
@@ -360,8 +369,10 @@ export async function getLogs(options: {
     // Sort by timestamp descending
     items.sort((a, b) => b.ts - a.ts)
 
-    // Determine next cursor
-    const nextCursor = hasMore && items.length > 0 ? items[items.length - 1].ts : undefined
+    // Determine next cursor from the index score, not the log's start time:
+    // the index score is written when the call ends, so using `ts` here
+    // skipped calls that finished in between.
+    const nextCursor = hasMore ? filteredItems[limit - 1].score : undefined
 
     return { items, nextCursor }
   } catch (error) {

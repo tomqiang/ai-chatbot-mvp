@@ -1,13 +1,10 @@
-import OpenAI from 'openai'
+import { getOpenAI } from './client'
 import { z } from 'zod'
 import { callLLMWithLog } from '../logging/llmLogger'
 import { generateAnchoredSuggestions } from '../story/anchoredSuggestions'
 import { getWorldById, type World } from '../lib/worlds'
 import { detectSetPiece, type SetPieceDetection } from '../story/setPiece'
 
-const openai = new OpenAI({
-  apiKey: process.env.OPENAI_API_KEY,
-})
 
 const model = process.env.OPENAI_MODEL || 'gpt-4o-mini'
 
@@ -136,14 +133,33 @@ function buildWorldPromptSnippet(world: World): string {
   return snippet
 }
 
+// Genre and tone used in the parts of the prompt that are shared by all worlds.
+// These used to be hard-coded to Tolkien-style fantasy, which contradicted the
+// world settings for the wizard school and future city worlds.
+interface WorldStyle {
+  genre: string
+  tone: string
+}
+
+const DEFAULT_STYLE: WorldStyle = { genre: '托尔金式高奇幻', tone: '史诗、温暖、克制' }
+
+export function getWorldStyle(world?: World): WorldStyle {
+  if (!world) return DEFAULT_STYLE
+  return {
+    genre: world.settings.genre || DEFAULT_STYLE.genre,
+    tone: world.settings.tone.length > 0 ? world.settings.tone.join('、') : DEFAULT_STYLE.tone,
+  }
+}
+
 // Build prompt for merged chapter bundle generation
-function buildChapterBundlePrompt(
+export function buildChapterBundlePrompt(
   authoritativeSummary: string,
   todayUserEvent: string,
   latestChapterText?: string,
   allowFinal: boolean = false,
   worldPromptSnippet?: string,
-  setPiece?: SetPieceDetection
+  setPiece?: SetPieceDetection,
+  style: WorldStyle = DEFAULT_STYLE
 ): string {
   const latestChapterContext = latestChapterText 
     ? `\n上一章结尾（参考用，保持简短）：${latestChapterText.slice(-300)}`
@@ -161,9 +177,17 @@ function buildChapterBundlePrompt(
 - 布布（男性）：勇敢、保护性强、擅长近战
 - 关系：他们是伴侣；情感通过行动展现，而非说明`
 
-  return `你是一位擅长写托尔金式高奇幻故事的作家。请根据以下信息，生成完整的章节内容、摘要、标题、锚点和明日建议。
+  // allowFinal comes from the "allow final chapter" checkbox in the composer.
+  // Before this line existed the flag was accepted but never reached the prompt.
+  const finalChapterRule = allowFinal
+    ? '最终章节：用户已允许本章作为最终章节，可以完成主任务并给出结局。'
+    : '最终章节：主任务不能结束，本章不得完成主任务或透露主任务结局。'
+
+  return `你是一位擅长写${style.genre}故事的作家。请根据以下信息，生成完整的章节内容、摘要、标题、锚点和明日建议。
 
 ${worldSettings}
+
+${finalChapterRule}
 
 权威故事摘要（长期记忆，2-3句话）：
 ${authoritativeSummary}
@@ -215,7 +239,7 @@ ${setPiece ? `- set_piece.isMajor = ${setPiece.isMajor}
 - tomorrow_suggestions **必须**包含至少2个直接延续同一大场面的选项（不要切换到旅行/平静场景）
 
 非重大冲突日：
-- 正常章节可以解决小冲突，但仍不得结束主任务。
+- 正常章节可以解决小冲突${allowFinal ? '' : '，但仍不得结束主任务'}。
 
 反废话/低浪费（ANTI-FLUFF）：
 4) 环境描写仅在以下情况允许：
@@ -242,7 +266,7 @@ ${setPiece ? `- set_piece.isMajor = ${setPiece.isMajor}
 **CRITICAL：chapter字段必须达到${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符，这是最重要的输出。请确保章节有足够的长度、动作密度和情节发展。如果章节少于${CHAPTER_MIN_CHARS}字符，输出将被视为失败。**
 
 1. event_keywords: 从"今日事件"中直接提取2-4个短短语（每个1-12个字符），必须是今日事件中的具体名词或动作，不要发明新词。
-2. title: 6-16个中文字符，史诗、温暖、克制的风格，符合托尔金式高奇幻，不要标点符号，不要透露主任务结局。
+2. title: 6-16个中文字符，${style.tone}的风格，符合${style.genre}，不要标点符号${allowFinal ? '' : '，不要透露主任务结局'}。
    **重要约束：标题必须包含至少一个event_keywords中的关键词作为字面子串（完全匹配，区分大小写）。**
 3. chapter: **这是最重要的输出字段，必须达到${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符。** 故事文本，动作密集，低废话，符合上述所有规则。请确保章节有足够的长度和内容深度，包含至少3个动作节拍和完整的情节发展。
 4. next_story_state_summary: 2-3句话的权威摘要，涵盖整个故事至今的关键信息。
@@ -255,7 +279,7 @@ ${setPiece ? `- set_piece.isMajor = ${setPiece.isMajor}
    - 包含具体的动作动词
    - 不要透露主任务结局
    - 不要引入过多新元素（最多1个新元素）
-   - 语调：托尔金式高奇幻，温暖、克制，无现代俚语，无表情符号
+   - 语调：${style.genre}，${style.tone}，无现代俚语，无表情符号
    - **如果今日事件是重大冲突，前3个建议必须直接延续同一大场面（使用锚点B和/或C），后2个可以是其他类型**
    - 非重大冲突日的多样性要求（按顺序）：
      1) 安静/氛围类（引用锚点A或B）
@@ -421,18 +445,17 @@ export async function generateChapterBundle(
 }> {
   // Get world prompt snippet if worldId provided
   let worldPromptSnippet: string | undefined
-  if (meta?.worldId) {
-    const world = getWorldById(meta.worldId)
-    if (world) {
-      // Build enhanced prompt snippet with optional world-specific rules
-      worldPromptSnippet = buildWorldPromptSnippet(world)
-    }
+  const world = meta?.worldId ? getWorldById(meta.worldId) : undefined
+  if (world) {
+    // Build enhanced prompt snippet with optional world-specific rules
+    worldPromptSnippet = buildWorldPromptSnippet(world)
   }
+  const style = getWorldStyle(world)
 
   // Detect set piece (deterministic server-side)
   const setPiece = detectSetPiece(todayUserEvent)
 
-  const prompt = buildChapterBundlePrompt(authoritativeSummary, todayUserEvent, latestChapterText, allowFinal, worldPromptSnippet, setPiece)
+  const prompt = buildChapterBundlePrompt(authoritativeSummary, todayUserEvent, latestChapterText, allowFinal, worldPromptSnippet, setPiece, style)
 
   return await callLLMWithLog(
     {
@@ -442,13 +465,13 @@ export async function generateChapterBundle(
       input: { authoritativeSummary, todayUserEvent, latestChapterText, allowFinal, prompt },
       meta: { ...meta },
     },
-    async () => {
-      const completion = await openai.chat.completions.create({
+    async (log) => {
+      const completion = await getOpenAI().chat.completions.create({
         model,
         messages: [
           {
             role: 'system',
-            content: '你是一位擅长写托尔金式高奇幻故事的作家。请严格按照JSON格式输出，不要添加任何说明或注释。**重要：chapter字段必须达到700-900中文字符，这是硬性要求。如果章节太短，输出将被视为不合格。**'
+            content: `你是一位擅长写${style.genre}故事的作家。请严格按照JSON格式输出，不要添加任何说明或注释。**重要：chapter字段必须达到${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符，这是硬性要求。如果章节太短，输出将被视为不合格。**`
           },
           {
             role: 'user',
@@ -459,8 +482,17 @@ export async function generateChapterBundle(
         max_tokens: 3000, // Increased to ensure chapter has enough tokens (700-900 chars ≈ 1400-1800 tokens, plus other fields)
         response_format: { type: 'json_object' }, // Force JSON output
       })
+      log.recordUsage(completion.usage)
 
-      const responseText = completion.choices[0]?.message?.content?.trim()
+      const choice = completion.choices[0]
+
+      // finish_reason 'length' means the model hit max_tokens mid-answer, so the
+      // JSON is cut off. Fail so the user can retry, instead of saving a stub.
+      if (choice?.finish_reason === 'length') {
+        throw new Error('故事生成被截断（输出超过长度上限），请重试。')
+      }
+
+      const responseText = choice?.message?.content?.trim()
 
       if (!responseText) {
         throw new Error('No response generated')
@@ -493,7 +525,11 @@ export async function generateChapterBundle(
               }
             : { A: '旅途中的发现', B: '未解的谜团', C: '角色的状态' }
           
-          const chapter = String(parsed.chapter || '').trim() || `一二和布布继续他们的旅程。${todayUserEvent}`
+          const chapter = String(parsed.chapter || '').trim()
+          if (!chapter) {
+            // Without chapter text there is nothing worth saving as a day.
+            throw new Error('Model response has no chapter text')
+          }
           const summary = compressSummary(String(parsed.next_story_state_summary || authoritativeSummary).trim())
           
           // Validate and fix title
@@ -559,20 +595,11 @@ export async function generateChapterBundle(
           tomorrow_suggestions: fixedSuggestions,
         }
       } catch (error) {
+        // Previously this returned a one-line placeholder chapter, which the
+        // routes then saved as a real day (and advanced the day counter).
+        // Fail instead, so nothing is saved and the user can simply retry.
         console.error('Error parsing chapter bundle JSON:', error)
-        // Complete fallback
-        const eventKeywords = todayUserEvent.split(/[，。、]/).filter(p => p.trim().length > 0).slice(0, 4).map(p => p.trim().slice(0, 12))
-        const anchors = { A: '旅途中的发现', B: '未解的谜团', C: '角色的状态' }
-        const titleValidation = validateAndFixTitle('', eventKeywords.length >= 2 ? eventKeywords : ['事件'], anchors.A)
-        
-        return {
-          event_keywords: eventKeywords.length >= 2 ? eventKeywords : ['事件'],
-          title: titleValidation.finalTitle,
-          chapter: `一二和布布继续他们的旅程。${todayUserEvent}`,
-          next_story_state_summary: authoritativeSummary,
-          anchors,
-          tomorrow_suggestions: generateFallbackSuggestionsFromAnchors(anchors),
-        }
+        throw new Error('故事生成结果无法解析，请重试。')
       }
     }
   )
@@ -639,8 +666,8 @@ export async function generateStory(
       input: { summary, userEvent, day, allowFinal, prompt },
       meta: { day, ...meta },
     },
-    async () => {
-      const completion = await openai.chat.completions.create({
+    async (log) => {
+      const completion = await getOpenAI().chat.completions.create({
         model,
         messages: [
           {
@@ -655,6 +682,7 @@ export async function generateStory(
         temperature: 0.7,
         max_tokens: 1200, // Allow more tokens for Chinese text
       })
+      log.recordUsage(completion.usage)
 
       const storyText = completion.choices[0]?.message?.content?.trim()
 
@@ -685,8 +713,8 @@ export async function updateSummaryTitleAndSuggestions(
       input: { oldSummary, userEvent, storyText, prompt },
       meta: { ...meta },
     },
-    async () => {
-      const completion = await openai.chat.completions.create({
+    async (log) => {
+      const completion = await getOpenAI().chat.completions.create({
         model,
         messages: [
           {
@@ -701,6 +729,7 @@ export async function updateSummaryTitleAndSuggestions(
         temperature: 0.4, // Slightly higher for more creative suggestions
         max_tokens: 500, // Increased for suggestions
       })
+      log.recordUsage(completion.usage)
 
       const responseText = completion.choices[0]?.message?.content?.trim()
 
@@ -904,9 +933,20 @@ function generateFallbackTitle(storyText: string): string {
 }
 
 // Generate summary up to a specific day (for rewrite)
-export async function generateSummaryUpToDay(entries: Array<{ day: number; userEvent: string; storyText: string }>, upToDay: number): Promise<string> {
+export async function generateSummaryUpToDay(
+  entries: Array<{ day: number; userEvent: string; storyText: string }>,
+  upToDay: number,
+  worldId?: string
+): Promise<string> {
+  // Starting summary for this story's world. This used to always be the
+  // Middle-earth one, so rewriting day 1 of a wizard school or future city
+  // story pulled it into the wrong world.
+  const initialSummary =
+    (worldId && getWorldById(worldId)?.initialSummary) ||
+    '一二与布布踏上寻找月影宝石的旅途，故事刚刚开始。'
+
   if (upToDay === 0 || upToDay === 1) {
-    return '一二与布布踏上寻找月影宝石的旅途，故事刚刚开始。'
+    return initialSummary
   }
 
   // Get entries up to (upToDay - 1)
@@ -915,7 +955,7 @@ export async function generateSummaryUpToDay(entries: Array<{ day: number; userE
     .sort((a, b) => a.day - b.day)
 
   if (relevantEntries.length === 0) {
-    return '一二与布布踏上寻找月影宝石的旅途，故事刚刚开始。'
+    return initialSummary
   }
 
   // Build summary input from entries
@@ -937,8 +977,8 @@ ${summaryInput}
       input: { entries: entries.length, upToDay, prompt },
       meta: { day: upToDay },
     },
-    async () => {
-      const completion = await openai.chat.completions.create({
+    async (log) => {
+      const completion = await getOpenAI().chat.completions.create({
         model,
         messages: [
           {
@@ -953,6 +993,7 @@ ${summaryInput}
         temperature: 0.3,
         max_tokens: 200,
       })
+      log.recordUsage(completion.usage)
 
       const summary = completion.choices[0]?.message?.content?.trim()
 
