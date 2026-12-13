@@ -11,6 +11,7 @@ interface ClearAllDataModalProps {
 
 export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearAllDataModalProps) {
   const [confirmText, setConfirmText] = useState('')
+  const [adminSecret, setAdminSecret] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -23,11 +24,12 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
     setError(null)
 
     try {
-      const result = await clearAllDataAction(confirmText)
+      const result = await clearAllDataAction(confirmText, adminSecret)
 
       if (result.ok) {
         // Success - close modal and refresh
         setConfirmText('')
+        setAdminSecret('')
         onSuccess()
         onClose()
       } else {
@@ -43,6 +45,7 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
   const handleClose = () => {
     if (isLoading) return
     setConfirmText('')
+    setAdminSecret('')
     setError(null)
     onClose()
   }
@@ -96,6 +99,23 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
               className="clear-all-confirm-input"
               disabled={isLoading}
               autoFocus
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' && canConfirm) {
+                  handleConfirm()
+                }
+              }}
+            />
+            <label htmlFor="admin-secret-input" className="clear-all-confirm-label">
+              Admin clear secret (ADMIN_CLEAR_SECRET):
+            </label>
+            <input
+              id="admin-secret-input"
+              type="password"
+              value={adminSecret}
+              onChange={(e) => setAdminSecret(e.target.value)}
+              className="clear-all-confirm-input"
+              disabled={isLoading}
+              autoComplete="off"
               onKeyDown={(e) => {
                 if (e.key === 'Enter' && canConfirm) {
                   handleConfirm()

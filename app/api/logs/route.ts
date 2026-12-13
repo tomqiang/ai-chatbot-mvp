@@ -39,7 +39,8 @@ export async function GET(request: NextRequest) {
 
     // Parse query parameters
     const searchParams = request.nextUrl.searchParams
-    const cursor = searchParams.get('cursor') ? parseInt(searchParams.get('cursor')!) : undefined
+    const cursorParam = searchParams.get('cursor') ? Number(searchParams.get('cursor')) : undefined
+    const cursor = cursorParam !== undefined && Number.isFinite(cursorParam) ? cursorParam : undefined
     const limit = searchParams.get('limit') ? parseInt(searchParams.get('limit')!) : 20
     const status = (searchParams.get('status') as 'all' | 'error') || 'all'
     const op = searchParams.get('op') || undefined

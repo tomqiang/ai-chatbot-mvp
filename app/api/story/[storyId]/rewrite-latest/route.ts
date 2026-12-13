@@ -4,7 +4,9 @@ import {
   saveStoryState, 
   loadStoryEntries,
   updateStoryEntry,
-  getStoryEntryByDay
+  getStoryEntryByDay,
+  withStoryLock,
+  StoryBusyError,
 } from '@/app/lib/storyState'
 import { 
   generateChapterBundle,
@@ -62,94 +64,106 @@ export async function POST(
       )
     }
 
-    // Load current story state
-    const state = await loadStoryState(storyId)
-    const lastDay = state.day
+    // Same per-story lock as the chat route: a rewrite and a new chapter
+    // must not run at the same time.
+    return await withStoryLock(storyId, async () => {
+      // Load current story state
+      const state = await loadStoryState(storyId)
+      const lastDay = state.day
 
-    // Validate: only rewrite latest day
-    if (lastDay === 0) {
-      return NextResponse.json(
-        { error: 'No story entries to rewrite. Please generate a chapter first.' },
-        { status: 400 }
+      // Validate: only rewrite latest day
+      if (lastDay === 0) {
+        return NextResponse.json(
+          { error: 'No story entries to rewrite. Please generate a chapter first.' },
+          { status: 400 }
+        )
+      }
+
+      // Load latest entry
+      const latestEntry = await getStoryEntryByDay(storyId, lastDay)
+      if (!latestEntry) {
+        return NextResponse.json(
+          { error: 'State mismatch: latest entry missing.' },
+          { status: 500 }
+        )
+      }
+
+      console.log(`Rewriting ${storyId}, Day ${lastDay} with new event: ${userEvent}`)
+
+      // Generate request ID for logging
+      const requestId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+
+      // Generate summary up to previous day (for authoritative context)
+      const allEntries = await loadStoryEntries(storyId)
+      const summaryUpToPrevDay = await generateSummaryUpToDay(
+        allEntries.map(e => ({ day: e.day, userEvent: e.userEvent, storyText: e.storyText })),
+        lastDay,
+        state.worldId
       )
-    }
 
-    // Load latest entry
-    const latestEntry = await getStoryEntryByDay(storyId, lastDay)
-    if (!latestEntry) {
-      return NextResponse.json(
-        { error: 'State mismatch: latest entry missing.' },
-        { status: 500 }
+      // Get previous day's chapter text (if exists) for context
+      const previousDayEntry = lastDay > 1 
+        ? await getStoryEntryByDay(storyId, lastDay - 1)
+        : null
+      const latestChapterText = previousDayEntry?.storyText
+
+      // Generate complete chapter bundle in a single LLM call
+      const bundle = await generateChapterBundle(
+        summaryUpToPrevDay,
+        userEvent,
+        latestChapterText,
+        false, // Never allow final on rewrite
+        { day: lastDay, revision: latestEntry.revision || 1, requestId, storyId, worldId: state.worldId }
       )
-    }
 
-    console.log(`Rewriting ${storyId}, Day ${lastDay} with new event: ${userEvent}`)
-
-    // Generate request ID for logging
-    const requestId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
-
-    // Generate summary up to previous day (for authoritative context)
-    const allEntries = await loadStoryEntries(storyId)
-    const summaryUpToPrevDay = await generateSummaryUpToDay(
-      allEntries.map(e => ({ day: e.day, userEvent: e.userEvent, storyText: e.storyText })),
-      lastDay
-    )
-
-    // Get previous day's chapter text (if exists) for context
-    const previousDayEntry = lastDay > 1 
-      ? await getStoryEntryByDay(storyId, lastDay - 1)
-      : null
-    const latestChapterText = previousDayEntry?.storyText
-
-    // Generate complete chapter bundle in a single LLM call
-    const bundle = await generateChapterBundle(
-      summaryUpToPrevDay,
-      userEvent,
-      latestChapterText,
-      false, // Never allow final on rewrite
-      { day: lastDay, revision: latestEntry.revision || 1, requestId, storyId, worldId: state.worldId }
-    )
-
-    // Update latest entry
-    const currentRevision = latestEntry.revision || 1
-    const now = new Date().toISOString()
+      // Update latest entry
+      const currentRevision = latestEntry.revision || 1
+      const now = new Date().toISOString()
     
-    await updateStoryEntry(storyId, lastDay, {
-      userEvent,
-      storyText: bundle.chapter,
-      title: bundle.title,
-      anchors: {
-        a: bundle.anchors.A,
-        b: bundle.anchors.B,
-        c: bundle.anchors.C,
-      },
-      suggestions: bundle.tomorrow_suggestions.map(s => s.text),
-      event_keywords: bundle.event_keywords,
-      revision: currentRevision + 1,
-      updatedAt: now,
-    })
+      await updateStoryEntry(storyId, lastDay, {
+        userEvent,
+        storyText: bundle.chapter,
+        title: bundle.title,
+        anchors: {
+          a: bundle.anchors.A,
+          b: bundle.anchors.B,
+          c: bundle.anchors.C,
+        },
+        suggestions: bundle.tomorrow_suggestions.map(s => s.text),
+        event_keywords: bundle.event_keywords,
+        revision: currentRevision + 1,
+        updatedAt: now,
+      })
 
-    // Update story state
-    state.summary = bundle.next_story_state_summary
-    await saveStoryState(storyId, state)
+      // Update story state
+      state.summary = bundle.next_story_state_summary
+      await saveStoryState(storyId, state)
 
-    // Return the rewritten entry
-    return NextResponse.json({
-      day: lastDay,
-      revision: currentRevision + 1,
-      storyText: bundle.chapter,
-      summary: bundle.next_story_state_summary,
-      title: bundle.title,
-      anchors: {
-        a: bundle.anchors.A,
-        b: bundle.anchors.B,
-        c: bundle.anchors.C,
-      },
-      suggestions: bundle.tomorrow_suggestions.map(s => s.text),
-      updatedAt: now,
+      // Return the rewritten entry
+      return NextResponse.json({
+        day: lastDay,
+        revision: currentRevision + 1,
+        storyText: bundle.chapter,
+        summary: bundle.next_story_state_summary,
+        title: bundle.title,
+        anchors: {
+          a: bundle.anchors.A,
+          b: bundle.anchors.B,
+          c: bundle.anchors.C,
+        },
+        suggestions: bundle.tomorrow_suggestions.map(s => s.text),
+        updatedAt: now,
+      })
     })
   } catch (error: unknown) {
     console.error('Error rewriting story:', error)
+
+    if (error instanceof StoryBusyError) {
+      return NextResponse.json(
+        { error: '这个故事正在生成中，请稍等。' },
+        { status: 409 }
+      )
+    }
 
     if (error instanceof Error) {
       return NextResponse.json(

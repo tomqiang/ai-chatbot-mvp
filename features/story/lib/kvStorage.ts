@@ -145,6 +145,44 @@ async function releaseLock(lockKey: string): Promise<void> {
   }
 }
 
+// Thrown when another request is already writing a chapter for the same story.
+export class StoryBusyError extends Error {
+  constructor(storyId: string) {
+    super(`Story ${storyId} is already being updated. Please wait for it to finish.`)
+    this.name = 'StoryBusyError'
+  }
+}
+
+// Run fn while holding a per-story lock, so two requests (for example a
+// double tap on "generate") can't both read day N, both call the model, and
+// then both write day N+1. The lock carries a random token and is only
+// released by its owner, so an expired lock never deletes someone else's.
+export async function withStoryLock<T>(
+  storyId: string,
+  fn: () => Promise<T>,
+  ttlSeconds = 180
+): Promise<T> {
+  const client = await getRedisClient()
+  const lockKey = `lock:story:write:${storyId}`
+  const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  const acquired = await client.set(lockKey, token, { NX: true, EX: ttlSeconds })
+  if (acquired !== 'OK') {
+    throw new StoryBusyError(storyId)
+  }
+  try {
+    return await fn()
+  } finally {
+    try {
+      await client.eval(
+        "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+        { keys: [lockKey], arguments: [token] }
+      )
+    } catch (error) {
+      console.error(`Error releasing lock ${lockKey}:`, error)
+    }
+  }
+}
+
 // Migration: Migrate legacy single-story data to storyId-based structure
 async function migrateLegacyData(): Promise<string | null> {
   try {

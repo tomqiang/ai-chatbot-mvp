@@ -33,6 +33,19 @@ interface StoryState {
   updatedAt?: string
 }
 
+// Read the error message from a failed response. A platform timeout or
+// gateway error returns an HTML page, and calling response.json() on it threw
+// "Unexpected token <", which hid the real problem from the user.
+async function readErrorMessage(response: Response, fallback: string): Promise<string> {
+  try {
+    const data = await response.json()
+    if (data && typeof data.error === 'string' && data.error) return data.error
+  } catch {
+    // not JSON
+  }
+  return `${fallback} (HTTP ${response.status})`
+}
+
 export default function StoryPage() {
   const params = useParams()
   const router = useRouter()
@@ -176,8 +189,7 @@ export default function StoryPage() {
       })
 
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Failed to generate story')
+        throw new Error(await readErrorMessage(response, 'Failed to generate story'))
       }
 
       const data = await response.json()
@@ -234,8 +246,7 @@ export default function StoryPage() {
       })
 
       if (!response.ok) {
-        const errorData = await response.json()
-        throw new Error(errorData.error || 'Failed to rewrite story')
+        throw new Error(await readErrorMessage(response, 'Failed to rewrite story'))
       }
 
       const data = await response.json()

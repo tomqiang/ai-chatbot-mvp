@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from 'next/server'
 import { 
   loadStoryState, 
   saveStoryState, 
-  saveStoryEntry
+  saveStoryEntry,
+  withStoryLock,
+  StoryBusyError,
 } from '@/app/lib/storyState'
 import { generateChapterBundle } from '@/app/lib/openaiHelper'
 
@@ -32,7 +34,9 @@ export async function POST(
       )
     }
 
-    const { message, allowFinal = false } = body
+    const { message } = body
+    // Only a real boolean true turns this on (a string like "false" is truthy).
+    const allowFinal = body?.allowFinal === true
 
     // Validate input
     if (!message || typeof message !== 'string') {
@@ -57,62 +61,73 @@ export async function POST(
       )
     }
 
-    // Load current story state
-    const state = await loadStoryState(storyId)
-    const currentDay = state.day + 1
+    // Hold a per-story lock from reading the state to saving the new day,
+    // so a double submit can't overwrite a chapter.
+    return await withStoryLock(storyId, async () => {
+      // Load current story state
+      const state = await loadStoryState(storyId)
+      const currentDay = state.day + 1
 
-    console.log(`Generating story for ${storyId}, Day ${currentDay}, allowFinal: ${allowFinal}`)
+      console.log(`Generating story for ${storyId}, Day ${currentDay}, allowFinal: ${allowFinal}`)
 
-    // Generate request ID for logging
-    const requestId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+      // Generate request ID for logging
+      const requestId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
 
-    // Generate complete chapter bundle in a single LLM call
-    const bundle = await generateChapterBundle(
-      state.summary,
-      userEvent,
-      undefined, // latestChapterText - not needed for new chapter
-      allowFinal,
-      { day: currentDay, requestId, storyId, worldId: state.worldId }
-    )
+      // Generate complete chapter bundle in a single LLM call
+      const bundle = await generateChapterBundle(
+        state.summary,
+        userEvent,
+        undefined, // latestChapterText - not needed for new chapter
+        allowFinal,
+        { day: currentDay, requestId, storyId, worldId: state.worldId }
+      )
 
-    // Save story entry
-    const entry = {
-      day: currentDay,
-      userEvent,
-      storyText: bundle.chapter,
-      title: bundle.title,
-      anchors: {
-        a: bundle.anchors.A,
-        b: bundle.anchors.B,
-        c: bundle.anchors.C,
-      },
-      suggestions: bundle.tomorrow_suggestions.map(s => s.text),
-      event_keywords: bundle.event_keywords,
-      createdAt: new Date().toISOString(),
-    }
-    await saveStoryEntry(storyId, entry)
+      // Save story entry
+      const entry = {
+        day: currentDay,
+        userEvent,
+        storyText: bundle.chapter,
+        title: bundle.title,
+        anchors: {
+          a: bundle.anchors.A,
+          b: bundle.anchors.B,
+          c: bundle.anchors.C,
+        },
+        suggestions: bundle.tomorrow_suggestions.map(s => s.text),
+        event_keywords: bundle.event_keywords,
+        createdAt: new Date().toISOString(),
+      }
+      await saveStoryEntry(storyId, entry)
 
-    // Update and save story state
-    state.day = currentDay
-    state.summary = bundle.next_story_state_summary
-    await saveStoryState(storyId, state)
+      // Update and save story state
+      state.day = currentDay
+      state.summary = bundle.next_story_state_summary
+      await saveStoryState(storyId, state)
 
-    // Return the new story entry with updated state
-    return NextResponse.json({
-      day: currentDay,
-      title: bundle.title,
-      storyText: bundle.chapter,
-      summary: bundle.next_story_state_summary,
-      anchors: {
-        a: bundle.anchors.A,
-        b: bundle.anchors.B,
-        c: bundle.anchors.C,
-      },
-      suggestions: bundle.tomorrow_suggestions.map(s => s.text),
-      updatedAt: new Date().toISOString(),
+      // Return the new story entry with updated state
+      return NextResponse.json({
+        day: currentDay,
+        title: bundle.title,
+        storyText: bundle.chapter,
+        summary: bundle.next_story_state_summary,
+        anchors: {
+          a: bundle.anchors.A,
+          b: bundle.anchors.B,
+          c: bundle.anchors.C,
+        },
+        suggestions: bundle.tomorrow_suggestions.map(s => s.text),
+        updatedAt: new Date().toISOString(),
+      })
     })
   } catch (error: unknown) {
     console.error('Error generating story:', error)
+
+    if (error instanceof StoryBusyError) {
+      return NextResponse.json(
+        { error: '上一章还在生成中，请稍等。' },
+        { status: 409 }
+      )
+    }
 
     if (error instanceof Error) {
       return NextResponse.json(
