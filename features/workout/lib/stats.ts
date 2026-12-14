@@ -1,7 +1,7 @@
 import { CLUBS, gradeValue, type Angle } from './constants'
 import { weekStart } from './dates'
 import type { Entry, Settings } from './schema'
-import { convertDistance, convertWeight, round } from './units'
+import { convertDistance, convertWeight, round, smallToDistance } from './units'
 
 // Progress numbers, worked out in code from saved entries (no AI, so the
 // same data always gives the same chart).
@@ -47,6 +47,9 @@ export interface GolfStats {
   sessions: GolfSession[]
   avgCarry: Point[]
   scatter: { offline: number; carry: number }[]
+  // left/right comes from offline when it was recorded, else from curve
+  // (Toptracer screens such as Topgolf show only curve)
+  sideFrom: 'offline' | 'curve'
   // the bag's distance chart, longest club first: middle half of the shots
   // (low to high) and the gap to the next shorter club
   clubs: { club: string; avgCarry: number; low: number; high: number; shots: number; gap: number | null }[]
@@ -161,14 +164,20 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
 
   const byDay = new Map<string, { carries: number[]; offlines: number[] }>()
   const scatter: { offline: number; carry: number }[] = []
-  for (const r of ranges.filter((r) => r.club === chosen)) {
+  const mine = ranges.filter((r) => r.club === chosen)
+  const sideFrom: 'offline' | 'curve' = mine.some((r) => r.shots.some((x) => x.offline !== null)) ? 'offline' : 'curve'
+  const sideOf = (shot: (typeof mine)[number]['shots'][number], r: (typeof mine)[number]): number | null => {
+    if (sideFrom === 'offline') return shot.offline === null ? null : convertDistance(shot.offline, r.distanceUnit, unit)
+    return typeof shot.curve === 'number' ? smallToDistance(shot.curve, r.distanceUnit, unit) : null
+  }
+  for (const r of mine) {
     const day = byDay.get(r.date) ?? { carries: [], offlines: [] }
     for (const shot of r.shots) {
       if (shot.carry === null) continue
       const carry = convertDistance(shot.carry, r.distanceUnit, unit)
       day.carries.push(carry)
-      if (shot.offline !== null) {
-        const off = convertDistance(shot.offline, r.distanceUnit, unit)
+      const off = sideOf(shot, r)
+      if (off !== null) {
         day.offlines.push(off)
         scatter.push({ offline: round(off), carry: round(carry) })
       }
@@ -200,6 +209,7 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
     sessions,
     avgCarry: sessions.map((s) => ({ x: s.date, y: s.avgCarry! })),
     scatter: scatter.slice(-60),
+    sideFrom,
     clubs: [...clubs.entries()]
       .filter(([club, c]) => c.length > 0 && club !== '推杆')
       .sort((a, b) => CLUBS.indexOf(a[0] as (typeof CLUBS)[number]) - CLUBS.indexOf(b[0] as (typeof CLUBS)[number]))

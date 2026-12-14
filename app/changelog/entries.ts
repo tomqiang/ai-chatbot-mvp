@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
+    title: '高尔夫左右散布可以按弯曲算',
+    kind: '改进',
+    items: [
+      'Topgolf 这类屏幕没有“偏左右”，只有弯曲。某支杆一直没记偏左右时，进度页的左右散布和落点图会改用弯曲来算，并标明“按弯曲”。',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: '高尔夫多记高度、滞空和弯曲，同一支杆的图合成一条',
     kind: '改进',
     items: [

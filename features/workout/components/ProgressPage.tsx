@@ -237,14 +237,14 @@ function GolfView({ stats }: { stats: GolfStats }) {
           <div className={s.tiles}>
             <Tile label="平均 carry" value={num(stats.tiles.avgCarry, 0)} unit={u} />
             <Tile label="最远" value={num(stats.tiles.maxCarry, 0)} unit={u} />
-            <Tile label="左右散布" value={stats.tiles.spread === null ? '–' : `±${num(stats.tiles.spread, 0)}`} unit={u} />
+            <Tile label={stats.sideFrom === 'curve' ? '左右散布（按弯曲）' : '左右散布'} value={stats.tiles.spread === null ? '–' : `±${num(stats.tiles.spread, 0)}`} unit={u} />
           </div>
         )}
         <div className={s.golfSide}>
           {stats.scatter.length >= 3 && (
             <figure className={s.scatter}>
               <Scatter points={stats.scatter} color={color} unit={u} />
-              <figcaption className={s.muted}>{stats.item} 落点</figcaption>
+              <figcaption className={s.muted}>{stats.item} {stats.sideFrom === 'curve' ? '落点（左右按弯曲）' : '落点'}</figcaption>
             </figure>
           )}
         </div>

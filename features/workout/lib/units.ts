@@ -19,6 +19,10 @@ export function toSmallUnit(value: number, from: 'ft' | 'yd' | 'm', to: Distance
   const metres = from === 'm' ? value : from === 'yd' ? value / YD_PER_M : value * M_PER_FT
   return to === 'm' ? metres : metres / M_PER_FT
 }
+// A height or curve (feet with yards, metres with metres) as a distance.
+export function smallToDistance(value: number, entryUnit: DistanceUnit, to: DistanceUnit): number {
+  return convertDistance(entryUnit === 'yd' ? value / 3 : value, entryUnit, to)
+}
 export const SMALL_LABEL: Record<DistanceUnit, string> = { yd: 'ft', m: 'm' }
 
 export function round(value: number, digits = 1): number {
