@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
+    title: '健身记录改用 Responses API',
+    kind: '改进',
+    items: [
+      '读训练记录和写每周小结改用 OpenAI 的 Responses API，读记录仍然按固定格式输出，用法上没有变化。',
+      '发给 AI 的记录和照片不再留在 OpenAI 那边（store: false）。',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: '高尔夫落点分布图',
     kind: '新功能',
     items: [

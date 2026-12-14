@@ -142,30 +142,32 @@ function systemPrompt(settings: Settings): string {
 
 export class ParseError extends Error {}
 
+// Uses the Responses API with Structured Outputs: the model's reply has to
+// match JSON_SCHEMA exactly, and zod checks it again before we use it.
 async function callModel(settings: Settings, text: string, images: string[]): Promise<z.infer<typeof AiResult>> {
-  const content: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'auto' } }> = []
-  content.push({ type: 'text', text: text.trim() || (images.length > 1 ? '(no text; read the pictures)' : '(no text; read the picture)') })
+  const content: Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string; detail: 'auto' }> = []
+  content.push({ type: 'input_text', text: text.trim() || (images.length > 1 ? '(no text; read the pictures)' : '(no text; read the picture)') })
   images.forEach((url, i) => {
-    if (images.length > 1) content.push({ type: 'text', text: `Picture ${i + 1}:` })
-    content.push({ type: 'image_url', image_url: { url, detail: 'auto' } })
+    if (images.length > 1) content.push({ type: 'input_text', text: `Picture ${i + 1}:` })
+    content.push({ type: 'input_image', image_url: url, detail: 'auto' })
   })
 
-  const completion = await getOpenAI().chat.completions.create({
+  const response = await getOpenAI().responses.create({
     model: WORKOUT_MODEL,
-    reasoning_effort: 'low',
-    max_completion_tokens: 6000,
-    messages: [
-      { role: 'system', content: systemPrompt(settings) },
-      { role: 'user', content },
-    ],
-    response_format: {
-      type: 'json_schema',
-      json_schema: { name: 'workout_log', strict: true, schema: JSON_SCHEMA as Record<string, unknown> },
+    instructions: systemPrompt(settings),
+    input: [{ role: 'user', content }],
+    reasoning: { effort: 'low' },
+    max_output_tokens: 6000,
+    // Workout logs and photos are personal: don't keep them on OpenAI's side.
+    store: false,
+    text: {
+      format: { type: 'json_schema', name: 'workout_log', strict: true, schema: JSON_SCHEMA as Record<string, unknown> },
     },
   })
-  const choice = completion.choices[0]
-  if (choice?.finish_reason === 'length') throw new ParseError('输出被截断')
-  const raw = choice?.message?.content
+  if (response.status === 'incomplete') {
+    throw new ParseError(response.incomplete_details?.reason === 'max_output_tokens' ? '输出被截断' : 'AI 没有读完')
+  }
+  const raw = response.output_text
   if (!raw) throw new ParseError('AI 没有返回内容')
   return AiResult.parse(JSON.parse(raw))
 }

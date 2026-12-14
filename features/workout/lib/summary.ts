@@ -135,16 +135,15 @@ const SYSTEM = [
 ].join('\n')
 
 export async function writeSummary(facts: string): Promise<string> {
-  const completion = await getOpenAI().chat.completions.create({
+  const response = await getOpenAI().responses.create({
     model: WORKOUT_MODEL,
-    reasoning_effort: 'low',
-    max_completion_tokens: 4000,
-    messages: [
-      { role: 'system', content: SYSTEM },
-      { role: 'user', content: facts },
-    ],
+    instructions: SYSTEM,
+    input: facts,
+    reasoning: { effort: 'low' },
+    max_output_tokens: 4000,
+    store: false,
   })
-  const text = completion.choices[0]?.message?.content?.trim()
+  const text = response.output_text?.trim()
   if (!text) throw new Error('AI 没有写出小结')
   return text.slice(0, 1200)
 }
