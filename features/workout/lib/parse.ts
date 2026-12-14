@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { getOpenAI } from '@/features/story/llm/client'
 import { ANGLES, CLUB_HINTS, CLUBS, GRADES } from './constants'
-import { convertDistance, convertWeight, round } from './units'
+import { convertDistance, convertWeight, round, toSmallUnit } from './units'
 import { matchExercise } from './storage'
 import type { Draft, Settings } from './schema'
 
@@ -28,7 +28,7 @@ const JSON_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'score', 'holes', 'course', 'problems', 'note'],
+        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'heightUnit', 'score', 'holes', 'course', 'problems', 'note'],
         properties: {
           sport: { type: 'string', enum: ['gym', 'golf', 'climb'] },
           image: { type: ['integer', 'null'], description: 'number of the picture (1 = first) this entry was read from, null if it comes only from the text' },
@@ -48,19 +48,23 @@ const JSON_SCHEMA = {
             items: {
               type: 'object',
               additionalProperties: false,
-              required: ['carry', 'total', 'ballSpeed', 'launch', 'spin', 'offline'],
+              required: ['carry', 'total', 'ballSpeed', 'launch', 'spin', 'offline', 'height', 'hangTime', 'curve'],
               properties: {
                 carry: n,
                 total: n,
                 ballSpeed: n,
                 launch: { ...n, description: 'launch angle in degrees' },
                 spin: { ...n, description: 'total/back spin in rpm' },
-                offline: { ...n, description: 'side distance: left negative, right positive' },
+                offline: { ...n, description: 'side distance from the target line where the ball finished: left negative, right positive' },
+                height: { ...n, description: 'apex / max height / HEIGHT, in heightUnit' },
+                hangTime: { ...n, description: 'hang time / flight time in seconds' },
+                curve: { ...n, description: 'CURVE: how far the ball bent in the air, in heightUnit: left negative, right positive. Not the same as offline.' },
               },
             },
           },
           distanceUnit: { type: ['string', 'null'], enum: ['yd', 'm', null] },
           speedUnit: { type: ['string', 'null'], enum: ['mph', 'kmh', 'ms', null] },
+          heightUnit: { type: ['string', 'null'], enum: ['ft', 'yd', 'm', null], description: 'unit of height and curve as shown (Toptracer uses FT), null if not shown' },
           score: { ...n, description: 'golf round only: total strokes' },
           holes: { type: ['integer', 'null'], enum: [9, 18, null] },
           course: s,
@@ -86,7 +90,17 @@ const JSON_SCHEMA = {
   },
 }
 
-const AiShot = z.object({ carry: z.number().nullable(), total: z.number().nullable(), ballSpeed: z.number().nullable(), launch: z.number().nullable(), spin: z.number().nullable(), offline: z.number().nullable() })
+const AiShot = z.object({
+  carry: z.number().nullable(),
+  total: z.number().nullable(),
+  ballSpeed: z.number().nullable(),
+  launch: z.number().nullable(),
+  spin: z.number().nullable(),
+  offline: z.number().nullable(),
+  height: z.number().nullable(),
+  hangTime: z.number().nullable(),
+  curve: z.number().nullable(),
+})
 const AiEntry = z.object({
   sport: z.enum(['gym', 'golf', 'climb']),
   image: z.number().int().nullable(),
@@ -99,6 +113,7 @@ const AiEntry = z.object({
   shots: z.array(AiShot),
   distanceUnit: z.enum(['yd', 'm']).nullable(),
   speedUnit: z.enum(['mph', 'kmh', 'ms']).nullable(),
+  heightUnit: z.enum(['ft', 'yd', 'm']).nullable(),
   score: z.number().nullable(),
   holes: z.union([z.literal(9), z.literal(18)]).nullable(),
   course: z.string().nullable(),
@@ -116,12 +131,12 @@ function systemPrompt(settings: Settings): string {
     '2. Sports: gym (strength training), golf (range practice with one club per entry, or a played round), climb (bouldering).',
     '3. Gym: one entry per exercise. Expand "3组 8个 185磅" into three sets of {reps 8, weight 185}. If sets have different numbers, list each. If weight is not given (or it is bodyweight), weight = null. If the number of sets is not given, make one set.',
     `4. Gym exercise names must come from this list when they mean the same movement (match names and aliases, Chinese or English): ${list}. Then exerciseKnown = true. If nothing matches, write the name as the user did and exerciseKnown = false.`,
-    `5. Golf clubs must be one of: ${CLUBS.join(', ')}. Hints: ${CLUB_HINTS}. A screenshot with a table of shots = golfMode "range", one item in shots per row/shot. Skip average/summary rows. If the screenshot shows several clubs, make one entry per club.`,
+    `5. Golf clubs must be one of: ${CLUBS.join(', ')}. Hints: ${CLUB_HINTS}. A screenshot with a table of shots, or a Toptracer/Topgolf screen showing one shot (CARRY, BALL SPEED, HANG TIME, HEIGHT, CURVE), = golfMode "range", one item in shots per row/shot. Skip average/summary rows. Leave a field null when the screen does not show it. If the screenshot shows several clubs, make one entry per club.`,
     '6. Climbing: one entry for the session, one item in problems per problem (but see rule 10 for several route photos). Grades use the V scale (VB, V0...V17). "flash" = sent with attempts 1. Wall angles: slab 斜板, vertical 垂直, overhang 仰角/外倾, roof 屋檐.',
     '7. For fields that do not belong to the entry\'s sport use null or an empty list; exerciseKnown = false when not gym.',
     '8. If the input has nothing about a workout, return an empty entries list and put the text in unparsed.',
     '9. A photo of a climbing wall or route = sport climb, one item in problems per route the text talks about (usually one). Take the grade only from the text or from a V-scale grade printed on a visible tag; a hold colour alone is not a grade, so use null. Set angle from how the wall looks (slab, vertical, overhang, roof) when it is clear, else null. Attempts and sent come only from the text, never from the picture.',
-    '10. There may be several pictures, numbered in the order given (1, 2, 3...). Set image on each entry to the number of the picture it was read from. Several photos of climbing routes = one climb entry per photo, each with its own image number; the text may refer to them in order ("第一条 3 次完成，第二条没上去"), or say one thing for all. Several launch monitor screenshots: read each one; if two pictures show the same club, still make one entry per picture.',
+    '10. There may be several pictures, numbered in the order given (1, 2, 3...). Set image on each entry to the number of the picture it was read from. Several photos of climbing routes = one climb entry per photo, each with its own image number; the text may refer to them in order ("第一条 3 次完成，第二条没上去"), or say one thing for all. Several launch monitor screenshots or photos of a range screen: read each one and put shots hit with the same club into one entry (one item in shots per picture/shot); if no club is shown or said for any of them, treat them as the same club. Set image to the first picture of that entry.',
   ].join('\n')
 }
 
@@ -198,6 +213,7 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
       } else {
         const from = e.distanceUnit ?? settings.distanceUnit
         const d = (v: number | null) => (v === null ? null : round(convertDistance(v, from, settings.distanceUnit)))
+        const small = (v: number | null) => (v === null ? null : round(toSmallUnit(v, e.heightUnit ?? (settings.distanceUnit === 'm' ? 'm' : 'ft'), settings.distanceUnit)))
         drafts.push({
           key,
           sport: 'golf',
@@ -213,6 +229,9 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
               launch: shot.launch,
               spin: shot.spin,
               offline: d(shot.offline),
+              height: small(shot.height),
+              hangTime: shot.hangTime,
+              curve: small(shot.curve),
             })),
           },
           // the club was not stated: the card asks for it
@@ -224,7 +243,32 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
       drafts.push({ key, sport: 'climb', note, climb: { problems: e.problems }, imageIndex })
     }
   })
-  return drafts
+  return mergeRange(drafts)
+}
+
+// Range shots with the same club (or all with no club given) go on one card,
+// even when they were read from different pictures.
+function mergeRange(drafts: Draft[]): Draft[] {
+  const out: Draft[] = []
+  const byClub = new Map<string, number>()
+  for (const d of drafts) {
+    if (d.sport === 'golf' && d.golf.mode === 'range') {
+      const club = d.clubMissing ? '?' : d.golf.club
+      const at = byClub.get(club)
+      const first = at === undefined ? null : out[at]
+      if (first && first.sport === 'golf' && first.golf.mode === 'range') {
+        out[at!] = {
+          ...first,
+          golf: { ...first.golf, shots: [...first.golf.shots, ...d.golf.shots] },
+          note: [first.note, d.note].filter(Boolean).join('；') || null,
+        }
+        continue
+      }
+      byClub.set(club, out.length)
+    }
+    out.push(d)
+  }
+  return out
 }
 
 export async function parseWorkout(

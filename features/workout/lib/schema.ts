@@ -27,6 +27,11 @@ export const GolfShot = z.object({
   launch: num, // degrees
   spin: num, // rpm
   offline: num, // left (-) / right (+), same unit as distance
+  // From Toptracer-style screens. Height and curve are in feet when distance is
+  // in yards, in metres when distance is in metres. Older entries lack these.
+  height: num.optional(), // highest point of the flight
+  hangTime: num.optional(), // seconds in the air
+  curve: num.optional(), // how far the ball bent in the air: left (-) / right (+)
 })
 export type GolfShot = z.infer<typeof GolfShot>
 

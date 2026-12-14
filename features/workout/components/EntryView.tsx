@@ -3,7 +3,7 @@
 import type { CSSProperties } from 'react'
 import { ANGLE_NAMES, gradeValue, sportColor, sportName, type Sport } from '../lib/constants'
 import type { Entry, Settings } from '../lib/schema'
-import { convertDistance, convertWeight, round } from '../lib/units'
+import { SMALL_LABEL, convertDistance, convertWeight, round, toSmallUnit } from '../lib/units'
 import s from './workout.module.css'
 
 export function SportChip({ sport }: { sport: Sport }) {
@@ -54,11 +54,15 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
     const carries = golf.shots.filter((x) => x.carry !== null).map((x) => d(x.carry!))
     const speeds = golf.shots.filter((x) => x.ballSpeed !== null).map((x) => x.ballSpeed!)
     const spins = golf.shots.filter((x) => x.spin !== null).map((x) => x.spin!)
+    const heights = golf.shots
+      .filter((x) => typeof x.height === 'number')
+      .map((x) => toSmallUnit(x.height!, golf.distanceUnit === 'm' ? 'm' : 'ft', settings.distanceUnit))
     const parts = [
       mean(carries) !== null && `平均 carry ${round(mean(carries)!, 0)} ${settings.distanceUnit}`,
       carries.length > 0 && `最远 ${round(Math.max(...carries), 0)}`,
       mean(speeds) !== null && `球速 ${round(mean(speeds)!, 0)} mph`,
       mean(spins) !== null && `转速 ${Math.round(mean(spins)!).toLocaleString()}`,
+      mean(heights) !== null && `高度 ${round(mean(heights)!, 0)} ${SMALL_LABEL[settings.distanceUnit]}`,
     ].filter(Boolean)
     return (
       <>

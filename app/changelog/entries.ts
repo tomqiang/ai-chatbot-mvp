@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
+    title: '高尔夫多记高度、滞空和弯曲，同一支杆的图合成一条',
+    kind: '改进',
+    items: [
+      '高尔夫练习场每一球多了高度、滞空时间和弯曲三格，Topgolf 屏幕上的 HEIGHT、HANG TIME、CURVE 会自动读进来。',
+      '高度和弯曲用英尺（距离用米时就用米），弯曲往左为负。',
+      '一次传好几张同一支杆的图，会合成一条记录，每张图是其中一球。',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: '健身记录可以一次传多张照片',
     kind: '新功能',
     items: [

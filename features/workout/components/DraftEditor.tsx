@@ -3,6 +3,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { ANGLE_NAMES, ANGLES, CLUBS, GRADES, SPORTS, sportColor, type Sport } from '../lib/constants'
 import type { ClimbProblem, Draft, GolfShot, GymSet, Settings } from '../lib/schema'
+import { SMALL_LABEL } from '../lib/units'
 import s from './workout.module.css'
 
 // Editable card for one entry: a fresh AI draft on the log page, or a saved
@@ -16,7 +17,7 @@ export function emptyDraft(sport: Sport, settings: Settings): Draft {
   return { key, sport, climb: { problems: [emptyProblem()] } }
 }
 
-const emptyShot = (): GolfShot => ({ carry: null, total: null, ballSpeed: null, launch: null, spin: null, offline: null })
+const emptyShot = (): GolfShot => ({ carry: null, total: null, ballSpeed: null, launch: null, spin: null, offline: null, height: null, hangTime: null, curve: null })
 const emptyProblem = (): ClimbProblem => ({ grade: null, attempts: null, sent: null, angle: null })
 
 // Problems that must be fixed before saving (empty numbers are allowed).
@@ -194,6 +195,9 @@ export function DraftEditor({
                   <span>起飞角</span>
                   <span>转速</span>
                   <span>偏左右</span>
+                  <span>高度</span>
+                  <span>滞空</span>
+                  <span>弯曲</span>
                   <span />
                 </div>
                 {(showAllShots ? draft.golf.shots : draft.golf.shots.slice(0, 8)).map((shot, i) => {
@@ -210,6 +214,9 @@ export function DraftEditor({
                       <NumField label={`第${i + 1}球起飞角`} value={shot.launch} onChange={(v) => set({ launch: v })} placeholder="–" />
                       <NumField label={`第${i + 1}球转速`} value={shot.spin} onChange={(v) => set({ spin: v })} placeholder="–" />
                       <NumField label={`第${i + 1}球偏左右`} value={shot.offline} onChange={(v) => set({ offline: v })} placeholder="–" allowNegative />
+                      <NumField label={`第${i + 1}球高度`} value={shot.height ?? null} onChange={(v) => set({ height: v })} placeholder="–" />
+                      <NumField label={`第${i + 1}球滞空秒数`} value={shot.hangTime ?? null} onChange={(v) => set({ hangTime: v })} placeholder="–" />
+                      <NumField label={`第${i + 1}球弯曲`} value={shot.curve ?? null} onChange={(v) => set({ curve: v })} placeholder="–" allowNegative />
                       <Remove label={`删掉第${i + 1}球`} onClick={() => onChange({ ...draft, golf: { ...golf, shots: golf.shots.filter((_, j) => j !== i) } })} />
                     </div>
                   )
@@ -231,7 +238,7 @@ export function DraftEditor({
                   </button>
                 )}
                 <span className={s.hint}>
-                  距离 {settings.distanceUnit} · 球速 mph · 偏左为负
+                  距离 {settings.distanceUnit} · 球速 mph · 高度和弯曲 {SMALL_LABEL[settings.distanceUnit]} · 滞空 秒 · 偏左为负
                 </span>
               </div>
             </>
