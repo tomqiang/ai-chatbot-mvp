@@ -90,3 +90,7 @@ export const MAX_INPUT_CHARS = 2000
 export const MAX_IMAGE_CHARS = 3_000_000
 // A route photo kept with an entry is shrunk further first (about 1200 px).
 export const MAX_PHOTO_CHARS = 1_500_000
+// Pictures sent together in one go. A request to the site can be at most
+// 4.5 MB, so all pictures together stay under 4 million characters.
+export const MAX_IMAGES = 6
+export const MAX_TOTAL_IMAGE_CHARS = 4_000_000

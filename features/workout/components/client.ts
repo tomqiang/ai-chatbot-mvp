@@ -32,8 +32,8 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
-  parse: (text: string, image: string | null) =>
-    call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, image }) }),
+  parse: (text: string, images: string[]) =>
+    call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, images }) }),
   list: (from: string, to: string) => call<{ entries: Entry[]; older: string | null; records: RecordMap }>(`/api/workout/entries?from=${from}&to=${to}`),
   save: (body: SaveRequest) => call<{ entries: Entry[]; records: RecordMap; photoError?: string | null }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, date: string, entry: EntryBody) =>
@@ -56,7 +56,7 @@ export const api = {
 
 // Strip the editor-only fields from a draft before saving it.
 export function draftBody(draft: Draft): EntryBody {
-  const { key: _key, unknownExercise: _u, clubMissing: _c, resolution: _r, ...body } = draft
+  const { key: _key, unknownExercise: _u, clubMissing: _c, resolution: _r, imageIndex: _i, ...body } = draft
   return body as EntryBody
 }
 
@@ -67,18 +67,18 @@ export function entryToDraft(entry: Entry): Draft {
 
 // Shrink a photo or screenshot in the browser before upload, so it is quick to
 // send and cheap for the AI to read. Long side at most 1600 px, JPEG.
-export async function shrinkImage(file: File, maxSide = 1600): Promise<string> {
+export async function shrinkImage(file: File, maxSide = 1600, quality = 0.85): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
-    return await shrinkFrom(url, maxSide, 0.85)
+    return await shrinkFrom(url, maxSide, quality)
   } finally {
     URL.revokeObjectURL(url)
   }
 }
 
 // A smaller copy of an already-shrunk picture, for keeping with an entry.
-export function shrinkForStorage(dataUrl: string): Promise<string> {
-  return shrinkFrom(dataUrl, 1200, 0.8)
+export function shrinkForStorage(dataUrl: string, maxSide = 1200, quality = 0.8): Promise<string> {
+  return shrinkFrom(dataUrl, maxSide, quality)
 }
 
 async function shrinkFrom(src: string, maxSide: number, quality: number): Promise<string> {

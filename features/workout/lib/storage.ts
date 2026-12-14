@@ -99,13 +99,11 @@ export async function addEntries(
   raw: string,
   source: Entry['source'],
   bodies: EntryBody[],
-  photo: Entry['photo'] = null
+  // photos by position in bodies
+  photos: Map<number, NonNullable<Entry['photo']>> = new Map()
 ): Promise<Entry[]> {
   const c = await redis()
   const now = new Date().toISOString()
-  // the photo goes with the first climbing entry only, so deleting that entry
-  // can delete the photo too
-  const photoAt = photo ? bodies.findIndex((b) => b.sport === 'climb') : -1
   const entries: Entry[] = bodies.map((body, i) => ({
     ...body,
     id: randomUUID(),
@@ -113,7 +111,7 @@ export async function addEntries(
     createdAt: now,
     raw,
     source,
-    ...(i === photoAt ? { photo } : {}),
+    ...(photos.has(i) ? { photo: photos.get(i) } : {}),
   }))
   const multi = c.multi()
   for (const entry of entries) {

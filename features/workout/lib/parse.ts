@@ -28,9 +28,10 @@ const JSON_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['sport', 'exercise', 'exerciseKnown', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'score', 'holes', 'course', 'problems', 'note'],
+        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'score', 'holes', 'course', 'problems', 'note'],
         properties: {
           sport: { type: 'string', enum: ['gym', 'golf', 'climb'] },
+          image: { type: ['integer', 'null'], description: 'number of the picture (1 = first) this entry was read from, null if it comes only from the text' },
           exercise: { ...s, description: 'gym only: the matching name from the exercise list, or the name as the user wrote it if none matches' },
           exerciseKnown: { type: 'boolean', description: 'gym only: true if exercise is taken from the list' },
           sets: {
@@ -88,6 +89,7 @@ const JSON_SCHEMA = {
 const AiShot = z.object({ carry: z.number().nullable(), total: z.number().nullable(), ballSpeed: z.number().nullable(), launch: z.number().nullable(), spin: z.number().nullable(), offline: z.number().nullable() })
 const AiEntry = z.object({
   sport: z.enum(['gym', 'golf', 'climb']),
+  image: z.number().int().nullable(),
   exercise: z.string().nullable(),
   exerciseKnown: z.boolean(),
   sets: z.array(z.object({ reps: z.number().nullable(), weight: z.number().nullable() })),
@@ -115,19 +117,23 @@ function systemPrompt(settings: Settings): string {
     '3. Gym: one entry per exercise. Expand "3组 8个 185磅" into three sets of {reps 8, weight 185}. If sets have different numbers, list each. If weight is not given (or it is bodyweight), weight = null. If the number of sets is not given, make one set.',
     `4. Gym exercise names must come from this list when they mean the same movement (match names and aliases, Chinese or English): ${list}. Then exerciseKnown = true. If nothing matches, write the name as the user did and exerciseKnown = false.`,
     `5. Golf clubs must be one of: ${CLUBS.join(', ')}. Hints: ${CLUB_HINTS}. A screenshot with a table of shots = golfMode "range", one item in shots per row/shot. Skip average/summary rows. If the screenshot shows several clubs, make one entry per club.`,
-    '6. Climbing: one entry for the session, one item in problems per problem. Grades use the V scale (VB, V0...V17). "flash" = sent with attempts 1. Wall angles: slab 斜板, vertical 垂直, overhang 仰角/外倾, roof 屋檐.',
+    '6. Climbing: one entry for the session, one item in problems per problem (but see rule 10 for several route photos). Grades use the V scale (VB, V0...V17). "flash" = sent with attempts 1. Wall angles: slab 斜板, vertical 垂直, overhang 仰角/外倾, roof 屋檐.',
     '7. For fields that do not belong to the entry\'s sport use null or an empty list; exerciseKnown = false when not gym.',
     '8. If the input has nothing about a workout, return an empty entries list and put the text in unparsed.',
     '9. A photo of a climbing wall or route = sport climb, one item in problems per route the text talks about (usually one). Take the grade only from the text or from a V-scale grade printed on a visible tag; a hold colour alone is not a grade, so use null. Set angle from how the wall looks (slab, vertical, overhang, roof) when it is clear, else null. Attempts and sent come only from the text, never from the picture.',
+    '10. There may be several pictures, numbered in the order given (1, 2, 3...). Set image on each entry to the number of the picture it was read from. Several photos of climbing routes = one climb entry per photo, each with its own image number; the text may refer to them in order ("第一条 3 次完成，第二条没上去"), or say one thing for all. Several launch monitor screenshots: read each one; if two pictures show the same club, still make one entry per picture.',
   ].join('\n')
 }
 
 export class ParseError extends Error {}
 
-async function callModel(settings: Settings, text: string, image: string | null): Promise<z.infer<typeof AiResult>> {
+async function callModel(settings: Settings, text: string, images: string[]): Promise<z.infer<typeof AiResult>> {
   const content: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'auto' } }> = []
-  content.push({ type: 'text', text: text.trim() || '(no text; read the picture)' })
-  if (image) content.push({ type: 'image_url', image_url: { url: image, detail: 'auto' } })
+  content.push({ type: 'text', text: text.trim() || (images.length > 1 ? '(no text; read the pictures)' : '(no text; read the picture)') })
+  images.forEach((url, i) => {
+    if (images.length > 1) content.push({ type: 'text', text: `Picture ${i + 1}:` })
+    content.push({ type: 'image_url', image_url: { url, detail: 'auto' } })
+  })
 
   const completion = await getOpenAI().chat.completions.create({
     model: WORKOUT_MODEL,
@@ -159,11 +165,13 @@ function speedToMph(value: number | null, unit: 'mph' | 'kmh' | 'ms' | null): nu
   return value
 }
 
-function toDrafts(result: z.infer<typeof AiResult>, settings: Settings): Draft[] {
+function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCount: number): Draft[] {
   const drafts: Draft[] = []
   result.entries.forEach((e, i) => {
     const key = `d${Date.now()}-${i}`
     const note = e.note?.trim() || null
+    const at = e.image === null ? null : e.image - 1
+    const imageIndex = at !== null && at >= 0 && at < imageCount ? at : imageCount === 1 && e.sport === 'climb' ? 0 : null
     if (e.sport === 'gym') {
       const raw = e.exercise?.trim() || ''
       const known = raw ? matchExercise(settings.exercises, raw) : null
@@ -181,11 +189,12 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings): Draft[]
           })),
         },
         unknownExercise: known || !raw ? null : raw,
+        imageIndex,
       })
     } else if (e.sport === 'golf') {
       const isRound = e.golfMode === 'round' || (e.golfMode === null && e.score !== null && e.shots.length === 0)
       if (isRound) {
-        drafts.push({ key, sport: 'golf', note, golf: { mode: 'round', score: e.score, holes: e.holes, course: e.course?.trim() || null } })
+        drafts.push({ key, sport: 'golf', note, golf: { mode: 'round', score: e.score, holes: e.holes, course: e.course?.trim() || null }, imageIndex })
       } else {
         const from = e.distanceUnit ?? settings.distanceUnit
         const d = (v: number | null) => (v === null ? null : round(convertDistance(v, from, settings.distanceUnit)))
@@ -208,10 +217,11 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings): Draft[]
           },
           // the club was not stated: the card asks for it
           clubMissing: e.club === null,
+          imageIndex,
         })
       }
     } else {
-      drafts.push({ key, sport: 'climb', note, climb: { problems: e.problems } })
+      drafts.push({ key, sport: 'climb', note, climb: { problems: e.problems }, imageIndex })
     }
   })
   return drafts
@@ -220,15 +230,15 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings): Draft[]
 export async function parseWorkout(
   settings: Settings,
   text: string,
-  image: string | null
+  images: string[]
 ): Promise<{ drafts: Draft[]; dayOffset: number; unparsed: string | null }> {
   let lastError: unknown
   // Try twice: a second answer usually fixes a malformed first one.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const result = await callModel(settings, text, image)
+      const result = await callModel(settings, text, images)
       const dayOffset = Math.max(-30, Math.min(0, result.dayOffset))
-      return { drafts: toDrafts(result, settings), dayOffset, unparsed: result.unparsed?.trim() || null }
+      return { drafts: toDrafts(result, settings, images.length), dayOffset, unparsed: result.unparsed?.trim() || null }
     } catch (error) {
       lastError = error
       // Problems on OpenAI's side (bad key, model name, network) won't fix themselves.

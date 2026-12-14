@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ANGLES, CLUBS, GRADES, MAX_PHOTO_CHARS } from './constants'
+import { ANGLES, CLUBS, GRADES, MAX_IMAGES, MAX_PHOTO_CHARS } from './constants'
 
 // The saved shapes. Every number may be empty: the AI leaves out what you
 // didn't say, and the card asks you to fill it in.
@@ -90,13 +90,16 @@ export const SaveRequest = z.object({
   // should count as an existing one from now on.
   newExercises: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   aliases: z.array(z.object({ alias: z.string().trim().min(1).max(60), to: z.string().trim().min(1).max(60) })).max(20).default([]),
-  // a route photo to keep with the first climbing entry, as a JPEG data URL
-  photo: z
-    .string()
-    .max(MAX_PHOTO_CHARS)
-    .regex(/^data:image\/jpeg;base64,/)
-    .nullable()
-    .optional(),
+  // route photos to keep: each goes with the entry at that position in entries
+  photos: z
+    .array(
+      z.object({
+        entry: z.number().int().min(0).max(19),
+        image: z.string().max(MAX_PHOTO_CHARS).regex(/^data:image\/jpeg;base64,/),
+      })
+    )
+    .max(MAX_IMAGES)
+    .default([]),
 })
 export type SaveRequest = z.infer<typeof SaveRequest>
 
@@ -118,6 +121,8 @@ export type Draft = EntryBody & {
   clubMissing?: boolean
   // How the user answered the unknown-name question.
   resolution?: 'new' | { aliasOf: string }
+  // Which of the uploaded pictures (0-based) this card was read from.
+  imageIndex?: number | null
 }
 
 export interface ParseResponse {

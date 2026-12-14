@@ -26,19 +26,21 @@ export async function POST(request: Request) {
   return withUser(async (user) => {
     const body = SaveRequest.parse(await request.json().catch(() => null))
     await learnExercises(user, body.newExercises, body.aliases)
-    // keep the route photo when there is a climbing entry; if the photo store
-    // fails, save the entry anyway and say so
-    let photo = null
-    let photoError: string | null = null
-    if (body.photo && body.entries.some((e) => e.sport === 'climb')) {
-      try {
-        photo = await savePhoto(user, body.photo)
-      } catch (error) {
-        console.error('Workout photo upload failed:', error)
-        photoError = '记录已保存，但照片没存上。'
+    // keep each route photo with its entry; if the photo store fails, save the
+    // entries anyway and say so
+    const wanted = body.photos.filter((p, i, all) => p.entry < body.entries.length && all.findIndex((q) => q.entry === p.entry) === i)
+    const saved = await Promise.allSettled(wanted.map((p) => savePhoto(user, p.image)))
+    const photos = new Map<number, Awaited<ReturnType<typeof savePhoto>>>()
+    let failed = 0
+    saved.forEach((r, i) => {
+      if (r.status === 'fulfilled') photos.set(wanted[i].entry, r.value)
+      else {
+        failed++
+        console.error('Workout photo upload failed:', r.reason)
       }
-    }
-    const entries = await addEntries(user, body.date, body.raw, body.source, body.entries, photo)
+    })
+    const photoError = failed === 0 ? null : failed === wanted.length && failed === 1 ? '记录已保存，但照片没存上。' : `记录已保存，但有 ${failed} 张照片没存上。`
+    const entries = await addEntries(user, body.date, body.raw, body.source, body.entries, photos)
     const [all, settings] = await Promise.all([listUpTo(user, body.date), getSettings(user)])
     const records = pickRecords(findRecords(all, settings), entries.map((e) => e.id))
     return NextResponse.json({ entries, records, photoError })

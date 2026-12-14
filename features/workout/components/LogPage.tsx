@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { SPORTS, MAX_INPUT_CHARS, type Sport } from '../lib/constants'
+import { SPORTS, MAX_IMAGES, MAX_INPUT_CHARS, MAX_TOTAL_IMAGE_CHARS, type Sport } from '../lib/constants'
 import { addDays, formatDay, localDay, relativeDayName } from '../lib/dates'
 import type { RecordMap } from '../lib/records'
 import type { Draft, Entry } from '../lib/schema'
@@ -19,7 +19,31 @@ interface Pending {
   raw: string
   source: Entry['source']
   unparsed: string | null
-  image: string | null // the picture that was read, kept for a climbing entry
+  images: string[] // the pictures that were read; route photos are kept with their climbing entry
+}
+
+const totalChars = (list: string[]) => list.reduce((n, x) => n + x.length, 0)
+
+// Route photos to keep: each climbing card that was read from a picture gets
+// that picture, smaller. One picture goes with one card only.
+async function photosToKeep(pending: Pending): Promise<{ entry: number; image: string }[]> {
+  const seen = new Set<number>()
+  const picks: { entry: number; at: number }[] = []
+  pending.drafts.forEach((d, i) => {
+    const at = d.imageIndex
+    if (d.sport !== 'climb' || at === null || at === undefined || !pending.images[at] || seen.has(at)) return
+    seen.add(at)
+    picks.push({ entry: i, at })
+  })
+  const shrink = async (maxSide: number, quality: number) =>
+    (await Promise.all(picks.map(async (p) => ({ entry: p.entry, image: await shrinkForStorage(pending.images[p.at], maxSide, quality).catch(() => '') })))).filter((p) => p.image)
+  let photos = await shrink(1200, 0.8)
+  if (totalChars(photos.map((p) => p.image)) > MAX_TOTAL_IMAGE_CHARS) photos = await shrink(900, 0.7)
+  return photos
+}
+
+function countKept(pending: Pending): number {
+  return new Set(pending.drafts.filter((d) => d.sport === 'climb' && d.imageIndex != null && pending.images[d.imageIndex]).map((d) => d.imageIndex)).size
 }
 
 export function LogPage() {
@@ -29,7 +53,8 @@ export function LogPage() {
   const [records, setRecords] = useState<RecordMap>({})
   const [loadError, setLoadError] = useState<string | null>(null)
   const [text, setText] = useState('')
-  const [image, setImage] = useState<string | null>(null)
+  const [images, setImages] = useState<string[]>([])
+  const [reading, setReading] = useState(false)
   const [parsing, setParsing] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
   const [error, setError] = useState<{ message: string; manual: boolean } | null>(null)
@@ -69,18 +94,25 @@ export function LogPage() {
   }, [pending])
 
   const submit = async () => {
-    if (parsing || (!text.trim() && !image)) return
+    if (parsing || reading || (!text.trim() && images.length === 0)) return
     setParsing(true)
     setError(null)
     const raw = text.trim()
     try {
-      const res = await api.parse(raw, image)
+      const res = await api.parse(raw, images)
       if (res.drafts.length === 0) {
         setError({ message: res.unparsed ? `没看出是哪项运动：“${res.unparsed.slice(0, 60)}”。换个说法，或者手动填。` : '没看出记录了什么，可以换个说法，或者手动填。', manual: true })
       } else {
-        setPending({ drafts: res.drafts, date: addDays(localDay(), res.dayOffset), raw: raw || '[截图]', source: image ? 'image' : 'text', unparsed: res.unparsed, image })
+        setPending({
+          drafts: res.drafts,
+          date: addDays(localDay(), res.dayOffset),
+          raw: raw || (images.length > 1 ? `[${images.length} 张图]` : '[截图]'),
+          source: images.length ? 'image' : 'text',
+          unparsed: res.unparsed,
+          images,
+        })
         setText('')
-        setImage(null)
+        setImages([])
       }
     } catch (e) {
       setError({ message: e instanceof Error ? e.message : String(e), manual: e instanceof ApiError ? e.manual : false })
@@ -94,7 +126,7 @@ export function LogPage() {
     setPending((p) =>
       p
         ? { ...p, drafts: [...p.drafts, emptyDraft(sport, settings)] }
-        : { drafts: [emptyDraft(sport, settings)], date: localDay(), raw: text.trim(), source: 'manual', unparsed: null, image: null }
+        : { drafts: [emptyDraft(sport, settings)], date: localDay(), raw: text.trim(), source: 'manual', unparsed: null, images: [] }
     )
   }
 
@@ -110,8 +142,7 @@ export function LogPage() {
         if (d.unknownExercise && typeof d.resolution === 'object') aliases.push({ alias: d.unknownExercise, to: d.resolution.aliasOf })
         else newExercises.push(d.gym.exercise.trim())
       }
-      const keepPhoto = pending.image !== null && pending.drafts.some((d) => d.sport === 'climb')
-      const photo = keepPhoto && pending.image ? await shrinkForStorage(pending.image).catch(() => null) : null
+      const photos = await photosToKeep(pending)
       const { entries: saved, records: hits, photoError } = await api.save({
         date: pending.date,
         raw: pending.raw,
@@ -119,7 +150,7 @@ export function LogPage() {
         entries: pending.drafts.map(draftBody),
         newExercises,
         aliases,
-        photo,
+        photos,
       })
       if (photoError) setError({ message: photoError, manual: false })
       if (pending.date === today) {
@@ -213,7 +244,9 @@ export function LogPage() {
             />
           ))}
           {pending.unparsed && <p className={s.hint}>没用上的部分：“{pending.unparsed}”</p>}
-          {pending.image && pending.drafts.some((d) => d.sport === 'climb') && <p className={s.hint}>这张照片会和抱石记录一起保存。</p>}
+          {countKept(pending) > 0 && (
+            <p className={s.hint}>{countKept(pending) > 1 ? `${countKept(pending)} 张路线照片会和对应的抱石记录一起保存。` : '这张照片会和抱石记录一起保存。'}</p>
+          )}
           {problems.length > 0 && <p className={s.warn}>{problems.join('；')}</p>}
           {problems.length === 0 && empties > 0 && <p className={s.warn}>标黄的地方还空着，可以补上，也可以直接保存。</p>}
           <div className={s.actions}>
@@ -254,22 +287,27 @@ export function LogPage() {
           void submit()
         }}
       >
-        {image && (
-          <div className={s.preview}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={image} alt="要上传的截图" />
-            <button type="button" onClick={() => setImage(null)} aria-label="去掉图片">
-              ×
-            </button>
+        {images.length > 0 && (
+          <div className={s.previews}>
+            {images.map((src, i) => (
+              <div key={i} className={s.preview}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={src} alt={`要上传的第 ${i + 1} 张图`} />
+                <button type="button" onClick={() => setImages((old) => old.filter((_, j) => j !== i))} aria-label={`去掉第 ${i + 1} 张图`}>
+                  ×
+                </button>
+              </div>
+            ))}
           </div>
         )}
+        {reading && <p className={s.parsing}>正在处理照片…</p>}
         <div className={s.composerRow}>
           <textarea
             ref={inputRef}
             className={s.input}
             rows={1}
             maxLength={MAX_INPUT_CHARS}
-            placeholder={image ? '可以补一句，比如“7 号铁”或“3 次完成”' : '今天练了什么？'}
+            placeholder={images.length > 1 ? '可以补一句，比如“第一条 3 次完成，第二条没上去”' : images.length ? '可以补一句，比如“7 号铁”或“3 次完成”' : '今天练了什么？'}
             value={text}
             disabled={parsing}
             onChange={(e) => setText(e.target.value)}
@@ -281,25 +319,41 @@ export function LogPage() {
               }
             }}
           />
-          <button type="button" className={s.iconBtn} onClick={() => fileRef.current?.click()} disabled={parsing} aria-label="上传截图或照片">
+          <button type="button" className={s.iconBtn} onClick={() => fileRef.current?.click()} disabled={parsing || reading || images.length >= MAX_IMAGES} aria-label="上传截图或照片">
             <CameraIcon />
           </button>
-          <button type="submit" className={s.send} disabled={parsing || (!text.trim() && !image)} aria-label="让 AI 整理">
+          <button type="submit" className={s.send} disabled={parsing || reading || (!text.trim() && images.length === 0)} aria-label="让 AI 整理">
             {parsing ? <span className={s.spinner} /> : <SendIcon />}
           </button>
           <input
             ref={fileRef}
             type="file"
             accept="image/*"
+            multiple
             hidden
             onChange={async (e) => {
-              const file = e.target.files?.[0]
+              const picked = Array.from(e.target.files ?? [])
               e.target.value = ''
-              if (!file) return
+              if (picked.length === 0) return
+              const room = MAX_IMAGES - images.length
+              const files = picked.slice(0, room)
+              setError(picked.length > room ? { message: `一次最多 ${MAX_IMAGES} 张，多出来的没加上。`, manual: false } : null)
+              if (files.length === 0) return
+              setReading(true)
               try {
-                setImage(await shrinkImage(file))
+                // several pictures are made a bit smaller so they fit in one upload
+                const many = images.length + files.length > 1
+                let next = [...images, ...(await Promise.all(files.map((f) => (many ? shrinkImage(f, 1280, 0.8) : shrinkImage(f)))))]
+                if (totalChars(next) > MAX_TOTAL_IMAGE_CHARS) next = await Promise.all(next.map((x) => shrinkForStorage(x, 1024, 0.7)))
+                if (totalChars(next) > MAX_TOTAL_IMAGE_CHARS) {
+                  setError({ message: '照片加起来太大了，少选几张试试。', manual: false })
+                  return
+                }
+                setImages(next)
               } catch (err) {
                 setError({ message: err instanceof Error ? err.message : String(err), manual: false })
+              } finally {
+                setReading(false)
               }
             }}
           />
