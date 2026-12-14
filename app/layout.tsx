@@ -3,17 +3,20 @@ import './globals.css'
 import { IosStandaloneGuard } from '@/shared/ui/IosStandaloneGuard'
 
 export const metadata: Metadata = {
-  title: 'Moonshadow Chronicle',
-  description: 'A Tolkien-like high fantasy storybook journal',
-  manifest: '/manifest.json',
+  title: {
+    default: '应用中心',
+    template: '%s · 应用中心',
+  },
+  description: '故事书、决策转盘、游乐场和网站实验室',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
-    title: 'Moonshadow Chronicle',
+    title: '应用中心',
   },
 }
 
 export const viewport: Viewport = {
+  themeColor: '#07080c',
   width: 'device-width',
   initialScale: 1,
   maximumScale: 1,
@@ -26,7 +29,7 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en">
+    <html lang="zh-CN">
       <body>
         <IosStandaloneGuard />
         {children}

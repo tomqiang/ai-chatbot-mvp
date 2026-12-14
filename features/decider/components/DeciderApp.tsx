@@ -1,7 +1,6 @@
 'use client'
 
 import { useState, useCallback } from 'react'
-import Link from 'next/link'
 import InputsCard from './InputsCard'
 import Wheel from './Wheel'
 import ResultCard from './ResultCard'
@@ -109,12 +108,6 @@ export default function DeciderApp() {
 
   return (
     <div className="decider-app">
-      <header className="app-header">
-        <h1 className="app-title">🎡 一二布布决策转盘</h1>
-        <Link href="/" className="back-link">
-          返回应用
-        </Link>
-      </header>
 
       <main className="app-main">
         {title && (
@@ -176,8 +169,8 @@ export default function DeciderApp() {
 
       <style jsx>{`
         .decider-app {
-          min-height: 100vh;
-          background: linear-gradient(135deg, #fdf2f8 0%, #ede9fe 50%, #dbeafe 100%);
+          min-height: calc(100vh - 60px);
+          background: transparent;
         }
 
         .app-header {

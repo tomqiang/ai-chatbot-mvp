@@ -1,0 +1,57 @@
+import type { AppId } from '@/shared/apps'
+
+// Line icons drawn for each app, so they look the same on every device
+// (emoji differ between Windows, iPhone and Android).
+const PATHS: Record<AppId, JSX.Element> = {
+  'website-lab': (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="3" />
+      <path d="M3 9h18" />
+      <circle cx="6" cy="7" r="0.6" fill="currentColor" stroke="none" />
+      <circle cx="8.2" cy="7" r="0.6" fill="currentColor" stroke="none" />
+      <path d="M12 11.5v5M9.5 14h5M10.2 12.2l3.6 3.6M13.8 12.2l-3.6 3.6" />
+    </>
+  ),
+  story: (
+    <>
+      <path d="M12 6.5C10.2 5.2 7.6 4.8 4 5v12.5c3.6-.2 6.2.2 8 1.5 1.8-1.3 4.4-1.7 8-1.5V5c-3.6-.2-6.2.2-8 1.5Z" />
+      <path d="M12 6.5V19" />
+      <path d="M16.5 2.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6Z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  decider: (
+    <>
+      <circle cx="12" cy="13" r="8" />
+      <path d="M12 5v16M4 13h16M6.4 7.4l11.2 11.2M17.6 7.4 6.4 18.6" strokeOpacity="0.55" />
+      <circle cx="12" cy="13" r="2" fill="currentColor" />
+      <path d="M10.3 2.5h3.4L12 5.2Z" fill="currentColor" stroke="none" />
+    </>
+  ),
+  playground: (
+    <>
+      <path d="M4 10.5 12 4l8 6.5" />
+      <path d="M5.5 10.5h13" />
+      <path d="M8 10.5V19M16 10.5V19M12 10.5V16" />
+      <circle cx="12" cy="17.5" r="1.6" />
+      <path d="M4 20h16" />
+    </>
+  ),
+}
+
+export function AppGlyph({ id, size = 26 }: { id: AppId; size?: number }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {PATHS[id]}
+    </svg>
+  )
+}

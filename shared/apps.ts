@@ -1,0 +1,58 @@
+// The apps listed on the home page. One place for names, links and colors,
+// so the home page and each app's top bar stay in step.
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground'
+
+export interface AppInfo {
+  id: AppId
+  name: string
+  shortName: string
+  desc: string
+  href: string
+  gradient: string
+  accent: string
+}
+
+export const APPS: AppInfo[] = [
+  {
+    id: 'website-lab',
+    name: 'Website Lab · 网站实验室',
+    shortName: '网站实验室',
+    desc: '探索你的第一个网站：修改文字、颜色和布局，即时预览你的创意。',
+    href: '/apps/website-lab',
+    gradient: 'linear-gradient(135deg, #165e66 0%, #69a78e 100%)',
+    accent: 'rgba(63, 138, 122, 0.9)',
+  },
+  {
+    id: 'story',
+    name: '故事书',
+    shortName: '故事书',
+    desc: '创作你的奇幻故事，在多个世界中展开冒险。每天一句话，AI 帮你续写精彩章节。',
+    href: '/apps/story',
+    gradient: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+    accent: 'rgba(109, 92, 246, 0.9)',
+  },
+  {
+    id: 'decider',
+    name: '一二布布决策转盘',
+    shortName: '决策转盘',
+    desc: '当一二和布布意见不一致时，用可爱的转盘决定：听谁的，或者再聊10分钟。',
+    href: '/apps/decider',
+    gradient: 'linear-gradient(135deg, #f472b6 0%, #c084fc 50%, #60a5fa 100%)',
+    accent: 'rgba(192, 106, 216, 0.9)',
+  },
+  {
+    id: 'playground',
+    name: '一二宝宝的游乐场',
+    shortName: '游乐场',
+    desc: '欢迎来到游乐场！在这里可以尽情玩耍，探索各种有趣的功能。',
+    href: '/apps/playground',
+    gradient: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%)',
+    accent: 'rgba(224, 154, 18, 0.9)',
+  },
+]
+
+export function getApp(id: AppId): AppInfo {
+  const app = APPS.find((item) => item.id === id)
+  if (!app) throw new Error(`Unknown app: ${id}`)
+  return app
+}

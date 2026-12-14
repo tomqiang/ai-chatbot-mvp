@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Link from 'next/link'
 import styles from './WebsiteLab.module.css'
 
 const themes = [
@@ -31,10 +30,6 @@ export default function WebsiteLab() {
 
   return (
     <main className={styles.page}>
-      <header className={styles.header}>
-        <Link href="/">← All apps</Link>
-        <span>YIER / EXPERIMENT 01</span>
-      </header>
       <section className={styles.intro}>
         <p className={styles.eyebrow}>A PLACE TO TRY THINGS</p>
         <h1>Your website starts here.</h1>
