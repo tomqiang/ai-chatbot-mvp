@@ -1513,3 +1513,33 @@
     width: 11px;
   }
 }
+
+/* bouldering route photo on an entry card: small until tapped */
+.photoBtn {
+  display: block;
+  margin: 8px 0 0;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.04);
+  cursor: zoom-in;
+  max-width: 160px;
+}
+
+.photoBtn img {
+  display: block;
+  width: 100%;
+  max-height: 160px;
+  object-fit: cover;
+}
+
+.photoBig {
+  max-width: 100%;
+  cursor: zoom-out;
+}
+
+.photoBig img {
+  max-height: none;
+  object-fit: contain;
+}

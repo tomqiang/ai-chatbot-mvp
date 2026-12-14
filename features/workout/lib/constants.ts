@@ -88,3 +88,5 @@ export const DEFAULT_EXERCISES: Exercise[] = [
 export const MAX_INPUT_CHARS = 2000
 // Data URL length limit for an uploaded picture (after resizing in the browser).
 export const MAX_IMAGE_CHARS = 3_000_000
+// A route photo kept with an entry is shrunk further first (about 1200 px).
+export const MAX_PHOTO_CHARS = 1_500_000

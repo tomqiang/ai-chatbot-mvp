@@ -5,7 +5,7 @@ import { SPORTS, MAX_INPUT_CHARS, type Sport } from '../lib/constants'
 import { addDays, formatDay, localDay, relativeDayName } from '../lib/dates'
 import type { RecordMap } from '../lib/records'
 import type { Draft, Entry } from '../lib/schema'
-import { ApiError, api, draftBody, shrinkImage } from './client'
+import { ApiError, api, draftBody, shrinkForStorage, shrinkImage } from './client'
 import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
 import { EntryItem } from './EntryItem'
 import { useSettings } from './SettingsContext'
@@ -19,6 +19,7 @@ interface Pending {
   raw: string
   source: Entry['source']
   unparsed: string | null
+  image: string | null // the picture that was read, kept for a climbing entry
 }
 
 export function LogPage() {
@@ -77,7 +78,7 @@ export function LogPage() {
       if (res.drafts.length === 0) {
         setError({ message: res.unparsed ? `没看出是哪项运动：“${res.unparsed.slice(0, 60)}”。换个说法，或者手动填。` : '没看出记录了什么，可以换个说法，或者手动填。', manual: true })
       } else {
-        setPending({ drafts: res.drafts, date: addDays(localDay(), res.dayOffset), raw: raw || '[截图]', source: image ? 'image' : 'text', unparsed: res.unparsed })
+        setPending({ drafts: res.drafts, date: addDays(localDay(), res.dayOffset), raw: raw || '[截图]', source: image ? 'image' : 'text', unparsed: res.unparsed, image })
         setText('')
         setImage(null)
       }
@@ -93,7 +94,7 @@ export function LogPage() {
     setPending((p) =>
       p
         ? { ...p, drafts: [...p.drafts, emptyDraft(sport, settings)] }
-        : { drafts: [emptyDraft(sport, settings)], date: localDay(), raw: text.trim(), source: 'manual', unparsed: null }
+        : { drafts: [emptyDraft(sport, settings)], date: localDay(), raw: text.trim(), source: 'manual', unparsed: null, image: null }
     )
   }
 
@@ -109,14 +110,18 @@ export function LogPage() {
         if (d.unknownExercise && typeof d.resolution === 'object') aliases.push({ alias: d.unknownExercise, to: d.resolution.aliasOf })
         else newExercises.push(d.gym.exercise.trim())
       }
-      const { entries: saved, records: hits } = await api.save({
+      const keepPhoto = pending.image !== null && pending.drafts.some((d) => d.sport === 'climb')
+      const photo = keepPhoto && pending.image ? await shrinkForStorage(pending.image).catch(() => null) : null
+      const { entries: saved, records: hits, photoError } = await api.save({
         date: pending.date,
         raw: pending.raw,
         source: pending.source,
         entries: pending.drafts.map(draftBody),
         newExercises,
         aliases,
+        photo,
       })
+      if (photoError) setError({ message: photoError, manual: false })
       if (pending.date === today) {
         setEntries((old) => [...(old ?? []), ...saved])
         setRecords((old) => ({ ...old, ...(hits ?? {}) }))
@@ -208,6 +213,7 @@ export function LogPage() {
             />
           ))}
           {pending.unparsed && <p className={s.hint}>没用上的部分：“{pending.unparsed}”</p>}
+          {pending.image && pending.drafts.some((d) => d.sport === 'climb') && <p className={s.hint}>这张照片会和抱石记录一起保存。</p>}
           {problems.length > 0 && <p className={s.warn}>{problems.join('；')}</p>}
           {problems.length === 0 && empties > 0 && <p className={s.warn}>标黄的地方还空着，可以补上，也可以直接保存。</p>}
           <div className={s.actions}>

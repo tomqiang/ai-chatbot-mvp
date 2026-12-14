@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ANGLES, CLUBS, GRADES } from './constants'
+import { ANGLES, CLUBS, GRADES, MAX_PHOTO_CHARS } from './constants'
 
 // The saved shapes. Every number may be empty: the AI leaves out what you
 // didn't say, and the card asks you to fill it in.
@@ -77,6 +77,8 @@ export type Entry = EntryBody & {
   updatedAt?: string
   raw: string // what was typed, kept so it can be read again later
   source: 'text' | 'image' | 'manual'
+  // a bouldering route photo, kept in the private Blob store
+  photo?: { url: string; pathname: string } | null
 }
 
 export const SaveRequest = z.object({
@@ -88,6 +90,13 @@ export const SaveRequest = z.object({
   // should count as an existing one from now on.
   newExercises: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
   aliases: z.array(z.object({ alias: z.string().trim().min(1).max(60), to: z.string().trim().min(1).max(60) })).max(20).default([]),
+  // a route photo to keep with the first climbing entry, as a JPEG data URL
+  photo: z
+    .string()
+    .max(MAX_PHOTO_CHARS)
+    .regex(/^data:image\/jpeg;base64,/)
+    .nullable()
+    .optional(),
 })
 export type SaveRequest = z.infer<typeof SaveRequest>
 

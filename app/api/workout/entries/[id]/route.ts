@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
 import { withUser } from '@/features/workout/lib/api'
+import { deletePhoto } from '@/features/workout/lib/photos'
 import { findRecords } from '@/features/workout/lib/records'
 import { UpdateRequest } from '@/features/workout/lib/schema'
-import { deleteEntry, getSettings, listUpTo, updateEntry } from '@/features/workout/lib/storage'
+import { deleteEntry, getEntry, getSettings, listUpTo, updateEntry } from '@/features/workout/lib/storage'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,7 +19,9 @@ export async function PUT(request: Request, { params }: { params: { id: string }
 
 export async function DELETE(_request: Request, { params }: { params: { id: string } }) {
   return withUser(async (user) => {
+    const entry = await getEntry(user, params.id)
     await deleteEntry(user, params.id)
+    if (entry?.photo) await deletePhoto(entry.photo)
     return NextResponse.json({ ok: true })
   })
 }

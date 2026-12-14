@@ -98,11 +98,23 @@ export async function addEntries(
   date: string,
   raw: string,
   source: Entry['source'],
-  bodies: EntryBody[]
+  bodies: EntryBody[],
+  photo: Entry['photo'] = null
 ): Promise<Entry[]> {
   const c = await redis()
   const now = new Date().toISOString()
-  const entries: Entry[] = bodies.map((body) => ({ ...body, id: randomUUID(), date, createdAt: now, raw, source }))
+  // the photo goes with the first climbing entry only, so deleting that entry
+  // can delete the photo too
+  const photoAt = photo ? bodies.findIndex((b) => b.sport === 'climb') : -1
+  const entries: Entry[] = bodies.map((body, i) => ({
+    ...body,
+    id: randomUUID(),
+    date,
+    createdAt: now,
+    raw,
+    source,
+    ...(i === photoAt ? { photo } : {}),
+  }))
   const multi = c.multi()
   for (const entry of entries) {
     multi.set(k.entry(user, entry.id), JSON.stringify(entry))
@@ -128,6 +140,7 @@ export async function updateEntry(user: string, id: string, date: string, body: 
     updatedAt: new Date().toISOString(),
     raw: old.raw,
     source: old.source,
+    ...(old.photo ? { photo: old.photo } : {}),
   }
   const c = await redis()
   await c

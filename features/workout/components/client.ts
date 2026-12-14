@@ -35,7 +35,7 @@ export const api = {
   parse: (text: string, image: string | null) =>
     call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, image }) }),
   list: (from: string, to: string) => call<{ entries: Entry[]; older: string | null; records: RecordMap }>(`/api/workout/entries?from=${from}&to=${to}`),
-  save: (body: SaveRequest) => call<{ entries: Entry[]; records: RecordMap }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
+  save: (body: SaveRequest) => call<{ entries: Entry[]; records: RecordMap; photoError?: string | null }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, date: string, entry: EntryBody) =>
     call<{ entry: Entry; records: RecordHit[] }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ date, entry }) }),
   remove: (id: string) => call<{ ok: true }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -70,23 +70,32 @@ export function entryToDraft(entry: Entry): Draft {
 export async function shrinkImage(file: File, maxSide = 1600): Promise<string> {
   const url = URL.createObjectURL(file)
   try {
-    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-      const el = new Image()
-      el.onload = () => resolve(el)
-      el.onerror = () => reject(new Error('这张图片打不开，换一张试试。'))
-      el.src = url
-    })
-    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
-    const canvas = document.createElement('canvas')
-    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
-    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
-    const ctx = canvas.getContext('2d')
-    if (!ctx) throw new Error('浏览器不支持处理图片。')
-    ctx.fillStyle = '#fff'
-    ctx.fillRect(0, 0, canvas.width, canvas.height)
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-    return canvas.toDataURL('image/jpeg', 0.85)
+    return await shrinkFrom(url, maxSide, 0.85)
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+// A smaller copy of an already-shrunk picture, for keeping with an entry.
+export function shrinkForStorage(dataUrl: string): Promise<string> {
+  return shrinkFrom(dataUrl, 1200, 0.8)
+}
+
+async function shrinkFrom(src: string, maxSide: number, quality: number): Promise<string> {
+  const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+    const el = new Image()
+    el.onload = () => resolve(el)
+    el.onerror = () => reject(new Error('这张图片打不开，换一张试试。'))
+    el.src = src
+  })
+  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) throw new Error('浏览器不支持处理图片。')
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, canvas.width, canvas.height)
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return canvas.toDataURL('image/jpeg', quality)
 }

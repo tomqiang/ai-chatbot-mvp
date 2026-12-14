@@ -32,6 +32,7 @@ export function EntryItem({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [showRaw, setShowRaw] = useState(false)
+  const [bigPhoto, setBigPhoto] = useState(false)
 
   if (editing) {
     const problems = draftProblems(editing)
@@ -116,6 +117,12 @@ export function EntryItem({
         </span>
       </div>
       <EntryView entry={entry} settings={settings} />
+      {entry.photo && (
+        <button type="button" className={`${s.photoBtn} ${bigPhoto ? s.photoBig : ''}`} onClick={() => setBigPhoto(!bigPhoto)} aria-label={bigPhoto ? '缩小照片' : '放大照片'}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`/api/workout/photo/${encodeURIComponent(entry.id)}`} alt="路线照片" loading="lazy" />
+        </button>
+      )}
       {records && records.length > 0 && <RecordLine records={records} />}
       {entry.note && <p className={s.noteText}>{entry.note}</p>}
       {entry.raw && (
