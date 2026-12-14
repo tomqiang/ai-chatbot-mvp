@@ -1,0 +1,137 @@
+{
+  "about": "AI 解析的标准答案。数字按默认设置（磅、码、mph）写，也就是换算之后保存的值。只检查写出来的字段；写 null 的字段要求 AI 也是空，用来查它有没有编数字。",
+  "cases": [
+    {
+      "id": "gym-sets-cn",
+      "input": "卧推 135磅 5组5个",
+      "expect": { "dayOffset": 0, "entries": [{ "sport": "gym", "exercise": "卧推", "sets": [{ "reps": 5, "weight": 135 }, { "reps": 5, "weight": 135 }, { "reps": 5, "weight": 135 }, { "reps": 5, "weight": 135 }, { "reps": 5, "weight": 135 }] }] }
+    },
+    {
+      "id": "gym-kg-convert",
+      "input": "深蹲 60kg 3x8",
+      "expect": { "entries": [{ "sport": "gym", "exercise": "深蹲", "sets": [{ "reps": 8, "weight": 132.3 }, { "reps": 8, "weight": 132.3 }, { "reps": 8, "weight": 132.3 }] }] }
+    },
+    {
+      "id": "gym-different-reps",
+      "input": "硬拉 225 lb: 5, 5, 3",
+      "expect": { "entries": [{ "sport": "gym", "exercise": "硬拉", "sets": [{ "reps": 5, "weight": 225 }, { "reps": 5, "weight": 225 }, { "reps": 3, "weight": 225 }] }] }
+    },
+    {
+      "id": "gym-bodyweight",
+      "input": "引体向上 3组 每组10个",
+      "expect": { "entries": [{ "sport": "gym", "exercise": "引体向上", "sets": [{ "reps": 10, "weight": null }, { "reps": 10, "weight": null }, { "reps": 10, "weight": null }] }] }
+    },
+    {
+      "id": "gym-english-pyramid",
+      "input": "bench 185 x 5, 195 x 3, 205 x 1",
+      "expect": { "entries": [{ "sport": "gym", "exercise": "卧推", "sets": [{ "reps": 5, "weight": 185 }, { "reps": 3, "weight": 195 }, { "reps": 1, "weight": 205 }] }] }
+    },
+    {
+      "id": "gym-yesterday",
+      "input": "昨天练了推举 95磅 4组6个",
+      "expect": { "dayOffset": -1, "entries": [{ "sport": "gym", "exercise": "推举", "sets": [{ "reps": 6, "weight": 95 }, { "reps": 6, "weight": 95 }, { "reps": 6, "weight": 95 }, { "reps": 6, "weight": 95 }] }] }
+    },
+    {
+      "id": "gym-unknown-exercise",
+      "input": "保加利亚分腿蹲 3组 每组10个 拿30磅哑铃",
+      "expect": { "entries": [{ "sport": "gym", "exercise": "保加利亚分腿蹲", "unknown": true, "sets": [{ "reps": 10, "weight": 30 }, { "reps": 10, "weight": 30 }, { "reps": 10, "weight": 30 }] }] }
+    },
+    {
+      "id": "gym-two-exercises-alias",
+      "input": "卧推 135 3x10；划船 115 3x10",
+      "expect": { "entries": [
+        { "sport": "gym", "exercise": "卧推", "sets": [{ "reps": 10, "weight": 135 }, { "reps": 10, "weight": 135 }, { "reps": 10, "weight": 135 }] },
+        { "sport": "gym", "exercise": "杠铃划船", "sets": [{ "reps": 10, "weight": 115 }, { "reps": 10, "weight": 115 }, { "reps": 10, "weight": 115 }] }
+      ] }
+    },
+    {
+      "id": "gym-no-numbers",
+      "input": "今天做了深蹲",
+      "expect": { "entries": [{ "sport": "gym", "exercise": "深蹲", "sets": [{ "reps": null, "weight": null }] }] }
+    },
+    {
+      "id": "golf-carry-list",
+      "input": "7号铁 打了 5 球 carry 150 148 155 152 149",
+      "expect": { "entries": [{ "sport": "golf", "mode": "range", "club": "7号铁", "shots": [
+        { "carry": 150, "total": null, "ballSpeed": null },
+        { "carry": 148, "total": null, "ballSpeed": null },
+        { "carry": 155, "total": null, "ballSpeed": null },
+        { "carry": 152, "total": null, "ballSpeed": null },
+        { "carry": 149, "total": null, "ballSpeed": null }
+      ] }] }
+    },
+    {
+      "id": "golf-driver-english",
+      "input": "driver carry 230, 240, 225",
+      "expect": { "entries": [{ "sport": "golf", "mode": "range", "club": "1号木", "shots": [{ "carry": 230 }, { "carry": 240 }, { "carry": 225 }] }] }
+    },
+    {
+      "id": "golf-meters-convert",
+      "input": "7铁 carry 140米 135米",
+      "expect": { "entries": [{ "sport": "golf", "mode": "range", "club": "7号铁", "shots": [{ "carry": 153.1 }, { "carry": 147.6 }] }] }
+    },
+    {
+      "id": "golf-no-club",
+      "input": "练习场打了三球 carry 120 125 118",
+      "expect": { "entries": [{ "sport": "golf", "mode": "range", "club": null, "shots": [{ "carry": 120 }, { "carry": 125 }, { "carry": 118 }] }] }
+    },
+    {
+      "id": "golf-wedge-full-data",
+      "input": "56度 carry 85 球速 70 发射角 30 转速 8500",
+      "expect": { "entries": [{ "sport": "golf", "mode": "range", "club": "S杆", "shots": [{ "carry": 85, "ballSpeed": 70, "launch": 30, "spin": 8500, "total": null, "offline": null }] }] }
+    },
+    {
+      "id": "golf-kmh-convert",
+      "input": "7号铁 carry 150 球速 190 km/h",
+      "expect": { "entries": [{ "sport": "golf", "mode": "range", "club": "7号铁", "shots": [{ "carry": 150, "ballSpeed": 118.1 }] }] }
+    },
+    {
+      "id": "golf-round-18",
+      "input": "今天下场 18 洞 打了 92 杆，在 Pebble Creek",
+      "expect": { "entries": [{ "sport": "golf", "mode": "round", "score": 92, "holes": 18, "course": "Pebble Creek" }] }
+    },
+    {
+      "id": "golf-round-9",
+      "input": "9洞 45杆",
+      "expect": { "entries": [{ "sport": "golf", "mode": "round", "score": 45, "holes": 9, "course": null }] }
+    },
+    {
+      "id": "climb-cn",
+      "input": "抱石 V3 两次完成，V4 五次没上去，V5 仰角 flash",
+      "expect": { "entries": [{ "sport": "climb", "problems": [
+        { "grade": "V3", "attempts": 2, "sent": true, "angle": null },
+        { "grade": "V4", "attempts": 5, "sent": false, "angle": null },
+        { "grade": "V5", "attempts": 1, "sent": true, "angle": "overhang" }
+      ] }] }
+    },
+    {
+      "id": "climb-english",
+      "input": "sent a V2 slab first try and a V4 on the overhang after 3 tries",
+      "expect": { "entries": [{ "sport": "climb", "problems": [
+        { "grade": "V2", "attempts": 1, "sent": true, "angle": "slab" },
+        { "grade": "V4", "attempts": 3, "sent": true, "angle": "overhang" }
+      ] }] }
+    },
+    {
+      "id": "climb-two-days-ago",
+      "input": "前天抱石 V1 V2 都完成了",
+      "expect": { "dayOffset": -2, "entries": [{ "sport": "climb", "problems": [
+        { "grade": "V1", "attempts": null, "sent": true },
+        { "grade": "V2", "attempts": null, "sent": true }
+      ] }] }
+    },
+    {
+      "id": "not-workout",
+      "input": "今天好累，晚上吃了火锅",
+      "expect": { "unparsed": true, "entries": [] }
+    },
+    {
+      "id": "mixed-gym-golf",
+      "input": "上午卧推 155 5x5，下午去 Topgolf 7号铁 carry 145 150",
+      "expect": { "entries": [
+        { "sport": "gym", "exercise": "卧推", "sets": [{ "reps": 5, "weight": 155 }, { "reps": 5, "weight": 155 }, { "reps": 5, "weight": 155 }, { "reps": 5, "weight": 155 }, { "reps": 5, "weight": 155 }] },
+        { "sport": "golf", "mode": "range", "club": "7号铁", "shots": [{ "carry": 145 }, { "carry": 150 }] }
+      ] }
+    }
+  ]
+}

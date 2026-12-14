@@ -36,3 +36,7 @@ next-env.d.ts
 # story data (local persistence)
 /data
 data/
+
+# workout parse eval: your own pictures and cases, and run results
+/evals/workout-parse/local/
+/evals/workout-parse/results/

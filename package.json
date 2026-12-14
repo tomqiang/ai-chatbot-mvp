@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "next lint",
+    "eval:workout": "npx tsx evals/workout-parse/run.ts"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",

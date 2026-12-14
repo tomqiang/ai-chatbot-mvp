@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
+    title: '健身记录解析加了 eval',
+    kind: '改进',
+    items: [
+      '新增 22 条标准样例（健身、高尔夫、抱石、非训练内容），用 npm run eval:workout 检查 AI 读记录读得对不对，网站功能没有变化。',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: '健身记录改用 Responses API',
     kind: '改进',
     items: [
