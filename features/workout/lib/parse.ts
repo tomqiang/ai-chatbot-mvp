@@ -1,0 +1,237 @@
+import { z } from 'zod'
+import { getOpenAI } from '@/features/story/llm/client'
+import { ANGLES, CLUB_HINTS, CLUBS, GRADES } from './constants'
+import { convertDistance, convertWeight, round } from './units'
+import { matchExercise } from './storage'
+import type { Draft, Settings } from './schema'
+
+// Turns what the user typed (or a launch monitor screenshot) into draft cards.
+// The AI only fills in fixed fields; it never invents numbers, and all unit
+// conversion and maths happens here in code.
+
+export const WORKOUT_MODEL = process.env.WORKOUT_MODEL?.trim() || 'gpt-6-luna'
+
+const n = { type: ['number', 'null'] }
+const s = { type: ['string', 'null'] }
+
+// Flat shape for Structured Outputs (strict mode needs every field listed).
+const JSON_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['entries', 'dayOffset', 'unparsed'],
+  properties: {
+    dayOffset: { type: 'integer', description: '0 = today. -1 if the user says yesterday, -2 for the day before, etc.' },
+    unparsed: { ...s, description: 'Any part of the input that is not a workout and was not used, else null.' },
+    entries: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['sport', 'exercise', 'exerciseKnown', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'score', 'holes', 'course', 'problems', 'note'],
+        properties: {
+          sport: { type: 'string', enum: ['gym', 'golf', 'climb'] },
+          exercise: { ...s, description: 'gym only: the matching name from the exercise list, or the name as the user wrote it if none matches' },
+          exerciseKnown: { type: 'boolean', description: 'gym only: true if exercise is taken from the list' },
+          sets: {
+            type: 'array',
+            description: 'gym only: one item per set. "3 sets of 8 at 185" = three items.',
+            items: { type: 'object', additionalProperties: false, required: ['reps', 'weight'], properties: { reps: n, weight: n } },
+          },
+          weightUnit: { type: ['string', 'null'], enum: ['lb', 'kg', null], description: 'the unit the user or picture used for weight, null if not stated' },
+          golfMode: { type: ['string', 'null'], enum: ['range', 'round', null], description: 'range = practice shots with one club; round = a played round' },
+          club: { type: ['string', 'null'], enum: [...CLUBS, null] },
+          shots: {
+            type: 'array',
+            description: 'golf range only: one item per shot, read exactly as shown',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['carry', 'total', 'ballSpeed', 'launch', 'spin', 'offline'],
+              properties: {
+                carry: n,
+                total: n,
+                ballSpeed: n,
+                launch: { ...n, description: 'launch angle in degrees' },
+                spin: { ...n, description: 'total/back spin in rpm' },
+                offline: { ...n, description: 'side distance: left negative, right positive' },
+              },
+            },
+          },
+          distanceUnit: { type: ['string', 'null'], enum: ['yd', 'm', null] },
+          speedUnit: { type: ['string', 'null'], enum: ['mph', 'kmh', 'ms', null] },
+          score: { ...n, description: 'golf round only: total strokes' },
+          holes: { type: ['integer', 'null'], enum: [9, 18, null] },
+          course: s,
+          problems: {
+            type: 'array',
+            description: 'climb only: one item per boulder problem',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              required: ['grade', 'attempts', 'sent', 'angle'],
+              properties: {
+                grade: { type: ['string', 'null'], enum: [...GRADES, null] },
+                attempts: n,
+                sent: { type: ['boolean', 'null'], description: 'true if topped/sent/flashed, false if not, null if not said' },
+                angle: { type: ['string', 'null'], enum: [...ANGLES, null] },
+              },
+            },
+          },
+          note: { ...s, description: 'short note the user added (feeling, pain, technique), else null' },
+        },
+      },
+    },
+  },
+}
+
+const AiShot = z.object({ carry: z.number().nullable(), total: z.number().nullable(), ballSpeed: z.number().nullable(), launch: z.number().nullable(), spin: z.number().nullable(), offline: z.number().nullable() })
+const AiEntry = z.object({
+  sport: z.enum(['gym', 'golf', 'climb']),
+  exercise: z.string().nullable(),
+  exerciseKnown: z.boolean(),
+  sets: z.array(z.object({ reps: z.number().nullable(), weight: z.number().nullable() })),
+  weightUnit: z.enum(['lb', 'kg']).nullable(),
+  golfMode: z.enum(['range', 'round']).nullable(),
+  club: z.enum(CLUBS).nullable(),
+  shots: z.array(AiShot),
+  distanceUnit: z.enum(['yd', 'm']).nullable(),
+  speedUnit: z.enum(['mph', 'kmh', 'ms']).nullable(),
+  score: z.number().nullable(),
+  holes: z.union([z.literal(9), z.literal(18)]).nullable(),
+  course: z.string().nullable(),
+  problems: z.array(z.object({ grade: z.enum(GRADES).nullable(), attempts: z.number().nullable(), sent: z.boolean().nullable(), angle: z.enum(ANGLES).nullable() })),
+  note: z.string().nullable(),
+})
+const AiResult = z.object({ entries: z.array(AiEntry).max(20), dayOffset: z.number().int(), unparsed: z.string().nullable() })
+
+function systemPrompt(settings: Settings): string {
+  const list = settings.exercises.map((ex) => (ex.aliases.length ? `${ex.name} (${ex.aliases.join(', ')})` : ex.name)).join('; ')
+  return [
+    'You turn a person\'s workout log (Chinese or English text, or a screenshot from a golf launch monitor) into structured data.',
+    'Rules:',
+    '1. Only record what is written or shown. Never guess or fill in a number that is missing: use null. Do not do any unit conversion; copy numbers as given and report the unit in the unit fields.',
+    '2. Sports: gym (strength training), golf (range practice with one club per entry, or a played round), climb (bouldering).',
+    '3. Gym: one entry per exercise. Expand "3组 8个 185磅" into three sets of {reps 8, weight 185}. If sets have different numbers, list each. If weight is not given (or it is bodyweight), weight = null. If the number of sets is not given, make one set.',
+    `4. Gym exercise names must come from this list when they mean the same movement (match names and aliases, Chinese or English): ${list}. Then exerciseKnown = true. If nothing matches, write the name as the user did and exerciseKnown = false.`,
+    `5. Golf clubs must be one of: ${CLUBS.join(', ')}. Hints: ${CLUB_HINTS}. A screenshot with a table of shots = golfMode "range", one item in shots per row/shot. Skip average/summary rows. If the screenshot shows several clubs, make one entry per club.`,
+    '6. Climbing: one entry for the session, one item in problems per problem. Grades use the V scale (VB, V0...V17). "flash" = sent with attempts 1. Wall angles: slab 斜板, vertical 垂直, overhang 仰角/外倾, roof 屋檐.',
+    '7. For fields that do not belong to the entry\'s sport use null or an empty list; exerciseKnown = false when not gym.',
+    '8. If the input has nothing about a workout, return an empty entries list and put the text in unparsed.',
+  ].join('\n')
+}
+
+export class ParseError extends Error {}
+
+async function callModel(settings: Settings, text: string, image: string | null): Promise<z.infer<typeof AiResult>> {
+  const content: Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'auto' } }> = []
+  content.push({ type: 'text', text: text.trim() || '(no text; read the picture)' })
+  if (image) content.push({ type: 'image_url', image_url: { url: image, detail: 'auto' } })
+
+  const completion = await getOpenAI().chat.completions.create({
+    model: WORKOUT_MODEL,
+    reasoning_effort: 'low',
+    max_completion_tokens: 6000,
+    messages: [
+      { role: 'system', content: systemPrompt(settings) },
+      { role: 'user', content },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: { name: 'workout_log', strict: true, schema: JSON_SCHEMA as Record<string, unknown> },
+    },
+  })
+  const choice = completion.choices[0]
+  if (choice?.finish_reason === 'length') throw new ParseError('输出被截断')
+  const raw = choice?.message?.content
+  if (!raw) throw new ParseError('AI 没有返回内容')
+  return AiResult.parse(JSON.parse(raw))
+}
+
+const KMH_PER_MPH = 1.609344
+const MS_PER_MPH = 0.44704
+
+function speedToMph(value: number | null, unit: 'mph' | 'kmh' | 'ms' | null): number | null {
+  if (value === null) return null
+  if (unit === 'kmh') return round(value / KMH_PER_MPH)
+  if (unit === 'ms') return round(value / MS_PER_MPH)
+  return value
+}
+
+function toDrafts(result: z.infer<typeof AiResult>, settings: Settings): Draft[] {
+  const drafts: Draft[] = []
+  result.entries.forEach((e, i) => {
+    const key = `d${Date.now()}-${i}`
+    const note = e.note?.trim() || null
+    if (e.sport === 'gym') {
+      const raw = e.exercise?.trim() || ''
+      const known = raw ? matchExercise(settings.exercises, raw) : null
+      const from = e.weightUnit ?? settings.weightUnit
+      drafts.push({
+        key,
+        sport: 'gym',
+        note,
+        gym: {
+          exercise: known?.name ?? raw ?? '',
+          weightUnit: settings.weightUnit,
+          sets: e.sets.map((set) => ({
+            reps: set.reps,
+            weight: set.weight === null ? null : round(convertWeight(set.weight, from, settings.weightUnit)),
+          })),
+        },
+        unknownExercise: known || !raw ? null : raw,
+      })
+    } else if (e.sport === 'golf') {
+      const isRound = e.golfMode === 'round' || (e.golfMode === null && e.score !== null && e.shots.length === 0)
+      if (isRound) {
+        drafts.push({ key, sport: 'golf', note, golf: { mode: 'round', score: e.score, holes: e.holes, course: e.course?.trim() || null } })
+      } else {
+        const from = e.distanceUnit ?? settings.distanceUnit
+        const d = (v: number | null) => (v === null ? null : round(convertDistance(v, from, settings.distanceUnit)))
+        drafts.push({
+          key,
+          sport: 'golf',
+          note,
+          golf: {
+            mode: 'range',
+            club: e.club ?? '7号铁',
+            distanceUnit: settings.distanceUnit,
+            shots: e.shots.map((shot) => ({
+              carry: d(shot.carry),
+              total: d(shot.total),
+              ballSpeed: speedToMph(shot.ballSpeed, e.speedUnit),
+              launch: shot.launch,
+              spin: shot.spin,
+              offline: d(shot.offline),
+            })),
+          },
+          // the club was not stated: the card asks for it
+          clubMissing: e.club === null,
+        })
+      }
+    } else {
+      drafts.push({ key, sport: 'climb', note, climb: { problems: e.problems } })
+    }
+  })
+  return drafts
+}
+
+export async function parseWorkout(
+  settings: Settings,
+  text: string,
+  image: string | null
+): Promise<{ drafts: Draft[]; dayOffset: number; unparsed: string | null }> {
+  let lastError: unknown
+  // Try twice: a second answer usually fixes a malformed first one.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await callModel(settings, text, image)
+      const dayOffset = Math.max(-30, Math.min(0, result.dayOffset))
+      return { drafts: toDrafts(result, settings), dayOffset, unparsed: result.unparsed?.trim() || null }
+    } catch (error) {
+      lastError = error
+      // Problems on OpenAI's side (bad key, model name, network) won't fix themselves.
+      if (!(error instanceof ParseError) && !(error instanceof z.ZodError) && !(error instanceof SyntaxError)) break
+    }
+  }
+  throw lastError
+}

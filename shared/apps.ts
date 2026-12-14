@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout'
 
 export interface AppInfo {
   id: AppId
@@ -48,6 +48,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/playground',
     gradient: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%)',
     accent: 'rgba(224, 154, 18, 0.9)',
+  },
+  {
+    id: 'workout',
+    name: '健身记录',
+    shortName: '健身记录',
+    desc: '随手写下今天练了什么，或者传一张测距仪截图，AI 整理成卡片。健身、高尔夫、抱石的进步都画成折线图。',
+    href: '/apps/workout',
+    gradient: 'linear-gradient(135deg, #f97316 0%, #14b8a6 100%)',
+    accent: 'rgba(240, 130, 60, 0.9)',
   },
 ]
 

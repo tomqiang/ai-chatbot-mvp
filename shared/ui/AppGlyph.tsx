@@ -27,6 +27,14 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M10.3 2.5h3.4L12 5.2Z" fill="currentColor" stroke="none" />
     </>
   ),
+  workout: (
+    <>
+      <path d="M6.5 8v8M17.5 8v8" />
+      <path d="M4 10v4M20 10v4" />
+      <path d="M6.5 12h11" />
+      <path d="M13.5 4.5l1.2 1.2 2.3-2.3" strokeOpacity="0.8" />
+    </>
+  ),
   playground: (
     <>
       <path d="M4 10.5 12 4l8 6.5" />

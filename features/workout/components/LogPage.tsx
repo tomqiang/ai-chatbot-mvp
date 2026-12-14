@@ -1,0 +1,294 @@
+'use client'
+
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { SPORTS, MAX_INPUT_CHARS, type Sport } from '../lib/constants'
+import { addDays, formatDay, localDay, relativeDayName } from '../lib/dates'
+import type { Draft, Entry } from '../lib/schema'
+import { ApiError, api, draftBody, shrinkImage } from './client'
+import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
+import { EntryItem } from './EntryItem'
+import { useSettings } from './SettingsContext'
+import { CameraIcon, SendIcon } from './icons'
+import s from './workout.module.css'
+
+interface Pending {
+  drafts: Draft[]
+  date: string
+  raw: string
+  source: Entry['source']
+  unparsed: string | null
+}
+
+export function LogPage() {
+  const { settings } = useSettings()
+  const [today, setToday] = useState(() => localDay())
+  const [entries, setEntries] = useState<Entry[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [text, setText] = useState('')
+  const [image, setImage] = useState<string | null>(null)
+  const [parsing, setParsing] = useState(false)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [error, setError] = useState<{ message: string; manual: boolean } | null>(null)
+  const [saving, setSaving] = useState(false)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const inputRef = useRef<HTMLTextAreaElement>(null)
+  const pendingRef = useRef<HTMLDivElement>(null)
+
+  const load = useCallback(async () => {
+    const day = localDay()
+    setToday(day)
+    try {
+      const { entries } = await api.list(day, day)
+      setEntries(entries)
+      setLoadError(null)
+    } catch (e) {
+      setLoadError(e instanceof Error ? e.message : String(e))
+      setEntries((old) => old ?? [])
+    }
+  }, [])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  // grow the text box with its content, up to a few lines
+  useEffect(() => {
+    const el = inputRef.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`
+  }, [text])
+
+  useEffect(() => {
+    if (pending) pendingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+  }, [pending])
+
+  const submit = async () => {
+    if (parsing || (!text.trim() && !image)) return
+    setParsing(true)
+    setError(null)
+    const raw = text.trim()
+    try {
+      const res = await api.parse(raw, image)
+      if (res.drafts.length === 0) {
+        setError({ message: res.unparsed ? `没看出是哪项运动：“${res.unparsed.slice(0, 60)}”。换个说法，或者手动填。` : '没看出记录了什么，可以换个说法，或者手动填。', manual: true })
+      } else {
+        setPending({ drafts: res.drafts, date: addDays(localDay(), res.dayOffset), raw: raw || '[截图]', source: image ? 'image' : 'text', unparsed: res.unparsed })
+        setText('')
+        setImage(null)
+      }
+    } catch (e) {
+      setError({ message: e instanceof Error ? e.message : String(e), manual: e instanceof ApiError ? e.manual : false })
+    } finally {
+      setParsing(false)
+    }
+  }
+
+  const addManual = (sport: Sport) => {
+    setError(null)
+    setPending((p) =>
+      p
+        ? { ...p, drafts: [...p.drafts, emptyDraft(sport, settings)] }
+        : { drafts: [emptyDraft(sport, settings)], date: localDay(), raw: text.trim(), source: 'manual', unparsed: null }
+    )
+  }
+
+  const saveAll = async () => {
+    if (!pending || saving) return
+    setSaving(true)
+    setError(null)
+    try {
+      const newExercises: string[] = []
+      const aliases: { alias: string; to: string }[] = []
+      for (const d of pending.drafts) {
+        if (d.sport !== 'gym') continue
+        if (d.unknownExercise && typeof d.resolution === 'object') aliases.push({ alias: d.unknownExercise, to: d.resolution.aliasOf })
+        else newExercises.push(d.gym.exercise.trim())
+      }
+      const { entries: saved } = await api.save({
+        date: pending.date,
+        raw: pending.raw,
+        source: pending.source,
+        entries: pending.drafts.map(draftBody),
+        newExercises,
+        aliases,
+      })
+      if (pending.date === today) setEntries((old) => [...(old ?? []), ...saved])
+      setPending(null)
+    } catch (e) {
+      setError({ message: e instanceof Error ? e.message : String(e), manual: false })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const problems = pending ? pending.drafts.flatMap(draftProblems) : []
+  const empties = pending ? pending.drafts.reduce((n, d) => n + countEmpty(d), 0) : 0
+
+  return (
+    <div className={s.logPage}>
+      <div className={s.pageHead}>
+        <h1 className={s.h1}>今天</h1>
+        <p className={s.sub}>
+          {formatDay(today)}
+          {entries && entries.length > 0 ? ` · ${entries.length} 条记录` : ''}
+        </p>
+      </div>
+
+      {loadError && <p className={s.err}>今天的记录没读出来：{loadError}</p>}
+
+      <div className={s.list}>
+        {entries === null && <div className={s.skeleton} />}
+        {entries?.length === 0 && !pending && (
+          <div className={s.empty}>
+            <p>今天还没有记录。</p>
+            <p className={s.muted}>
+              在下面直接打字，比如“深蹲 3 组 185 磅 每组 8 个”“7 铁打了 20 球”“抱石 V4 完成 两条 V5 没上去”，或者传一张测距仪截图。
+            </p>
+          </div>
+        )}
+        {entries?.map((entry) => (
+          <EntryItem
+            key={entry.id}
+            entry={entry}
+            settings={settings}
+            onSaved={(saved) =>
+              setEntries((old) => (old ?? []).flatMap((x) => (x.id === saved.id ? (saved.date === today ? [saved] : []) : [x])))
+            }
+            onDeleted={(id) => setEntries((old) => (old ?? []).filter((x) => x.id !== id))}
+          />
+        ))}
+      </div>
+
+      {pending && (
+        <div ref={pendingRef} className={s.pending}>
+          <div className={s.pendingHead}>
+            <span className={s.aiNote}>{pending.source === 'manual' ? '手动填写' : 'AI 整理好了，确认一下'}</span>
+            <label className={s.dateLabel}>
+              记在
+              <input
+                type="date"
+                className={s.date}
+                value={pending.date}
+                max={localDay()}
+                onChange={(e) => e.target.value && setPending({ ...pending, date: e.target.value })}
+              />
+              <span className={s.muted}>{relativeDayName(pending.date, today) === formatDay(pending.date) ? '' : relativeDayName(pending.date, today)}</span>
+            </label>
+          </div>
+          {pending.drafts.map((draft, i) => (
+            <DraftEditor
+              key={draft.key}
+              draft={draft}
+              settings={settings}
+              onChange={(next) => setPending({ ...pending, drafts: pending.drafts.map((d, j) => (j === i ? next : d)) })}
+              header={
+                <button
+                  type="button"
+                  className={s.edit}
+                  onClick={() => {
+                    const drafts = pending.drafts.filter((_, j) => j !== i)
+                    setPending(drafts.length ? { ...pending, drafts } : null)
+                  }}
+                >
+                  去掉
+                </button>
+              }
+            />
+          ))}
+          {pending.unparsed && <p className={s.hint}>没用上的部分：“{pending.unparsed}”</p>}
+          {problems.length > 0 && <p className={s.warn}>{problems.join('；')}</p>}
+          {problems.length === 0 && empties > 0 && <p className={s.warn}>标黄的地方还空着，可以补上，也可以直接保存。</p>}
+          <div className={s.actions}>
+            <button type="button" className={s.primary} disabled={saving || problems.length > 0} onClick={saveAll}>
+              {saving ? '保存中…' : pending.drafts.length > 1 ? `确认保存 ${pending.drafts.length} 条` : '确认保存'}
+            </button>
+            <button type="button" className={s.ghost} onClick={() => addManual('gym')} disabled={saving}>
+              再加一条
+            </button>
+            <button type="button" className={s.ghost} onClick={() => setPending(null)} disabled={saving}>
+              放弃
+            </button>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className={s.errBox}>
+          <p>{error.message}</p>
+          {(error.manual || !pending) && (
+            <div className={s.manualPick}>
+              <span className={s.muted}>手动填：</span>
+              {SPORTS.map((sp) => (
+                <button key={sp.id} type="button" className={s.ghost} onClick={() => addManual(sp.id)}>
+                  {sp.name}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className={s.composerSpacer} />
+      <form
+        className={s.composer}
+        onSubmit={(e) => {
+          e.preventDefault()
+          void submit()
+        }}
+      >
+        {image && (
+          <div className={s.preview}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={image} alt="要上传的截图" />
+            <button type="button" onClick={() => setImage(null)} aria-label="去掉图片">
+              ×
+            </button>
+          </div>
+        )}
+        <div className={s.composerRow}>
+          <textarea
+            ref={inputRef}
+            className={s.input}
+            rows={1}
+            maxLength={MAX_INPUT_CHARS}
+            placeholder={image ? '可以补一句，比如“7 号铁”' : '今天练了什么？'}
+            value={text}
+            disabled={parsing}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              const fine = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches
+              if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && fine) {
+                e.preventDefault()
+                void submit()
+              }
+            }}
+          />
+          <button type="button" className={s.iconBtn} onClick={() => fileRef.current?.click()} disabled={parsing} aria-label="上传截图">
+            <CameraIcon />
+          </button>
+          <button type="submit" className={s.send} disabled={parsing || (!text.trim() && !image)} aria-label="让 AI 整理">
+            {parsing ? <span className={s.spinner} /> : <SendIcon />}
+          </button>
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            hidden
+            onChange={async (e) => {
+              const file = e.target.files?.[0]
+              e.target.value = ''
+              if (!file) return
+              try {
+                setImage(await shrinkImage(file))
+              } catch (err) {
+                setError({ message: err instanceof Error ? err.message : String(err), manual: false })
+              }
+            }}
+          />
+        </div>
+        {parsing && <p className={s.parsing}>AI 正在整理…</p>}
+      </form>
+    </div>
+  )
+}

@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { isAllowedToken, storyLoginRequired } from '@/features/website-lab/auth/access'
 
-// The story app (pages, its API, and the LLM logs) needs the same Google
+// The story app and the workout tracker (pages, their APIs, and the LLM logs) need the same Google
 // sign-in and invitation list as Website Lab. Signing in once covers both.
 export async function middleware(request: NextRequest) {
   if (!storyLoginRequired()) return NextResponse.next()
@@ -27,5 +27,7 @@ export const config = {
     '/api/logs/:path*',
     '/api/debug/:path*',
     '/api/admin/:path*',
+    '/apps/workout/:path*',
+    '/api/workout/:path*',
   ],
 }

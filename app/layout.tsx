@@ -7,7 +7,7 @@ export const metadata: Metadata = {
     default: '应用中心',
     template: '%s · 应用中心',
   },
-  description: '故事书、决策转盘、游乐场和网站实验室',
+  description: '故事书、决策转盘、游乐场、网站实验室和健身记录',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

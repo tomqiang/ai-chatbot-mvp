@@ -1,0 +1,118 @@
+import { z } from 'zod'
+import { ANGLES, CLUBS, GRADES } from './constants'
+
+// The saved shapes. Every number may be empty: the AI leaves out what you
+// didn't say, and the card asks you to fill it in.
+const num = z.number().finite().nullable()
+
+export const WeightUnit = z.enum(['lb', 'kg'])
+export type WeightUnit = z.infer<typeof WeightUnit>
+export const DistanceUnit = z.enum(['yd', 'm'])
+export type DistanceUnit = z.infer<typeof DistanceUnit>
+
+export const GymSet = z.object({ reps: num, weight: num })
+export type GymSet = z.infer<typeof GymSet>
+
+export const GymData = z.object({
+  exercise: z.string().trim().min(1).max(60),
+  sets: z.array(GymSet).max(50),
+  weightUnit: WeightUnit,
+})
+export type GymData = z.infer<typeof GymData>
+
+export const GolfShot = z.object({
+  carry: num,
+  total: num,
+  ballSpeed: num, // mph
+  launch: num, // degrees
+  spin: num, // rpm
+  offline: num, // left (-) / right (+), same unit as distance
+})
+export type GolfShot = z.infer<typeof GolfShot>
+
+export const GolfData = z.discriminatedUnion('mode', [
+  z.object({
+    mode: z.literal('range'),
+    club: z.enum(CLUBS),
+    shots: z.array(GolfShot).max(200),
+    distanceUnit: DistanceUnit,
+  }),
+  z.object({
+    mode: z.literal('round'),
+    score: num,
+    holes: z.union([z.literal(9), z.literal(18)]).nullable(),
+    course: z.string().trim().max(80).nullable(),
+  }),
+])
+export type GolfData = z.infer<typeof GolfData>
+
+export const ClimbProblem = z.object({
+  grade: z.enum(GRADES).nullable(),
+  attempts: num,
+  sent: z.boolean().nullable(),
+  angle: z.enum(ANGLES).nullable(),
+})
+export type ClimbProblem = z.infer<typeof ClimbProblem>
+
+export const ClimbData = z.object({ problems: z.array(ClimbProblem).max(100) })
+export type ClimbData = z.infer<typeof ClimbData>
+
+const base = {
+  note: z.string().trim().max(300).nullable().optional(),
+}
+
+export const EntryBody = z.discriminatedUnion('sport', [
+  z.object({ sport: z.literal('gym'), gym: GymData, ...base }),
+  z.object({ sport: z.literal('golf'), golf: GolfData, ...base }),
+  z.object({ sport: z.literal('climb'), climb: ClimbData, ...base }),
+])
+export type EntryBody = z.infer<typeof EntryBody>
+
+export const DateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+
+export type Entry = EntryBody & {
+  id: string
+  date: string // YYYY-MM-DD, the user's local day
+  createdAt: string
+  updatedAt?: string
+  raw: string // what was typed, kept so it can be read again later
+  source: 'text' | 'image' | 'manual'
+}
+
+export const SaveRequest = z.object({
+  date: DateString,
+  raw: z.string().max(4000),
+  source: z.enum(['text', 'image', 'manual']),
+  entries: z.array(EntryBody).min(1).max(20),
+  // Names the user confirmed while saving: a new exercise, or a name that
+  // should count as an existing one from now on.
+  newExercises: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
+  aliases: z.array(z.object({ alias: z.string().trim().min(1).max(60), to: z.string().trim().min(1).max(60) })).max(20).default([]),
+})
+export type SaveRequest = z.infer<typeof SaveRequest>
+
+export const UpdateRequest = z.object({ date: DateString, entry: EntryBody })
+
+export const Settings = z.object({
+  weightUnit: WeightUnit,
+  distanceUnit: DistanceUnit,
+  exercises: z.array(z.object({ name: z.string().min(1).max(60), aliases: z.array(z.string().max(60)).max(40) })).max(300),
+})
+export type Settings = z.infer<typeof Settings>
+
+// One draft card on the log page, before it is saved.
+export type Draft = EntryBody & {
+  key: string
+  // A gym name the AI couldn't match to the list; the user picks new or an existing one.
+  unknownExercise?: string | null
+  // Golf: the AI could not tell which club; the card asks.
+  clubMissing?: boolean
+  // How the user answered the unknown-name question.
+  resolution?: 'new' | { aliasOf: string }
+}
+
+export interface ParseResponse {
+  drafts: Draft[]
+  dayOffset: number // 0 today, -1 yesterday, ...
+  unparsed: string | null
+}

@@ -1,0 +1,180 @@
+import { randomUUID } from 'crypto'
+import { createClient } from 'redis'
+import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
+import { DEFAULT_EXERCISES, type Exercise } from './constants'
+import { dayScore } from './dates'
+import { Settings, type Entry, type EntryBody } from './schema'
+
+// Redis layout, all under one signed-in user:
+//   wk:{user}:entries      sorted set, member = entry id, score = YYYYMMDD
+//   wk:{user}:entry:{id}   the entry as JSON
+//   wk:{user}:settings     units and the exercise list as JSON
+
+type Client = ReturnType<typeof createClient>
+let client: Client | null = null
+let connecting: Promise<Client> | null = null
+
+async function redis(): Promise<Client> {
+  if (client?.isOpen) return client
+  if (!connecting) {
+    connecting = (async () => {
+      const url = process.env.REDIS_URL
+      if (!url) throw new Error('REDIS_URL 没有设置。')
+      const c = createClient({ url, socket: redisSocketOptions })
+      c.on('error', (err: Error) => console.error('Workout Redis error:', describeRedisError(err)))
+      try {
+        await c.connect()
+      } catch (error) {
+        c.disconnect().catch(() => {})
+        throw error
+      }
+      client = c
+      return c
+    })()
+      .catch((error) => {
+        client = null
+        throw toRedisFailure('无法连接 Redis', error)
+      })
+      .finally(() => {
+        connecting = null
+      })
+  }
+  return connecting
+}
+
+const k = {
+  index: (u: string) => `wk:${u}:entries`,
+  entry: (u: string, id: string) => `wk:${u}:entry:${id}`,
+  settings: (u: string) => `wk:${u}:settings`,
+}
+
+export const DEFAULT_SETTINGS: Settings = { weightUnit: 'lb', distanceUnit: 'yd', exercises: DEFAULT_EXERCISES }
+
+export async function getSettings(user: string): Promise<Settings> {
+  const raw = await (await redis()).get(k.settings(user))
+  if (!raw) return DEFAULT_SETTINGS
+  try {
+    return Settings.parse(JSON.parse(raw))
+  } catch {
+    return DEFAULT_SETTINGS
+  }
+}
+
+export async function saveSettings(user: string, settings: Settings): Promise<void> {
+  await (await redis()).set(k.settings(user), JSON.stringify(Settings.parse(settings)))
+}
+
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+// Find the exercise a name refers to, by its name or one of its aliases.
+export function matchExercise(list: Exercise[], name: string): Exercise | null {
+  return list.find((ex) => sameName(ex.name, name) || ex.aliases.some((a) => sameName(a, name))) ?? null
+}
+
+// Add new exercises and new aliases that the user confirmed on the card.
+export async function learnExercises(
+  user: string,
+  newExercises: string[],
+  aliases: { alias: string; to: string }[]
+): Promise<void> {
+  if (newExercises.length === 0 && aliases.length === 0) return
+  const settings = await getSettings(user)
+  const list = settings.exercises.map((ex) => ({ ...ex, aliases: [...ex.aliases] }))
+  for (const name of newExercises) {
+    if (!matchExercise(list, name)) list.push({ name: name.trim(), aliases: [] })
+  }
+  for (const { alias, to } of aliases) {
+    const target = matchExercise(list, to)
+    if (target && !matchExercise(list, alias)) target.aliases.push(alias.trim())
+  }
+  await saveSettings(user, { ...settings, exercises: list })
+}
+
+export async function addEntries(
+  user: string,
+  date: string,
+  raw: string,
+  source: Entry['source'],
+  bodies: EntryBody[]
+): Promise<Entry[]> {
+  const c = await redis()
+  const now = new Date().toISOString()
+  const entries: Entry[] = bodies.map((body) => ({ ...body, id: randomUUID(), date, createdAt: now, raw, source }))
+  const multi = c.multi()
+  for (const entry of entries) {
+    multi.set(k.entry(user, entry.id), JSON.stringify(entry))
+    multi.zAdd(k.index(user), { score: dayScore(date), value: entry.id })
+  }
+  await multi.exec()
+  return entries
+}
+
+export async function getEntry(user: string, id: string): Promise<Entry | null> {
+  const raw = await (await redis()).get(k.entry(user, id))
+  return raw ? (JSON.parse(raw) as Entry) : null
+}
+
+export async function updateEntry(user: string, id: string, date: string, body: EntryBody): Promise<Entry | null> {
+  const old = await getEntry(user, id)
+  if (!old) return null
+  const entry: Entry = {
+    ...body,
+    id,
+    date,
+    createdAt: old.createdAt,
+    updatedAt: new Date().toISOString(),
+    raw: old.raw,
+    source: old.source,
+  }
+  const c = await redis()
+  await c
+    .multi()
+    .set(k.entry(user, id), JSON.stringify(entry))
+    .zAdd(k.index(user), { score: dayScore(date), value: id })
+    .exec()
+  return entry
+}
+
+export async function deleteEntry(user: string, id: string): Promise<boolean> {
+  const c = await redis()
+  const [removed] = await c.multi().zRem(k.index(user), id).del(k.entry(user, id)).exec()
+  return Number(removed) > 0
+}
+
+// Entries between two days (both included), oldest day first, and within a
+// day in the order they were logged.
+export async function listEntries(user: string, from: string, to: string): Promise<Entry[]> {
+  const c = await redis()
+  const ids = await c.zRangeByScore(k.index(user), dayScore(from), dayScore(to))
+  if (ids.length === 0) return []
+  const entries: Entry[] = []
+  for (let i = 0; i < ids.length; i += 200) {
+    const chunk = ids.slice(i, i + 200)
+    const raws = await c.mGet(chunk.map((id) => k.entry(user, id)))
+    for (const raw of raws) {
+      if (!raw) continue
+      try {
+        entries.push(JSON.parse(raw) as Entry)
+      } catch {
+        // skip a broken record rather than failing the whole page
+      }
+    }
+  }
+  return entries.sort((a, b) => (a.date === b.date ? a.createdAt.localeCompare(b.createdAt) : a.date.localeCompare(b.date)))
+}
+
+// The newest day before `before` that has anything logged, for paging the history.
+export async function previousLoggedDay(user: string, before: string): Promise<string | null> {
+  const c = await redis()
+  const res = await c.zRangeWithScores(k.index(user), `(${dayScore(before)}`, '-inf', {
+    BY: 'SCORE',
+    REV: true,
+    LIMIT: { offset: 0, count: 1 },
+  })
+  const score = res[0]?.score
+  if (!score) return null
+  const s = String(score)
+  return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
+}

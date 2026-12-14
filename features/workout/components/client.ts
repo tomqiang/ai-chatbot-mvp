@@ -1,0 +1,84 @@
+'use client'
+
+import type { Draft, Entry, EntryBody, ParseResponse, SaveRequest, Settings } from '../lib/schema'
+import type { Stats } from '../lib/stats'
+
+// Small fetch helpers for the workout pages. Every error comes back as a
+// readable Chinese message.
+
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly manual = false) {
+    super(message)
+  }
+}
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } })
+  } catch {
+    throw new ApiError('网络连不上，稍后再试。', 0)
+  }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    if (res.status === 401) {
+      window.location.href = `/login?callbackUrl=${encodeURIComponent(window.location.pathname)}`
+    }
+    throw new ApiError(data?.error || `出错了（${res.status}）`, res.status, Boolean(data?.manual))
+  }
+  return data as T
+}
+
+export const api = {
+  parse: (text: string, image: string | null) =>
+    call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, image }) }),
+  list: (from: string, to: string) => call<{ entries: Entry[]; older: string | null }>(`/api/workout/entries?from=${from}&to=${to}`),
+  save: (body: SaveRequest) => call<{ entries: Entry[] }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
+  update: (id: string, date: string, entry: EntryBody) =>
+    call<{ entry: Entry }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ date, entry }) }),
+  remove: (id: string) => call<{ ok: true }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  stats: (q: { sport: string; from: string; to: string; today: string; item?: string | null }) => {
+    const p = new URLSearchParams({ sport: q.sport, from: q.from, to: q.to, today: q.today })
+    if (q.item) p.set('item', q.item)
+    return call<Stats>(`/api/workout/stats?${p}`)
+  },
+  settings: () => call<Settings>('/api/workout/settings'),
+  saveSettings: (s: Settings) => call<Settings>('/api/workout/settings', { method: 'PUT', body: JSON.stringify(s) }),
+}
+
+// Strip the editor-only fields from a draft before saving it.
+export function draftBody(draft: Draft): EntryBody {
+  const { key: _key, unknownExercise: _u, clubMissing: _c, resolution: _r, ...body } = draft
+  return body as EntryBody
+}
+
+export function entryToDraft(entry: Entry): Draft {
+  const { id, date: _d, createdAt: _c, updatedAt: _u, raw: _r, source: _s, ...body } = entry
+  return { ...(body as EntryBody), key: id }
+}
+
+// Shrink a photo or screenshot in the browser before upload, so it is quick to
+// send and cheap for the AI to read. Long side at most 1600 px, JPEG.
+export async function shrinkImage(file: File, maxSide = 1600): Promise<string> {
+  const url = URL.createObjectURL(file)
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image()
+      el.onload = () => resolve(el)
+      el.onerror = () => reject(new Error('这张图片打不开，换一张试试。'))
+      el.src = url
+    })
+    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+    const ctx = canvas.getContext('2d')
+    if (!ctx) throw new Error('浏览器不支持处理图片。')
+    ctx.fillStyle = '#fff'
+    ctx.fillRect(0, 0, canvas.width, canvas.height)
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL('image/jpeg', 0.85)
+  } finally {
+    URL.revokeObjectURL(url)
+  }
+}

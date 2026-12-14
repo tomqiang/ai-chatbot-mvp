@@ -1,0 +1,124 @@
+'use client'
+
+import { useState } from 'react'
+import type { Draft, Entry, Settings } from '../lib/schema'
+import { api, draftBody, entryToDraft } from './client'
+import { DraftEditor, draftProblems } from './DraftEditor'
+import { EntryView, SportChip } from './EntryView'
+import s from './workout.module.css'
+
+function timeOf(entry: Entry): string {
+  const d = new Date(entry.createdAt)
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+// A saved entry: shown as a card, with 修改 turning it into the editor.
+export function EntryItem({
+  entry,
+  settings,
+  onSaved,
+  onDeleted,
+}: {
+  entry: Entry
+  settings: Settings
+  onSaved: (e: Entry) => void
+  onDeleted: (id: string) => void
+}) {
+  const [editing, setEditing] = useState<Draft | null>(null)
+  const [date, setDate] = useState(entry.date)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [showRaw, setShowRaw] = useState(false)
+
+  if (editing) {
+    const problems = draftProblems(editing)
+    return (
+      <DraftEditor
+        draft={editing}
+        settings={settings}
+        onChange={setEditing}
+        header={
+          <input type="date" className={s.date} aria-label="日期" value={date} onChange={(e) => e.target.value && setDate(e.target.value)} />
+        }
+        footer={
+          <>
+            {(error || problems.length > 0) && <p className={s.err}>{error ?? problems.join('；')}</p>}
+            <div className={s.actions}>
+              <button
+                type="button"
+                className={s.primary}
+                disabled={busy || problems.length > 0}
+                onClick={async () => {
+                  setBusy(true)
+                  setError(null)
+                  try {
+                    const { entry: saved } = await api.update(entry.id, date, draftBody(editing))
+                    setEditing(null)
+                    onSaved(saved)
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : String(e))
+                  } finally {
+                    setBusy(false)
+                  }
+                }}
+              >
+                {busy ? '保存中…' : '保存修改'}
+              </button>
+              <button type="button" className={s.ghost} disabled={busy} onClick={() => setEditing(null)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className={s.danger}
+                disabled={busy}
+                onClick={async () => {
+                  if (!window.confirm('删掉这条记录？删掉就找不回来了。')) return
+                  setBusy(true)
+                  try {
+                    await api.remove(entry.id)
+                    onDeleted(entry.id)
+                  } catch (e) {
+                    setError(e instanceof Error ? e.message : String(e))
+                    setBusy(false)
+                  }
+                }}
+              >
+                删除
+              </button>
+            </div>
+          </>
+        }
+      />
+    )
+  }
+
+  return (
+    <div className={s.card}>
+      <div className={s.cardHead}>
+        <SportChip sport={entry.sport} />
+        <span className={s.meta}>
+          {timeOf(entry)}
+          {entry.source === 'image' ? ' · 截图' : ''}
+          <button
+            type="button"
+            className={s.edit}
+            onClick={() => {
+              setDate(entry.date)
+              setError(null)
+              setEditing(entryToDraft(entry))
+            }}
+          >
+            修改
+          </button>
+        </span>
+      </div>
+      <EntryView entry={entry} settings={settings} />
+      {entry.note && <p className={s.noteText}>{entry.note}</p>}
+      {entry.raw && (
+        <button type="button" className={s.rawToggle} onClick={() => setShowRaw(!showRaw)}>
+          {showRaw ? entry.raw : '看原文'}
+        </button>
+      )}
+    </div>
+  )
+}

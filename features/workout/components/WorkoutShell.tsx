@@ -1,0 +1,57 @@
+'use client'
+
+import Link from 'next/link'
+import { usePathname } from 'next/navigation'
+import type { ReactNode } from 'react'
+import { SettingsProvider, useSettings } from './SettingsContext'
+import { GearIcon, HistoryIcon, LogIcon, ProgressIcon } from './icons'
+import s from './workout.module.css'
+
+const TABS = [
+  { href: '/apps/workout', label: '记录', Icon: LogIcon },
+  { href: '/apps/workout/history', label: '历史', Icon: HistoryIcon },
+  { href: '/apps/workout/progress', label: '进度', Icon: ProgressIcon },
+]
+
+function Nav() {
+  const path = usePathname()
+  return (
+    <nav className={s.nav} aria-label="健身记录">
+      {TABS.map(({ href, label, Icon }) => {
+        const on = href === '/apps/workout' ? path === href : path?.startsWith(href)
+        return (
+          <Link key={href} href={href} className={`${s.tab} ${on ? s.tabOn : ''}`} aria-current={on ? 'page' : undefined}>
+            <Icon />
+            <span>{label}</span>
+          </Link>
+        )
+      })}
+    </nav>
+  )
+}
+
+function SettingsBadge() {
+  const { settings } = useSettings()
+  return (
+    <Link href="/apps/workout/settings" className={s.unitsLink} aria-label="设置">
+      <span>
+        {settings.weightUnit} · {settings.distanceUnit}
+      </span>
+      <GearIcon />
+    </Link>
+  )
+}
+
+export function WorkoutShell({ children }: { children: ReactNode }) {
+  return (
+    <div className={s.shell}>
+      <div className={s.topRow}>
+        <Nav />
+        <SettingsBadge />
+      </div>
+      <div className={s.content}>{children}</div>
+    </div>
+  )
+}
+
+export { SettingsProvider }

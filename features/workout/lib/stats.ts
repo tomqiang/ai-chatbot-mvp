@@ -1,0 +1,238 @@
+import { gradeValue } from './constants'
+import { weekStart } from './dates'
+import type { Entry, Settings } from './schema'
+import { convertDistance, convertWeight, round } from './units'
+
+// Progress numbers, worked out in code from saved entries (no AI, so the
+// same data always gives the same chart).
+
+export interface Point {
+  x: string // day or week start, YYYY-MM-DD
+  y: number
+}
+
+export interface GymSession {
+  date: string
+  maxWeight: number | null
+  e1rm: number | null
+  volume: number
+  sets: { reps: number | null; weight: number | null }[]
+}
+
+export interface GymStats {
+  sport: 'gym'
+  items: string[]
+  item: string | null
+  unit: string
+  sessions: GymSession[]
+  maxWeight: Point[]
+  e1rm: Point[]
+  weeklyVolume: Point[]
+  tiles: { maxWeight: number | null; e1rm: number | null; weekVolume: number }
+}
+
+export interface GolfSession {
+  date: string
+  shots: number
+  avgCarry: number | null
+  maxCarry: number | null
+  spread: number | null
+}
+
+export interface GolfStats {
+  sport: 'golf'
+  items: string[]
+  item: string | null
+  unit: string
+  sessions: GolfSession[]
+  avgCarry: Point[]
+  scatter: { offline: number; carry: number }[]
+  clubs: { club: string; avgCarry: number; shots: number }[]
+  rounds: { date: string; score: number; holes: number | null; course: string | null }[]
+  tiles: { avgCarry: number | null; maxCarry: number | null; spread: number | null; lastChange: number | null }
+}
+
+export interface ClimbStats {
+  sport: 'climb'
+  weeklyTop: Point[]
+  sessions: { date: string; problems: number; sends: number; topSent: string | null }[]
+  tiles: { topSent: string | null; weekSends: number; avgAttempts: number | null }
+}
+
+export type Stats = GymStats | GolfStats | ClimbStats
+
+function mean(values: number[]): number | null {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+}
+
+function stdDev(values: number[]): number | null {
+  if (values.length < 2) return null
+  const m = mean(values)!
+  return Math.sqrt(values.reduce((a, v) => a + (v - m) ** 2, 0) / (values.length - 1))
+}
+
+// Epley estimate; only trusted up to 12 reps.
+export function estimate1rm(weight: number, reps: number): number | null {
+  if (weight <= 0 || reps < 1 || reps > 12) return null
+  return reps === 1 ? weight : weight * (1 + reps / 30)
+}
+
+function mostCommon(names: string[]): string[] {
+  const count = new Map<string, number>()
+  for (const name of names) count.set(name, (count.get(name) ?? 0) + 1)
+  return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name)
+}
+
+export function gymStats(entries: Entry[], settings: Settings, item: string | null, today: string): GymStats {
+  const gym = entries.flatMap((e) => (e.sport === 'gym' ? [{ date: e.date, ...e.gym }] : []))
+  const items = mostCommon(gym.map((g) => g.exercise))
+  const chosen = item && items.includes(item) ? item : items[0] ?? null
+  const unit = settings.weightUnit
+  const byDay = new Map<string, GymSession>()
+  for (const g of gym.filter((g) => g.exercise === chosen)) {
+    const s = byDay.get(g.date) ?? { date: g.date, maxWeight: null, e1rm: null, volume: 0, sets: [] }
+    for (const set of g.sets) {
+      const w = set.weight === null ? null : round(convertWeight(set.weight, g.weightUnit, unit))
+      s.sets.push({ reps: set.reps, weight: w })
+      if (w !== null) s.maxWeight = Math.max(s.maxWeight ?? 0, w)
+      if (w !== null && set.reps !== null) {
+        s.volume += w * set.reps
+        const est = estimate1rm(w, set.reps)
+        if (est !== null) s.e1rm = Math.max(s.e1rm ?? 0, round(est))
+      }
+    }
+    byDay.set(g.date, s)
+  }
+  const sessions = [...byDay.values()].sort((a, b) => a.date.localeCompare(b.date))
+  const weeks = new Map<string, number>()
+  for (const s of sessions) weeks.set(weekStart(s.date), (weeks.get(weekStart(s.date)) ?? 0) + s.volume)
+  const thisWeek = weekStart(today)
+  return {
+    sport: 'gym',
+    items,
+    item: chosen,
+    unit,
+    sessions,
+    maxWeight: sessions.filter((s) => s.maxWeight !== null).map((s) => ({ x: s.date, y: s.maxWeight! })),
+    e1rm: sessions.filter((s) => s.e1rm !== null).map((s) => ({ x: s.date, y: s.e1rm! })),
+    weeklyVolume: [...weeks.entries()].map(([x, y]) => ({ x, y: Math.round(y) })),
+    tiles: {
+      maxWeight: sessions.reduce<number | null>((m, s) => (s.maxWeight === null ? m : Math.max(m ?? 0, s.maxWeight)), null),
+      e1rm: sessions.reduce<number | null>((m, s) => (s.e1rm === null ? m : Math.max(m ?? 0, s.e1rm)), null),
+      weekVolume: Math.round(weeks.get(thisWeek) ?? 0),
+    },
+  }
+}
+
+export function golfStats(entries: Entry[], settings: Settings, item: string | null): GolfStats {
+  const unit = settings.distanceUnit
+  const ranges = entries.flatMap((e) => (e.sport === 'golf' && e.golf.mode === 'range' ? [{ date: e.date, ...e.golf }] : []))
+  const rounds = entries.flatMap((e) =>
+    e.sport === 'golf' && e.golf.mode === 'round' && e.golf.score !== null
+      ? [{ date: e.date, score: e.golf.score, holes: e.golf.holes, course: e.golf.course }]
+      : []
+  )
+  const items = mostCommon(ranges.map((r) => r.club))
+  const chosen = item && items.includes(item) ? item : items.includes('7号铁') ? '7号铁' : items[0] ?? null
+
+  const carryOf = (r: (typeof ranges)[number]) =>
+    r.shots.filter((s) => s.carry !== null).map((s) => convertDistance(s.carry!, r.distanceUnit, unit))
+
+  const clubs = new Map<string, number[]>()
+  for (const r of ranges) clubs.set(r.club, [...(clubs.get(r.club) ?? []), ...carryOf(r)])
+
+  const byDay = new Map<string, { carries: number[]; offlines: number[] }>()
+  const scatter: { offline: number; carry: number }[] = []
+  for (const r of ranges.filter((r) => r.club === chosen)) {
+    const day = byDay.get(r.date) ?? { carries: [], offlines: [] }
+    for (const shot of r.shots) {
+      if (shot.carry === null) continue
+      const carry = convertDistance(shot.carry, r.distanceUnit, unit)
+      day.carries.push(carry)
+      if (shot.offline !== null) {
+        const off = convertDistance(shot.offline, r.distanceUnit, unit)
+        day.offlines.push(off)
+        scatter.push({ offline: round(off), carry: round(carry) })
+      }
+    }
+    byDay.set(r.date, day)
+  }
+  const sessions: GolfSession[] = [...byDay.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .filter(([, d]) => d.carries.length > 0)
+    .map(([date, d]) => ({
+      date,
+      shots: d.carries.length,
+      avgCarry: round(mean(d.carries)!),
+      maxCarry: round(Math.max(...d.carries)),
+      spread: (() => {
+        const sd = stdDev(d.offlines.length >= 2 ? d.offlines : d.carries)
+        return sd === null ? null : round(sd)
+      })(),
+    }))
+  const allCarries = [...byDay.values()].flatMap((d) => d.carries)
+  const allOff = [...byDay.values()].flatMap((d) => d.offlines)
+  const last = sessions.at(-1)
+  const prev = sessions.at(-2)
+  return {
+    sport: 'golf',
+    items,
+    item: chosen,
+    unit,
+    sessions,
+    avgCarry: sessions.map((s) => ({ x: s.date, y: s.avgCarry! })),
+    scatter: scatter.slice(-60),
+    clubs: [...clubs.entries()]
+      .filter(([, c]) => c.length > 0)
+      .map(([club, c]) => ({ club, avgCarry: round(mean(c)!, 0), shots: c.length }))
+      .sort((a, b) => b.avgCarry - a.avgCarry),
+    rounds,
+    tiles: {
+      avgCarry: allCarries.length ? round(mean(allCarries)!) : null,
+      maxCarry: allCarries.length ? round(Math.max(...allCarries)) : null,
+      spread: (() => {
+        const sd = stdDev(allOff.length >= 2 ? allOff : [])
+        return sd === null ? null : round(sd)
+      })(),
+      lastChange: last?.avgCarry != null && prev?.avgCarry != null ? round(last.avgCarry - prev.avgCarry) : null,
+    },
+  }
+}
+
+export function climbStats(entries: Entry[], today: string): ClimbStats {
+  const climbs = entries.flatMap((e) => (e.sport === 'climb' ? [{ date: e.date, ...e.climb }] : []))
+  const best = (grades: string[]) =>
+    grades.reduce<string | null>((top, g) => (top === null || gradeValue(g) > gradeValue(top) ? g : top), null)
+  const weeks = new Map<string, string[]>()
+  const byDay = new Map<string, { problems: number; sends: string[] }>()
+  const attempts: number[] = []
+  for (const c of climbs) {
+    const sent = c.problems.filter((p) => p.sent === true && p.grade !== null).map((p) => p.grade!)
+    const w = weekStart(c.date)
+    weeks.set(w, [...(weeks.get(w) ?? []), ...sent])
+    const d = byDay.get(c.date) ?? { problems: 0, sends: [] }
+    d.problems += c.problems.length
+    d.sends.push(...sent)
+    byDay.set(c.date, d)
+    for (const p of c.problems) if (p.attempts !== null) attempts.push(p.attempts)
+  }
+  const weeklyTop = [...weeks.entries()]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .flatMap(([x, g]) => {
+      const top = best(g)
+      return top === null ? [] : [{ x, y: gradeValue(top) }]
+    })
+  const avg = mean(attempts)
+  return {
+    sport: 'climb',
+    weeklyTop,
+    sessions: [...byDay.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([date, d]) => ({ date, problems: d.problems, sends: d.sends.length, topSent: best(d.sends) })),
+    tiles: {
+      topSent: best(climbs.flatMap((c) => c.problems.filter((p) => p.sent === true && p.grade !== null).map((p) => p.grade!))),
+      weekSends: (weeks.get(weekStart(today)) ?? []).length,
+      avgAttempts: avg === null ? null : round(avg),
+    },
+  }
+}

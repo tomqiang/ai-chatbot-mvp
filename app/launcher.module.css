@@ -473,3 +473,9 @@
     transform: none;
   }
 }
+
+/* An odd number of apps: the last card takes the full row. */
+.cards > .card:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+  min-height: 0;
+}

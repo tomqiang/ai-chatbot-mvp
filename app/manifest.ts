@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: '应用中心',
     short_name: '应用中心',
-    description: '故事书、决策转盘、游乐场和网站实验室',
+    description: '故事书、决策转盘、游乐场、网站实验室和健身记录',
     start_url: '/',
     display: 'standalone',
     background_color: '#07080c',
