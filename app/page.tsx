@@ -1,6 +1,6 @@
-'use client'
-
 import Link from 'next/link'
+import type { CSSProperties } from 'react'
+import styles from './launcher.module.css'
 
 interface AppItem {
   id: string
@@ -9,6 +9,7 @@ interface AppItem {
   href: string
   icon: string
   gradient: string
+  accent: string
 }
 
 const APPS: AppItem[] = [
@@ -19,6 +20,7 @@ const APPS: AppItem[] = [
     href: '/apps/website-lab',
     icon: '✳️',
     gradient: 'linear-gradient(135deg, #165e66 0%, #69a78e 100%)',
+    accent: 'rgba(63, 138, 122, 0.9)',
   },
   {
     id: 'story',
@@ -27,6 +29,7 @@ const APPS: AppItem[] = [
     href: '/apps/story',
     icon: '📖',
     gradient: 'linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%)',
+    accent: 'rgba(109, 92, 246, 0.9)',
   },
   {
     id: 'decider',
@@ -35,6 +38,7 @@ const APPS: AppItem[] = [
     href: '/apps/decider',
     icon: '🎡',
     gradient: 'linear-gradient(135deg, #f472b6 0%, #c084fc 50%, #60a5fa 100%)',
+    accent: 'rgba(192, 106, 216, 0.9)',
   },
   {
     id: 'playground',
@@ -43,23 +47,17 @@ const APPS: AppItem[] = [
     href: '/apps/playground',
     icon: '🎠',
     gradient: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%)',
+    accent: 'rgba(224, 154, 18, 0.9)',
   },
 ]
 
-function ChevronIcon() {
+function ArrowIcon() {
   return (
-    <svg
-      width="20"
-      height="20"
-      viewBox="0 0 20 20"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-    >
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
       <path
-        d="M7.5 15L12.5 10L7.5 5"
+        d="M4 12L12 4M12 4H5.5M12 4v6.5"
         stroke="currentColor"
-        strokeWidth="1.5"
+        strokeWidth="1.6"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
@@ -69,207 +67,56 @@ function ChevronIcon() {
 
 export default function LauncherPage() {
   return (
-    <div className="launcher-page">
-      {/* Header */}
-      <header className="launcher-header">
-        <div className="header-content">
-          <h1 className="launcher-title">应用中心</h1>
-          <p className="launcher-subtitle">选择一个应用开始</p>
-        </div>
-      </header>
+    <div className={styles.page}>
+      <div className={styles.glow} aria-hidden="true" />
+      <div className={styles.grid} aria-hidden="true" />
 
-      {/* App List */}
-      <main className="launcher-main">
-        <div className="app-list">
-          {APPS.map((app) => (
-            <Link
-              key={app.id}
-              href={app.href}
-              className="app-row"
-              aria-label={`打开 ${app.name}`}
-            >
-              <div className="app-icon" style={{ background: app.gradient }}>{app.icon}</div>
-              <div className="app-info">
-                <h2 className="app-name">{app.name}</h2>
-                <p className="app-desc">{app.desc}</p>
-              </div>
-              <div className="app-chevron">
-                <ChevronIcon />
-              </div>
-            </Link>
-          ))}
-        </div>
+      <div className={styles.wrap}>
+        <header>
+          <span className={styles.eyebrow}>
+            <i className={styles.dot} />
+            BUBUQISHI · APPS
+          </span>
+          <h1 className={styles.title}>应用中心</h1>
+          <p className={styles.subtitle}>选择一个应用开始</p>
+        </header>
 
-        {APPS.length === 0 && (
-          <div className="empty-state">
-            <p>暂无可用应用</p>
-          </div>
-        )}
-      </main>
+        <main>
+          {APPS.length > 0 ? (
+            <div className={styles.cards}>
+              {APPS.map((app) => (
+                <Link
+                  key={app.id}
+                  href={app.href}
+                  className={styles.card}
+                  style={{ '--accent': app.accent } as CSSProperties}
+                  aria-label={`打开 ${app.name}`}
+                >
+                  <div className={styles.icon} style={{ background: app.gradient }}>
+                    {app.icon}
+                  </div>
+                  <div className={styles.info}>
+                    <h2 className={styles.name}>{app.name}</h2>
+                    <p className={styles.desc}>{app.desc}</p>
+                  </div>
+                  <span className={styles.go}>
+                    <ArrowIcon />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          ) : (
+            <p className={styles.empty}>暂无可用应用</p>
+          )}
+        </main>
 
-      <style jsx>{`
-        .launcher-page {
-          min-height: 100vh;
-          background: #f8f9fa;
-        }
-
-        .launcher-header {
-          background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
-          color: white;
-          padding: 48px 16px;
-        }
-
-        .header-content {
-          max-width: 720px;
-          margin: 0 auto;
-          text-align: center;
-        }
-
-        .launcher-title {
-          font-size: 32px;
-          font-weight: 700;
-          margin: 0 0 8px 0;
-          letter-spacing: -0.5px;
-        }
-
-        .launcher-subtitle {
-          font-size: 16px;
-          margin: 0;
-          opacity: 0.85;
-          font-weight: 400;
-        }
-
-        .launcher-main {
-          max-width: 720px;
-          margin: 0 auto;
-          padding: 24px 16px;
-        }
-
-        .app-list {
-          display: flex;
-          flex-direction: column;
-          gap: 12px;
-        }
-
-        .app-row {
-          display: flex;
-          align-items: center;
-          gap: 16px;
-          padding: 16px;
-          background: white;
-          border-radius: 12px;
-          border: 1px solid #e5e7eb;
-          text-decoration: none;
-          color: inherit;
-          transition: all 0.2s ease;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-        }
-
-        .app-row:hover {
-          border-color: #d1d5db;
-          background: #fafafa;
-          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
-        }
-
-        .app-row:active {
-          background: #f3f4f6;
-          transform: scale(0.99);
-        }
-
-        .app-row:focus {
-          outline: none;
-          box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.3);
-          border-color: #6366f1;
-        }
-
-        .app-icon {
-          flex-shrink: 0;
-          width: 56px;
-          height: 56px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          font-size: 28px;
-          border-radius: 12px;
-          box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-        }
-
-        .app-info {
-          flex: 1;
-          min-width: 0;
-        }
-
-        .app-name {
-          font-size: 17px;
-          font-weight: 600;
-          color: #1f2937;
-          margin: 0 0 4px 0;
-        }
-
-        .app-desc {
-          font-size: 14px;
-          color: #6b7280;
-          margin: 0;
-          line-height: 1.5;
-          display: -webkit-box;
-          -webkit-line-clamp: 2;
-          -webkit-box-orient: vertical;
-          overflow: hidden;
-        }
-
-        .app-chevron {
-          flex-shrink: 0;
-          color: #9ca3af;
-          transition: all 0.2s ease;
-        }
-
-        .app-row:hover .app-chevron {
-          color: #6b7280;
-          transform: translateX(2px);
-        }
-
-        .empty-state {
-          text-align: center;
-          padding: 64px 24px;
-          color: #9ca3af;
-        }
-
-        @media (min-width: 640px) {
-          .launcher-header {
-            padding: 64px 24px;
-          }
-
-          .launcher-title {
-            font-size: 40px;
-          }
-
-          .launcher-subtitle {
-            font-size: 18px;
-          }
-
-          .launcher-main {
-            padding: 32px 24px 48px;
-          }
-
-          .app-row {
-            padding: 20px;
-          }
-
-          .app-icon {
-            width: 64px;
-            height: 64px;
-            font-size: 32px;
-          }
-
-          .app-name {
-            font-size: 18px;
-          }
-
-          .app-desc {
-            font-size: 15px;
-          }
-        }
-      `}</style>
+        <footer className={styles.footer}>
+          <span>© bubuqishi.com</span>
+          <Link href="/changelog" className={styles.footerLink}>
+            更新日志
+          </Link>
+        </footer>
+      </div>
     </div>
   )
 }
