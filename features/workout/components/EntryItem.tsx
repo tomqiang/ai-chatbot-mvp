@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import type { RecordHit } from '../lib/records'
 import type { Draft, Entry, Settings } from '../lib/schema'
 import { api, draftBody, entryToDraft } from './client'
 import { DraftEditor, draftProblems } from './DraftEditor'
@@ -16,12 +17,14 @@ function timeOf(entry: Entry): string {
 export function EntryItem({
   entry,
   settings,
+  records,
   onSaved,
   onDeleted,
 }: {
   entry: Entry
   settings: Settings
-  onSaved: (e: Entry) => void
+  records?: RecordHit[]
+  onSaved: (e: Entry, records: RecordHit[]) => void
   onDeleted: (id: string) => void
 }) {
   const [editing, setEditing] = useState<Draft | null>(null)
@@ -52,9 +55,9 @@ export function EntryItem({
                   setBusy(true)
                   setError(null)
                   try {
-                    const { entry: saved } = await api.update(entry.id, date, draftBody(editing))
+                    const { entry: saved, records: hits } = await api.update(entry.id, date, draftBody(editing))
                     setEditing(null)
-                    onSaved(saved)
+                    onSaved(saved, hits ?? [])
                   } catch (e) {
                     setError(e instanceof Error ? e.message : String(e))
                   } finally {
@@ -98,7 +101,7 @@ export function EntryItem({
         <SportChip sport={entry.sport} />
         <span className={s.meta}>
           {timeOf(entry)}
-          {entry.source === 'image' ? ' · 截图' : ''}
+          {entry.source === 'image' ? ' · 图片' : ''}
           <button
             type="button"
             className={s.edit}
@@ -113,12 +116,30 @@ export function EntryItem({
         </span>
       </div>
       <EntryView entry={entry} settings={settings} />
+      {records && records.length > 0 && <RecordLine records={records} />}
       {entry.note && <p className={s.noteText}>{entry.note}</p>}
       {entry.raw && (
         <button type="button" className={s.rawToggle} onClick={() => setShowRaw(!showRaw)}>
           {showRaw ? entry.raw : '看原文'}
         </button>
       )}
+    </div>
+  )
+}
+
+// "新纪录" under a card: what went up, and the best before it.
+export function RecordLine({ records }: { records: RecordHit[] }) {
+  return (
+    <div className={s.records}>
+      {records.map((r) => (
+        <div key={r.label} className={s.record}>
+          <span className={s.recordBadge}>新纪录</span>
+          <span>
+            {r.label} <b>{r.value}</b>
+            <span className={s.muted}>（之前 {r.previous}）</span>
+          </span>
+        </div>
+      ))}
     </div>
   )
 }

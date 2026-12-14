@@ -5,7 +5,8 @@ import { convertDistance, convertWeight, round } from './units'
 import { matchExercise } from './storage'
 import type { Draft, Settings } from './schema'
 
-// Turns what the user typed (or a launch monitor screenshot) into draft cards.
+// Turns what the user typed (or a launch monitor screenshot, or a photo of a
+// bouldering route) into draft cards.
 // The AI only fills in fixed fields; it never invents numbers, and all unit
 // conversion and maths happens here in code.
 
@@ -107,7 +108,7 @@ const AiResult = z.object({ entries: z.array(AiEntry).max(20), dayOffset: z.numb
 function systemPrompt(settings: Settings): string {
   const list = settings.exercises.map((ex) => (ex.aliases.length ? `${ex.name} (${ex.aliases.join(', ')})` : ex.name)).join('; ')
   return [
-    'You turn a person\'s workout log (Chinese or English text, or a screenshot from a golf launch monitor) into structured data.',
+    'You turn a person\'s workout log (Chinese or English text, a screenshot from a golf launch monitor, or a photo of a bouldering route) into structured data.',
     'Rules:',
     '1. Only record what is written or shown. Never guess or fill in a number that is missing: use null. Do not do any unit conversion; copy numbers as given and report the unit in the unit fields.',
     '2. Sports: gym (strength training), golf (range practice with one club per entry, or a played round), climb (bouldering).',
@@ -117,6 +118,7 @@ function systemPrompt(settings: Settings): string {
     '6. Climbing: one entry for the session, one item in problems per problem. Grades use the V scale (VB, V0...V17). "flash" = sent with attempts 1. Wall angles: slab 斜板, vertical 垂直, overhang 仰角/外倾, roof 屋檐.',
     '7. For fields that do not belong to the entry\'s sport use null or an empty list; exerciseKnown = false when not gym.',
     '8. If the input has nothing about a workout, return an empty entries list and put the text in unparsed.',
+    '9. A photo of a climbing wall or route = sport climb, one item in problems per route the text talks about (usually one). Take the grade only from the text or from a V-scale grade printed on a visible tag; a hold colour alone is not a grade, so use null. Set angle from how the wall looks (slab, vertical, overhang, roof) when it is clear, else null. Attempts and sent come only from the text, never from the picture.',
   ].join('\n')
 }
 

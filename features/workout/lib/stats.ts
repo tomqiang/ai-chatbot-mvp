@@ -1,4 +1,4 @@
-import { gradeValue } from './constants'
+import { CLUBS, gradeValue, type Angle } from './constants'
 import { weekStart } from './dates'
 import type { Entry, Settings } from './schema'
 import { convertDistance, convertWeight, round } from './units'
@@ -47,13 +47,24 @@ export interface GolfStats {
   sessions: GolfSession[]
   avgCarry: Point[]
   scatter: { offline: number; carry: number }[]
-  clubs: { club: string; avgCarry: number; shots: number }[]
+  // the bag's distance chart, longest club first: middle half of the shots
+  // (low to high) and the gap to the next shorter club
+  clubs: { club: string; avgCarry: number; low: number; high: number; shots: number; gap: number | null }[]
   rounds: { date: string; score: number; holes: number | null; course: string | null }[]
   tiles: { avgCarry: number | null; maxCarry: number | null; spread: number | null; lastChange: number | null }
 }
 
+export interface GradeRow {
+  grade: string
+  tried: number
+  sent: number
+  attempts: number
+  angles: Partial<Record<Angle | 'none', { tried: number; sent: number }>>
+}
+
 export interface ClimbStats {
   sport: 'climb'
+  grades: GradeRow[] // hardest first
   weeklyTop: Point[]
   sessions: { date: string; problems: number; sends: number; topSent: string | null }[]
   tiles: { topSent: string | null; weekSends: number; avgAttempts: number | null }
@@ -63,6 +74,13 @@ export type Stats = GymStats | GolfStats | ClimbStats
 
 function mean(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+}
+
+function quantile(sorted: number[], q: number): number {
+  const pos = (sorted.length - 1) * q
+  const lo = Math.floor(pos)
+  const hi = Math.ceil(pos)
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo)
 }
 
 function stdDev(values: number[]): number | null {
@@ -183,9 +201,20 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
     avgCarry: sessions.map((s) => ({ x: s.date, y: s.avgCarry! })),
     scatter: scatter.slice(-60),
     clubs: [...clubs.entries()]
-      .filter(([, c]) => c.length > 0)
-      .map(([club, c]) => ({ club, avgCarry: round(mean(c)!, 0), shots: c.length }))
-      .sort((a, b) => b.avgCarry - a.avgCarry),
+      .filter(([club, c]) => c.length > 0 && club !== '推杆')
+      .sort((a, b) => CLUBS.indexOf(a[0] as (typeof CLUBS)[number]) - CLUBS.indexOf(b[0] as (typeof CLUBS)[number]))
+      .map(([club, c]) => {
+        const sorted = [...c].sort((a, b) => a - b)
+        return {
+          club,
+          avgCarry: round(mean(c)!, 0),
+          low: round(quantile(sorted, 0.25), 0),
+          high: round(quantile(sorted, 0.75), 0),
+          shots: c.length,
+          gap: null as number | null,
+        }
+      })
+      .map((row, i, rows) => ({ ...row, gap: i + 1 < rows.length ? row.avgCarry - rows[i + 1].avgCarry : null })),
     rounds,
     tiles: {
       avgCarry: allCarries.length ? round(mean(allCarries)!) : null,
@@ -223,8 +252,27 @@ export function climbStats(entries: Entry[], today: string): ClimbStats {
       return top === null ? [] : [{ x, y: gradeValue(top) }]
     })
   const avg = mean(attempts)
+  const grades = new Map<string, GradeRow>()
+  for (const c of climbs) {
+    for (const p of c.problems) {
+      if (p.grade === null) continue
+      const row = grades.get(p.grade) ?? { grade: p.grade, tried: 0, sent: 0, attempts: 0, angles: {} }
+      const key: Angle | 'none' = p.angle ?? 'none'
+      const cell = row.angles[key] ?? { tried: 0, sent: 0 }
+      row.tried += 1
+      cell.tried += 1
+      if (p.sent === true) {
+        row.sent += 1
+        cell.sent += 1
+      }
+      row.attempts += p.attempts ?? 0
+      row.angles[key] = cell
+      grades.set(p.grade, row)
+    }
+  }
   return {
     sport: 'climb',
+    grades: [...grades.values()].sort((a, b) => gradeValue(b.grade) - gradeValue(a.grade)),
     weeklyTop,
     sessions: [...byDay.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))

@@ -9,6 +9,7 @@ import { Settings, type Entry, type EntryBody } from './schema'
 //   wk:{user}:entries      sorted set, member = entry id, score = YYYYMMDD
 //   wk:{user}:entry:{id}   the entry as JSON
 //   wk:{user}:settings     units and the exercise list as JSON
+//   wk:{user}:summary:{monday}  the weekly AI summary as JSON
 
 type Client = ReturnType<typeof createClient>
 let client: Client | null = null
@@ -177,4 +178,34 @@ export async function previousLoggedDay(user: string, before: string): Promise<s
   if (!score) return null
   const s = String(score)
   return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
+}
+
+// Everything logged up to a day (both ends included), for records.
+export async function listUpTo(user: string, to: string): Promise<Entry[]> {
+  return listEntries(user, '1970-01-01', to)
+}
+
+// The weekly AI summary, kept so it is written once per week.
+export interface WeeklySummary {
+  week: string // Monday, YYYY-MM-DD
+  text: string
+  createdAt: string
+  entries: number // how many entries it was based on
+}
+
+const summaryKey = (u: string, week: string) => `wk:${u}:summary:${week}`
+
+export async function getSummary(user: string, week: string): Promise<WeeklySummary | null> {
+  const raw = await (await redis()).get(summaryKey(user, week))
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as WeeklySummary
+  } catch {
+    return null
+  }
+}
+
+export async function saveSummary(user: string, summary: WeeklySummary): Promise<void> {
+  // kept for a year; older summaries are not shown anywhere
+  await (await redis()).set(summaryKey(user, summary.week), JSON.stringify(summary), { EX: 60 * 60 * 24 * 400 })
 }

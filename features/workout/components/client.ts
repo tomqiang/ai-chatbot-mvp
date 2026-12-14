@@ -1,7 +1,9 @@
 'use client'
 
 import type { Draft, Entry, EntryBody, ParseResponse, SaveRequest, Settings } from '../lib/schema'
+import type { RecordHit, RecordMap } from '../lib/records'
 import type { Stats } from '../lib/stats'
+import type { CalendarDay } from '../lib/calendar'
 
 // Small fetch helpers for the workout pages. Every error comes back as a
 // readable Chinese message.
@@ -32,16 +34,22 @@ async function call<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   parse: (text: string, image: string | null) =>
     call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, image }) }),
-  list: (from: string, to: string) => call<{ entries: Entry[]; older: string | null }>(`/api/workout/entries?from=${from}&to=${to}`),
-  save: (body: SaveRequest) => call<{ entries: Entry[] }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
+  list: (from: string, to: string) => call<{ entries: Entry[]; older: string | null; records: RecordMap }>(`/api/workout/entries?from=${from}&to=${to}`),
+  save: (body: SaveRequest) => call<{ entries: Entry[]; records: RecordMap }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, date: string, entry: EntryBody) =>
-    call<{ entry: Entry }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ date, entry }) }),
+    call<{ entry: Entry; records: RecordHit[] }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ date, entry }) }),
   remove: (id: string) => call<{ ok: true }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'DELETE' }),
   stats: (q: { sport: string; from: string; to: string; today: string; item?: string | null }) => {
     const p = new URLSearchParams({ sport: q.sport, from: q.from, to: q.to, today: q.today })
     if (q.item) p.set('item', q.item)
     return call<Stats>(`/api/workout/stats?${p}`)
   },
+  calendar: (from: string, to: string) => call<{ days: CalendarDay[] }>(`/api/workout/calendar?from=${from}&to=${to}`),
+  summary: (week: string, refresh = false) =>
+    call<{ week: string; text: string | null; entries: number; createdAt: string | null }>(
+      `/api/workout/summary?week=${week}`,
+      refresh ? { method: 'POST' } : undefined
+    ),
   settings: () => call<Settings>('/api/workout/settings'),
   saveSettings: (s: Settings) => call<Settings>('/api/workout/settings', { method: 'PUT', body: JSON.stringify(s) }),
 }

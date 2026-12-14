@@ -3,11 +3,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SPORTS, MAX_INPUT_CHARS, type Sport } from '../lib/constants'
 import { addDays, formatDay, localDay, relativeDayName } from '../lib/dates'
+import type { RecordMap } from '../lib/records'
 import type { Draft, Entry } from '../lib/schema'
 import { ApiError, api, draftBody, shrinkImage } from './client'
 import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
 import { EntryItem } from './EntryItem'
 import { useSettings } from './SettingsContext'
+import { WeeklySummaryCard } from './WeeklySummaryCard'
 import { CameraIcon, SendIcon } from './icons'
 import s from './workout.module.css'
 
@@ -23,6 +25,7 @@ export function LogPage() {
   const { settings } = useSettings()
   const [today, setToday] = useState(() => localDay())
   const [entries, setEntries] = useState<Entry[] | null>(null)
+  const [records, setRecords] = useState<RecordMap>({})
   const [loadError, setLoadError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [image, setImage] = useState<string | null>(null)
@@ -38,8 +41,9 @@ export function LogPage() {
     const day = localDay()
     setToday(day)
     try {
-      const { entries } = await api.list(day, day)
-      setEntries(entries)
+      const res = await api.list(day, day)
+      setEntries(res.entries)
+      setRecords(res.records ?? {})
       setLoadError(null)
     } catch (e) {
       setLoadError(e instanceof Error ? e.message : String(e))
@@ -105,7 +109,7 @@ export function LogPage() {
         if (d.unknownExercise && typeof d.resolution === 'object') aliases.push({ alias: d.unknownExercise, to: d.resolution.aliasOf })
         else newExercises.push(d.gym.exercise.trim())
       }
-      const { entries: saved } = await api.save({
+      const { entries: saved, records: hits } = await api.save({
         date: pending.date,
         raw: pending.raw,
         source: pending.source,
@@ -113,7 +117,10 @@ export function LogPage() {
         newExercises,
         aliases,
       })
-      if (pending.date === today) setEntries((old) => [...(old ?? []), ...saved])
+      if (pending.date === today) {
+        setEntries((old) => [...(old ?? []), ...saved])
+        setRecords((old) => ({ ...old, ...(hits ?? {}) }))
+      }
       setPending(null)
     } catch (e) {
       setError({ message: e instanceof Error ? e.message : String(e), manual: false })
@@ -135,6 +142,8 @@ export function LogPage() {
         </p>
       </div>
 
+      <WeeklySummaryCard today={today} />
+
       {loadError && <p className={s.err}>今天的记录没读出来：{loadError}</p>}
 
       <div className={s.list}>
@@ -143,7 +152,7 @@ export function LogPage() {
           <div className={s.empty}>
             <p>今天还没有记录。</p>
             <p className={s.muted}>
-              在下面直接打字，比如“深蹲 3 组 185 磅 每组 8 个”“7 铁打了 20 球”“抱石 V4 完成 两条 V5 没上去”，或者传一张测距仪截图。
+              在下面直接打字，比如“深蹲 3 组 185 磅 每组 8 个”“7 铁打了 20 球”“抱石 V4 完成 两条 V5 没上去”，或者传一张测距仪截图、抱石路线照片。
             </p>
           </div>
         )}
@@ -152,9 +161,11 @@ export function LogPage() {
             key={entry.id}
             entry={entry}
             settings={settings}
-            onSaved={(saved) =>
+            records={records[entry.id]}
+            onSaved={(saved, hits) => {
               setEntries((old) => (old ?? []).flatMap((x) => (x.id === saved.id ? (saved.date === today ? [saved] : []) : [x])))
-            }
+              setRecords((old) => ({ ...old, [saved.id]: hits }))
+            }}
             onDeleted={(id) => setEntries((old) => (old ?? []).filter((x) => x.id !== id))}
           />
         ))}
@@ -252,7 +263,7 @@ export function LogPage() {
             className={s.input}
             rows={1}
             maxLength={MAX_INPUT_CHARS}
-            placeholder={image ? '可以补一句，比如“7 号铁”' : '今天练了什么？'}
+            placeholder={image ? '可以补一句，比如“7 号铁”或“3 次完成”' : '今天练了什么？'}
             value={text}
             disabled={parsing}
             onChange={(e) => setText(e.target.value)}
@@ -264,7 +275,7 @@ export function LogPage() {
               }
             }}
           />
-          <button type="button" className={s.iconBtn} onClick={() => fileRef.current?.click()} disabled={parsing} aria-label="上传截图">
+          <button type="button" className={s.iconBtn} onClick={() => fileRef.current?.click()} disabled={parsing} aria-label="上传截图或照片">
             <CameraIcon />
           </button>
           <button type="submit" className={s.send} disabled={parsing || (!text.trim() && !image)} aria-label="让 AI 整理">

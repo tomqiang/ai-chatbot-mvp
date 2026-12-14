@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useEffect, useState, type CSSProperties } from 'react'
-import { SPORTS, sportColor, type Sport } from '../lib/constants'
+import { ANGLES, ANGLE_NAMES, SPORTS, sportColor, type Angle, type Sport } from '../lib/constants'
 import { addDays, formatDay, localDay, parseDay } from '../lib/dates'
 import type { ClimbStats, GolfStats, GymStats, Stats } from '../lib/stats'
 import { api } from './client'
@@ -247,21 +247,47 @@ function GolfView({ stats }: { stats: GolfStats }) {
               <figcaption className={s.muted}>{stats.item} 落点</figcaption>
             </figure>
           )}
-          {stats.clubs.length > 0 && (
-            <div className={s.clubTable}>
-              {stats.clubs.map((c) => (
-                <div key={c.club} className={`${s.recentRow} ${c.club === stats.item ? s.rowOn : ''}`}>
-                  <span>{c.club}</span>
-                  <span>
-                    {c.avgCarry} {u} <small className={s.muted}>· {c.shots} 球</small>
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
         </div>
       </div>
+      {stats.clubs.length > 0 && <GapChart stats={stats} />}
     </>
+  )
+}
+
+// The bag's distance chart: for each club, where the middle half of the shots
+// landed, the average, and how far it is from the next shorter club.
+function GapChart({ stats }: { stats: GolfStats }) {
+  const u = stats.unit
+  const max = Math.max(...stats.clubs.map((c) => c.high)) * 1.05
+  const tight = u === 'm' ? 6 : 7
+  const wide = u === 'm' ? 18 : 20
+  const pct = (v: number) => `${Math.max(0, Math.min(100, (v / max) * 100))}%`
+  return (
+    <div className={`${s.chartCard} ${s.wide}`}>
+      <div className={s.hero}>
+        <small>球杆距离表 · 平均 carry，色条是中间一半的球</small>
+      </div>
+      <div className={s.gapList}>
+        {stats.clubs.map((c) => (
+          <div key={c.club} className={`${s.gapRow} ${c.club === stats.item ? s.rowOn : ''}`}>
+            <span className={s.gapClub}>{c.club}</span>
+            <div className={s.gapTrack}>
+              <span className={s.gapBand} style={{ left: pct(c.low), width: `calc(${pct(c.high)} - ${pct(c.low)})` }} />
+              <span className={s.gapDot} style={{ left: pct(c.avgCarry) }} />
+            </div>
+            <span className={s.gapNum}>
+              {c.avgCarry} <small className={s.muted}>{u}</small>
+            </span>
+            <span className={`${s.gapDiff} ${c.gap !== null && (c.gap < tight || c.gap > wide) ? s.gapWarn : ''}`}>
+              {c.gap === null ? '' : `差 ${c.gap}`}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className={s.hint}>
+        “差”是和下一支短杆的平均距离差，小于 {tight} 或大于 {wide} {u} 标黄。少于 5 球的杆数字还不太稳。
+      </p>
+    </div>
   )
 }
 
@@ -297,7 +323,7 @@ function ClimbView({ stats }: { stats: ClimbStats }) {
         <div className={s.recent}>
           {[...stats.sessions]
             .reverse()
-            .slice(0, 8)
+            .slice(0, 6)
             .map((x) => (
               <div key={x.date} className={s.recentRow}>
                 <span className={s.muted}>{formatDay(x.date, false)}</span>
@@ -309,6 +335,58 @@ function ClimbView({ stats }: { stats: ClimbStats }) {
             ))}
         </div>
       </div>
+      {stats.grades.length > 0 && <GradeTable stats={stats} />}
     </>
+  )
+}
+
+// Tries and sends per grade, split by wall angle, hardest first.
+function GradeTable({ stats }: { stats: ClimbStats }) {
+  const used: (Angle | 'none')[] = [...ANGLES, 'none' as const].filter((a) => stats.grades.some((g) => g.angles[a]))
+  const name = (a: Angle | 'none') => (a === 'none' ? '没记' : ANGLE_NAMES[a])
+  return (
+    <div className={`${s.chartCard} ${s.wide}`}>
+      <div className={s.hero}>
+        <small>难度分布 · 完成/尝试</small>
+      </div>
+      <div className={s.gradeScroll}>
+        <table className={s.gradeTable}>
+          <thead>
+            <tr>
+              <th>难度</th>
+              <th>完成率</th>
+              {used.length > 1 && used.map((a) => <th key={a}>{name(a)}</th>)}
+              <th>平均尝试</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats.grades.map((g) => (
+              <tr key={g.grade}>
+                <td className={s.gradeName}>{g.grade}</td>
+                <td>
+                  <div className={s.rateCell}>
+                    <span className={s.rateBar}>
+                      <i style={{ width: `${(g.sent / g.tried) * 100}%` }} />
+                    </span>
+                    {g.sent}/{g.tried}
+                  </div>
+                </td>
+                {used.length > 1 &&
+                  used.map((a) => {
+                    const cell = g.angles[a]
+                    return (
+                      <td key={a} className={cell ? (cell.sent === 0 ? s.cellZero : '') : s.muted}>
+                        {cell ? `${cell.sent}/${cell.tried}` : '–'}
+                      </td>
+                    )
+                  })}
+                <td>{g.attempts > 0 ? (g.attempts / g.tried).toFixed(1) : '–'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className={s.hint}>一条线算一次尝试记录；同一难度在不同墙角度上的完成情况，能看出卡在哪类线上。</p>
+    </div>
   )
 }

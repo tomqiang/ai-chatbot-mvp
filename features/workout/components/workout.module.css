@@ -1207,3 +1207,309 @@
     max-width: 640px;
   }
 }
+
+/* new records under a card */
+.records {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 10px;
+}
+
+.record {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.record b {
+  color: #ffd27a;
+}
+
+.recordBadge {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #1a1206;
+  background: linear-gradient(135deg, #ffd27a, #ff9f5a);
+}
+
+/* last week's AI summary */
+.summaryCard {
+  margin-bottom: 12px;
+  padding: 14px 16px 10px;
+  border-radius: 18px;
+  border: 1px solid rgba(126, 224, 200, 0.25);
+  background: linear-gradient(180deg, rgba(126, 224, 200, 0.09), rgba(126, 224, 200, 0.02));
+}
+
+.summaryHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--mint);
+}
+
+.summaryText {
+  margin: 8px 0 4px;
+  font-size: 15px;
+  line-height: 1.65;
+}
+
+.summaryActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 14px;
+}
+
+.summaryCollapsed {
+  align-self: flex-start;
+  margin-bottom: 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 224, 200, 0.3);
+  background: transparent;
+  font-size: 13px !important;
+  color: var(--mint) !important;
+}
+
+/* practice calendar */
+.calendarCard {
+  margin-bottom: 14px;
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  background: var(--glass);
+  border: 1px solid var(--line);
+}
+
+.calendarHead {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.calendarHead .muted {
+  font-weight: 400;
+  font-size: 12px;
+}
+
+.calendarScroll {
+  margin-top: 10px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.calendarScroll::-webkit-scrollbar {
+  display: none;
+}
+
+.calendarGrid {
+  display: flex;
+  gap: 3px;
+  width: max-content;
+}
+
+.calendarRows,
+.calendarWeek {
+  display: grid;
+  grid-template-rows: 14px repeat(7, 11px);
+  row-gap: 3px;
+}
+
+.calendarRows span {
+  width: 14px;
+  font-size: 9px;
+  line-height: 11px;
+  color: var(--muted);
+}
+
+.calendarMonth {
+  width: 11px;
+  font-size: 9px;
+  line-height: 14px;
+  white-space: nowrap;
+  color: var(--muted);
+}
+
+.dayCell,
+.dayCellFuture {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+}
+
+.dayCell {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dayToday {
+  outline: 1px solid rgba(255, 255, 255, 0.6);
+  outline-offset: 1px;
+}
+
+.calendarLegend {
+  display: flex;
+  gap: 14px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.calendarLegend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.calendarLegend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+/* club distance chart */
+.gapList {
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px 4px;
+}
+
+.gapRow {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) 58px 44px;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  font-size: 14px;
+}
+
+.gapRow:last-child {
+  border-bottom: 0;
+}
+
+.gapClub {
+  white-space: nowrap;
+}
+
+.gapTrack {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.gapBand {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  min-width: 4px;
+  border-radius: 999px;
+  background: rgba(90, 214, 154, 0.45);
+}
+
+.gapDot {
+  position: absolute;
+  top: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+  background: #5ad69a;
+  box-shadow: 0 0 0 2px rgba(7, 8, 12, 0.9);
+}
+
+.gapNum {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.gapDiff {
+  text-align: right;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gapWarn {
+  color: #ffd27a;
+}
+
+/* climbing grade table */
+.gradeScroll {
+  overflow-x: auto;
+}
+
+.gradeTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.gradeTable th {
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.gradeTable td {
+  padding: 8px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+}
+
+.gradeName {
+  font-weight: 700;
+  color: #a78bfa;
+}
+
+.rateCell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.rateBar {
+  position: relative;
+  width: 56px;
+  height: 6px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.rateBar i {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: #a78bfa;
+}
+
+.cellZero {
+  color: #fca5a5;
+}
+
+@media (min-width: 860px) {
+  .wide {
+    grid-column: 1 / -1;
+  }
+
+  .dayCell,
+  .dayCellFuture,
+  .calendarMonth {
+    width: 11px;
+  }
+}

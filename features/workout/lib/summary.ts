@@ -1,0 +1,150 @@
+import { getOpenAI } from '@/features/story/llm/client'
+import { ANGLE_NAMES, gradeValue } from './constants'
+import { addDays, formatDay } from './dates'
+import { WORKOUT_MODEL } from './parse'
+import { findRecords } from './records'
+import type { Entry, Settings } from './schema'
+import { estimate1rm } from './stats'
+import { convertDistance, convertWeight, round } from './units'
+
+// The weekly summary. All numbers are worked out here in code and handed to
+// the AI as a fact sheet; the AI only puts them into a few plain sentences.
+
+function mean(values: number[]): number | null {
+  return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
+}
+
+function gymLines(entries: Entry[], settings: Settings): Map<string, { best: string; e1rm: number | null; sessions: number }> {
+  const u = settings.weightUnit
+  const out = new Map<string, { best: string; e1rm: number | null; sessions: number; top: number }>()
+  for (const e of entries) {
+    if (e.sport !== 'gym') continue
+    const cur = out.get(e.gym.exercise) ?? { best: '', e1rm: null, sessions: 0, top: -1 }
+    cur.sessions += 1
+    for (const set of e.gym.sets) {
+      const w = set.weight === null ? null : round(convertWeight(set.weight, e.gym.weightUnit, u))
+      const score = (w ?? 0) * 1000 + (set.reps ?? 0)
+      if (score > cur.top) {
+        cur.top = score
+        cur.best = `${w === null ? '自重' : `${w} ${u}`} × ${set.reps ?? '?'}`
+      }
+      if (w !== null && set.reps !== null) {
+        const est = estimate1rm(w, set.reps)
+        if (est !== null) cur.e1rm = Math.max(cur.e1rm ?? 0, round(est))
+      }
+    }
+    out.set(e.gym.exercise, cur)
+  }
+  return out
+}
+
+function golfLines(entries: Entry[], settings: Settings): Map<string, { shots: number; avg: number | null }> {
+  const u = settings.distanceUnit
+  const carries = new Map<string, number[]>()
+  for (const e of entries) {
+    if (e.sport !== 'golf' || e.golf.mode !== 'range') continue
+    const g = e.golf
+    const list = carries.get(g.club) ?? []
+    for (const s of g.shots) if (s.carry !== null) list.push(convertDistance(s.carry, g.distanceUnit, u))
+    carries.set(g.club, list)
+  }
+  const out = new Map<string, { shots: number; avg: number | null }>()
+  for (const [club, list] of carries) {
+    const m = mean(list)
+    out.set(club, { shots: list.length, avg: m === null ? null : round(m, 0) })
+  }
+  return out
+}
+
+function climbLine(entries: Entry[]): { tried: number; sent: number; top: string | null; byAngle: string[] } {
+  let tried = 0
+  let sent = 0
+  let top: string | null = null
+  const angles = new Map<string, { tried: number; sent: number }>()
+  for (const e of entries) {
+    if (e.sport !== 'climb') continue
+    for (const p of e.climb.problems) {
+      tried += 1
+      const a = p.angle ? ANGLE_NAMES[p.angle] : '没记角度'
+      const cur = angles.get(a) ?? { tried: 0, sent: 0 }
+      cur.tried += 1
+      if (p.sent === true) {
+        sent += 1
+        cur.sent += 1
+        if (p.grade && (top === null || gradeValue(p.grade) > gradeValue(top))) top = p.grade
+      }
+      angles.set(a, cur)
+    }
+  }
+  return { tried, sent, top, byAngle: [...angles.entries()].map(([a, c]) => `${a} ${c.sent}/${c.tried}`) }
+}
+
+// Fact sheet in Chinese for one week (Monday to Sunday), compared with the
+// four weeks before it.
+export function buildFacts(all: Entry[], settings: Settings, week: string): { facts: string; count: number } {
+  const end = addDays(week, 6)
+  const before = addDays(week, -28)
+  const thisWeek = all.filter((e) => e.date >= week && e.date <= end)
+  const earlier = all.filter((e) => e.date >= before && e.date < week)
+  const lines: string[] = []
+  const days = new Set(thisWeek.map((e) => e.date)).size
+  const earlierDays = new Set(earlier.map((e) => e.date)).size
+  lines.push(`这周（${formatDay(week, false)}到${formatDay(end, false)}）练了 ${days} 天，共 ${thisWeek.length} 条记录；之前四周平均每周练 ${round(earlierDays / 4, 1)} 天。`)
+
+  const gymNow = gymLines(thisWeek, settings)
+  const gymBefore = gymLines(earlier, settings)
+  for (const [name, g] of gymNow) {
+    const b = gymBefore.get(name)
+    const cmp = b ? `；之前四周最好一组 ${b.best}${b.e1rm !== null ? `，估算 1RM ${b.e1rm} ${settings.weightUnit}` : ''}` : '；之前四周没练过'
+    lines.push(`健身 ${name}：练了 ${g.sessions} 次，最好一组 ${g.best}${g.e1rm !== null ? `，估算 1RM ${g.e1rm} ${settings.weightUnit}` : ''}${cmp}。`)
+  }
+
+  const golfNow = golfLines(thisWeek, settings)
+  const golfBefore = golfLines(earlier, settings)
+  for (const [club, g] of golfNow) {
+    const b = golfBefore.get(club)
+    const cmp = b?.avg != null ? `；之前四周平均 carry ${b.avg} ${settings.distanceUnit}` : '；之前四周没打过这支杆'
+    lines.push(`高尔夫 ${club}：打了 ${g.shots} 球，平均 carry ${g.avg ?? '没记'} ${settings.distanceUnit}${cmp}。`)
+  }
+  for (const e of thisWeek) {
+    if (e.sport === 'golf' && e.golf.mode === 'round' && e.golf.score !== null) {
+      lines.push(`下场：${e.golf.holes ?? '?'} 洞 ${e.golf.score} 杆${e.golf.course ? `（${e.golf.course}）` : ''}。`)
+    }
+  }
+
+  const climbNow = climbLine(thisWeek)
+  if (climbNow.tried > 0) {
+    const b = climbLine(earlier)
+    lines.push(
+      `抱石：尝试 ${climbNow.tried} 条，完成 ${climbNow.sent} 条，最高完成 ${climbNow.top ?? '没有'}；按墙角度（完成/尝试）：${climbNow.byAngle.join('，')}。之前四周最高完成 ${b.top ?? '没有记录'}。`
+    )
+  }
+
+  const records = findRecords(all.filter((e) => e.date <= end), settings)
+  const hits = thisWeek.flatMap((e) => records[e.id] ?? [])
+  if (hits.length > 0) lines.push(`这周的新纪录：${hits.map((h) => `${h.label} ${h.value}（之前 ${h.previous}）`).join('；')}。`)
+
+  return { facts: lines.join('\n'), count: thisWeek.length }
+}
+
+const SYSTEM = [
+  '你帮一个人回顾他上周的训练（健身、高尔夫练习场、抱石）。',
+  '只根据给你的事实写，不要编数字，不要换算单位，不要提事实里没有的动作或杆。',
+  '用中文写 3 到 5 句话，口语、简短，像朋友发微信：先说最值得高兴的进步或新纪录，再说一个停滞或退步的地方（没有就不说），最后给这周一个具体的小建议，建议里不要出现新的数字。',
+  '不用标题、不用列表、不用 emoji、不加引号。',
+].join('\n')
+
+export async function writeSummary(facts: string): Promise<string> {
+  const completion = await getOpenAI().chat.completions.create({
+    model: WORKOUT_MODEL,
+    reasoning_effort: 'low',
+    max_completion_tokens: 4000,
+    messages: [
+      { role: 'system', content: SYSTEM },
+      { role: 'user', content: facts },
+    ],
+  })
+  const text = completion.choices[0]?.message?.content?.trim()
+  if (!text) throw new Error('AI 没有写出小结')
+  return text.slice(0, 1200)
+}
