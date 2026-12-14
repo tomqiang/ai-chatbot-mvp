@@ -50,6 +50,11 @@ export const api = {
       `/api/workout/summary?week=${week}`,
       refresh ? { method: 'POST' } : undefined
     ),
+  analysis: (id: string, refresh = false) =>
+    call<{ text: string; facts: string; createdAt: string; cached: boolean }>(
+      `/api/workout/analysis/${encodeURIComponent(id)}${refresh ? '?refresh=1' : ''}`,
+      { method: 'POST' }
+    ),
   settings: () => call<Settings>('/api/workout/settings'),
   saveSettings: (s: Settings) => call<Settings>('/api/workout/settings', { method: 'PUT', body: JSON.stringify(s) }),
 }

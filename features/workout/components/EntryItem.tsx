@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { RecordHit } from '../lib/records'
 import type { Draft, Entry, Settings } from '../lib/schema'
 import { api, draftBody, entryToDraft } from './client'
@@ -33,6 +33,31 @@ export function EntryItem({
   const [error, setError] = useState<string | null>(null)
   const [showRaw, setShowRaw] = useState(false)
   const [bigPhoto, setBigPhoto] = useState(false)
+  const [analysis, setAnalysis] = useState<{ text: string; facts: string } | null>(null)
+  const [analysisOpen, setAnalysisOpen] = useState(false)
+  const [analysisBusy, setAnalysisBusy] = useState(false)
+  const [analysisError, setAnalysisError] = useState<string | null>(null)
+  const [showFacts, setShowFacts] = useState(false)
+
+  // An edited entry gets a fresh analysis.
+  useEffect(() => {
+    setAnalysis(null)
+    setAnalysisOpen(false)
+  }, [entry.updatedAt, entry.date])
+
+  async function analyze(refresh: boolean) {
+    setAnalysisOpen(true)
+    setAnalysisBusy(true)
+    setAnalysisError(null)
+    try {
+      const res = await api.analysis(entry.id, refresh)
+      setAnalysis({ text: res.text, facts: res.facts })
+    } catch (e) {
+      setAnalysisError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setAnalysisBusy(false)
+    }
+  }
 
   if (editing) {
     const problems = draftProblems(editing)
@@ -129,6 +154,34 @@ export function EntryItem({
         <button type="button" className={s.rawToggle} onClick={() => setShowRaw(!showRaw)}>
           {showRaw ? entry.raw : '看原文'}
         </button>
+      )}
+      {!analysisOpen ? (
+        <button type="button" className={s.analysisBtn} onClick={() => (analysis ? setAnalysisOpen(true) : analyze(false))}>
+          AI 分析
+        </button>
+      ) : (
+        <div className={s.analysisBox}>
+          <div className={s.summaryHead}>
+            <span>AI 分析</span>
+          </div>
+          {analysisBusy && <p className={s.summaryText}>分析中…</p>}
+          {!analysisBusy && analysisError && <p className={s.err}>{analysisError}</p>}
+          {!analysisBusy && analysis && <p className={s.summaryText}>{analysis.text}</p>}
+          {!analysisBusy && analysis && showFacts && <div className={s.analysisFacts}>{analysis.facts}</div>}
+          <div className={s.summaryActions}>
+            {analysis && !analysisBusy && (
+              <button type="button" className={s.edit} onClick={() => setShowFacts(!showFacts)}>
+                {showFacts ? '收起依据' : '看依据'}
+              </button>
+            )}
+            <button type="button" className={s.edit} disabled={analysisBusy} onClick={() => analyze(true)}>
+              重新分析
+            </button>
+            <button type="button" className={s.edit} onClick={() => setAnalysisOpen(false)}>
+              收起
+            </button>
+          </div>
+        </div>
       )}
     </div>
   )

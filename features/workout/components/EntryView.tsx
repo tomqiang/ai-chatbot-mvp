@@ -1,8 +1,8 @@
 'use client'
 
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { ANGLE_NAMES, gradeValue, sportColor, sportName, type Sport } from '../lib/constants'
-import type { Entry, Settings } from '../lib/schema'
+import type { Entry, GolfShot, Settings } from '../lib/schema'
 import { SMALL_LABEL, convertDistance, convertWeight, round, toSmallUnit } from '../lib/units'
 import s from './workout.module.css'
 
@@ -64,14 +64,7 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
       mean(spins) !== null && `转速 ${Math.round(mean(spins)!).toLocaleString()}`,
       mean(heights) !== null && `高度 ${round(mean(heights)!, 0)} ${SMALL_LABEL[settings.distanceUnit]}`,
     ].filter(Boolean)
-    return (
-      <>
-        <div className={s.entryTitle}>
-          {golf.club} · {golf.shots.length} 球
-        </div>
-        {parts.length > 0 && <div className={s.entrySub}>{parts.join(' · ')}</div>}
-      </>
-    )
+    return <RangeView club={golf.club} shots={golf.shots} parts={parts as string[]} toDistance={d} fromUnit={golf.distanceUnit} settings={settings} />
   }
   const { problems } = entry.climb
   const sent = problems.filter((p) => p.sent === true && p.grade)
@@ -91,6 +84,86 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
           </span>
         ))}
       </div>
+    </>
+  )
+}
+
+// A range session: the averages, and tap to see every shot.
+function RangeView({
+  club,
+  shots,
+  parts,
+  toDistance,
+  fromUnit,
+  settings,
+}: {
+  club: string
+  shots: GolfShot[]
+  parts: string[]
+  toDistance: (v: number) => number
+  fromUnit: Settings['distanceUnit']
+  settings: Settings
+}) {
+  const [open, setOpen] = useState(false)
+  const small = (v: number) => toSmallUnit(v, fromUnit === 'm' ? 'm' : 'ft', settings.distanceUnit)
+  const cols: Array<{ label: string; get: (x: GolfShot) => number | null | undefined; digits?: number }> = [
+    { label: 'Carry', get: (x) => (x.carry === null ? null : toDistance(x.carry)) },
+    { label: 'Total', get: (x) => (x.total === null ? null : toDistance(x.total)) },
+    { label: '球速', get: (x) => x.ballSpeed },
+    { label: '起飞角', get: (x) => x.launch },
+    { label: '转速', get: (x) => x.spin, digits: 0 },
+    { label: '偏左右', get: (x) => (x.offline === null ? null : toDistance(x.offline)) },
+    { label: '高度', get: (x) => (typeof x.height === 'number' ? small(x.height) : null) },
+    { label: '滞空', get: (x) => x.hangTime },
+    { label: '弯曲', get: (x) => (typeof x.curve === 'number' ? small(x.curve) : null) },
+  ]
+  const shown = cols.filter((c) => shots.some((x) => typeof c.get(x) === 'number'))
+  const carries = shots.map((x) => (x.carry === null ? null : toDistance(x.carry)))
+  const known = carries.filter((v): v is number => v !== null)
+  const best = known.length ? Math.max(...known) : null
+  const worst = known.length > 1 ? Math.min(...known) : null
+  return (
+    <>
+      <button type="button" className={s.rangeToggle} onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className={s.entryTitle}>
+          {club} · {shots.length} 球
+        </span>
+        {parts.length > 0 && <span className={s.entrySub}>{parts.join(' · ')}</span>}
+        <span className={s.rangeMore}>{open ? '收起每一球 ▴' : '看每一球 ▾'}</span>
+      </button>
+      {open && (
+        <div className={s.shotList}>
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                {shown.map((c) => (
+                  <th key={c.label}>{c.label}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {shots.map((x, i) => (
+                <tr key={i}>
+                  <td className={s.muted}>{i + 1}</td>
+                  {shown.map((c) => {
+                    const v = c.get(x)
+                    const mark = c.label === 'Carry' && v != null && (v === best ? s.shotBest : v === worst ? s.shotWorst : '')
+                    return (
+                      <td key={c.label} className={mark || undefined}>
+                        {typeof v === 'number' ? (c.digits === 0 ? Math.round(v).toLocaleString() : round(v)) : '–'}
+                      </td>
+                    )
+                  })}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className={s.hint}>
+            距离 {settings.distanceUnit} · 球速 mph · 高度和弯曲 {SMALL_LABEL[settings.distanceUnit]} · 偏左为负 · 绿色最远，红色最近
+          </p>
+        </div>
+      )}
     </>
   )
 }

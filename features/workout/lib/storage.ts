@@ -220,3 +220,31 @@ export async function saveSummary(user: string, summary: WeeklySummary): Promise
   // kept for a year; older summaries are not shown anywhere
   await (await redis()).set(summaryKey(user, summary.week), JSON.stringify(summary), { EX: 60 * 60 * 24 * 400 })
 }
+
+// The AI analysis of one entry, kept until the entry changes.
+export interface EntryAnalysis {
+  fingerprint: string
+  text: string
+  facts: string
+  createdAt: string
+}
+
+const analysisKey = (u: string, id: string) => `wk:${u}:analysis:${id}`
+
+export async function getAnalysis(user: string, id: string): Promise<EntryAnalysis | null> {
+  const raw = await (await redis()).get(analysisKey(user, id))
+  if (!raw) return null
+  try {
+    return JSON.parse(raw) as EntryAnalysis
+  } catch {
+    return null
+  }
+}
+
+export async function saveAnalysis(user: string, id: string, analysis: EntryAnalysis): Promise<void> {
+  await (await redis()).set(analysisKey(user, id), JSON.stringify(analysis), { EX: 60 * 60 * 24 * 400 })
+}
+
+export async function deleteAnalysis(user: string, id: string): Promise<void> {
+  await (await redis()).del(analysisKey(user, id))
+}
