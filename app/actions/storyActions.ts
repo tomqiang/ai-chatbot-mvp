@@ -2,8 +2,10 @@
 
 import { createStory, setActiveStoryId, getStoryMeta } from '@/features/story/lib/kvStorage'
 import { getWorldById } from '@/features/story/lib/worlds'
+import { isStorySignedIn, SIGN_IN_REQUIRED_MESSAGE } from '@/features/website-lab/auth/server'
 
 export async function startNewStory(worldId: string) {
+  if (!(await isStorySignedIn())) return { error: SIGN_IN_REQUIRED_MESSAGE }
   try {
     // Validate world exists
     const world = getWorldById(worldId)
@@ -27,6 +29,7 @@ export async function startNewStory(worldId: string) {
 }
 
 export async function continueStory(storyId: string) {
+  if (!(await isStorySignedIn())) return { error: SIGN_IN_REQUIRED_MESSAGE }
   try {
     // Validate story exists
     const meta = await getStoryMeta(storyId)

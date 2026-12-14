@@ -1,6 +1,6 @@
 import type { NextAuthOptions } from 'next-auth'
 import GoogleProvider from 'next-auth/providers/google'
-import { isAllowedEmail, isAllowedGoogleProfile, isAuthConfigured } from './access'
+import { isAllowedEmail, isAllowedGoogleProfile, isAllowedToken, isAuthConfigured } from './access'
 
 export const authOptions: NextAuthOptions = {
   secret: process.env.NEXTAUTH_SECRET,
@@ -26,7 +26,7 @@ export const authOptions: NextAuthOptions = {
     },
     async session({ session, token }) {
       // Recheck on every request so removing an address also revokes existing access.
-      if (!isAuthConfigured() || token.websiteLabVerified !== true || !isAllowedEmail(token.email)) {
+      if (!isAllowedToken(token)) {
         session.user = undefined
       }
       return session
