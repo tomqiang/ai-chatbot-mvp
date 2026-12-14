@@ -31,7 +31,7 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
         <div className={s.pills}>
           {gym.sets.map((set, i) => (
             <span key={i} className={s.pill}>
-              {set.weight === null ? '自重' : `${fmt(w(set.weight))}`} × {fmt(set.reps)}
+              {set.weight === null ? '自重' : `${fmt(w(set.weight))} ${settings.weightUnit}`} × {fmt(set.reps)}
             </span>
           ))}
         </div>

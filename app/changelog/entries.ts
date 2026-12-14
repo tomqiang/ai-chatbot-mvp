@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
+    title: '健身记录显示重量单位',
+    kind: '改进',
+    items: ['已保存的健身记录每组重量后面会写上单位，比如“40 lb × 8”。'],
+  },
+  {
+    date: '2026-12-13',
     title: '新应用：健身记录',
     kind: '新功能',
     items: [
