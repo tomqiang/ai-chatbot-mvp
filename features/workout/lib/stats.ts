@@ -46,7 +46,11 @@ export interface GolfStats {
   unit: string
   sessions: GolfSession[]
   avgCarry: Point[]
-  scatter: { offline: number; carry: number }[]
+  // one point per shot of the chosen club; offline is null when the shot has
+  // no left/right number
+  scatter: { offline: number | null; carry: number; date: string }[]
+  // every club's shots in the period, for the landing chart (longest club first)
+  dispersion: DispersionClub[]
   // left/right comes from offline when it was recorded, else from curve
   // (Toptracer screens such as Topgolf show only curve)
   sideFrom: 'offline' | 'curve'
@@ -55,6 +59,18 @@ export interface GolfStats {
   clubs: { club: string; avgCarry: number; low: number; high: number; shots: number; gap: number | null }[]
   rounds: { date: string; score: number; holes: number | null; course: string | null }[]
   tiles: { avgCarry: number | null; maxCarry: number | null; spread: number | null; lastChange: number | null }
+}
+
+export interface DispersionShot {
+  side: number | null // left (-) / right (+)
+  carry: number
+  total: number | null
+  date: string
+}
+export interface DispersionClub {
+  club: string
+  sideFrom: 'offline' | 'curve'
+  shots: DispersionShot[]
 }
 
 export interface GradeRow {
@@ -162,8 +178,37 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
   const clubs = new Map<string, number[]>()
   for (const r of ranges) clubs.set(r.club, [...(clubs.get(r.club) ?? []), ...carryOf(r)])
 
+  const dispersion: DispersionClub[] = [...new Set(ranges.map((r) => r.club))]
+    .filter((club) => club !== '推杆')
+    .sort((a, b) => CLUBS.indexOf(a as (typeof CLUBS)[number]) - CLUBS.indexOf(b as (typeof CLUBS)[number]))
+    .map((club) => {
+      const rs = ranges.filter((r) => r.club === club)
+      const from: 'offline' | 'curve' = rs.some((r) => r.shots.some((x) => x.offline !== null)) ? 'offline' : 'curve'
+      const shots: DispersionShot[] = rs
+        .flatMap((r) =>
+          r.shots
+            .filter((x) => x.carry !== null)
+            .map((x) => {
+              const side =
+                from === 'offline'
+                  ? x.offline === null ? null : convertDistance(x.offline, r.distanceUnit, unit)
+                  : typeof x.curve === 'number' ? smallToDistance(x.curve, r.distanceUnit, unit) : null
+              return {
+                side: side === null ? null : round(side),
+                carry: round(convertDistance(x.carry!, r.distanceUnit, unit)),
+                total: x.total === null ? null : round(convertDistance(x.total, r.distanceUnit, unit)),
+                date: r.date,
+              }
+            })
+        )
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .slice(-200)
+      return { club, sideFrom: from, shots }
+    })
+    .filter((c) => c.shots.length > 0)
+
   const byDay = new Map<string, { carries: number[]; offlines: number[] }>()
-  const scatter: { offline: number; carry: number }[] = []
+  const scatter: GolfStats['scatter'] = []
   const mine = ranges.filter((r) => r.club === chosen)
   const sideFrom: 'offline' | 'curve' = mine.some((r) => r.shots.some((x) => x.offline !== null)) ? 'offline' : 'curve'
   const sideOf = (shot: (typeof mine)[number]['shots'][number], r: (typeof mine)[number]): number | null => {
@@ -177,10 +222,8 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
       const carry = convertDistance(shot.carry, r.distanceUnit, unit)
       day.carries.push(carry)
       const off = sideOf(shot, r)
-      if (off !== null) {
-        day.offlines.push(off)
-        scatter.push({ offline: round(off), carry: round(carry) })
-      }
+      if (off !== null) day.offlines.push(off)
+      scatter.push({ offline: off === null ? null : round(off), carry: round(carry), date: r.date })
     }
     byDay.set(r.date, day)
   }
@@ -208,7 +251,8 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
     unit,
     sessions,
     avgCarry: sessions.map((s) => ({ x: s.date, y: s.avgCarry! })),
-    scatter: scatter.slice(-60),
+    scatter: scatter.sort((a, b) => a.date.localeCompare(b.date)).slice(-150),
+    dispersion,
     sideFrom,
     clubs: [...clubs.entries()]
       .filter(([club, c]) => c.length > 0 && club !== '推杆')

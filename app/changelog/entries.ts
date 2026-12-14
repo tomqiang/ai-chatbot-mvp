@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
+    title: '高尔夫落点分布图',
+    kind: '新功能',
+    items: [
+      '进度页高尔夫多了一张落点分布图：从发球点往前看，左右和远近按同样比例画，虚线弧每 50 码一圈。',
+      '每支杆一个颜色，外面一个斜椭圆圈住大约三分之二的球，圈越小越集中。点下面的球杆可以隐藏或显示，旁边写着球数、平均距离和远近、左右的散布。',
+      '记过 total 的话可以在 Carry 和 Total 之间切换。没记偏左右的球杆用弯曲来画左右。',
+    ],
+  },
+  {
+    date: '2026-12-14',
     title: '高尔夫左右散布可以按弯曲算',
     kind: '改进',
     items: [

@@ -6,7 +6,7 @@ import { ANGLES, ANGLE_NAMES, SPORTS, sportColor, type Angle, type Sport } from 
 import { addDays, formatDay, localDay, parseDay } from '../lib/dates'
 import type { ClimbStats, GolfStats, GymStats, Stats } from '../lib/stats'
 import { api } from './client'
-import { LineChart, Scatter } from './LineChart'
+import { Dispersion, LineChart } from './LineChart'
 import s from './workout.module.css'
 
 // Taller charts on a computer screen.
@@ -240,15 +240,15 @@ function GolfView({ stats }: { stats: GolfStats }) {
             <Tile label={stats.sideFrom === 'curve' ? '左右散布（按弯曲）' : '左右散布'} value={stats.tiles.spread === null ? '–' : `±${num(stats.tiles.spread, 0)}`} unit={u} />
           </div>
         )}
-        <div className={s.golfSide}>
-          {stats.scatter.length >= 3 && (
-            <figure className={s.scatter}>
-              <Scatter points={stats.scatter} color={color} unit={u} />
-              <figcaption className={s.muted}>{stats.item} {stats.sideFrom === 'curve' ? '落点（左右按弯曲）' : '落点'}</figcaption>
-            </figure>
-          )}
-        </div>
       </div>
+      {stats.dispersion.length > 0 && (
+        <div className={`${s.chartCard} ${s.wide}`}>
+          <h3 className={s.listTitle} style={{ margin: '0 2px 10px' }}>
+            落点分布
+          </h3>
+          <Dispersion key={stats.dispersion.map((c) => c.club).join()} clubs={stats.dispersion} unit={u} initial={stats.item} />
+        </div>
+      )}
       {stats.clubs.length > 0 && <GapChart stats={stats} />}
     </>
   )
