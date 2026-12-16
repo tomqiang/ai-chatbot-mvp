@@ -90,9 +90,42 @@ export const ANGLE_NAMES: Record<Angle, string> = {
   roof: '屋檐',
 }
 
+// Muscle groups on the weekly body diagram, front to back, top to bottom.
+export const MUSCLES = [
+  { id: 'chest', name: '胸' },
+  { id: 'frontDelt', name: '前三角' },
+  { id: 'sideDelt', name: '中三角' },
+  { id: 'rearDelt', name: '后三角' },
+  { id: 'traps', name: '斜方肌' },
+  { id: 'upperBack', name: '菱形/上背' },
+  { id: 'lats', name: '背阔肌' },
+  { id: 'lowerBack', name: '下背' },
+  { id: 'biceps', name: '二头' },
+  { id: 'triceps', name: '三头' },
+  { id: 'forearms', name: '前臂' },
+  { id: 'abs', name: '腹直肌' },
+  { id: 'obliques', name: '腹斜肌' },
+  { id: 'glutes', name: '臀' },
+  { id: 'quads', name: '股四头' },
+  { id: 'hamstrings', name: '腘绳肌' },
+  { id: 'adductors', name: '大腿内侧' },
+  { id: 'calves', name: '小腿' },
+] as const
+export type MuscleId = (typeof MUSCLES)[number]['id']
+export const MUSCLE_IDS = MUSCLES.map((m) => m.id) as [MuscleId, ...MuscleId[]]
+
+// Which muscles an exercise works: primary ones count a full set per set,
+// secondary ones half.
+export interface MuscleSplit {
+  primary: MuscleId[]
+  secondary: MuscleId[]
+}
+
 export interface Exercise {
   name: string
   aliases: string[]
+  // Set by the user in settings; without it the built-in table is used.
+  muscles?: MuscleSplit
 }
 
 // Starting list of gym exercises; new ones are added when the user confirms.

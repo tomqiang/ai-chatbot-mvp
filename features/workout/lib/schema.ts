@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ANGLES, CLUBS, DEFAULT_GYMS, GRADES, MAX_IMAGES, MAX_PHOTO_CHARS } from './constants'
+import { ANGLES, CLUBS, DEFAULT_GYMS, GRADES, MAX_IMAGES, MAX_PHOTO_CHARS, MUSCLE_IDS } from './constants'
 
 // The saved shapes. Every number may be empty: the AI leaves out what you
 // didn't say, and the card asks you to fill it in.
@@ -134,7 +134,16 @@ export const UpdateRequest = z.object({ date: DateString, entry: EntryBody })
 export const Settings = z.object({
   weightUnit: WeightUnit,
   distanceUnit: DistanceUnit,
-  exercises: z.array(z.object({ name: z.string().min(1).max(60), aliases: z.array(z.string().max(60)).max(40) })).max(300),
+  exercises: z
+    .array(
+      z.object({
+        name: z.string().min(1).max(60),
+        aliases: z.array(z.string().max(60)).max(40),
+        // Which muscles it works, when the user set it; otherwise the built-in table.
+        muscles: z.object({ primary: z.array(z.enum(MUSCLE_IDS)).max(18), secondary: z.array(z.enum(MUSCLE_IDS)).max(18) }).optional(),
+      })
+    )
+    .max(300),
   // Climbing gyms and their colour circuits; the first one is the home gym.
   gyms: z.array(ClimbGym).max(20).default(DEFAULT_GYMS),
 })

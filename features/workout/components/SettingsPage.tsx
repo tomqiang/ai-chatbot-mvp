@@ -1,6 +1,8 @@
 'use client'
 
 import { useState } from 'react'
+import { MUSCLES, type MuscleId, type MuscleSplit } from '../lib/constants'
+import { musclesFor, muscleName } from '../lib/muscles'
 import type { Settings } from '../lib/schema'
 import { GymSettings } from './GymSettings'
 import { useSettings } from './SettingsContext'
@@ -12,6 +14,19 @@ export function SettingsPage() {
   const [aliasDraft, setAliasDraft] = useState<Record<string, string>>({})
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
+  const [musclesOpen, setMusclesOpen] = useState<string | null>(null)
+
+  // Tap cycles a muscle: not worked -> mainly worked -> helps -> not worked.
+  const cycleMuscle = (name: string, id: MuscleId) => {
+    const cur: MuscleSplit = musclesFor(name, settings) ?? { primary: [], secondary: [] }
+    const primary = cur.primary.filter((x) => x !== id)
+    const secondary = cur.secondary.filter((x) => x !== id)
+    if (cur.primary.includes(id)) secondary.push(id)
+    else if (!cur.secondary.includes(id)) primary.push(id)
+    void save({ ...settings, exercises: settings.exercises.map((x) => (x.name === name ? { ...x, muscles: { primary, secondary } } : x)) })
+  }
+  const resetMuscles = (name: string) =>
+    void save({ ...settings, exercises: settings.exercises.map((x) => (x.name === name ? { name: x.name, aliases: x.aliases } : x)) })
 
   const save = async (next: Settings) => {
     setError(null)
@@ -66,7 +81,7 @@ export function SettingsPage() {
 
       <section className={s.card}>
         <h2 className={s.cardTitle}>健身动作和别名</h2>
-        <p className={s.hint}>AI 会把别名归到同一个动作，比如“squat”算作“深蹲”，这样图表不会分成两条线。</p>
+        <p className={s.hint}>AI 会把别名归到同一个动作，比如“squat”算作“深蹲”，这样图表不会分成两条线。每个动作练到哪些肌肉，决定每周小结里人体图的颜色。</p>
         <form
           className={s.row}
           onSubmit={(e) => {
@@ -141,10 +156,79 @@ export function SettingsPage() {
                   />
                 </form>
               </div>
+              <MuscleLine
+                split={musclesFor(ex.name, settings)}
+                own={!!ex.muscles}
+                open={musclesOpen === ex.name}
+                onToggle={() => setMusclesOpen(musclesOpen === ex.name ? null : ex.name)}
+                onCycle={(id) => cycleMuscle(ex.name, id)}
+                onReset={() => resetMuscles(ex.name)}
+              />
             </div>
           ))}
         </div>
       </section>
+    </div>
+  )
+}
+
+function MuscleLine({
+  split,
+  own,
+  open,
+  onToggle,
+  onCycle,
+  onReset,
+}: {
+  split: MuscleSplit | null
+  own: boolean
+  open: boolean
+  onToggle: () => void
+  onCycle: (id: MuscleId) => void
+  onReset: () => void
+}) {
+  const primary = split?.primary ?? []
+  const secondary = split?.secondary ?? []
+  const text =
+    primary.length || secondary.length
+      ? [primary.length ? `主练 ${primary.map(muscleName).join('、')}` : '', secondary.length ? `辅助 ${secondary.map(muscleName).join('、')}` : '']
+          .filter(Boolean)
+          .join(' · ')
+      : '还没设练哪块肌肉'
+  return (
+    <div className={s.exMuscles}>
+      <button type="button" className={s.exMusclesLine} onClick={onToggle} aria-expanded={open}>
+        <span>{text}</span>
+        <span className={s.muted}>{open ? '收起' : '改'}</span>
+      </button>
+      {open && (
+        <>
+          <div className={s.muscleChips}>
+            {MUSCLES.map((m) => {
+              const state = primary.includes(m.id) ? 'main' : secondary.includes(m.id) ? 'help' : 'off'
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={state === 'main' ? s.muscleChipMain : state === 'help' ? s.muscleChipHelp : s.muscleChip}
+                  onClick={() => onCycle(m.id)}
+                >
+                  {m.name}
+                  {state === 'main' ? ' · 主' : state === 'help' ? ' · 辅' : ''}
+                </button>
+              )
+            })}
+          </div>
+          <p className={s.hint}>
+            点一下是主练，再点是辅助（算半组），再点去掉。
+            {own && (
+              <button type="button" className={s.edit} onClick={onReset}>
+                恢复默认
+              </button>
+            )}
+          </p>
+        </>
+      )}
     </div>
   )
 }

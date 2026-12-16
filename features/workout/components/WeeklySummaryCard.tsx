@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from 'react'
 import { addDays, formatDay, weekStart } from '../lib/dates'
+import type { Entry } from '../lib/schema'
 import { api } from './client'
+import { MuscleMap } from './MuscleMap'
+import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
 // Last week's AI summary at the top of the log page. It is written once, the
@@ -15,6 +18,8 @@ export function WeeklySummaryCard({ today }: { today: string }) {
   const [hidden, setHidden] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [entries, setEntries] = useState<Entry[]>([])
+  const { settings } = useSettings()
 
   useEffect(() => {
     setHidden(window.localStorage.getItem(hideKey) === '1')
@@ -26,6 +31,15 @@ export function WeeklySummaryCard({ today }: { today: string }) {
       })
       .catch((e) => {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e))
+      })
+    // the week's records, for the body diagram
+    api
+      .list(week, addDays(week, 6))
+      .then((res) => {
+        if (!cancelled) setEntries(res.entries)
+      })
+      .catch(() => {
+        // the diagram just doesn't show
       })
     return () => {
       cancelled = true
@@ -58,6 +72,7 @@ export function WeeklySummaryCard({ today }: { today: string }) {
       </div>
       {text && <p className={s.summaryText}>{text}</p>}
       {error && <p className={s.err}>{error}</p>}
+      <MuscleMap entries={entries} settings={settings} />
       <div className={s.summaryActions}>
         <button
           type="button"
