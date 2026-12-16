@@ -13,6 +13,10 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
     title: '应用中心',
   },
+  icons: {
+    icon: [{ url: '/icon-192.png', sizes: '192x192', type: 'image/png' }],
+    apple: [{ url: '/icon-apple.png', sizes: '180x180', type: 'image/png' }],
+  },
 }
 
 export const viewport: Viewport = {

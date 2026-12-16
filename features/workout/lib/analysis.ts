@@ -365,8 +365,10 @@ export async function writeAnalysis(facts: string): Promise<string> {
     model: WORKOUT_MODEL,
     instructions: SYSTEM,
     input: facts,
-    reasoning: { effort: 'low' },
-    max_output_tokens: 4000,
+    // medium: a little more thinking for the coaching advice; the numbers
+    // themselves are worked out in code, so this only changes the wording
+    reasoning: { effort: 'medium' },
+    max_output_tokens: 8000,
     store: false,
   })
   const text = response.output_text?.trim()

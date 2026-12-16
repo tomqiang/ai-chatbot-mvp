@@ -1,0 +1,41 @@
+{
+  "id": "/apps/workout",
+  "name": "健身记录",
+  "short_name": "健身记录",
+  "description": "健身、高尔夫和抱石的训练记录",
+  "start_url": "/apps/workout",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07080c",
+  "theme_color": "#07080c",
+  "icons": [
+    {
+      "src": "/workout-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/workout-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/workout-icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "开始训练",
+      "url": "/apps/workout/live"
+    },
+    {
+      "name": "月度回顾",
+      "url": "/apps/workout/review"
+    }
+  ]
+}

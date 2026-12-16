@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
+    title: '健身记录可以加到手机主屏幕',
+    kind: '改进',
+    items: [
+      '在健身记录页面用 Safari 的“分享 → 添加到主屏幕”（安卓 Chrome 是“添加到主屏幕”），会出现一个单独的“健身记录”图标，点开直接进记录页，全屏打开，没有浏览器地址栏。',
+      '应用中心本身也有了图标，以前加到主屏幕是一张空白图。',
+      'AI 分析多想一点再写（推理强度从 low 调到 medium），建议会更具体一些；数字还是程序算的，不受影响。',
+    ],
+  },
+  {
+    date: '2026-12-16',
     title: '抱石可以按颜色记，换馆也能用',
     kind: '新功能',
     items: [
