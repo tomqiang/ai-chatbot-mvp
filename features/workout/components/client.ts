@@ -1,10 +1,11 @@
 'use client'
 
-import type { Draft, Entry, EntryBody, ParseResponse, SaveRequest, Settings } from '../lib/schema'
+import type { Draft, Entry, EntryBody, GoalInput, ParseResponse, SaveRequest, Settings } from '../lib/schema'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Stats } from '../lib/stats'
 import type { CalendarDay } from '../lib/calendar'
 import type { NextPlan } from '../lib/next'
+import type { GoalProgress } from '../lib/goals'
 
 // Small fetch helpers for the workout pages. Every error comes back as a
 // readable Chinese message.
@@ -36,7 +37,8 @@ export const api = {
   parse: (text: string, images: string[]) =>
     call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, images }) }),
   list: (from: string, to: string) => call<{ entries: Entry[]; older: string | null; records: RecordMap }>(`/api/workout/entries?from=${from}&to=${to}`),
-  save: (body: SaveRequest) => call<{ entries: Entry[]; records: RecordMap; photoError?: string | null }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
+  save: (body: SaveRequest) =>
+    call<{ entries: Entry[]; records: RecordMap; photoError?: string | null; goalHits?: string[] }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, date: string, entry: EntryBody) =>
     call<{ entry: Entry; records: RecordHit[] }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ date, entry }) }),
   remove: (id: string) => call<{ ok: true }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'DELETE' }),
@@ -60,6 +62,11 @@ export const api = {
     call<{ name: string | null; circuits: Settings['gyms'][number]['circuits'] }>('/api/workout/gym-chart', { method: 'POST', body: JSON.stringify({ image }) }),
   next: (exercise: string, today: string) =>
     call<NextPlan>(`/api/workout/next?${new URLSearchParams({ exercise, today })}`),
+  goals: (today: string) => call<{ goals: GoalProgress[]; hits: string[] }>(`/api/workout/goals?today=${today}`),
+  addGoal: (goal: GoalInput, today: string) =>
+    call<{ goals: GoalProgress[] }>('/api/workout/goals', { method: 'POST', body: JSON.stringify({ goal, today }) }),
+  removeGoal: (id: string, today: string) =>
+    call<{ goals: GoalProgress[] }>(`/api/workout/goals?${new URLSearchParams({ id, today })}`, { method: 'DELETE' }),
   settings: () => call<Settings>('/api/workout/settings'),
   saveSettings: (s: Settings) => call<Settings>('/api/workout/settings', { method: 'PUT', body: JSON.stringify(s) }),
 }

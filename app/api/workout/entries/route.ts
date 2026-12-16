@@ -3,7 +3,7 @@ import { badRequest, withUser } from '@/features/workout/lib/api'
 import { savePhoto } from '@/features/workout/lib/photos'
 import { findRecords, pickRecords } from '@/features/workout/lib/records'
 import { DateString, SaveRequest } from '@/features/workout/lib/schema'
-import { addEntries, getSettings, learnExercises, listUpTo, previousLoggedDay } from '@/features/workout/lib/storage'
+import { addEntries, checkGoals, getSettings, learnExercises, listUpTo, previousLoggedDay } from '@/features/workout/lib/storage'
 
 export const dynamic = 'force-dynamic'
 
@@ -43,6 +43,13 @@ export async function POST(request: Request) {
     const entries = await addEntries(user, body.date, body.raw, body.source, body.entries, photos)
     const [all, settings] = await Promise.all([listUpTo(user, body.date), getSettings(user)])
     const records = pickRecords(findRecords(all, settings), entries.map((e) => e.id))
-    return NextResponse.json({ entries, records, photoError })
+    // goals this save reached; a goal check that fails must not fail the save
+    const goalHits = await checkGoals(user, body.date)
+      .then((r) => r.hits.map((h) => h.title))
+      .catch((error) => {
+        console.error('Workout goal check failed:', error)
+        return [] as string[]
+      })
+    return NextResponse.json({ entries, records, photoError, goalHits })
   })
 }

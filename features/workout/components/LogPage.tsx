@@ -10,6 +10,7 @@ import { ApiError, api, draftBody, shrinkForStorage, shrinkImage } from './clien
 import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
 import { EntryItem } from './EntryItem'
 import { readLiveSession } from './LivePage'
+import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
 import { WeeklySummaryCard } from './WeeklySummaryCard'
 import { CameraIcon, SendIcon } from './icons'
@@ -55,6 +56,7 @@ export function LogPage() {
   const [records, setRecords] = useState<RecordMap>({})
   // a 训练中 session still open in this browser
   const [liveSets, setLiveSets] = useState<number | null>(null)
+  const [goalHits, setGoalHits] = useState<string[]>([])
   useEffect(() => {
     const live = readLiveSession()
     setLiveSets(live ? live.exercises.reduce((n, e) => n + e.sets.length, 0) : null)
@@ -151,7 +153,7 @@ export function LogPage() {
         else newExercises.push(d.gym.exercise.trim())
       }
       const photos = await photosToKeep(pending)
-      const { entries: saved, records: hits, photoError } = await api.save({
+      const { entries: saved, records: hits, photoError, goalHits: reached } = await api.save({
         date: pending.date,
         raw: pending.raw,
         source: pending.source,
@@ -161,6 +163,7 @@ export function LogPage() {
         photos,
       })
       if (photoError) setError({ message: photoError, manual: false })
+      setGoalHits(reached ?? [])
       if (pending.date === today) {
         setEntries((old) => [...(old ?? []), ...saved])
         setRecords((old) => ({ ...old, ...(hits ?? {}) }))
@@ -192,6 +195,8 @@ export function LogPage() {
           <b>继续 →</b>
         </Link>
       )}
+
+      <GoalHits titles={goalHits} onClose={() => setGoalHits([])} />
 
       <WeeklySummaryCard today={today} />
 

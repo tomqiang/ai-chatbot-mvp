@@ -158,3 +158,21 @@ export interface ParseResponse {
   dayOffset: number // 0 today, -1 yesterday, ...
   unparsed: string | null
 }
+
+// A goal, checked in code against the saved entries.
+//   gym:   lift this weight for at least this many reps
+//   carry: this club's average carry over the last 30 days
+//   climb: send a problem at this grade (a colour counts by its middle grade)
+//   days:  practice this many days a week (any sport); it comes round each week
+const goalBase = {
+  achievedAt: DateString.nullable().optional(), // day it was first reached; for days, the latest week's
+}
+export const GoalInput = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('gym'), exercise: z.string().trim().min(1).max(60), weight: z.number().finite().positive().max(2000), reps: z.number().int().min(1).max(100), unit: WeightUnit }),
+  z.object({ kind: z.literal('carry'), club: z.enum(CLUBS), distance: z.number().finite().positive().max(500), unit: DistanceUnit }),
+  z.object({ kind: z.literal('climb'), grade: z.enum(GRADES) }),
+  z.object({ kind: z.literal('days'), days: z.number().int().min(1).max(7) }),
+])
+export type GoalInput = z.infer<typeof GoalInput>
+export const Goal = z.intersection(GoalInput, z.object({ id: z.string().min(1).max(60), createdAt: z.string().max(40), ...goalBase }))
+export type Goal = z.infer<typeof Goal>

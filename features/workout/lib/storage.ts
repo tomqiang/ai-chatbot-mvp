@@ -3,13 +3,15 @@ import { createClient } from 'redis'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 import { DEFAULT_EXERCISES, DEFAULT_GYMS, type Exercise } from './constants'
 import { dayScore } from './dates'
-import { Settings, type Entry, type EntryBody } from './schema'
+import { Goal, Settings, type Entry, type EntryBody } from './schema'
+import { goalProgress, markReached, type GoalProgress } from './goals'
 
 // Redis layout, all under one signed-in user:
 //   wk:{user}:entries      sorted set, member = entry id, score = YYYYMMDD
 //   wk:{user}:entry:{id}   the entry as JSON
 //   wk:{user}:settings     units and the exercise list as JSON
 //   wk:{user}:summary:{monday}  the weekly AI summary as JSON
+//   wk:{user}:goals        the goals as a JSON list
 
 type Client = ReturnType<typeof createClient>
 let client: Client | null = null
@@ -247,4 +249,39 @@ export async function saveAnalysis(user: string, id: string, analysis: EntryAnal
 
 export async function deleteAnalysis(user: string, id: string): Promise<void> {
   await (await redis()).del(analysisKey(user, id))
+}
+
+// Goals, kept as one list.
+const goalsKey = (u: string) => `wk:${u}:goals`
+export const MAX_GOALS = 20
+
+export async function getGoals(user: string): Promise<Goal[]> {
+  const raw = await (await redis()).get(goalsKey(user))
+  if (!raw) return []
+  try {
+    const list = JSON.parse(raw)
+    return Array.isArray(list) ? list.flatMap((g) => {
+      const ok = Goal.safeParse(g)
+      return ok.success ? [ok.data] : []
+    }) : []
+  } catch {
+    return []
+  }
+}
+
+export async function saveGoals(user: string, goals: Goal[]): Promise<void> {
+  await (await redis()).set(goalsKey(user), JSON.stringify(goals.slice(0, MAX_GOALS)))
+}
+
+// Where every goal stands, marking the ones just reached. "hits" are the goals
+// reached for the first time (the weekly one: first time this week).
+export async function checkGoals(user: string, today: string): Promise<{ progress: GoalProgress[]; hits: GoalProgress[] }> {
+  const goals = await getGoals(user)
+  if (goals.length === 0) return { progress: [], hits: [] }
+  const [entries, settings] = await Promise.all([listUpTo(user, today), getSettings(user)])
+  const progress = goals.map((g) => goalProgress(g, entries, settings, today))
+  const { goals: marked, hits } = markReached(progress, today)
+  if (hits.length > 0) await saveGoals(user, marked)
+  const byId = new Map(marked.map((g) => [g.id, g]))
+  return { progress: progress.map((p) => ({ ...p, goal: byId.get(p.goal.id) ?? p.goal })), hits }
 }

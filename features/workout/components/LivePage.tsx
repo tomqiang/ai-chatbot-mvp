@@ -7,6 +7,7 @@ import type { NextKind, NextPlan } from '../lib/next'
 import type { RecordHit } from '../lib/records'
 import type { EntryBody, Settings, WeightUnit } from '../lib/schema'
 import { api } from './client'
+import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
@@ -111,6 +112,7 @@ function beep(ctx: AudioContext | null) {
 interface Saved {
   count: number
   records: RecordHit[]
+  goals: string[]
 }
 
 export function LivePage() {
@@ -319,7 +321,7 @@ export function LivePage() {
       writeLiveSession(null)
       setLive(null)
       setPlans({})
-      setSaved({ count: res.entries.length, records: Object.values(res.records ?? {}).flat() })
+      setSaved({ count: res.entries.length, records: Object.values(res.records ?? {}).flat(), goals: res.goalHits ?? [] })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -358,6 +360,7 @@ export function LivePage() {
                 ))}
               </div>
             )}
+            <GoalHits titles={saved.goals} />
             <Link href="/apps/workout/history" className={s.linkBtn}>
               去历史看
             </Link>

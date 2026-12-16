@@ -9,6 +9,7 @@ import type { NextPlan } from '../lib/next'
 import { api } from './client'
 import { Dispersion, LineChart } from './LineChart'
 import { NextBox } from './LivePage'
+import { GoalsCard } from './GoalsCard'
 import s from './workout.module.css'
 
 // Taller charts on a computer screen.
@@ -83,6 +84,7 @@ export function ProgressPage() {
       <div className={s.pageHead}>
         <h1 className={s.h1}>进度</h1>
       </div>
+      <GoalsCard />
       <div className={s.seg} role="tablist">
         {SPORTS.map((sp) => (
           <button
