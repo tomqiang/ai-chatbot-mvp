@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
 import { SettingsProvider, useSettings } from './SettingsContext'
-import { GearIcon, HistoryIcon, LogIcon, ProgressIcon, TimerIcon } from './icons'
+import { GearIcon, HistoryIcon, LogIcon, ProgressIcon, ReviewIcon, TimerIcon } from './icons'
 import s from './workout.module.css'
 
 const TABS = [
@@ -12,6 +12,7 @@ const TABS = [
   { href: '/apps/workout/live', label: '训练', Icon: TimerIcon },
   { href: '/apps/workout/history', label: '历史', Icon: HistoryIcon },
   { href: '/apps/workout/progress', label: '进度', Icon: ProgressIcon },
+  { href: '/apps/workout/review', label: '回顾', Icon: ReviewIcon },
 ]
 
 function Nav() {
