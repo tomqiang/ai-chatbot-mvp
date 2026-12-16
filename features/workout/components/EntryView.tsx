@@ -1,7 +1,8 @@
 'use client'
 
 import { useState, type CSSProperties } from 'react'
-import { ANGLE_NAMES, gradeValue, sportColor, sportName, type Sport } from '../lib/constants'
+import { ANGLE_NAMES, sportColor, sportName, type Sport } from '../lib/constants'
+import { bestLevel, findGym, holdColor, problemLabel, problemLevel } from '../lib/climb'
 import type { Entry, GolfShot, Settings } from '../lib/schema'
 import { SMALL_LABEL, convertDistance, convertWeight, round, toSmallUnit } from '../lib/units'
 import s from './workout.module.css'
@@ -96,25 +97,29 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
     return <RangeView club={golf.club} shots={golf.shots} parts={parts as string[]} toDistance={d} fromUnit={golf.distanceUnit} settings={settings} />
   }
   const { problems } = entry.climb
+  const gym = findGym(settings, entry.climb.gym)
+  const where = entry.climb.gym || null
   if (problems.length === 0) {
     return (
       <>
         <div className={s.entryTitle}>{time ? `抱石 · ${time}` : '抱石'}</div>
-        <div className={s.entrySub}>没记具体的线</div>
+        <div className={s.entrySub}>{where ? `${where} · 没记具体的线` : '没记具体的线'}</div>
       </>
     )
   }
-  const sent = problems.filter((p) => p.sent === true && p.grade)
-  const top = sent.reduce<string | null>((t, p) => (t === null || gradeValue(p.grade!) > gradeValue(t) ? p.grade! : t), null)
+  const sent = problems.filter((p) => p.sent === true)
+  const top = bestLevel(sent.map((p) => problemLevel(p, gym)))
   return (
     <>
       <div className={s.entryTitle}>
-        {problems.length} 条 · 完成 {sent.length} 条{top ? ` · 最高 ${top}` : ''}
+        {problems.length} 条 · 完成 {sent.length} 条{top ? ` · 最高 ${top.label}` : ''}
       </div>
+      {where && <div className={s.entrySub}>{where}</div>}
       <div className={s.pills}>
         {problems.map((p, i) => (
           <span key={i} className={`${s.pill} ${p.sent ? s.pillSent : ''}`}>
-            {p.grade ?? '?'}
+            {p.color && <i className={s.holdDot} style={{ background: holdColor(p.color) }} />}
+            {problemLabel(p, gym)}
             {p.angle ? ` ${ANGLE_NAMES[p.angle]}` : ''}
             {p.attempts !== null ? ` · ${p.attempts} 次` : ''}
             {p.sent === true ? ' ✓' : p.sent === false ? ' ✗' : ''}

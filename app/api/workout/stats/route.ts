@@ -19,7 +19,7 @@ export async function GET(request: Request) {
     const [entries, settings] = await Promise.all([listEntries(user, from.data, to.data), getSettings(user)])
     if (sport === 'gym') return NextResponse.json(gymStats(entries, settings, item, today.data))
     if (sport === 'golf') return NextResponse.json(golfStats(entries, settings, item))
-    if (sport === 'climb') return NextResponse.json(climbStats(entries, today.data))
+    if (sport === 'climb') return NextResponse.json(climbStats(entries, settings, today.data))
     return badRequest('不认识这个运动。')
   })
 }

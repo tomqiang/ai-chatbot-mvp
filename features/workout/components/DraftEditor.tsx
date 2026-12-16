@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { ANGLE_NAMES, ANGLES, CLUBS, GRADES, SPORTS, sportColor, type Sport } from '../lib/constants'
 import type { ClimbProblem, Draft, GolfShot, GymSet, Settings } from '../lib/schema'
 import { SMALL_LABEL } from '../lib/units'
+import { circuitLabel, findCircuit, findGym } from '../lib/climb'
 import s from './workout.module.css'
 
 // Editable card for one entry: a fresh AI draft on the log page, or a saved
@@ -18,7 +19,7 @@ export function emptyDraft(sport: Sport, settings: Settings): Draft {
 }
 
 const emptyShot = (): GolfShot => ({ carry: null, total: null, ballSpeed: null, launch: null, spin: null, offline: null, height: null, hangTime: null, curve: null })
-const emptyProblem = (): ClimbProblem => ({ grade: null, attempts: null, sent: null, angle: null })
+const emptyProblem = (): ClimbProblem => ({ grade: null, color: null, attempts: null, sent: null, angle: null })
 
 // Problems that must be fixed before saving (empty numbers are allowed).
 export function draftProblems(draft: Draft): string[] {
@@ -42,7 +43,7 @@ export function countEmpty(draft: Draft): number {
     if (draft.golf.mode === 'session') return draft.golf.balls === null && !draft.minutes ? 1 : 0
     return draft.golf.shots.filter((x) => x.carry === null).length
   }
-  return draft.climb.problems.filter((p) => p.grade === null || p.sent === null).length
+  return draft.climb.problems.filter((p) => (p.grade === null && !p.color) || p.sent === null).length
 }
 
 function NumField({
@@ -278,23 +279,42 @@ export function DraftEditor({
 
       {draft.sport === 'climb' && (
         <div>
+          <ClimbGymPick draft={draft} settings={settings} onChange={onChange} />
           {draft.climb.problems.map((p, i) => {
+            const gym = findGym(settings, draft.climb.gym)
             const set = (patch: Partial<ClimbProblem>) =>
-              onChange({ ...draft, climb: { problems: draft.climb.problems.map((x, j) => (j === i ? { ...x, ...patch } : x)) } })
+              onChange({ ...draft, climb: { ...draft.climb, problems: draft.climb.problems.map((x, j) => (j === i ? { ...x, ...patch } : x)) } })
             return (
               <div key={i} className={s.climbRow}>
                 <select
-                  className={`${s.select} ${p.grade === null ? s.miss : ''}`}
+                  className={`${s.select} ${p.grade === null && !findCircuit(gym, p.color) ? s.miss : ''}`}
                   aria-label={`第${i + 1}条难度`}
-                  value={p.grade ?? ''}
-                  onChange={(e) => set({ grade: (e.target.value || null) as ClimbProblem['grade'] })}
+                  value={p.grade ? `g:${p.grade}` : p.color ? `c:${p.color}` : ''}
+                  onChange={(e) => {
+                    const v = e.target.value
+                    if (v.startsWith('c:')) set({ color: v.slice(2), grade: null })
+                    else if (v.startsWith('g:')) set({ grade: v.slice(2) as ClimbProblem['grade'] })
+                    else set({ grade: null, color: null })
+                  }}
                 >
                   <option value="">难度?</option>
-                  {GRADES.map((g) => (
-                    <option key={g} value={g}>
-                      {g}
-                    </option>
-                  ))}
+                  {gym && gym.circuits.length > 0 && (
+                    <optgroup label={`${gym.name} 的颜色`}>
+                      {gym.circuits.map((c) => (
+                        <option key={c.color} value={`c:${c.color}`}>
+                          {circuitLabel(c)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {p.color && !p.grade && !findCircuit(gym, p.color) && <option value={`c:${p.color}`}>{p.color}色</option>}
+                  <optgroup label="V 级">
+                    {GRADES.map((g) => (
+                      <option key={g} value={`g:${g}`}>
+                        {p.color ? `${p.color} ${g}` : g}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
                 <label className={s.field}>
                   <NumField label={`第${i + 1}条尝试次数`} value={p.attempts} onChange={(v) => set({ attempts: v })} placeholder="–" />
@@ -321,14 +341,14 @@ export function DraftEditor({
                     </option>
                   ))}
                 </select>
-                <Remove label={`删掉第${i + 1}条`} onClick={() => onChange({ ...draft, climb: { problems: draft.climb.problems.filter((_, j) => j !== i) } })} />
+                <Remove label={`删掉第${i + 1}条`} onClick={() => onChange({ ...draft, climb: { ...draft.climb, problems: draft.climb.problems.filter((_, j) => j !== i) } })} />
               </div>
             )
           })}
           <button
             type="button"
             className={s.linkBtn}
-            onClick={() => onChange({ ...draft, climb: { problems: [...draft.climb.problems, emptyProblem()] } })}
+            onClick={() => onChange({ ...draft, climb: { ...draft.climb, problems: [...draft.climb.problems, emptyProblem()] } })}
           >
             + 加一条
           </button>
@@ -510,6 +530,33 @@ function SessionEditor({ draft, onChange }: { draft: Extract<Draft, { sport: 'go
         })}
       </div>
       <span className={s.hint}>用了哪些杆可以不选。这种记录不进球杆距离和纪录。</span>
+    </div>
+  )
+}
+
+// Which gym a climbing session was at: the home gym unless another is picked.
+function ClimbGymPick({ draft, settings, onChange }: { draft: Extract<Draft, { sport: 'climb' }>; settings: Settings; onChange: (d: Draft) => void }) {
+  const gyms = settings.gyms ?? []
+  const current = !draft.climb.gym || draft.climb.gym === gyms[0]?.name ? '' : draft.climb.gym
+  const known = !current || gyms.slice(1).some((g) => g.name === current)
+  const gym = findGym(settings, draft.climb.gym)
+  return (
+    <div className={s.row}>
+      <select
+        className={s.select}
+        aria-label="攀岩馆"
+        value={current}
+        onChange={(e) => onChange({ ...draft, climb: { ...draft.climb, gym: e.target.value || null } })}
+      >
+        <option value="">{gyms[0] ? `${gyms[0].name}（常去）` : '没选馆'}</option>
+        {gyms.slice(1).map((g) => (
+          <option key={g.name} value={g.name}>
+            {g.name}
+          </option>
+        ))}
+        {!known && <option value={current}>{current}</option>}
+      </select>
+      {current && !gym && <span className={s.hint}>这个馆还没有颜色表，可以在设置里加，没加也能按 V 级记。</span>}
     </div>
   )
 }

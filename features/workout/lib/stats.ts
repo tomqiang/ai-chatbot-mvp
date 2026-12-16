@@ -1,4 +1,5 @@
-import { CLUBS, gradeValue, type Angle } from './constants'
+import { CLUBS, type Angle } from './constants'
+import { bestLevel, findGym, problemLevel, type Level } from './climb'
 import { weekStart } from './dates'
 import type { Entry, Settings } from './schema'
 import { convertDistance, convertWeight, round, smallToDistance } from './units'
@@ -283,15 +284,18 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
   }
 }
 
-export function climbStats(entries: Entry[], today: string): ClimbStats {
-  const climbs = entries.flatMap((e) => (e.sport === 'climb' && e.climb.problems.length > 0 ? [{ date: e.date, ...e.climb }] : []))
-  const best = (grades: string[]) =>
-    grades.reduce<string | null>((top, g) => (top === null || gradeValue(g) > gradeValue(top) ? g : top), null)
-  const weeks = new Map<string, string[]>()
-  const byDay = new Map<string, { problems: number; sends: string[] }>()
+export function climbStats(entries: Entry[], settings: Settings, today: string): ClimbStats {
+  // Every problem with its level: a V grade, or the colour circuit of its gym.
+  const climbs = entries.flatMap((e) => {
+    if (e.sport !== 'climb' || e.climb.problems.length === 0) return []
+    const gym = findGym(settings, e.climb.gym)
+    return [{ date: e.date, problems: e.climb.problems.map((p) => ({ ...p, level: problemLevel(p, gym) })) }]
+  })
+  const weeks = new Map<string, Level[]>()
+  const byDay = new Map<string, { problems: number; sends: Level[] }>()
   const attempts: number[] = []
   for (const c of climbs) {
-    const sent = c.problems.filter((p) => p.sent === true && p.grade !== null).map((p) => p.grade!)
+    const sent = c.problems.flatMap((p) => (p.sent === true && p.level ? [p.level] : []))
     const w = weekStart(c.date)
     weeks.set(w, [...(weeks.get(w) ?? []), ...sent])
     const d = byDay.get(c.date) ?? { problems: 0, sends: [] }
@@ -303,15 +307,15 @@ export function climbStats(entries: Entry[], today: string): ClimbStats {
   const weeklyTop = [...weeks.entries()]
     .sort((a, b) => a[0].localeCompare(b[0]))
     .flatMap(([x, g]) => {
-      const top = best(g)
-      return top === null ? [] : [{ x, y: gradeValue(top) }]
+      const top = bestLevel(g)
+      return top === null ? [] : [{ x, y: top.value }]
     })
   const avg = mean(attempts)
-  const grades = new Map<string, GradeRow>()
+  const grades = new Map<string, GradeRow & { value: number }>()
   for (const c of climbs) {
     for (const p of c.problems) {
-      if (p.grade === null) continue
-      const row = grades.get(p.grade) ?? { grade: p.grade, tried: 0, sent: 0, attempts: 0, angles: {} }
+      if (p.level === null) continue
+      const row = grades.get(p.level.label) ?? { grade: p.level.label, value: p.level.value, tried: 0, sent: 0, attempts: 0, angles: {} }
       const key: Angle | 'none' = p.angle ?? 'none'
       const cell = row.angles[key] ?? { tried: 0, sent: 0 }
       row.tried += 1
@@ -322,18 +326,18 @@ export function climbStats(entries: Entry[], today: string): ClimbStats {
       }
       row.attempts += p.attempts ?? 0
       row.angles[key] = cell
-      grades.set(p.grade, row)
+      grades.set(p.level.label, row)
     }
   }
   return {
     sport: 'climb',
-    grades: [...grades.values()].sort((a, b) => gradeValue(b.grade) - gradeValue(a.grade)),
+    grades: [...grades.values()].sort((a, b) => b.value - a.value || a.grade.localeCompare(b.grade)).map(({ value: _v, ...row }) => row),
     weeklyTop,
     sessions: [...byDay.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([date, d]) => ({ date, problems: d.problems, sends: d.sends.length, topSent: best(d.sends) })),
+      .map(([date, d]) => ({ date, problems: d.problems, sends: d.sends.length, topSent: bestLevel(d.sends)?.label ?? null })),
     tiles: {
-      topSent: best(climbs.flatMap((c) => c.problems.filter((p) => p.sent === true && p.grade !== null).map((p) => p.grade!))),
+      topSent: bestLevel(climbs.flatMap((c) => c.problems.flatMap((p) => (p.sent === true && p.level ? [p.level] : []))))?.label ?? null,
       weekSends: (weeks.get(weekStart(today)) ?? []).length,
       avgAttempts: avg === null ? null : round(avg),
     },

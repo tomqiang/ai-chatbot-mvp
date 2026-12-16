@@ -49,6 +49,38 @@ export function gradeValue(grade: string): number {
   return Number.isFinite(n) ? n : -1
 }
 
+// A gym that grades by colour circuits: each colour covers a range of V grades.
+export interface Circuit {
+  color: string // short Chinese colour word: 黄, 红, 绿 ...
+  min: Grade
+  max: Grade
+}
+export interface ClimbGym {
+  name: string
+  circuits: Circuit[] // easiest first; empty for a gym that uses V grades
+}
+
+// Tom's home gym. The first gym in the list is the default one.
+export const DEFAULT_GYMS: ClimbGym[] = [
+  {
+    name: 'Bouldering Project',
+    circuits: [
+      { color: '黄', min: 'VB', max: 'V0' },
+      { color: '红', min: 'V0', max: 'V2' },
+      { color: '绿', min: 'V1', max: 'V3' },
+      { color: '紫', min: 'V2', max: 'V4' },
+      { color: '橙', min: 'V3', max: 'V5' },
+      { color: '黑', min: 'V4', max: 'V6' },
+      { color: '蓝', min: 'V5', max: 'V7' },
+      { color: '粉', min: 'V6', max: 'V8' },
+      { color: '白', min: 'V8', max: 'V10' },
+    ],
+  },
+]
+
+// Colours that may be written on a hold or a tag, as the AI should name them.
+export const HOLD_COLORS = ['黄', '红', '绿', '紫', '橙', '黑', '蓝', '粉', '白', '灰', '棕', '青'] as const
+
 export const ANGLES = ['slab', 'vertical', 'overhang', 'roof'] as const
 export type Angle = (typeof ANGLES)[number]
 export const ANGLE_NAMES: Record<Angle, string> = {

@@ -1,4 +1,4 @@
-import { gradeValue } from './constants'
+import { bestLevel, findGym, problemLevel, type Level } from './climb'
 import type { Entry, Settings } from './schema'
 import { estimate1rm } from './stats'
 import { convertDistance, convertWeight, round } from './units'
@@ -29,7 +29,7 @@ export function findRecords(all: Entry[], settings: Settings): RecordMap {
   const bestE1rm = new Map<string, number>() // kg
   const bestCarry = new Map<string, number>() // yd
   const bestRound = new Map<string, number>() // strokes, per 9 / 18 holes
-  let bestGrade: string | null = null
+  let bestGrade: Level | null = null
 
   const hits: RecordMap = {}
   const add = (id: string, hit: RecordHit) => {
@@ -80,11 +80,11 @@ export function findRecords(all: Entry[], settings: Settings): RecordMap {
         if (prev === undefined || golf.score < prev) bestRound.set(key, golf.score)
       }
     } else {
-      const sent = e.climb.problems.filter((p) => p.sent === true && p.grade !== null).map((p) => p.grade!)
-      if (sent.length === 0) continue
-      const top = sent.reduce((a, b) => (gradeValue(b) > gradeValue(a) ? b : a))
-      if (bestGrade !== null && gradeValue(top) > gradeValue(bestGrade)) add(e.id, { label: '抱石最高完成', value: top, previous: bestGrade })
-      if (bestGrade === null || gradeValue(top) > gradeValue(bestGrade)) bestGrade = top
+      const gym = findGym(settings, e.climb.gym)
+      const top = bestLevel(e.climb.problems.map((p) => (p.sent === true ? problemLevel(p, gym) : null)))
+      if (top === null) continue
+      if (bestGrade !== null && top.value > bestGrade.value) add(e.id, { label: '抱石最高完成', value: top.label, previous: bestGrade.label })
+      if (bestGrade === null || top.value > bestGrade.value) bestGrade = top
     }
   }
   return hits

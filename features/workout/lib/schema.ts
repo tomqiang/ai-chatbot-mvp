@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ANGLES, CLUBS, GRADES, MAX_IMAGES, MAX_PHOTO_CHARS } from './constants'
+import { ANGLES, CLUBS, DEFAULT_GYMS, GRADES, MAX_IMAGES, MAX_PHOTO_CHARS } from './constants'
 
 // The saved shapes. Every number may be empty: the AI leaves out what you
 // didn't say, and the card asks you to fill it in.
@@ -67,10 +67,16 @@ export const ClimbProblem = z.object({
   attempts: num,
   sent: z.boolean().nullable(),
   angle: z.enum(ANGLES).nullable(),
+  // Hold or tag colour. At a gym with colour circuits it stands for a range of
+  // grades when no V grade is given; otherwise it is only a label.
+  color: z.string().trim().max(12).nullable().optional(),
 })
 export type ClimbProblem = z.infer<typeof ClimbProblem>
 
-export const ClimbData = z.object({ problems: z.array(ClimbProblem).max(100) })
+export const ClimbData = z.object({
+  problems: z.array(ClimbProblem).max(100),
+  gym: z.string().trim().max(60).nullable().optional(), // which gym; empty = the home gym
+})
 export type ClimbData = z.infer<typeof ClimbData>
 
 const base = {
@@ -120,12 +126,17 @@ export const SaveRequest = z.object({
 })
 export type SaveRequest = z.infer<typeof SaveRequest>
 
+export const Circuit = z.object({ color: z.string().trim().min(1).max(12), min: z.enum(GRADES), max: z.enum(GRADES) })
+export const ClimbGym = z.object({ name: z.string().trim().min(1).max(60), circuits: z.array(Circuit).max(20) })
+
 export const UpdateRequest = z.object({ date: DateString, entry: EntryBody })
 
 export const Settings = z.object({
   weightUnit: WeightUnit,
   distanceUnit: DistanceUnit,
   exercises: z.array(z.object({ name: z.string().min(1).max(60), aliases: z.array(z.string().max(60)).max(40) })).max(300),
+  // Climbing gyms and their colour circuits; the first one is the home gym.
+  gyms: z.array(ClimbGym).max(20).default(DEFAULT_GYMS),
 })
 export type Settings = z.infer<typeof Settings>
 

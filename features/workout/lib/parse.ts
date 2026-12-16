@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { getOpenAI } from '@/features/story/llm/client'
-import { ANGLES, CLUB_HINTS, CLUBS, GRADES } from './constants'
+import { ANGLES, CLUB_HINTS, CLUBS, GRADES, HOLD_COLORS } from './constants'
+import { circuitLabel, findGym } from './climb'
 import { convertDistance, convertWeight, round, toSmallUnit } from './units'
 import { matchExercise } from './storage'
 import type { Draft, Settings } from './schema'
@@ -28,7 +29,7 @@ const JSON_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'focus', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'heightUnit', 'score', 'holes', 'course', 'balls', 'place', 'clubs', 'problems', 'minutes', 'note'],
+        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'focus', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'heightUnit', 'score', 'holes', 'course', 'balls', 'place', 'clubs', 'gym', 'problems', 'minutes', 'note'],
         properties: {
           sport: { type: 'string', enum: ['gym', 'golf', 'climb'] },
           image: { type: ['integer', 'null'], description: 'number of the picture (1 = first) this entry was read from, null if it comes only from the text' },
@@ -76,15 +77,17 @@ const JSON_SCHEMA = {
           balls: { ...n, description: 'golf session only: total number of balls hit' },
           place: { ...s, description: 'golf session only: where (Topgolf, 练习场 name), else null' },
           clubs: { type: 'array', description: 'golf session only: clubs the user says they used', items: { type: 'string', enum: [...CLUBS] } },
+          gym: { ...s, description: 'climb only: the climbing gym if the user names one, else null' },
           problems: {
             type: 'array',
             description: 'climb only: one item per boulder problem',
             items: {
               type: 'object',
               additionalProperties: false,
-              required: ['grade', 'attempts', 'sent', 'angle'],
+              required: ['grade', 'color', 'attempts', 'sent', 'angle'],
               properties: {
-                grade: { type: ['string', 'null'], enum: [...GRADES, null] },
+                grade: { type: ['string', 'null'], enum: [...GRADES, null], description: 'V grade only when the user says one or a tag shows one' },
+                color: { type: ['string', 'null'], enum: [...HOLD_COLORS, null], description: 'hold or tag colour if said or clearly shown (粉色/pink = 粉), else null' },
                 attempts: n,
                 sent: { type: ['boolean', 'null'], description: 'true if topped/sent/flashed, false if not, null if not said' },
                 angle: { type: ['string', 'null'], enum: [...ANGLES, null] },
@@ -130,7 +133,16 @@ const AiEntry = z.object({
   balls: z.number().nullable(),
   place: z.string().nullable(),
   clubs: z.array(z.enum(CLUBS)),
-  problems: z.array(z.object({ grade: z.enum(GRADES).nullable(), attempts: z.number().nullable(), sent: z.boolean().nullable(), angle: z.enum(ANGLES).nullable() })),
+  gym: z.string().nullable(),
+  problems: z.array(
+    z.object({
+      grade: z.enum(GRADES).nullable(),
+      color: z.enum(HOLD_COLORS).nullable(),
+      attempts: z.number().nullable(),
+      sent: z.boolean().nullable(),
+      angle: z.enum(ANGLES).nullable(),
+    })
+  ),
   minutes: z.number().nullable(),
   note: z.string().nullable(),
 })
@@ -138,6 +150,9 @@ const AiResult = z.object({ entries: z.array(AiEntry).max(20), dayOffset: z.numb
 
 function systemPrompt(settings: Settings): string {
   const list = settings.exercises.map((ex) => (ex.aliases.length ? `${ex.name} (${ex.aliases.join(', ')})` : ex.name)).join('; ')
+  const gyms = (settings.gyms ?? [])
+    .map((g, i) => `${g.name}${i === 0 ? ' (home gym)' : ''}: ${g.circuits.length ? g.circuits.map(circuitLabel).join(', ') : 'uses V grades'}`)
+    .join('; ')
   return [
     'You turn a person\'s workout log (Chinese or English text, a screenshot from a golf launch monitor, or a photo of a bouldering route) into structured data.',
     'Rules:',
@@ -146,10 +161,11 @@ function systemPrompt(settings: Settings): string {
     '3. Gym: one entry per exercise. Expand "3组 8个 185磅" into three sets of {reps 8, weight 185}. If sets have different numbers, list each. If weight is not given (or it is bodyweight), weight = null. If the number of sets is not given, make one set.',
     `4. Gym exercise names must come from this list when they mean the same movement (match names and aliases, Chinese or English): ${list}. Then exerciseKnown = true. If nothing matches, write the name as the user did and exerciseKnown = false.`,
     `5. Golf clubs must be one of: ${CLUBS.join(', ')}. Hints: ${CLUB_HINTS}. A screenshot with a table of shots, or a Toptracer/Topgolf screen showing one shot (CARRY, BALL SPEED, HANG TIME, HEIGHT, CURVE), = golfMode "range", one item in shots per row/shot. Skip average/summary rows. Leave a field null when the screen does not show it. If the screenshot shows several clubs, make one entry per club.`,
-    '6. Climbing: one entry for the session, one item in problems per problem (but see rule 10 for several route photos). Grades use the V scale (VB, V0...V17). "flash" = sent with attempts 1. Wall angles: slab 斜板, vertical 垂直, overhang 仰角/外倾, roof 屋檐.',
+    '6. Climbing: one entry for the session, one item in problems per problem (but see rule 10 for several route photos). "flash" = sent with attempts 1. Wall angles: slab 斜板, vertical 垂直, overhang 仰角/外倾, roof 屋檐.',
+    `6b. Climbing grades: put a V grade (VB, V0...V17) in grade only when the user says one or a tag shows one. Put a hold or tag colour the user says ("粉色两条", "the pink one") in color, as one of: ${HOLD_COLORS.join(' ')}. Gyms: ${gyms || 'none saved'}. At a gym with colour circuits the colour is the grade, so leave grade null unless a V grade is also said; at other gyms the colour is only a label next to the V grade. Set gym when the user names a gym, else null.`,
     '7. For fields that do not belong to the entry\'s sport use null or an empty list; exerciseKnown = false when not gym.',
     '8. If the input has nothing about a workout, return an empty entries list and put the text in unparsed.',
-    '9. A photo of a climbing wall or route = sport climb, one item in problems per route the text talks about (usually one). Take the grade only from the text or from a V-scale grade printed on a visible tag; a hold colour alone is not a grade, so use null. Set angle from how the wall looks (slab, vertical, overhang, roof) when it is clear, else null. Attempts and sent come only from the text, never from the picture.',
+    '9. A photo of a climbing wall or route = sport climb, one item in problems per route the text talks about (usually one). Take the grade only from the text or from a V-scale grade printed on a visible tag; a hold colour alone is not a grade, so grade = null, but put a clearly visible hold colour in color when the text does not say one. Set angle from how the wall looks (slab, vertical, overhang, roof) when it is clear, else null. Attempts and sent come only from the text, never from the picture.',
     '10. There may be several pictures, numbered in the order given (1, 2, 3...). Set image on each entry to the number of the picture it was read from. Several photos of climbing routes = one climb entry per photo, each with its own image number; the text may refer to them in order ("第一条 3 次完成，第二条没上去"), or say one thing for all. Several launch monitor screenshots or photos of a range screen: read each one and put shots hit with the same club into one entry (one item in shots per picture/shot); if no club is shown or said for any of them, treat them as the same club. Set image to the first picture of that entry.',
     '11. Practice with no numbers for each shot or set is still a workout. Golf with only a ball count, a place, clubs or a time ("在 Topgolf 打了 100 球") = golfMode "session" with balls, place, clubs and minutes; never make empty shots. Gym with no named exercise ("练了一小时腿") = exercise null, focus = what was trained, sets empty. Climbing with no single problems ("抱石两小时") = problems empty. Put the time in minutes for any entry when it is said.',
     '12. Mixed golf input ("打了 100 球，7号铁这 6 球 carry 150 ...") = range entries for the shots that have numbers, plus one golf session entry for the whole practice with the total ball count as given (do not subtract the detailed shots). Add that session entry only when a total ball count or a time for the whole practice is said; shots with numbers alone are just range entries.',
@@ -288,7 +304,10 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
         })
       }
     } else {
-      drafts.push({ key, sport: 'climb', note, minutes, climb: { problems: e.problems }, imageIndex })
+      // Keep the saved spelling of a gym the user already has.
+      const said = e.gym?.trim().slice(0, 60) || null
+      const gym = said ? findGym(settings, said)?.name ?? said : null
+      drafts.push({ key, sport: 'climb', note, minutes, climb: { problems: e.problems, gym }, imageIndex })
     }
   })
   return mergeRange(drafts)

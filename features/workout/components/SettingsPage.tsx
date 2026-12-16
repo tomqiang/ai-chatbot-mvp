@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import type { Settings } from '../lib/schema'
+import { GymSettings } from './GymSettings'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
@@ -60,6 +61,8 @@ export function SettingsPage() {
         </div>
         <p className={s.hint}>改单位后，以前的记录会自动换算显示，原数据不变。你记录时说了别的单位（比如“100 公斤”），也会自动换算。</p>
       </section>
+
+      <GymSettings settings={settings} save={save} onError={setError} />
 
       <section className={s.card}>
         <h2 className={s.cardTitle}>健身动作和别名</h2>

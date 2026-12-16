@@ -1,6 +1,7 @@
 import { createHash } from 'crypto'
 import { getOpenAI } from '@/features/story/llm/client'
-import { ANGLE_NAMES, CLUBS, gradeValue } from './constants'
+import { ANGLE_NAMES, CLUBS } from './constants'
+import { bestLevel, findGym, problemLabel, problemLevel, type Level } from './climb'
 import { addDays, formatDay } from './dates'
 import { WORKOUT_MODEL } from './parse'
 import type { Entry, Settings } from './schema'
@@ -218,19 +219,25 @@ function gymFacts(entry: Entry, history: Entry[], settings: Settings): string[] 
 
 // ---------- climbing ----------
 
-function climbFacts(entry: Entry, history: Entry[]): string[] {
+function climbFacts(entry: Entry, history: Entry[], settings: Settings): string[] {
   if (entry.sport !== 'climb') return []
-  const problems = entry.climb.problems
-  const lines = [`这是一次抱石记录（${formatDay(entry.date, false)}），共 ${problems.length} 条线。`]
+  const gym = findGym(settings, entry.climb.gym)
+  const problems = entry.climb.problems.map((p) => ({ ...p, level: problemLevel(p, gym), label: problemLabel(p, gym) }))
+  const where = entry.climb.gym ? `，在 ${entry.climb.gym}` : gym ? `，在 ${gym.name}` : ''
+  const lines = [`这是一次抱石记录（${formatDay(entry.date, false)}${where}），共 ${problems.length} 条线。`]
+  if (gym && gym.circuits.length && problems.some((p) => !p.grade && p.color)) {
+    lines.push('这个馆用颜色分级，一个颜色是一段 V 级范围，不是具体的 V 几。')
+  }
   problems.forEach((p, i) => {
     lines.push(
-      `第 ${i + 1} 条：${p.grade ?? '没记难度'}，${p.angle ? ANGLE_NAMES[p.angle] : '没记角度'}，试了 ${p.attempts ?? '没记'} 次，${p.sent === true ? '完成' : p.sent === false ? '没完成' : '没记是否完成'}。`
+      `第 ${i + 1} 条：${p.level || p.color ? p.label : '没记难度'}，${p.angle ? ANGLE_NAMES[p.angle] : '没记角度'}，试了 ${p.attempts ?? '没记'} 次，${p.sent === true ? '完成' : p.sent === false ? '没完成' : '没记是否完成'}。`
     )
   })
   const byGrade = new Map<string, { tried: number; sent: number }>()
   const byAngle = new Map<string, { tried: number; sent: number }>()
   for (const p of problems) {
-    const g = byGrade.get(p.grade ?? '没记难度') ?? { tried: 0, sent: 0 }
+    const gk = p.level || p.color ? p.label : '没记难度'
+    const g = byGrade.get(gk) ?? { tried: 0, sent: 0 }
     const a = byAngle.get(p.angle ? ANGLE_NAMES[p.angle] : '没记角度') ?? { tried: 0, sent: 0 }
     g.tried++
     a.tried++
@@ -238,7 +245,7 @@ function climbFacts(entry: Entry, history: Entry[]): string[] {
       g.sent++
       a.sent++
     }
-    byGrade.set(p.grade ?? '没记难度', g)
+    byGrade.set(gk, g)
     byAngle.set(p.angle ? ANGLE_NAMES[p.angle] : '没记角度', a)
   }
   const sent = problems.filter((p) => p.sent === true)
@@ -247,18 +254,20 @@ function climbFacts(entry: Entry, history: Entry[]): string[] {
   lines.push(`完成 ${sent.length}/${problems.length} 条，其中一次完成 ${flashes} 条；完成的线平均试 ${r1(mean(sentAttempts))} 次。`)
   lines.push(`按难度（完成/尝试）：${[...byGrade].map(([k, v]) => `${k} ${v.sent}/${v.tried}`).join('，')}。`)
   lines.push(`按墙角度（完成/尝试）：${[...byAngle].map(([k, v]) => `${k} ${v.sent}/${v.tried}`).join('，')}。`)
-  const topNow = sent.reduce<string | null>((t, p) => (p.grade && (t === null || gradeValue(p.grade) > gradeValue(t)) ? p.grade : t), null)
-  lines.push(`这次最高完成 ${topNow ?? '没有'}。`)
+  const topNow = bestLevel(sent.map((p) => p.level))
+  lines.push(`这次最高完成 ${topNow?.label ?? '没有'}。`)
 
-  // Highest grade ever sent before, and since when.
-  let topBefore: string | null = null
+  // Highest level ever sent before, and since when.
+  let topBefore: Level | null = null
   let since: string | null = null
   let triedAbove = 0
   for (const e of history) {
     if (e.sport !== 'climb') continue
+    const g = findGym(settings, e.climb.gym)
     for (const p of e.climb.problems) {
-      if (p.sent === true && p.grade && (topBefore === null || gradeValue(p.grade) > gradeValue(topBefore))) {
-        topBefore = p.grade
+      const l = p.sent === true ? problemLevel(p, g) : null
+      if (l && (topBefore === null || l.value > topBefore.value)) {
+        topBefore = l
         since = e.date
       }
     }
@@ -266,13 +275,17 @@ function climbFacts(entry: Entry, history: Entry[]): string[] {
   if (topBefore) {
     for (const e of history) {
       if (e.sport !== 'climb' || e.date < since!) continue
-      for (const p of e.climb.problems) if (p.grade && gradeValue(p.grade) > gradeValue(topBefore) && p.sent !== true) triedAbove++
+      const g = findGym(settings, e.climb.gym)
+      for (const p of e.climb.problems) {
+        const l = problemLevel(p, g)
+        if (l && l.value > topBefore.value && p.sent !== true) triedAbove++
+      }
     }
     lines.push(
-      `之前最高完成过 ${topBefore}，第一次完成是 ${formatDay(since!, false)}（${daysBetween(since!, entry.date)} 天前）；从那以后试过但没完成的更高难度线有 ${triedAbove} 条。`
+      `之前最高完成过 ${topBefore.label}，第一次完成是 ${formatDay(since!, false)}（${daysBetween(since!, entry.date)} 天前）；从那以后试过但没完成的更难的线有 ${triedAbove} 条。`
     )
   } else {
-    lines.push('之前没有完成过有难度记录的线。')
+    lines.push('之前没有完成过记了难度的线。')
   }
   return lines
 }
@@ -323,7 +336,7 @@ export function buildAnalysisFacts(entry: Entry, all: Entry[], settings: Setting
     : entry.sport === 'gym'
       ? gymFacts(entry, history, settings)
       : entry.sport === 'climb'
-        ? climbFacts(entry, history)
+        ? climbFacts(entry, history, settings)
         : entry.golf.mode === 'range'
           ? golfRangeFacts(entry, history, settings)
           : golfRoundFacts(entry, history)
@@ -342,6 +355,7 @@ const SYSTEM = [
   '你帮一个人看一次训练记录（健身、高尔夫或抱石），给一个简短的分析。',
   '只根据给你的事实写。可以引用事实里的数字，但不能算新的数字、不能换算单位、不能编没给你的数字或动作。',
   '用中文写 3 到 4 句话，口语、直接，像懂行的教练朋友：先说这次最好的一点，再说最需要注意的一个问题（比如散布大、打薄、总往一边拐、后面几组掉次数、某个角度的墙总完成不了），最后给一个下次练习可以照做的具体方法。',
+  '抱石难度可能写成颜色加 V 级范围（比如 粉 V6–V8），这是馆里的颜色分级，照原样说，不要换成具体的 V 几。',
   '只记了球数或时长的记录，就只说练习频率和下次怎么记得更有用（比如挑几球记下数据），不要猜技术问题。',
   '数据太少看不出问题时就直说，不要硬找问题。不用标题、不用列表、不用 emoji、不加引号。',
 ].join('\n')

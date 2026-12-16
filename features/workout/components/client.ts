@@ -55,6 +55,8 @@ export const api = {
       `/api/workout/analysis/${encodeURIComponent(id)}${refresh ? '?refresh=1' : ''}`,
       { method: 'POST' }
     ),
+  gymChart: (image: string) =>
+    call<{ name: string | null; circuits: Settings['gyms'][number]['circuits'] }>('/api/workout/gym-chart', { method: 'POST', body: JSON.stringify({ image }) }),
   settings: () => call<Settings>('/api/workout/settings'),
   saveSettings: (s: Settings) => call<Settings>('/api/workout/settings', { method: 'PUT', body: JSON.stringify(s) }),
 }

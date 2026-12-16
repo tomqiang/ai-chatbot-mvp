@@ -168,6 +168,24 @@
       "expect": { "entries": [
         { "sport": "climb", "minutes": 120, "problems": [] }
       ] }
+    },
+    {
+      "id": "climb-color-home-gym",
+      "input": "今天抱石，粉色两条都完成了，黑色一条试了 4 次没上去",
+      "expect": { "entries": [
+        { "sport": "climb", "gym": null, "problems": [
+          { "grade": null, "color": "粉", "sent": true },
+          { "grade": null, "color": "粉", "sent": true },
+          { "grade": null, "color": "黑", "attempts": 4, "sent": false }
+        ] }
+      ] }
+    },
+    {
+      "id": "climb-other-gym-v-grade",
+      "input": "在 Movement 抱石，蓝色那条 V4 三次完成",
+      "expect": { "entries": [
+        { "sport": "climb", "gym": "Movement", "problems": [{ "grade": "V4", "color": "蓝", "attempts": 3, "sent": true }] }
+      ] }
     }
   ]
 }

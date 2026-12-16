@@ -87,7 +87,7 @@ function flatten(d: Draft): Record<string, unknown> {
     if (d.golf.mode === 'session') return { sport: 'golf', mode: 'session', balls: d.golf.balls, place: d.golf.place, clubs: d.golf.clubs, minutes }
     return { sport: 'golf', mode: 'range', club: d.clubMissing ? null : d.golf.club, shots: d.golf.shots, minutes }
   }
-  return { sport: 'climb', problems: d.climb.problems, minutes }
+  return { sport: 'climb', gym: d.climb.gym ?? null, problems: d.climb.problems.map((p) => ({ ...p, color: p.color ?? null })), minutes }
 }
 
 // Compare every field the expected answer lists. Lists must have the same length.

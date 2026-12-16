@@ -1714,3 +1714,14 @@
   border-color: color-mix(in srgb, var(--c, #fff) 55%, transparent);
   color: #fff !important;
 }
+
+/* Hold colour next to a climbing grade */
+.holdDot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  vertical-align: 0;
+}

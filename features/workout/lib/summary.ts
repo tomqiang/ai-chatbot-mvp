@@ -1,5 +1,6 @@
 import { getOpenAI } from '@/features/story/llm/client'
-import { ANGLE_NAMES, gradeValue } from './constants'
+import { ANGLE_NAMES } from './constants'
+import { bestLevel, findGym, problemLevel, type Level } from './climb'
 import { addDays, formatDay } from './dates'
 import { WORKOUT_MODEL } from './parse'
 import { findRecords } from './records'
@@ -90,27 +91,41 @@ function ballsHit(entries: Entry[]): number {
   return total
 }
 
-function climbLine(entries: Entry[]): { tried: number; sent: number; top: string | null; byAngle: string[] } {
+function climbLine(entries: Entry[], settings: Settings): { tried: number; sent: number; top: string | null; byAngle: string[]; byColor: string[] } {
   let tried = 0
   let sent = 0
-  let top: string | null = null
+  const sends: Level[] = []
   const angles = new Map<string, { tried: number; sent: number }>()
+  const colors = new Map<string, { tried: number; sent: number }>()
   for (const e of entries) {
     if (e.sport !== 'climb') continue
+    const gym = findGym(settings, e.climb.gym)
     for (const p of e.climb.problems) {
       tried += 1
       const a = p.angle ? ANGLE_NAMES[p.angle] : '没记角度'
       const cur = angles.get(a) ?? { tried: 0, sent: 0 }
       cur.tried += 1
+      const level = problemLevel(p, gym)
+      const lk = level?.label ?? (p.color ? `${p.color}色` : null)
+      const lc = lk ? colors.get(lk) ?? { tried: 0, sent: 0 } : null
+      if (lc) lc.tried += 1
       if (p.sent === true) {
         sent += 1
         cur.sent += 1
-        if (p.grade && (top === null || gradeValue(p.grade) > gradeValue(top))) top = p.grade
+        if (lc) lc.sent += 1
+        if (level) sends.push(level)
       }
       angles.set(a, cur)
+      if (lk && lc) colors.set(lk, lc)
     }
   }
-  return { tried, sent, top, byAngle: [...angles.entries()].map(([a, c]) => `${a} ${c.sent}/${c.tried}`) }
+  return {
+    tried,
+    sent,
+    top: bestLevel(sends)?.label ?? null,
+    byAngle: [...angles.entries()].map(([a, c]) => `${a} ${c.sent}/${c.tried}`),
+    byColor: [...colors.entries()].map(([k, c]) => `${k} ${c.sent}/${c.tried}`),
+  }
 }
 
 // Fact sheet in Chinese for one week (Monday to Sunday), compared with the
@@ -151,11 +166,11 @@ export function buildFacts(all: Entry[], settings: Settings, week: string): { fa
     }
   }
 
-  const climbNow = climbLine(thisWeek)
+  const climbNow = climbLine(thisWeek, settings)
   if (climbNow.tried > 0) {
-    const b = climbLine(earlier)
+    const b = climbLine(earlier, settings)
     lines.push(
-      `抱石：尝试 ${climbNow.tried} 条，完成 ${climbNow.sent} 条，最高完成 ${climbNow.top ?? '没有'}；按墙角度（完成/尝试）：${climbNow.byAngle.join('，')}。之前四周最高完成 ${b.top ?? '没有记录'}。`
+      `抱石：尝试 ${climbNow.tried} 条，完成 ${climbNow.sent} 条，最高完成 ${climbNow.top ?? '没有'}；按难度（完成/尝试）：${climbNow.byColor.join('，') || '没记难度'}；按墙角度（完成/尝试）：${climbNow.byAngle.join('，')}。之前四周最高完成 ${b.top ?? '没有记录'}。`
     )
   }
 
@@ -168,6 +183,7 @@ export function buildFacts(all: Entry[], settings: Settings, week: string): { fa
 
 const SYSTEM = [
   '你帮一个人回顾上周的训练（健身、高尔夫练习场、抱石）。',
+  '抱石难度可能写成颜色加 V 级范围（比如 粉 V6–V8），这是馆里的颜色分级，照原样说，不要换成具体的 V 几。',
   '有些记录只有球数或时长，没有逐球或每组数据：可以提练得勤不勤，但不要猜它们的距离或重量。',
   '只根据给你的事实写，不要编数字，不要换算单位，不要提事实里没有的动作或杆。',
   '用中文写 3 到 5 句话，口语、简短，像朋友发微信：先说最值得高兴的进步或新纪录，再说一个停滞或退步的地方（没有就不说），最后给这周一个具体的小建议，建议里不要出现新的数字。',

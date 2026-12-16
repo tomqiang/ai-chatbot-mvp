@@ -1,7 +1,7 @@
 import { randomUUID } from 'crypto'
 import { createClient } from 'redis'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
-import { DEFAULT_EXERCISES, type Exercise } from './constants'
+import { DEFAULT_EXERCISES, DEFAULT_GYMS, type Exercise } from './constants'
 import { dayScore } from './dates'
 import { Settings, type Entry, type EntryBody } from './schema'
 
@@ -49,7 +49,7 @@ const k = {
   settings: (u: string) => `wk:${u}:settings`,
 }
 
-export const DEFAULT_SETTINGS: Settings = { weightUnit: 'lb', distanceUnit: 'yd', exercises: DEFAULT_EXERCISES }
+export const DEFAULT_SETTINGS: Settings = { weightUnit: 'lb', distanceUnit: 'yd', exercises: DEFAULT_EXERCISES, gyms: DEFAULT_GYMS }
 
 export async function getSettings(user: string): Promise<Settings> {
   const raw = await (await redis()).get(k.settings(user))

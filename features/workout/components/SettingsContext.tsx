@@ -1,11 +1,11 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
-import { DEFAULT_EXERCISES } from '../lib/constants'
+import { DEFAULT_EXERCISES, DEFAULT_GYMS } from '../lib/constants'
 import type { Settings } from '../lib/schema'
 import { api } from './client'
 
-const FALLBACK: Settings = { weightUnit: 'lb', distanceUnit: 'yd', exercises: DEFAULT_EXERCISES }
+const FALLBACK: Settings = { weightUnit: 'lb', distanceUnit: 'yd', exercises: DEFAULT_EXERCISES, gyms: DEFAULT_GYMS }
 
 interface Value {
   settings: Settings
