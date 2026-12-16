@@ -43,6 +43,24 @@ export function ProgressIcon() {
   )
 }
 
+export function TimerIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" strokeWidth="1.7" {...common} aria-hidden="true">
+      <circle cx="12" cy="13" r="7" />
+      <path d="M12 9v4l2.5 2M10 3h4" />
+    </svg>
+  )
+}
+
+export function ReviewIcon() {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" strokeWidth="1.7" {...common} aria-hidden="true">
+      <path d="M6 4h9l3 3v13H6Z" />
+      <path d="M9 11h6M9 15h4" />
+    </svg>
+  )
+}
+
 export function GearIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" strokeWidth="1.7" {...common} aria-hidden="true">

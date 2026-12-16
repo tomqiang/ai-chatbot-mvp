@@ -5,8 +5,10 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { ANGLES, ANGLE_NAMES, SPORTS, sportColor, type Angle, type Sport } from '../lib/constants'
 import { addDays, formatDay, localDay, parseDay } from '../lib/dates'
 import type { ClimbStats, GolfStats, GymStats, Stats } from '../lib/stats'
+import type { NextPlan } from '../lib/next'
 import { api } from './client'
 import { Dispersion, LineChart } from './LineChart'
+import { NextBox } from './LivePage'
 import s from './workout.module.css'
 
 // Taller charts on a computer screen.
@@ -189,8 +191,35 @@ function GymView({ stats }: { stats: GymStats }) {
               </div>
             ))}
         </div>
+        <NextForItem item={stats.item} />
         <p className={s.hint}>估算 1RM 用 Epley 公式，只算 12 次以内的组。</p>
       </div>
+    </>
+  )
+}
+
+// What to try next time on this exercise, from the last sessions.
+function NextForItem({ item }: { item: string }) {
+  const [plan, setPlan] = useState<NextPlan | 'loading' | 'error'>('loading')
+  useEffect(() => {
+    let cancelled = false
+    setPlan('loading')
+    api
+      .next(item, localDay())
+      .then((res) => {
+        if (!cancelled) setPlan(res)
+      })
+      .catch(() => {
+        if (!cancelled) setPlan('error')
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [item])
+  return (
+    <>
+      <h3 className={s.listTitle}>下次练</h3>
+      <NextBox plan={plan} />
     </>
   )
 }

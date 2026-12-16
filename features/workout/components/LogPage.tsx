@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SPORTS, MAX_IMAGES, MAX_INPUT_CHARS, MAX_TOTAL_IMAGE_CHARS, type Sport } from '../lib/constants'
 import { addDays, formatDay, localDay, relativeDayName } from '../lib/dates'
@@ -8,6 +9,7 @@ import type { Draft, Entry } from '../lib/schema'
 import { ApiError, api, draftBody, shrinkForStorage, shrinkImage } from './client'
 import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
 import { EntryItem } from './EntryItem'
+import { readLiveSession } from './LivePage'
 import { useSettings } from './SettingsContext'
 import { WeeklySummaryCard } from './WeeklySummaryCard'
 import { CameraIcon, SendIcon } from './icons'
@@ -51,6 +53,12 @@ export function LogPage() {
   const [today, setToday] = useState(() => localDay())
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [records, setRecords] = useState<RecordMap>({})
+  // a 训练中 session still open in this browser
+  const [liveSets, setLiveSets] = useState<number | null>(null)
+  useEffect(() => {
+    const live = readLiveSession()
+    setLiveSets(live ? live.exercises.reduce((n, e) => n + e.sets.length, 0) : null)
+  }, [])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
@@ -177,6 +185,13 @@ export function LogPage() {
           {entries && entries.length > 0 ? ` · ${entries.length} 条记录` : ''}
         </p>
       </div>
+
+      {liveSets !== null && (
+        <Link href="/apps/workout/live" className={s.liveBanner}>
+          <span>训练进行中{liveSets > 0 ? `，已记 ${liveSets} 组` : ''}</span>
+          <b>继续 →</b>
+        </Link>
+      )}
 
       <WeeklySummaryCard today={today} />
 

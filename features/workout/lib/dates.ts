@@ -44,3 +44,8 @@ export function weekStart(day: string): string {
   date.setDate(date.getDate() - offset)
   return localDay(date)
 }
+
+// Whole days from a to b (b later gives a positive number).
+export function daysBetween(a: string, b: string): number {
+  return Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 86400000)
+}

@@ -4,6 +4,7 @@ import type { Draft, Entry, EntryBody, ParseResponse, SaveRequest, Settings } fr
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Stats } from '../lib/stats'
 import type { CalendarDay } from '../lib/calendar'
+import type { NextPlan } from '../lib/next'
 
 // Small fetch helpers for the workout pages. Every error comes back as a
 // readable Chinese message.
@@ -57,6 +58,8 @@ export const api = {
     ),
   gymChart: (image: string) =>
     call<{ name: string | null; circuits: Settings['gyms'][number]['circuits'] }>('/api/workout/gym-chart', { method: 'POST', body: JSON.stringify({ image }) }),
+  next: (exercise: string, today: string) =>
+    call<NextPlan>(`/api/workout/next?${new URLSearchParams({ exercise, today })}`),
   settings: () => call<Settings>('/api/workout/settings'),
   saveSettings: (s: Settings) => call<Settings>('/api/workout/settings', { method: 'PUT', body: JSON.stringify(s) }),
 }
