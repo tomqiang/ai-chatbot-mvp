@@ -78,14 +78,16 @@ function same(want: Value, got: Value | undefined): boolean {
 
 // What a draft looks like in the flat shape the expected answers use.
 function flatten(d: Draft): Record<string, unknown> {
+  const minutes = d.minutes ?? null
   if (d.sport === 'gym') {
-    return { sport: 'gym', exercise: d.gym.exercise, unknown: Boolean(d.unknownExercise), sets: d.gym.sets }
+    return { sport: 'gym', exercise: d.gym.exercise, unknown: Boolean(d.unknownExercise), session: Boolean(d.gym.session), sets: d.gym.sets, minutes }
   }
   if (d.sport === 'golf') {
-    if (d.golf.mode === 'round') return { sport: 'golf', mode: 'round', score: d.golf.score, holes: d.golf.holes, course: d.golf.course }
-    return { sport: 'golf', mode: 'range', club: d.clubMissing ? null : d.golf.club, shots: d.golf.shots }
+    if (d.golf.mode === 'round') return { sport: 'golf', mode: 'round', score: d.golf.score, holes: d.golf.holes, course: d.golf.course, minutes }
+    if (d.golf.mode === 'session') return { sport: 'golf', mode: 'session', balls: d.golf.balls, place: d.golf.place, clubs: d.golf.clubs, minutes }
+    return { sport: 'golf', mode: 'range', club: d.clubMissing ? null : d.golf.club, shots: d.golf.shots, minutes }
   }
-  return { sport: 'climb', problems: d.climb.problems }
+  return { sport: 'climb', problems: d.climb.problems, minutes }
 }
 
 // Compare every field the expected answer lists. Lists must have the same length.

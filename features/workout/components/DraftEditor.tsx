@@ -24,15 +24,14 @@ const emptyProblem = (): ClimbProblem => ({ grade: null, attempts: null, sent: n
 export function draftProblems(draft: Draft): string[] {
   const out: string[] = []
   if (draft.sport === 'gym') {
-    if (!draft.gym.exercise.trim()) out.push('写一下动作名')
+    if (!draft.gym.exercise.trim()) out.push(draft.gym.session ? '写一下练了什么' : '写一下动作名')
     if (draft.unknownExercise && !draft.resolution) out.push(`“${draft.unknownExercise}”要新建还是归到已有动作`)
-    if (draft.gym.sets.length === 0) out.push('至少要有一组')
+    if (!draft.gym.session && draft.gym.sets.length === 0) out.push('至少要有一组')
   }
   if (draft.sport === 'golf' && draft.golf.mode === 'range') {
     if (draft.clubMissing) out.push('选一下球杆')
     if (draft.golf.shots.length === 0) out.push('至少要有一球')
   }
-  if (draft.sport === 'climb' && draft.climb.problems.length === 0) out.push('至少要有一条线')
   return out
 }
 
@@ -40,6 +39,7 @@ export function countEmpty(draft: Draft): number {
   if (draft.sport === 'gym') return draft.gym.sets.filter((x) => x.reps === null || x.weight === null).length
   if (draft.sport === 'golf') {
     if (draft.golf.mode === 'round') return draft.golf.score === null ? 1 : 0
+    if (draft.golf.mode === 'session') return draft.golf.balls === null && !draft.minutes ? 1 : 0
     return draft.golf.shots.filter((x) => x.carry === null).length
   }
   return draft.climb.problems.filter((p) => p.grade === null || p.sent === null).length
@@ -111,7 +111,7 @@ export function DraftEditor({
 
   const setSport = (sport: Sport) => {
     if (sport === draft.sport) return
-    onChange({ ...emptyDraft(sport, settings), key: draft.key, note: draft.note })
+    onChange({ ...emptyDraft(sport, settings), key: draft.key, note: draft.note, minutes: draft.minutes })
   }
 
   return (
@@ -143,7 +143,7 @@ export function DraftEditor({
         <div>
           <div className={s.row}>
             <div className={s.toggle}>
-              {(['range', 'round'] as const).map((mode) => (
+              {(['range', 'session', 'round'] as const).map((mode) => (
                 <button
                   key={mode}
                   type="button"
@@ -155,12 +155,14 @@ export function DraftEditor({
                       golf:
                         mode === 'range'
                           ? { mode, club: '7号铁', shots: [emptyShot()], distanceUnit: settings.distanceUnit }
-                          : { mode, score: null, holes: 18, course: null },
+                          : mode === 'session'
+                            ? { mode, balls: null, place: null, clubs: [] }
+                            : { mode, score: null, holes: 18, course: null },
                       clubMissing: mode === 'range',
                     })
                   }}
                 >
-                  {mode === 'range' ? '练习场' : '下场'}
+                  {mode === 'range' ? '逐球数据' : mode === 'session' ? '只记球数' : '下场'}
                 </button>
               ))}
             </div>
@@ -242,6 +244,8 @@ export function DraftEditor({
                 </span>
               </div>
             </>
+          ) : draft.golf.mode === 'session' ? (
+            <SessionEditor draft={draft} onChange={onChange} />
           ) : (
             <div className={s.row}>
               <label className={s.field}>
@@ -328,8 +332,17 @@ export function DraftEditor({
           >
             + 加一条
           </button>
+          {draft.climb.problems.length === 0 && <span className={s.hint}>没记具体的线也可以，只记时长。</span>}
         </div>
       )}
+
+      <div className={s.row}>
+        <label className={s.field}>
+          时长
+          <NumField label="时长分钟" value={draft.minutes ?? null} placeholder="–" onChange={(v) => onChange({ ...draft, minutes: v })} />
+          分钟
+        </label>
+      </div>
 
       <input
         className={`${s.text} ${s.note}`}
@@ -359,8 +372,41 @@ function GymEditor({
   const listId = `ex-${draft.key}`
   const setSets = (sets: GymSet[]) => onChange({ ...draft, gym: { ...gym, sets } })
   const unknown = draft.unknownExercise
+  const modeToggle = (
+    <div className={s.toggle}>
+      <button
+        type="button"
+        className={!gym.session ? s.toggleOn : ''}
+        onClick={() => gym.session && onChange({ ...draft, gym: { ...gym, session: undefined, exercise: '', sets: [{ reps: null, weight: null }] } })}
+      >
+        按组记
+      </button>
+      <button
+        type="button"
+        className={gym.session ? s.toggleOn : ''}
+        onClick={() => !gym.session && onChange({ ...draft, unknownExercise: null, resolution: undefined, gym: { ...gym, session: true, sets: [] } })}
+      >
+        只记练了什么
+      </button>
+    </div>
+  )
+  if (gym.session) {
+    return (
+      <div>
+        <div className={s.row}>{modeToggle}</div>
+        <input
+          className={`${s.text} ${s.exercise} ${gym.exercise.trim() ? '' : s.miss}`}
+          placeholder="练了什么，比如 腿"
+          value={gym.exercise}
+          maxLength={60}
+          onChange={(e) => onChange({ ...draft, gym: { ...gym, exercise: e.target.value } })}
+        />
+      </div>
+    )
+  }
   return (
     <div>
+      <div className={s.row}>{modeToggle}</div>
       <input
         className={`${s.text} ${s.exercise} ${gym.exercise.trim() ? '' : s.miss}`}
         list={listId}
@@ -428,6 +474,42 @@ function GymEditor({
         </button>
         <span className={s.hint}>自重的动作重量可以空着</span>
       </div>
+    </div>
+  )
+}
+
+// Golf practice with no numbers per shot: how many balls, where, which clubs.
+function SessionEditor({ draft, onChange }: { draft: Extract<Draft, { sport: 'golf' }>; onChange: (d: Draft) => void }) {
+  const golf = draft.golf
+  if (golf.mode !== 'session') return null
+  const set = (patch: { balls?: number | null; place?: string | null; clubs?: Array<(typeof CLUBS)[number]> }) =>
+    onChange({ ...draft, golf: { ...golf, ...patch } })
+  return (
+    <div>
+      <div className={s.row}>
+        <label className={s.field}>
+          <NumField label="球数" value={golf.balls} onChange={(v) => set({ balls: v === null ? null : Math.max(0, Math.round(v)) })} />
+          球
+        </label>
+        <input className={s.text} placeholder="地点，比如 Topgolf（可不填）" value={golf.place ?? ''} maxLength={80} onChange={(e) => set({ place: e.target.value || null })} />
+      </div>
+      <div className={s.clubPick} role="group" aria-label="用了哪些杆">
+        {CLUBS.map((c) => {
+          const on = golf.clubs.includes(c)
+          return (
+            <button
+              key={c}
+              type="button"
+              aria-pressed={on}
+              className={on ? s.toggleOn : ''}
+              onClick={() => set({ clubs: on ? golf.clubs.filter((x) => x !== c) : [...golf.clubs, c] })}
+            >
+              {c}
+            </button>
+          )
+        })}
+      </div>
+      <span className={s.hint}>用了哪些杆可以不选。这种记录不进球杆距离和纪录。</span>
     </div>
   )
 }

@@ -132,6 +132,42 @@
         { "sport": "gym", "exercise": "卧推", "sets": [{ "reps": 5, "weight": 155 }, { "reps": 5, "weight": 155 }, { "reps": 5, "weight": 155 }, { "reps": 5, "weight": 155 }, { "reps": 5, "weight": 155 }] },
         { "sport": "golf", "mode": "range", "club": "7号铁", "shots": [{ "carry": 145 }, { "carry": 150 }] }
       ] }
+    },
+    {
+      "id": "golf-session-balls-only",
+      "input": "昨天在 Topgolf 打了 100 球",
+      "expect": { "dayOffset": -1, "entries": [
+        { "sport": "golf", "mode": "session", "balls": 100 }
+      ] }
+    },
+    {
+      "id": "golf-session-clubs-time",
+      "input": "练习场打了两个小时，大概 150 球，主要练 7号铁 和 1号木",
+      "expect": { "entries": [
+        { "sport": "golf", "mode": "session", "balls": 150, "minutes": 120, "clubs": ["7号铁", "1号木"] }
+      ] }
+    },
+    {
+      "id": "golf-mixed-total-and-shots",
+      "input": "今天 Topgolf 打了 100 球，7号铁 记了三球 carry 148 152 145",
+      "expect": { "entries": [
+        { "sport": "golf", "mode": "range", "club": "7号铁", "shots": [{ "carry": 148 }, { "carry": 152 }, { "carry": 145 }] },
+        { "sport": "golf", "mode": "session", "balls": 100 }
+      ] }
+    },
+    {
+      "id": "gym-session-time-only",
+      "input": "练了一小时腿",
+      "expect": { "entries": [
+        { "sport": "gym", "session": true, "minutes": 60, "sets": [] }
+      ] }
+    },
+    {
+      "id": "climb-time-only",
+      "input": "抱石两小时",
+      "expect": { "entries": [
+        { "sport": "climb", "minutes": 120, "problems": [] }
+      ] }
     }
   ]
 }

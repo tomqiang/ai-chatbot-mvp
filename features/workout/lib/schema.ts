@@ -17,6 +17,9 @@ export const GymData = z.object({
   exercise: z.string().trim().min(1).max(60),
   sets: z.array(GymSet).max(50),
   weightUnit: WeightUnit,
+  // Only what was trained ("腿", "上肢"), no sets: exercise holds that word,
+  // sets is empty, and it stays out of the per-exercise stats and records.
+  session: z.boolean().optional(),
 })
 export type GymData = z.infer<typeof GymData>
 
@@ -48,6 +51,14 @@ export const GolfData = z.discriminatedUnion('mode', [
     holes: z.union([z.literal(9), z.literal(18)]).nullable(),
     course: z.string().trim().max(80).nullable(),
   }),
+  // A practice session with no numbers per shot: how many balls, where, which
+  // clubs. Counts for practice days and ball totals, never for club distances.
+  z.object({
+    mode: z.literal('session'),
+    balls: num,
+    place: z.string().trim().max(80).nullable(),
+    clubs: z.array(z.enum(CLUBS)).max(16),
+  }),
 ])
 export type GolfData = z.infer<typeof GolfData>
 
@@ -64,6 +75,7 @@ export type ClimbData = z.infer<typeof ClimbData>
 
 const base = {
   note: z.string().trim().max(300).nullable().optional(),
+  minutes: z.number().finite().min(0).max(1440).nullable().optional(), // how long, when said
 }
 
 export const EntryBody = z.discriminatedUnion('sport', [

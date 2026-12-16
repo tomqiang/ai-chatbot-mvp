@@ -28,19 +28,24 @@ const JSON_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'heightUnit', 'score', 'holes', 'course', 'problems', 'note'],
+        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'focus', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'heightUnit', 'score', 'holes', 'course', 'balls', 'place', 'clubs', 'problems', 'minutes', 'note'],
         properties: {
           sport: { type: 'string', enum: ['gym', 'golf', 'climb'] },
           image: { type: ['integer', 'null'], description: 'number of the picture (1 = first) this entry was read from, null if it comes only from the text' },
           exercise: { ...s, description: 'gym only: the matching name from the exercise list, or the name as the user wrote it if none matches' },
           exerciseKnown: { type: 'boolean', description: 'gym only: true if exercise is taken from the list' },
+          focus: { ...s, description: 'gym only, when no exercise is named: what was trained, in the user\'s words (腿, 上肢, 胸和背), else null' },
           sets: {
             type: 'array',
             description: 'gym only: one item per set. "3 sets of 8 at 185" = three items.',
             items: { type: 'object', additionalProperties: false, required: ['reps', 'weight'], properties: { reps: n, weight: n } },
           },
           weightUnit: { type: ['string', 'null'], enum: ['lb', 'kg', null], description: 'the unit the user or picture used for weight, null if not stated' },
-          golfMode: { type: ['string', 'null'], enum: ['range', 'round', null], description: 'range = practice shots with one club; round = a played round' },
+          golfMode: {
+            type: ['string', 'null'],
+            enum: ['range', 'round', 'session', null],
+            description: 'range = practice shots with numbers for each shot, one club; round = a played round; session = practice with no numbers per shot (only a ball count, place, clubs or time)',
+          },
           club: { type: ['string', 'null'], enum: [...CLUBS, null] },
           shots: {
             type: 'array',
@@ -68,6 +73,9 @@ const JSON_SCHEMA = {
           score: { ...n, description: 'golf round only: total strokes' },
           holes: { type: ['integer', 'null'], enum: [9, 18, null] },
           course: s,
+          balls: { ...n, description: 'golf session only: total number of balls hit' },
+          place: { ...s, description: 'golf session only: where (Topgolf, 练习场 name), else null' },
+          clubs: { type: 'array', description: 'golf session only: clubs the user says they used', items: { type: 'string', enum: [...CLUBS] } },
           problems: {
             type: 'array',
             description: 'climb only: one item per boulder problem',
@@ -83,6 +91,7 @@ const JSON_SCHEMA = {
               },
             },
           },
+          minutes: { ...n, description: 'how long the session lasted, in minutes, only if said (1 hour = 60), else null' },
           note: { ...s, description: 'short note the user added (feeling, pain, technique), else null' },
         },
       },
@@ -106,9 +115,10 @@ const AiEntry = z.object({
   image: z.number().int().nullable(),
   exercise: z.string().nullable(),
   exerciseKnown: z.boolean(),
+  focus: z.string().nullable(),
   sets: z.array(z.object({ reps: z.number().nullable(), weight: z.number().nullable() })),
   weightUnit: z.enum(['lb', 'kg']).nullable(),
-  golfMode: z.enum(['range', 'round']).nullable(),
+  golfMode: z.enum(['range', 'round', 'session']).nullable(),
   club: z.enum(CLUBS).nullable(),
   shots: z.array(AiShot),
   distanceUnit: z.enum(['yd', 'm']).nullable(),
@@ -117,7 +127,11 @@ const AiEntry = z.object({
   score: z.number().nullable(),
   holes: z.union([z.literal(9), z.literal(18)]).nullable(),
   course: z.string().nullable(),
+  balls: z.number().nullable(),
+  place: z.string().nullable(),
+  clubs: z.array(z.enum(CLUBS)),
   problems: z.array(z.object({ grade: z.enum(GRADES).nullable(), attempts: z.number().nullable(), sent: z.boolean().nullable(), angle: z.enum(ANGLES).nullable() })),
+  minutes: z.number().nullable(),
   note: z.string().nullable(),
 })
 const AiResult = z.object({ entries: z.array(AiEntry).max(20), dayOffset: z.number().int(), unparsed: z.string().nullable() })
@@ -137,6 +151,8 @@ function systemPrompt(settings: Settings): string {
     '8. If the input has nothing about a workout, return an empty entries list and put the text in unparsed.',
     '9. A photo of a climbing wall or route = sport climb, one item in problems per route the text talks about (usually one). Take the grade only from the text or from a V-scale grade printed on a visible tag; a hold colour alone is not a grade, so use null. Set angle from how the wall looks (slab, vertical, overhang, roof) when it is clear, else null. Attempts and sent come only from the text, never from the picture.',
     '10. There may be several pictures, numbered in the order given (1, 2, 3...). Set image on each entry to the number of the picture it was read from. Several photos of climbing routes = one climb entry per photo, each with its own image number; the text may refer to them in order ("第一条 3 次完成，第二条没上去"), or say one thing for all. Several launch monitor screenshots or photos of a range screen: read each one and put shots hit with the same club into one entry (one item in shots per picture/shot); if no club is shown or said for any of them, treat them as the same club. Set image to the first picture of that entry.',
+    '11. Practice with no numbers for each shot or set is still a workout. Golf with only a ball count, a place, clubs or a time ("在 Topgolf 打了 100 球") = golfMode "session" with balls, place, clubs and minutes; never make empty shots. Gym with no named exercise ("练了一小时腿") = exercise null, focus = what was trained, sets empty. Climbing with no single problems ("抱石两小时") = problems empty. Put the time in minutes for any entry when it is said.',
+    '12. Mixed golf input ("打了 100 球，7号铁这 6 球 carry 150 ...") = range entries for the shots that have numbers, plus one golf session entry for the whole practice with the total ball count as given (do not subtract the detailed shots). Add that session entry only when a total ball count or a time for the whole practice is said; shots with numbers alone are just range entries.',
   ].join('\n')
 }
 
@@ -189,29 +205,58 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
     const note = e.note?.trim() || null
     const at = e.image === null ? null : e.image - 1
     const imageIndex = at !== null && at >= 0 && at < imageCount ? at : imageCount === 1 && e.sport === 'climb' ? 0 : null
-    if (e.sport === 'gym') {
-      const raw = e.exercise?.trim() || ''
-      const known = raw ? matchExercise(settings.exercises, raw) : null
+    const minutes = e.minutes !== null && e.minutes > 0 ? Math.min(1440, round(e.minutes, 0)) : null
+    const gymRaw = e.sport === 'gym' ? e.exercise?.trim() || '' : ''
+    const gymKnown = gymRaw ? matchExercise(settings.exercises, gymRaw) : null
+    if (e.sport === 'gym' && e.sets.length === 0 && (!gymKnown || e.focus?.trim())) {
+      // Only what was trained, no sets ("练了一小时腿").
+      drafts.push({
+        key,
+        sport: 'gym',
+        note,
+        minutes,
+        gym: { exercise: (e.focus?.trim() || gymRaw || '力量训练').slice(0, 60), sets: [], weightUnit: settings.weightUnit, session: true },
+        unknownExercise: null,
+        imageIndex,
+      })
+    } else if (e.sport === 'gym') {
+      const raw = gymRaw
+      const known = gymKnown
       const from = e.weightUnit ?? settings.weightUnit
       drafts.push({
         key,
         sport: 'gym',
         note,
+        minutes,
         gym: {
           exercise: known?.name ?? raw ?? '',
           weightUnit: settings.weightUnit,
-          sets: e.sets.map((set) => ({
-            reps: set.reps,
-            weight: set.weight === null ? null : round(convertWeight(set.weight, from, settings.weightUnit)),
-          })),
+          // A known exercise with no numbers ("今天做了深蹲") gets one empty set to fill in.
+          sets: e.sets.length
+            ? e.sets.map((set) => ({
+                reps: set.reps,
+                weight: set.weight === null ? null : round(convertWeight(set.weight, from, settings.weightUnit)),
+              }))
+            : [{ reps: null, weight: null }],
         },
         unknownExercise: known || !raw ? null : raw,
         imageIndex,
       })
     } else if (e.sport === 'golf') {
       const isRound = e.golfMode === 'round' || (e.golfMode === null && e.score !== null && e.shots.length === 0)
+      const isSession = !isRound && (e.golfMode === 'session' || e.shots.length === 0)
       if (isRound) {
-        drafts.push({ key, sport: 'golf', note, golf: { mode: 'round', score: e.score, holes: e.holes, course: e.course?.trim() || null }, imageIndex })
+        drafts.push({ key, sport: 'golf', note, minutes, golf: { mode: 'round', score: e.score, holes: e.holes, course: e.course?.trim() || null }, imageIndex })
+      } else if (isSession) {
+        const clubs = [...new Set([...e.clubs, ...(e.club ? [e.club] : [])])]
+        drafts.push({
+          key,
+          sport: 'golf',
+          note,
+          minutes,
+          golf: { mode: 'session', balls: e.balls === null ? null : Math.round(e.balls), place: e.place?.trim().slice(0, 80) || null, clubs },
+          imageIndex,
+        })
       } else {
         const from = e.distanceUnit ?? settings.distanceUnit
         const d = (v: number | null) => (v === null ? null : round(convertDistance(v, from, settings.distanceUnit)))
@@ -220,6 +265,7 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
           key,
           sport: 'golf',
           note,
+          minutes,
           golf: {
             mode: 'range',
             club: e.club ?? '7号铁',
@@ -242,7 +288,7 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
         })
       }
     } else {
-      drafts.push({ key, sport: 'climb', note, climb: { problems: e.problems }, imageIndex })
+      drafts.push({ key, sport: 'climb', note, minutes, climb: { problems: e.problems }, imageIndex })
     }
   })
   return mergeRange(drafts)

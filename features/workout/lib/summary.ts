@@ -18,7 +18,7 @@ function gymLines(entries: Entry[], settings: Settings): Map<string, { best: str
   const u = settings.weightUnit
   const out = new Map<string, { best: string; e1rm: number | null; sessions: number; top: number }>()
   for (const e of entries) {
-    if (e.sport !== 'gym') continue
+    if (e.sport !== 'gym' || e.gym.session) continue
     const cur = out.get(e.gym.exercise) ?? { best: '', e1rm: null, sessions: 0, top: -1 }
     cur.sessions += 1
     for (const set of e.gym.sets) {
@@ -54,6 +54,40 @@ function golfLines(entries: Entry[], settings: Settings): Map<string, { shots: n
     out.set(club, { shots: list.length, avg: m === null ? null : round(m, 0) })
   }
   return out
+}
+
+// Simple records with no per-shot or per-set numbers, one line each.
+function simpleLines(entries: Entry[]): string[] {
+  const out: string[] = []
+  for (const e of entries) {
+    const time = e.minutes ? `${e.minutes} 分钟` : null
+    if (e.sport === 'gym' && e.gym.session) {
+      out.push(`健身（只记了练了什么，没有每组数据）：${formatDay(e.date, false)} 练了${e.gym.exercise}${time ? `，${time}` : ''}。`)
+    } else if (e.sport === 'golf' && e.golf.mode === 'session') {
+      const g = e.golf
+      const parts = [g.place, g.balls !== null ? `${g.balls} 球` : null, g.clubs.length ? `用了 ${g.clubs.join('、')}` : null, time].filter(Boolean)
+      out.push(`高尔夫练习（没有逐球数据）：${formatDay(e.date, false)} ${parts.join('，') || '没记细节'}。`)
+    } else if (e.sport === 'climb' && e.climb.problems.length === 0) {
+      out.push(`抱石（没记具体的线）：${formatDay(e.date, false)}${time ? ` 练了 ${time}` : ' 去了一次'}。`)
+    }
+  }
+  return out
+}
+
+// Balls hit on the range, per day: a simple record's count stands for the
+// whole day, so the detailed shots of that day are not added on top.
+function ballsHit(entries: Entry[]): number {
+  const days = new Map<string, { session: number; shots: number }>()
+  for (const e of entries) {
+    if (e.sport !== 'golf') continue
+    const d = days.get(e.date) ?? { session: 0, shots: 0 }
+    if (e.golf.mode === 'session') d.session += e.golf.balls ?? 0
+    if (e.golf.mode === 'range') d.shots += e.golf.shots.length
+    days.set(e.date, d)
+  }
+  let total = 0
+  for (const d of days.values()) total += d.session > 0 ? d.session : d.shots
+  return total
 }
 
 function climbLine(entries: Entry[]): { tried: number; sent: number; top: string | null; byAngle: string[] } {
@@ -106,6 +140,11 @@ export function buildFacts(all: Entry[], settings: Settings, week: string): { fa
     const cmp = b?.avg != null ? `；之前四周平均 carry ${b.avg} ${settings.distanceUnit}` : '；之前四周没打过这支杆'
     lines.push(`高尔夫 ${club}：打了 ${g.shots} 球，平均 carry ${g.avg ?? '没记'} ${settings.distanceUnit}${cmp}。`)
   }
+  const balls = ballsHit(thisWeek)
+  if (balls > 0) lines.push(`这周练习场一共打了大约 ${balls} 球；之前四周平均每周 ${round(ballsHit(earlier) / 4, 0)} 球。`)
+  lines.push(...simpleLines(thisWeek))
+  const minutes = thisWeek.reduce((a, e) => a + (e.minutes ?? 0), 0)
+  if (minutes > 0) lines.push(`记了时长的训练这周一共 ${minutes} 分钟。`)
   for (const e of thisWeek) {
     if (e.sport === 'golf' && e.golf.mode === 'round' && e.golf.score !== null) {
       lines.push(`下场：${e.golf.holes ?? '?'} 洞 ${e.golf.score} 杆${e.golf.course ? `（${e.golf.course}）` : ''}。`)
@@ -128,7 +167,8 @@ export function buildFacts(all: Entry[], settings: Settings, week: string): { fa
 }
 
 const SYSTEM = [
-  '你帮一个人回顾他上周的训练（健身、高尔夫练习场、抱石）。',
+  '你帮一个人回顾上周的训练（健身、高尔夫练习场、抱石）。',
+  '有些记录只有球数或时长，没有逐球或每组数据：可以提练得勤不勤，但不要猜它们的距离或重量。',
   '只根据给你的事实写，不要编数字，不要换算单位，不要提事实里没有的动作或杆。',
   '用中文写 3 到 5 句话，口语、简短，像朋友发微信：先说最值得高兴的进步或新纪录，再说一个停滞或退步的地方（没有就不说），最后给这周一个具体的小建议，建议里不要出现新的数字。',
   '不用标题、不用列表、不用 emoji、不加引号。',

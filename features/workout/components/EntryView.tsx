@@ -16,14 +16,32 @@ export function SportChip({ sport }: { sport: Sport }) {
 
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '?' : String(round(v)))
 
+// "1 小时 30 分钟" style length, or null when not recorded.
+export function formatMinutes(m: number | null | undefined): string | null {
+  if (!m) return null
+  const h = Math.floor(m / 60)
+  const rest = Math.round(m % 60)
+  if (h === 0) return `${rest} 分钟`
+  return rest === 0 ? `${h} 小时` : `${h} 小时 ${rest} 分钟`
+}
+
 function mean(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
 }
 
 // The saved entry, shown read-only, in the user's current units.
 export function EntryView({ entry, settings }: { entry: Entry; settings: Settings }) {
+  const time = formatMinutes(entry.minutes)
   if (entry.sport === 'gym') {
     const { gym } = entry
+    if (gym.session) {
+      return (
+        <>
+          <div className={s.entryTitle}>{[gym.exercise, time].filter(Boolean).join(' · ')}</div>
+          <div className={s.entrySub}>只记了练了什么，没有每组数据</div>
+        </>
+      )
+    }
     const w = (v: number | null) => (v === null ? null : convertWeight(v, gym.weightUnit, settings.weightUnit))
     return (
       <>
@@ -35,6 +53,7 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
             </span>
           ))}
         </div>
+        {time && <div className={s.entrySub}>{time}</div>}
       </>
     )
   }
@@ -46,7 +65,16 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
           <div className={s.entryTitle}>
             下场 {golf.holes ? `${golf.holes} 洞` : ''} · {fmt(golf.score)} 杆
           </div>
-          {golf.course && <div className={s.entrySub}>{golf.course}</div>}
+          {(golf.course || time) && <div className={s.entrySub}>{[golf.course, time].filter(Boolean).join(' · ')}</div>}
+        </>
+      )
+    }
+    if (golf.mode === 'session') {
+      const title = [golf.place, golf.balls !== null ? `${golf.balls} 球` : null, time].filter(Boolean).join(' · ')
+      return (
+        <>
+          <div className={s.entryTitle}>{title || '练习'}</div>
+          <div className={s.entrySub}>{golf.clubs.length ? `用了 ${golf.clubs.join('、')}` : '没有逐球数据'}</div>
         </>
       )
     }
@@ -63,10 +91,19 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
       mean(speeds) !== null && `球速 ${round(mean(speeds)!, 0)} mph`,
       mean(spins) !== null && `转速 ${Math.round(mean(spins)!).toLocaleString()}`,
       mean(heights) !== null && `高度 ${round(mean(heights)!, 0)} ${SMALL_LABEL[settings.distanceUnit]}`,
+      time,
     ].filter(Boolean)
     return <RangeView club={golf.club} shots={golf.shots} parts={parts as string[]} toDistance={d} fromUnit={golf.distanceUnit} settings={settings} />
   }
   const { problems } = entry.climb
+  if (problems.length === 0) {
+    return (
+      <>
+        <div className={s.entryTitle}>{time ? `抱石 · ${time}` : '抱石'}</div>
+        <div className={s.entrySub}>没记具体的线</div>
+      </>
+    )
+  }
   const sent = problems.filter((p) => p.sent === true && p.grade)
   const top = sent.reduce<string | null>((t, p) => (t === null || gradeValue(p.grade!) > gradeValue(t) ? p.grade! : t), null)
   return (
@@ -84,6 +121,7 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
           </span>
         ))}
       </div>
+      {time && <div className={s.entrySub}>{time}</div>}
     </>
   )
 }

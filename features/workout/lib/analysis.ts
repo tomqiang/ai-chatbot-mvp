@@ -201,7 +201,7 @@ function gymFacts(entry: Entry, history: Entry[], settings: Settings): string[] 
   if (now.sets.length >= 3 && first.reps !== null && last.reps !== null && first.weight === last.weight) {
     lines.push(`同样重量下第一组 ${first.reps} 次，最后一组 ${last.reps} 次。`)
   }
-  const before = history.filter((e) => e.sport === 'gym' && e.gym.exercise === entry.gym.exercise)
+  const before = history.filter((e) => e.sport === 'gym' && !e.gym.session && e.gym.exercise === entry.gym.exercise)
   if (before.length) {
     const prev = before[before.length - 1]
     const p = gymSummary(prev, u)!
@@ -277,19 +277,57 @@ function climbFacts(entry: Entry, history: Entry[]): string[] {
   return lines
 }
 
+// ---------- simple records (no per-shot or per-set numbers) ----------
+
+function isSimple(e: Entry): boolean {
+  return (e.sport === 'gym' && !!e.gym.session) || (e.sport === 'golf' && e.golf.mode === 'session') || (e.sport === 'climb' && e.climb.problems.length === 0)
+}
+
+function simpleFacts(entry: Entry, history: Entry[]): string[] {
+  const time = entry.minutes ? `${entry.minutes} 分钟` : '没记时长'
+  const lines: string[] = []
+  if (entry.sport === 'gym') {
+    lines.push(`这是一次简单的健身记录（${formatDay(entry.date, false)}）：练了${entry.gym.exercise}，${time}，没有每组的重量和次数。`)
+  } else if (entry.sport === 'golf' && entry.golf.mode === 'session') {
+    const g = entry.golf
+    lines.push(
+      `这是一次简单的高尔夫练习记录（${formatDay(entry.date, false)}）：${g.place ?? '没记地点'}，${g.balls !== null ? `${g.balls} 球` : '没记球数'}，${g.clubs.length ? `用了 ${g.clubs.join('、')}` : '没记用了哪些杆'}，${time}；没有逐球数据。`
+    )
+  } else {
+    lines.push(`这是一次简单的抱石记录（${formatDay(entry.date, false)}）：${time}，没记具体的线。`)
+  }
+  // How often this sport was practised lately: the only trend these records show.
+  const same = history.filter((e) => e.sport === entry.sport)
+  const from30 = addDays(entry.date, -30)
+  const recentDays = new Set(same.filter((e) => e.date >= from30).map((e) => e.date)).size
+  lines.push(`这之前 30 天里练这项运动的天数：${recentDays} 天。`)
+  const last = same.at(-1)
+  lines.push(last ? `上一次练是 ${formatDay(last.date, false)}（${daysBetween(last.date, entry.date)} 天前）。` : '之前没有这项运动的记录。')
+  if (entry.sport === 'golf') {
+    const balls = history
+      .filter((e) => e.sport === 'golf' && e.golf.mode === 'session' && e.golf.balls !== null && e.date >= from30)
+      .map((e) => (e.sport === 'golf' && e.golf.mode === 'session' ? e.golf.balls! : 0))
+    if (balls.length) lines.push(`这之前 30 天的简单练习记录里一共记了 ${balls.reduce((a, b) => a + b, 0)} 球（${balls.length} 次）。`)
+  }
+  lines.push('因为没有逐球或每组数据，这次看不出距离、散布或力量的变化。')
+  return lines
+}
+
 // ---------- fact sheet and AI ----------
 
 export function buildAnalysisFacts(entry: Entry, all: Entry[], settings: Settings): string {
   // Earlier entries only (same day counts when it was logged before this one).
   const history = all.filter((e) => e.id !== entry.id && (e.date < entry.date || (e.date === entry.date && e.createdAt < entry.createdAt)))
-  const lines =
-    entry.sport === 'gym'
+  const lines = isSimple(entry)
+    ? simpleFacts(entry, history)
+    : entry.sport === 'gym'
       ? gymFacts(entry, history, settings)
       : entry.sport === 'climb'
         ? climbFacts(entry, history)
         : entry.golf.mode === 'range'
           ? golfRangeFacts(entry, history, settings)
           : golfRoundFacts(entry, history)
+  if (entry.minutes && !isSimple(entry)) lines.push(`这次练了 ${entry.minutes} 分钟。`)
   if (entry.note) lines.push(`用户自己写的备注：${entry.note}`)
   return lines.join('\n')
 }
@@ -301,9 +339,10 @@ export function analysisFingerprint(entry: Entry): string {
 }
 
 const SYSTEM = [
-  '你帮一个人看他的一次训练记录（健身、高尔夫或抱石），给他一个简短的分析。',
+  '你帮一个人看一次训练记录（健身、高尔夫或抱石），给一个简短的分析。',
   '只根据给你的事实写。可以引用事实里的数字，但不能算新的数字、不能换算单位、不能编没给你的数字或动作。',
   '用中文写 3 到 4 句话，口语、直接，像懂行的教练朋友：先说这次最好的一点，再说最需要注意的一个问题（比如散布大、打薄、总往一边拐、后面几组掉次数、某个角度的墙总完成不了），最后给一个下次练习可以照做的具体方法。',
+  '只记了球数或时长的记录，就只说练习频率和下次怎么记得更有用（比如挑几球记下数据），不要猜技术问题。',
   '数据太少看不出问题时就直说，不要硬找问题。不用标题、不用列表、不用 emoji、不加引号。',
 ].join('\n')
 

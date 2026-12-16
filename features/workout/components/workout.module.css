@@ -1691,3 +1691,26 @@
   color: rgba(255, 255, 255, 0.6);
   white-space: pre-wrap;
 }
+
+/* Clubs used in a golf session with no numbers per shot */
+.clubPick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0 6px;
+}
+
+.clubPick button {
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 12px !important;
+  color: rgba(255, 255, 255, 0.6) !important;
+}
+
+.clubPick button.toggleOn {
+  background: color-mix(in srgb, var(--c, #fff) 22%, transparent);
+  border-color: color-mix(in srgb, var(--c, #fff) 55%, transparent);
+  color: #fff !important;
+}

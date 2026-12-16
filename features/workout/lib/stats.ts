@@ -121,7 +121,8 @@ function mostCommon(names: string[]): string[] {
 }
 
 export function gymStats(entries: Entry[], settings: Settings, item: string | null, today: string): GymStats {
-  const gym = entries.flatMap((e) => (e.sport === 'gym' ? [{ date: e.date, ...e.gym }] : []))
+  // Sessions with no sets ("练了一小时腿") have nothing to chart.
+  const gym = entries.flatMap((e) => (e.sport === 'gym' && !e.gym.session ? [{ date: e.date, ...e.gym }] : []))
   const items = mostCommon(gym.map((g) => g.exercise))
   const chosen = item && items.includes(item) ? item : items[0] ?? null
   const unit = settings.weightUnit
@@ -283,7 +284,7 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
 }
 
 export function climbStats(entries: Entry[], today: string): ClimbStats {
-  const climbs = entries.flatMap((e) => (e.sport === 'climb' ? [{ date: e.date, ...e.climb }] : []))
+  const climbs = entries.flatMap((e) => (e.sport === 'climb' && e.climb.problems.length > 0 ? [{ date: e.date, ...e.climb }] : []))
   const best = (grades: string[]) =>
     grades.reduce<string | null>((top, g) => (top === null || gradeValue(g) > gradeValue(top) ? g : top), null)
   const weeks = new Map<string, string[]>()

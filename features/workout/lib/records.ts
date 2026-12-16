@@ -73,7 +73,7 @@ export function findRecords(all: Entry[], settings: Settings): RecordMap {
         const prev = bestCarry.get(golf.club)
         if (prev !== undefined && top > prev + 0.5) add(e.id, { label: `${golf.club} 最远 carry`, value: d(top), previous: d(prev) })
         if (prev === undefined || top > prev) bestCarry.set(golf.club, top)
-      } else if (golf.score !== null && golf.score > 0) {
+      } else if (golf.mode === 'round' && golf.score !== null && golf.score > 0) {
         const key = golf.holes === 9 ? '9 洞' : '18 洞'
         const prev = bestRound.get(key)
         if (prev !== undefined && golf.score < prev) add(e.id, { label: `${key}最好成绩`, value: `${golf.score} 杆`, previous: `${prev} 杆` })
