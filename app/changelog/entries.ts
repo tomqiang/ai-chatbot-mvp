@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
+    title: '月度回顾也有肌群人体图',
+    kind: '新功能',
+    items: [
+      '回顾页的小日历下面多了同一张人体图，算的是这个月的组数。',
+      '一个月的组数比一周多，所以颜色按每周平均组数来定，标准和周小结一样；当月只算到今天为止过去的天数。点一块肌肉能看到这个月的总组数和平均每周几组。',
+    ],
+  },
+  {
+    date: '2026-12-16',
     title: '每周小结里的肌群人体图',
     kind: '新功能',
     items: [

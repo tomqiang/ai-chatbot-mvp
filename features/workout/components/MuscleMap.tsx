@@ -8,7 +8,8 @@ import { MUSCLE_AREAS, muscleLevel, muscleName, muscleWeek, type MuscleItem } fr
 import type { Entry, Settings } from '../lib/schema'
 import s from './workout.module.css'
 
-// Body diagram for one week: every muscle shaded by how many sets it got.
+// Body diagram for a week or a month: every muscle shaded by how many sets it
+// got. Over a month the shade goes by the average per week.
 // Tap a muscle (or its name below) to see which exercises made up its sets.
 
 const RAMP = ['#262b35', '#24514a', '#2f7a6a', '#4fb39c', '#8ef0d6']
@@ -32,6 +33,7 @@ function Figure({
   lines,
   label,
   sets,
+  weeks,
   selected,
   onPick,
 }: {
@@ -39,6 +41,7 @@ function Figure({
   lines: string[]
   label: string
   sets: Record<MuscleId, number>
+  weeks: number
   selected: MuscleId | null
   onPick: (id: MuscleId) => void
 }) {
@@ -56,7 +59,7 @@ function Figure({
           <path
             key={`m${i}`}
             d={sh.d}
-            fill={RAMP[muscleLevel(sets[sh.m])]}
+            fill={RAMP[muscleLevel(sets[sh.m] / weeks)]}
             stroke={sh.m === selected ? '#ffffff' : '#07080c'}
             strokeWidth={sh.m === selected ? 1.6 : 0.8}
             className={s.bodyMuscle}
@@ -74,7 +77,17 @@ function Figure({
   )
 }
 
-export function MuscleMap({ entries, settings }: { entries: Entry[]; settings: Settings }) {
+export function MuscleMap({
+  entries,
+  settings,
+  weeks = 1,
+  title = '练到的肌肉',
+}: {
+  entries: Entry[]
+  settings: Settings
+  weeks?: number // how many weeks the entries cover; above 1, shade by the weekly average
+  title?: string
+}) {
   const week = useMemo(() => muscleWeek(entries, settings), [entries, settings])
   const top = useMemo(() => [...MUSCLE_IDS].sort((a, b) => week.sets[b] - week.sets[a])[0], [week])
   const [picked, setPicked] = useState<MuscleId | null>(null)
@@ -89,14 +102,14 @@ export function MuscleMap({ entries, settings }: { entries: Entry[]; settings: S
   return (
     <div className={s.muscleMap}>
       <div className={s.muscleHead}>
-        <span>练到的肌肉</span>
+        <span>{title}</span>
         <span className={s.muted}>
           {week.trained} / {MUSCLES.length} 块
         </span>
       </div>
       <div className={s.bodyPair}>
-        <Figure shapes={FRONT_SHAPES} lines={FRONT_LINES} label="正面" sets={week.sets} selected={selected} onPick={setPicked} />
-        <Figure shapes={BACK_SHAPES} lines={BACK_LINES} label="背面" sets={week.sets} selected={selected} onPick={setPicked} />
+        <Figure shapes={FRONT_SHAPES} lines={FRONT_LINES} label="正面" sets={week.sets} weeks={weeks} selected={selected} onPick={setPicked} />
+        <Figure shapes={BACK_SHAPES} lines={BACK_LINES} label="背面" sets={week.sets} weeks={weeks} selected={selected} onPick={setPicked} />
       </div>
       <div className={s.muscleLegend}>
         {RAMP.map((c, i) => (
@@ -105,6 +118,7 @@ export function MuscleMap({ entries, settings }: { entries: Entry[]; settings: S
             {LEVEL_LABELS[i]}
           </span>
         ))}
+        {weeks > 1 && <span>按每周平均组数</span>}
       </div>
 
       {selected && (
@@ -113,7 +127,8 @@ export function MuscleMap({ entries, settings }: { entries: Entry[]; settings: S
             <b>{muscleName(selected)}</b>
             <b className={s.muscleSets}>{fmt(week.sets[selected])} 组</b>
           </div>
-          {items.length === 0 && <p className={s.muted}>这周没练到。</p>}
+          {weeks > 1 && week.sets[selected] > 0 && <p className={s.muted}>平均每周 {fmt(Math.round((week.sets[selected] / weeks) * 10) / 10)} 组</p>}
+          {items.length === 0 && <p className={s.muted}>{weeks > 1 ? '这个月' : '这周'}没练到。</p>}
           {items.map((it) => (
             <div key={`${it.label}-${it.role}`} className={s.muscleItem}>
               <span>{it.label}</span>
@@ -127,7 +142,7 @@ export function MuscleMap({ entries, settings }: { entries: Entry[]; settings: S
 
       {missed.length > 0 && (
         <div className={s.muscleMissed}>
-          {missedAreas.length > 0 && <p>这周{missedAreas.join('、')}没练。</p>}
+          {missedAreas.length > 0 && <p>{weeks > 1 ? '这个月' : '这周'}{missedAreas.join('、')}没练。</p>}
           <div className={s.pills}>
             {missed.map((m) => (
               <button key={m.id} type="button" className={s.missedChip} onClick={() => setPicked(m.id)}>

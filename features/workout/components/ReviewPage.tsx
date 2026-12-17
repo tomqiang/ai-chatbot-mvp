@@ -9,6 +9,7 @@ import type { RecordHit, RecordMap } from '../lib/records'
 import { monthEnd, monthReview, monthStart, shiftMonth } from '../lib/review'
 import type { Entry } from '../lib/schema'
 import { api } from './client'
+import { MuscleMap } from './MuscleMap'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
@@ -79,6 +80,13 @@ export function ReviewPage() {
     return out
   }, [data])
 
+  // This month's records only, for the body diagram; shaded by the weekly
+  // average, counting only the days gone by in the current month.
+  const monthEntries = useMemo(() => (data ? data.entries.filter((e) => e.date.startsWith(data.month + '-')) : []), [data])
+  const today = localDay()
+  const daysSoFar = month === thisMonth ? Number(today.slice(8)) : Number(monthEnd(month).slice(8))
+  const weeks = Math.max(1, daysSoFar / 7)
+
   const reached = goals.filter((g) => g.goal.achievedAt?.startsWith(month + '-') && g.goal.kind !== 'days')
   const wUnit = settings.weightUnit
   const dUnit = settings.distanceUnit
@@ -141,6 +149,10 @@ export function ReviewPage() {
               </div>
 
               <MonthGrid month={month} dayMap={review.dayMap} />
+
+              <section className={s.reviewSection}>
+                <MuscleMap entries={monthEntries} settings={settings} weeks={weeks} title="这个月练到的肌肉" />
+              </section>
 
               {(records.length > 0 || reached.length > 0) && (
                 <section className={s.reviewSection}>
