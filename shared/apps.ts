@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'ashlight'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'ashlight' | 'japanese'
 
 export interface AppInfo {
   id: AppId
@@ -66,6 +66,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/ashlight',
     gradient: 'linear-gradient(135deg, #7c2d12 0%, #f59e0b 100%)',
     accent: 'rgba(245, 158, 11, 0.9)',
+  },
+  {
+    id: 'japanese',
+    name: '动漫日语',
+    shortName: '动漫日语',
+    desc: '从火影、柯南、海贼王等动漫里的常用句学日语。按场景分组，每句点一下就能听发音，还有听力练习。',
+    href: '/apps/japanese',
+    gradient: 'linear-gradient(135deg, #ef4444 0%, #f472b6 100%)',
+    accent: 'rgba(244, 114, 182, 0.9)',
   },
 ]
 

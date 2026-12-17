@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { getToken } from 'next-auth/jwt'
 import { isAllowedToken, storyLoginRequired } from '@/features/website-lab/auth/access'
 
-// The story app, the workout tracker and the 烬灯 game (pages, their APIs, the game's static files,
+// The story app, the workout tracker, 动漫日语 and the 烬灯 game (pages, their APIs, the game's static files,
 // and the LLM logs) need the same Google sign-in and invitation list as Website Lab. Signing in once
 // covers all of them.
 export async function middleware(request: NextRequest) {
@@ -31,6 +31,8 @@ export const config = {
     '/apps/workout/:path*',
     '/api/workout/:path*',
     '/apps/ashlight',
+    '/apps/japanese/:path*',
+    '/api/japanese/:path*',
     '/games/ashlight/:path*',
   ],
 }
