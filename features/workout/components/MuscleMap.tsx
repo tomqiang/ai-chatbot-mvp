@@ -12,7 +12,8 @@ import s from './workout.module.css'
 // got. Over a month the shade goes by the average per week.
 // Tap a muscle (or its name below) to see which exercises made up its sets.
 
-const RAMP = ['#262b35', '#24514a', '#2f7a6a', '#4fb39c', '#8ef0d6']
+// Cool to warm, darker to brighter, so the steps stay apart on a phone.
+const RAMP = ['#2a2f3a', '#3554a5', '#2fa38a', '#ff9f5a', '#ffe066']
 const LEVEL_LABELS = ['没练', '1–2', '3–5', '6–8', '9+']
 const BASE = '#111419'
 
@@ -61,7 +62,7 @@ function Figure({
             d={sh.d}
             fill={RAMP[muscleLevel(sets[sh.m] / weeks)]}
             stroke={sh.m === selected ? '#ffffff' : '#07080c'}
-            strokeWidth={sh.m === selected ? 1.6 : 0.8}
+            strokeWidth={sh.m === selected ? 2.2 : 0.8}
             className={s.bodyMuscle}
             onClick={() => onPick(sh.m)}
           >

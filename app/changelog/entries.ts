@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
+    title: '人体图颜色更好分',
+    kind: '设计',
+    items: [
+      '肌群人体图的颜色从一种绿色的深浅，改成从冷到热：1–2 组蓝色，3–5 组青色，6–8 组橙色，9 组以上黄色，没练是暗灰色。手机上也能一眼分出来。',
+    ],
+  },
+  {
+    date: '2026-12-16',
     title: '月度回顾也有肌群人体图',
     kind: '新功能',
     items: [
