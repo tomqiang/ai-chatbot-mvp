@@ -1,0 +1,772 @@
+// 烬灯 ASHLIGHT — souls mode: the 灯火墓园 level, bonfires, shortcut gate, fog gate and boss, dropped embers,
+// levelling, third-person camera, HUD and the death screen. Uses game.js internals through G.game._.
+(function () {
+  const G = window.G;
+  const V3 = BABYLON.Vector3;
+  const SO = (G.souls = { active: false });
+  const g = () => G.game;
+  const H = () => G.hero;
+  const W = () => G.world;
+  const tw = (t) => G.world.toWorld(t);
+
+  // ---------------------------------------------------------------- what lives where
+  // [room, type, dx, dy (tiles from the room's centre), ambush]
+  const SPAWNS = [
+    [1, 'minion', 0, 1, 0], [1, 'minion', -4, 3, 1], [1, 'minion', 4, -2, 1],
+    [2, 'warrior', 1, 0, 0], [2, 'minion', -4, 4, 0], [2, 'minion', 4, -4, 1],
+    [3, 'rogue', 4, 3, 0], [3, 'rogue', -4, 3, 0], [3, 'minion', 0, -1, 1],
+    [5, 'mage', 0, 3, 0], [5, 'minion', -3, -1, 1], [5, 'minion', 3, -1, 1],
+    [6, 'warrior', 0, 3, 0], [6, 'warrior', -4, -3, 0], [6, 'mage', 2, -6, 0], [6, 'minion', -5, 5, 1], [6, 'minion', 5, -2, 1],
+    [7, 'warrior', 0, 0, 0],
+    [9, 'rogue', 0, 2, 0],
+  ];
+  const ITEMS = [
+    { id: 'note', room: 1, dx: -5, dy: -4, name: '一二的小纸条', text: '「布布加油！打不过就翻滚，翻滚的时候不会受伤哦。」' },
+    { id: 'shard', room: 5, dx: 0, dy: -3, name: '原素瓶碎片', text: '原素瓶上限 +1' },
+    { id: 'bag', room: 7, dx: 3, dy: 2, name: '一袋余烬', text: '获得 400 余烬' },
+    { id: 'ring', room: 9, dx: 0, dy: -2, name: '灯芯戒指', text: '攻击力 +15%' },
+    { id: 'note2', room: 4, dx: 3, dy: -3, name: '一二的第二张纸条', text: '「前面的骷髅王很凶。看到它武器闪光，就是要打过来了！」' },
+  ];
+  const BONFIRES = [{ room: 0, name: '灯火营地' }, { room: 4, name: '钟楼篝火' }, { room: 8, name: '守灯人之庭', afterBoss: true }];
+
+  // ---------------------------------------------------------------- save
+  function fresh() { return { v: 1, bonfire: 0, lit: [0], gate: false, items: [], bossDead: false, souls: 0, lv: { vit: 0, end: 0, str: 0 }, drop: null, flasksMax: 3, deaths: 0, kills: 0, time: 0, seen: [0] }; }
+  SO.data = function () { const d = G.save.data; if (!d.souls || d.souls.v !== 1) d.souls = fresh(); return d.souls; };
+  SO.hasSave = function () { const d = G.save.data.souls; return !!(d && d.v === 1 && (d.time > 5 || d.lit.length > 1)); };
+  function save() { G.save.write(); }
+
+  // ---------------------------------------------------------------- start
+  SO.start = function (newGame) {
+    const gm = g(), _ = gm._;
+    G.ui.closeAll();
+    if (newGame) G.save.data.souls = fresh();
+    const D = SO.data();
+    gm.state = 'souls'; gm.inCamp = false; SO.active = true;
+    gm.applyDifficulty();
+    gm.floor = 1;
+    gm.runStats = { time: D.time, kills: D.kills, damage: 0, embers: 0, bossKills: D.bossDead ? 1 : 0 };
+    const P = H();
+    P.newRun('blade');
+    P.disposeModel(); P.buildModel(_.scene, 'blade');
+    P.shield = null;
+    const L = G.world.generateSouls();
+    _.setupLevel(L);
+    G.heroCtl.dress(_.scene);
+    SO.level = L;
+    SO.grade();
+    buildInteractables(L);
+    respawn(true);
+    G.ui.showHud(false);
+    SO.hud(true);
+    G.ui.setBoss(null);
+    gm.updateMusic && (G.audio.ready && G.audio.setMusic(L.biome, 'explore'));
+    if (!D.time) { if (G.TEST) SO.showControls(true); else setTimeout(() => SO.showControls(true), 600); }
+    else G.ui.banner(L.rooms[D.bonfire].name, '篝火', 1.8);
+  };
+  // put Bubu at the last bonfire, refill him, and bring every foe back
+  function respawn(first) {
+    const L = SO.level, D = SO.data(), P = H();
+    const bf = SO.bonfires.find((b) => b.room === D.bonfire) || SO.bonfires[0];
+    const a = bf.room === 0 ? 0 : G.angTo(bf.x, bf.z, tw(L.rooms[bf.room].cx), tw(L.rooms[bf.room].cy));
+    const sp = W().freeSpot(L, bf.x + 0.2, bf.z - 2.2, bf.room);
+    P.lv = D.lv;
+    P.soulsSpawn(sp.x, sp.z, 0);
+    P.flasks = P.flasksMax = D.flasksMax;
+    P.dmgMul *= D.items.includes('ring') ? 1.15 : 1;
+    SO.cam.yaw = 0; SO.cam.pitch = 0.38; SO.cam.snap = true;
+    resetFoes();
+    placeBuddy(bf);
+    SO.lastRoom = -1;
+    if (D.bossDead && SO.bossRoom) W().setLocked(L, SO.bossRoom, false);
+  }
+  function placeBuddy(bf) {
+    const B = G.buddy;
+    if (!B || !B.root) return;
+    B.campSpot = { x: bf.x + 1.7, z: bf.z + 0.9 };
+    B.place(B.campSpot.x, B.campSpot.z);
+  }
+  function resetFoes() {
+    const L = SO.level, D = SO.data();
+    G.foes.clear();
+    const mul = g().difficultyHp || 1;
+    for (const [rid, type, dx, dy, ambush] of SPAWNS) {
+      const r = L.rooms[rid];
+      const sp = W().freeSpot(L, tw(r.cx + dx), tw(r.cy + dy), rid);
+      const back = r.links.length ? L.rooms[Math.min(...r.links)] : r;
+      const f = G.foes.spawn({ type, x: sp.x, z: sp.z, facing: G.angTo(sp.x, sp.z, tw(back.cx), tw(back.cy)), room: rid, ambush: !!ambush });
+      f.hp = f.maxHp = Math.round(f.maxHp * mul);
+    }
+    SO.refreshShadows();
+  }
+  SO.refreshShadows = function () {
+    g()._.refreshShadowCasters();
+    const sh = G.renderer.shadow;
+    if (!sh) return;
+    const list = sh.getShadowMap().renderList;
+    for (const f of G.foes.list) for (const m of f.inst.meshes) list.push(m);
+    for (const m of SO.extraCasters || []) if (!m.isDisposed()) list.push(m);
+  };
+  SO.safeAt = function (x, z) {
+    const L = SO.level; if (!L) return false;
+    const rid = W().roomAt(L, x, z);
+    return rid === 0 || rid === 4 || (rid === 8 && SO.data().bossDead);
+  };
+
+  // ---------------------------------------------------------------- dusk grade (Tom's pick: B 暮色卡通)
+  SO.grade = function () {
+    const sc = G.scene, ip = sc.imageProcessingConfiguration;
+    const hemi = sc.getLightByName('hemi'), sun = sc.getLightByName('sun');
+    hemi.intensity *= 0.62; hemi.diffuse = new BABYLON.Color3(0.62, 0.66, 0.95); hemi.groundColor = new BABYLON.Color3(0.22, 0.16, 0.3);
+    sun.intensity *= 0.75; sun.diffuse = new BABYLON.Color3(1.0, 0.78, 0.6);
+    sc.fogColor = new BABYLON.Color3(0.2, 0.17, 0.3); sc.fogDensity *= 1.6; sc.clearColor = new BABYLON.Color4(0.12, 0.1, 0.2, 1);
+    for (const m of sc.materials) {
+      if (!m.emissiveColor || /_glow$/.test(m.name) || (m.metadata && m.metadata.glow) || m.disableLighting || /^(p_|y_|e_skel|foe_|bf_|item_|drop_|gate_)/.test(m.name)) continue;
+      if (m.metadata && m.metadata.duskFrom) continue;
+      m.metadata = Object.assign(m.metadata || {}, { duskFrom: m.emissiveColor.clone() });
+      m.emissiveColor = m.emissiveColor.scale(0.6);
+    }
+    ip.exposure = 1.0; ip.contrast = 1.3; ip.vignetteEnabled = true; ip.vignetteWeight = 3; ip.vignetteColor = new BABYLON.Color4(0.08, 0.02, 0.12, 0.7);
+    if (W().barrierMat) { W().barrierMat.emissiveColor = G.hex('#ffe6b8'); W().barrierMat.alpha = 0.42; }
+    G.polish.lightRef = Math.max(0.35, hemi.intensity * 0.6 + sun.intensity * 0.6);
+  };
+  SO.ungrade = function () {
+    for (const m of G.scene.materials) if (m.metadata && m.metadata.duskFrom) { m.emissiveColor = m.metadata.duskFrom; delete m.metadata.duskFrom; }
+    const ip = G.scene.imageProcessingConfiguration; ip.vignetteWeight = 2.2; ip.vignetteColor = new BABYLON.Color4(0.16, 0.06, 0.2, 0.32);
+  };
+
+  // ---------------------------------------------------------------- interactables: bonfires, items, gate, fog, dropped embers
+  function M(key, o) { return G.stdMat(G.scene, key, o); }
+  function buildInteractables(L) {
+    const _ = g()._, D = SO.data(), sc = G.scene;
+    SO.bonfires = []; SO.extraCasters = [];
+    SO.bossRoom = L.rooms[8];
+    for (const b of BONFIRES) {
+      const r = L.rooms[b.room];
+      const x = tw(r.cx), z = tw(r.cy) + (b.room === 8 ? 0 : 0);
+      const bf = { room: b.room, name: b.name, x, z, afterBoss: b.afterBoss };
+      SO.bonfires.push(bf);
+      if (b.afterBoss && !D.bossDead) continue;
+      makeBonfire(bf);
+    }
+    for (const it of ITEMS) if (!D.items.includes(it.id)) makeItem(L, it);
+    makeGate(L);
+    makeFog(L);
+    if (D.drop) makeDrop(D.drop);
+  }
+  function makeBonfire(bf) {
+    const _ = g()._, sc = G.scene, D = SO.data();
+    const stone = M('bf_stone', { diffuse: G.hex('#8a8498'), emissive: G.hex('#3a3448'), specular: new BABYLON.Color3(0.05, 0.05, 0.05) });
+    const iron = M('bf_iron', { diffuse: G.hex('#3a3236'), emissive: G.hex('#2a2024'), specular: new BABYLON.Color3(0.3, 0.25, 0.2) });
+    const meshes = [];
+    const base = BABYLON.MeshBuilder.CreateCylinder('bfBase', { diameterTop: 1.5, diameterBottom: 1.8, height: 0.4, tessellation: 10 }, sc);
+    base.position.set(bf.x, 0.2, bf.z); base.material = stone; meshes.push(base);
+    const step = BABYLON.MeshBuilder.CreateCylinder('bfStep', { diameter: 1.0, height: 0.25, tessellation: 10 }, sc);
+    step.position.set(bf.x, 0.52, bf.z); step.material = stone; meshes.push(step);
+    const pole = BABYLON.MeshBuilder.CreateCylinder('bfPole', { diameter: 0.12, height: 1.6, tessellation: 6 }, sc);
+    pole.position.set(bf.x, 1.4, bf.z); pole.material = iron; meshes.push(pole);
+    const cage = BABYLON.MeshBuilder.CreateCylinder('bfCage', { diameterTop: 0.5, diameterBottom: 0.62, height: 0.7, tessellation: 6 }, sc);
+    cage.position.set(bf.x, 2.5, bf.z); cage.material = iron; cage.visibility = 0.55; meshes.push(cage);
+    const cap = BABYLON.MeshBuilder.CreateCylinder('bfCap', { diameterTop: 0.05, diameterBottom: 0.8, height: 0.35, tessellation: 6 }, sc);
+    cap.position.set(bf.x, 3.03, bf.z); cap.material = iron; meshes.push(cap);
+    const flame = BABYLON.MeshBuilder.CreateSphere('bfFlame', { diameter: 0.42, segments: 8 }, sc);
+    flame.position.set(bf.x, 2.48, bf.z); flame.material = G.glowMat(sc, 'bf_flame', G.hex('#ffb040'), 2.2); flame.scaling.y = 1.4; meshes.push(flame);
+    const ember = BABYLON.MeshBuilder.CreateSphere('bfEmber', { diameter: 0.18, segments: 6 }, sc);
+    ember.position.set(bf.x, 2.32, bf.z); ember.material = G.glowMat(sc, 'bf_ember', G.hex('#ff5a2a'), 1.2); meshes.push(ember);
+    for (const m of meshes) m.isPickable = false;
+    const light = new BABYLON.PointLight('bfLight', new V3(bf.x, 2.6, bf.z), sc);
+    light.diffuse = G.hex('#ffa45a'); light.specular = G.hex('#ffa45a').scale(0.2); light.range = 13;
+    bf.light = light; bf.flame = flame;
+    const it = _.addInteract({
+      kind: 'bonfire', x: bf.x, z: bf.z, r: 2.6, h: 3.4, shadowR: 1.0, meshes, extra: [light], persistent: true,
+      get label() { return SO.data().lit.includes(bf.room) ? '在篝火旁休息' : '点燃篝火'; },
+      update: (it, dt) => {
+        const lit = SO.data().lit.includes(bf.room);
+        flame.setEnabled(lit);
+        light.intensity = lit ? 1.6 + Math.sin(it.t * 9) * 0.12 + Math.sin(it.t * 23) * 0.06 : 0.25;
+        flame.scaling.set(1 + Math.sin(it.t * 11) * 0.06, 1.4 + Math.sin(it.t * 7) * 0.15, 1);
+        if (lit && Math.random() < dt * 18) G.fx.spawn(bf.x + (Math.random() - 0.5) * 0.3, 2.7, bf.z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.5, 1.4 + Math.random(), (Math.random() - 0.5) * 0.5, 1.2, 0.16, 0, G.hex('#ffb35a'), 0.2, -0.3);
+      },
+      use: () => useBonfire(bf),
+    });
+    bf.it = it;
+    SO.extraCasters.push(base, pole, cage, cap);
+  }
+  function useBonfire(bf) {
+    const D = SO.data();
+    if (!D.lit.includes(bf.room)) {
+      D.lit.push(bf.room); D.bonfire = bf.room; save();
+      G.fx.burst(bf.x, 2.5, bf.z, G.hex('#ffb35a'), { n: 60, speed: 6, up: 2, life: 1.2, size: 0.45, grav: -1 });
+      G.fx.ring(bf.x, bf.z, 0.5, 5, 0.8, G.hex('#ffcf7a'), 1);
+      G.audio.play('relic');
+      SO.bigText('灯火已点燃', 'lit');
+      return;
+    }
+    rest(bf);
+  }
+  function rest(bf) {
+    const D = SO.data(), P = H();
+    D.bonfire = bf.room;
+    G.input.unlock && G.input.unlock();
+    // resting: refill, foes come back
+    respawnKeepPos(bf);
+    save();
+    G.audio.play('heal');
+    SO.openBonfire(bf);
+  }
+  function respawnKeepPos(bf) {
+    const P = H(), D = SO.data();
+    P.recomputeSouls(); P.dmgMul *= D.items.includes('ring') ? 1.15 : 1;
+    P.hp = P.maxHp; P.st = P.maxSt; P.flasks = P.flasksMax = D.flasksMax;
+    resetFoes(); placeBuddy(bf);
+    G.fx.ring(P.x, P.z, 0.4, 2.6, 0.6, G.hex('#ffb35a'), 1);
+  }
+  SO.levelCost = (lvl) => Math.round(90 * Math.pow(1.13, lvl - 1));
+  SO.openBonfire = function (bf) {
+    const U = G.ui, h = U.h, D = SO.data();
+    G.input.unlock();
+    U.open('bonfire', (p, o) => {
+      const draw = () => {
+        const P = H(), lvl = P.level(), cost = SO.levelCost(lvl);
+        p.innerHTML = `<h2>${h.esc(bf.name)}</h2>
+          <div class="bfinfo">布布已经休息好了。生命和原素瓶都补满了，骷髅们也回来了。<br>一二在火边陪着他。</div>
+          <div class="bfstats"><div><span>等级</span><b>${lvl}</b></div><div><span>余烬</span><b>${D.souls}</b></div><div><span>升级需要</span><b class="${D.souls >= cost ? 'ok' : 'no'}">${cost}</b></div></div>
+          <div class="bflv"></div><div class="menu"></div>`;
+        const box = h.$('.bflv', p);
+        const row = (key, name, desc, val) => {
+          const r = h.el('div', 'lvrow', `<div><b>${name}</b> <em>${D.lv[key]}</em><small>${desc} · 现在 ${val}</small></div>`);
+          const b = h.btn('+1', D.souls >= cost ? 'small primary' : 'small off', () => {
+            if (D.souls < cost) { G.audio.play('deny'); U.toast('余烬不够'); return; }
+            D.souls -= cost; D.lv[key]++; P.lv = D.lv; respawnStats(); save(); G.audio.play('relic'); draw();
+          });
+          r.appendChild(b); box.appendChild(r);
+        };
+        row('vit', '体力', '生命上限', P.maxHp); row('end', '耐力', '耐力上限', Math.round(P.maxSt)); row('str', '力量', '攻击力', '×' + P.dmgMul.toFixed(2));
+        const m = h.$('.menu', p);
+        const others = SO.bonfires.filter((b) => b !== bf && D.lit.includes(b.room) && b.it);
+        for (const b of others) m.appendChild(h.btn('传送到 ' + h.esc(b.name), '', () => { U.close(o); travel(b); }));
+        m.appendChild(h.btn('离开篝火', 'primary', () => U.close(o)));
+      };
+      draw();
+    }, { cls: 'bonfire', onClose: () => { G.heroCtl.swallowClick(); } });
+  };
+  function respawnStats() { const P = H(), D = SO.data(); P.recomputeSouls(); P.dmgMul *= D.items.includes('ring') ? 1.15 : 1; P.hp = P.maxHp; P.st = P.maxSt; }
+  async function travel(b) {
+    const gm = g();
+    gm.transitioning = true;
+    await G.ui.fadeTo(true, 450);
+    const D = SO.data(); D.bonfire = b.room; save();
+    respawn();
+    await G.ui.fadeTo(false, 450);
+    gm.transitioning = false;
+    G.ui.banner(b.name, '篝火', 1.6);
+  }
+
+  function makeItem(L, it) {
+    const _ = g()._, sc = G.scene, r = L.rooms[it.room];
+    const sp = W().freeSpot(L, tw(r.cx + it.dx), tw(r.cy + it.dy), it.room);
+    const orb = BABYLON.MeshBuilder.CreateSphere('itemOrb', { diameter: 0.34, segments: 8 }, sc);
+    orb.material = G.glowMat(sc, 'item_orb', G.hex(it.id.startsWith('note') ? '#ffc6dc' : '#ffe3a0'), 1.8); orb.isPickable = false;
+    orb.position.set(sp.x, 0.6, sp.z);
+    _.addInteract({
+      kind: 'item', x: sp.x, z: sp.z, r: 1.8, h: 1.6, label: '拾取', meshes: [orb],
+      update: (o, dt) => {
+        orb.position.y = 0.55 + Math.sin(o.t * 2.5) * 0.1;
+        if (Math.random() < dt * 10) G.fx.spawn(sp.x + (Math.random() - 0.5) * 0.4, 0.3, sp.z + (Math.random() - 0.5) * 0.4, 0, 1.2, 0, 0.9, 0.18, 0, G.hex('#ffe3a0'), 0, 0);
+      },
+      use: (o) => {
+        const D = SO.data();
+        D.items.push(it.id);
+        if (it.id === 'shard') { D.flasksMax++; H().flasksMax = D.flasksMax; H().flasks++; }
+        if (it.id === 'bag') D.souls += 400;
+        if (it.id === 'ring') H().dmgMul *= 1.15;
+        save();
+        g()._.disposeInteract(o);
+        G.audio.play('relic');
+        G.fx.burst(sp.x, 0.8, sp.z, G.hex('#ffe3a0'), { n: 30, speed: 4, up: 1.5, life: 0.8, size: 0.35, grav: -1 });
+        SO.itemCard(it);
+      },
+    });
+  }
+  // the shortcut: an iron gate on the bridge from 侧室 back to 墓园前庭, opened only from the 侧室 side
+  function makeGate(L) {
+    const tiles = (L.bridges && L.bridges['5-1']) || [];
+    if (!tiles.length) return;
+    let y0 = 1e9, y1 = -1e9;
+    for (const i of tiles) { const y = (i / L.W) | 0; y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    const gy = Math.round((y0 + y1) / 2);
+    const row = tiles.filter((i) => ((i / L.W) | 0) === gy);
+    const xs = row.map((i) => i % L.W);
+    const gx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const x = tw(gx), z = tw(gy), wid = row.length * G.TILE;
+    const D = SO.data(), sc = G.scene;
+    SO.gate = { tiles: row, x, z };
+    const iron = M('gate_iron', { diffuse: G.hex('#4a4048'), emissive: G.hex('#241c22'), specular: new BABYLON.Color3(0.3, 0.3, 0.3) });
+    const root = new BABYLON.TransformNode('gate', sc); root.position.set(x, 0, z);
+    const meshes = [];
+    const nb = Math.round(wid / 0.5);
+    for (let k = 0; k <= nb; k++) {
+      const b = BABYLON.MeshBuilder.CreateCylinder('gateBar', { diameter: 0.12, height: 3.4, tessellation: 6 }, sc);
+      b.parent = root; b.position.set(-wid / 2 + (k / nb) * wid, 1.7, 0); b.material = iron; meshes.push(b);
+      const tip = BABYLON.MeshBuilder.CreateCylinder('gateTip', { diameterTop: 0, diameterBottom: 0.2, height: 0.3, tessellation: 4 }, sc);
+      tip.parent = root; tip.position.set(-wid / 2 + (k / nb) * wid, 3.5, 0); tip.material = iron; meshes.push(tip);
+    }
+    for (const y of [0.6, 2.2, 3.1]) { const h = BABYLON.MeshBuilder.CreateBox('gateRail', { width: wid + 0.3, height: 0.16, depth: 0.16 }, sc); h.parent = root; h.position.y = y; h.material = iron; meshes.push(h); }
+    for (const s of [-1, 1]) { const p = BABYLON.MeshBuilder.CreateBox('gatePost', { width: 0.5, height: 4.2, depth: 0.6 }, sc); p.position.set(x + s * (wid / 2 + 0.3), 2.1, z); p.material = M('bf_stone', {}); meshes.push(p); }
+    for (const m of meshes) m.isPickable = false;
+    SO.extraCasters.push(...meshes);
+    const open = () => { root.position.y = 3.6; for (const i of row) L.locked[i] = 0; L.flowFrom = -1; };
+    if (D.gate) open(); else for (const i of row) L.locked[i] = 1;
+    g()._.addInteract({
+      kind: 'gate', x, z, r: 3.2, h: 3.6, meshes, extra: [root], persistent: true,
+      get label() { return H().z < z ? '拉开铁门' : '铁门（这一边打不开）'; },
+      update: (o, dt) => { if (o.opening) { o.ot += dt; root.position.y = Math.min(3.6, G.easeInOut(Math.min(1, o.ot / 1.6)) * 3.6); if (o.ot > 1.6) o.opening = false; } o.noUse = SO.data().gate; },
+      use: (o) => {
+        if (H().z >= z) { G.audio.play('deny'); G.ui.toast('铁门从另一边锁住了'); return; }
+        const D2 = SO.data(); D2.gate = true; save();
+        o.opening = true; o.ot = 0;
+        for (const i of row) L.locked[i] = 0;
+        L.flowFrom = -1;
+        G.audio.play('door'); G.fx.shake(0.3);
+        G.ui.toast('捷径打开了：可以直接回到墓园前庭', 'good');
+      },
+    });
+  }
+  // the fog gate in front of the boss: pass through it to start the fight
+  function makeFog(L) {
+    const r = L.rooms[8], D = SO.data(), sc = G.scene;
+    if (!r.doors || !r.doors.length) return;
+    W().setLocked(L, r, !D.bossDead);
+    // the door tiles' middle, and the side of it that leads in
+    let sx = 0, sz = 0;
+    for (const d of r.doors) { sx += tw(d.i % L.W); sz += tw((d.i / L.W) | 0); }
+    sx /= r.doors.length; sz /= r.doors.length;
+    const inA = G.angTo(sx, sz, tw(r.cx), tw(r.cy));
+    SO.fog = { x: sx, z: sz, inA };
+    g()._.addInteract({
+      kind: 'fog', x: sx, z: sz, r: 3, h: 2.8, label: '穿过雾门', meshes: [], persistent: true,
+      update: (o, dt) => {
+        o.noUse = SO.data().bossDead || SO.inBoss;
+        if (!o.noUse && Math.random() < dt * 22) G.fx.spawn(sx + (Math.random() - 0.5) * 6, Math.random() * 2.6, sz + (Math.random() - 0.5) * 6 * 0, (Math.random() - 0.5) * 0.3, 0.4, (Math.random() - 0.5) * 0.3, 1.4, 0.6, 1.2, G.hex('#d8c8ff').scale(0.35), 0, 0);
+      },
+      use: () => enterBoss(),
+    });
+  }
+  async function enterBoss() {
+    const L = SO.level, r = L.rooms[8], P = H(), gm = g();
+    if (SO.inBoss) return;
+    // walk through the fog
+    gm.transitioning = true;
+    const tx = SO.fog.x + Math.sin(SO.fog.inA) * 4.5, tz = SO.fog.z + Math.cos(SO.fog.inA) * 4.5;
+    P.x = tx; P.z = tz; P.facing = SO.fog.inA; P.vx = P.vz = P.kx = P.kz = 0;
+    SO.cam.yaw = SO.fog.inA; SO.cam.snap = true;
+    gm.transitioning = false;
+    SO.inBoss = true;
+    const bx = tw(r.cx) + Math.sin(SO.fog.inA) * 6, bz = tw(r.cy) + Math.cos(SO.fog.inA) * 6;
+    const b = G.foes.spawn({ type: 'boss', x: bx, z: bz, facing: SO.fog.inA + Math.PI, room: 8 });
+    b.hp = b.maxHp = Math.round(b.maxHp * (gm.difficultyHp || 1));
+    b.aggro = true; b.state = 'roar'; b.t = 0; b.fired = true;
+    b.inst.play('Taunt', { speed: 0.7 });
+    SO.refreshShadows();
+    G.ui.setBoss(b);
+    if (G.audio.ready) G.audio.setMusic(L.biome, 'boss');
+    G.audio.play('roar', 1.4); G.fx.shake(0.6);
+    G.ui.banner('守灯人', '骨王', 2.2);
+  }
+  function makeDrop(d) {
+    const sc = G.scene;
+    const orb = BABYLON.MeshBuilder.CreateSphere('dropOrb', { diameter: 0.42, segments: 8 }, sc);
+    orb.material = G.glowMat(sc, 'drop_orb', G.hex('#7dffcf'), 2); orb.isPickable = false; orb.position.set(d.x, 0.7, d.z);
+    SO.dropIt = g()._.addInteract({
+      kind: 'drop', x: d.x, z: d.z, r: 1.9, h: 1.8, label: '拾回余烬', meshes: [orb],
+      update: (o, dt) => {
+        orb.position.y = 0.7 + Math.sin(o.t * 3) * 0.12;
+        if (Math.random() < dt * 20) G.fx.spawn(d.x + (Math.random() - 0.5) * 0.5, 0.3, d.z + (Math.random() - 0.5) * 0.5, 0, 1.6, 0, 1, 0.22, 0, G.hex('#7dffcf'), 0, 0);
+      },
+      use: (o) => {
+        const D = SO.data();
+        if (!D.drop) return;
+        D.souls += D.drop.n; G.ui.toast('拾回了 ' + D.drop.n + ' 余烬', 'good'); D.drop = null; save();
+        g()._.disposeInteract(o); SO.dropIt = null;
+        G.audio.play('relic'); G.fx.burst(d.x, 0.8, d.z, G.hex('#7dffcf'), { n: 40, speed: 5, up: 2, life: 1, size: 0.4, grav: -1 });
+      },
+    });
+  }
+
+  // ---------------------------------------------------------------- events
+  G.on('foeKilled', (f) => {
+    if (!SO.active) return;
+    const D = SO.data(), n = f.summoned ? Math.round(f.def.souls * 0.3) : f.def.souls;
+    D.souls += n; D.kills++;
+    SO.soulsGain(n);
+    if (H().lock === f) H().lock = null;
+    if (f.def.boss) bossDown(f);
+  });
+  function bossDown(f) {
+    const D = SO.data(), L = SO.level;
+    D.bossDead = true; save();
+    SO.inBoss = false;
+    G.ui.setBoss(null);
+    for (const q of G.foes.list) if (q.alive && q.summoned) G.foes.damage(q, 9999, {});
+    setTimeout(() => {
+      SO.bigText('灯火重燃', 'win');
+      W().setLocked(L, L.rooms[8], false);
+      const bf = SO.bonfires.find((b) => b.room === 8);
+      if (bf && !bf.it) { makeBonfire(bf); D.lit.push(8); save(); SO.refreshShadows(); }
+      if (G.audio.ready) G.audio.setMusic(L.biome, 'explore');
+    }, G.TEST ? 0 : 2200);
+  }
+  G.on('heroDeath', () => {
+    if (!SO.active) return;
+    const gm = g(), D = SO.data(), P = H();
+    gm.state = 'soulsDead'; SO.deadT = 0;
+    D.deaths++;
+    // the embers stay where Bubu fell; an older pile is lost
+    if (SO.dropIt) { g()._.disposeInteract(SO.dropIt); SO.dropIt = null; }
+    D.drop = D.souls > 0 ? { x: P.x, z: P.z, n: D.souls } : null;
+    D.souls = 0;
+    save();
+    G.audio.play('die', 1.4);
+    if (G.audio.ready) G.audio.setMusic(SO.level.biome, 'explore');
+    setTimeout(() => SO.bigText('灯火熄灭', 'dead'), G.TEST ? 0 : 900);
+  });
+  async function afterDeath() {
+    const gm = g(), D = SO.data(), L = SO.level;
+    gm.transitioning = true;
+    await G.ui.fadeTo(true, 700);
+    SO.inBoss = false; G.ui.setBoss(null);
+    if (!D.bossDead) W().setLocked(L, L.rooms[8], true);
+    if (SO.dropIt) { g()._.disposeInteract(SO.dropIt); SO.dropIt = null; }
+    if (D.drop) makeDrop(D.drop);
+    gm.state = 'souls';
+    respawn();
+    await G.ui.fadeTo(false, 700);
+    gm.transitioning = false;
+  }
+  G.on('unlock', () => { if (SO.active && g().state === 'souls' && !G.ui.blocking()) SO.pause(); });
+  G.on('canvasDown', () => {
+    if (!SO.active || G.ui.blocking() || G.input.locked || G.TEST) return;
+    if (G.save.settings.mouseLook === false) return;
+    G.input.lock();
+    G.heroCtl.swallowClick();
+  });
+
+  // ---------------------------------------------------------------- the camera
+  SO.cam = { yaw: 0, pitch: 0.38, dist: 6.4, fx: 0, fy: 1.5, fz: 0, snap: true, lockedT: 0 };
+  const camPos = new V3(), camTgt = new V3();
+  function updateCamera(dt) {
+    const C = SO.cam, P = H(), I = G.input, cam = G.camera, L = SO.level;
+    const sens = G.save.settings.mouseSens || 1;
+    const look = I.locked || I.mouse.drag;
+    if (look) { C.yaw += I.mouse.dx * 0.0024 * sens; C.pitch = G.clamp(C.pitch + I.mouse.dy * 0.0019 * sens, -0.15, 1.05); }
+    if (I.code('ArrowLeft')) C.yaw -= 2.2 * dt;
+    if (I.code('ArrowRight')) C.yaw += 2.2 * dt;
+    if (I.code('ArrowUp')) C.pitch = G.clamp(C.pitch - 1.2 * dt, -0.15, 1.05);
+    if (I.code('ArrowDown')) C.pitch = G.clamp(C.pitch + 1.2 * dt, -0.15, 1.05);
+    // lock-on frames Bubu and his target
+    const T = P.lock;
+    if (T && T.alive && P.alive) {
+      const a = G.angTo(P.x, P.z, T.x, T.z);
+      C.yaw = G.lerpAngle(C.yaw, a, 1 - Math.exp(-7 * dt));
+      const d = Math.hypot(T.x - P.x, T.z - P.z);
+      const wantP = G.clamp(0.42 - d * 0.012 + (T.def.boss ? 0.08 : 0), 0.22, 0.5);
+      C.pitch = G.damp(C.pitch, wantP, 4, dt);
+      // flick the mouse sideways to switch target
+      if (I.locked) { C.flick = (C.flick || 0) * Math.exp(-8 * dt) + I.mouse.dx; if (Math.abs(C.flick) > 90) { G.heroCtl.lockSwitch(C.yaw, Math.sign(C.flick)); C.flick = 0; } }
+    } else if (!look && P.alive && Math.hypot(P.vx, P.vz) > 2 && G.save.settings.autoCam !== false) {
+      // without mouse look, the camera slowly swings behind Bubu as he runs
+      const a = Math.atan2(P.vx, P.vz), off = Math.abs(G.angDiff(C.yaw, a));
+      if (off < 2.4) C.yaw = G.lerpAngle(C.yaw, a, 1 - Math.exp(-0.9 * dt));
+    }
+    const boss = T && T.def.boss;
+    const dist = C.dist * (boss ? 1.3 : 1) * (g().zoom || 1);
+    const k = C.snap ? 1 : 1 - Math.exp(-12 * dt);
+    C.fx += (P.x - C.fx) * k; C.fz += (P.z - C.fz) * k; C.fy = 1.55;
+    // look a little toward the target
+    // aim a little past Bubu so he sits low in the frame, over-the-shoulder
+    const ahead = 3.2;
+    let lx = C.fx + Math.sin(C.yaw) * ahead, lz = C.fz + Math.cos(C.yaw) * ahead, ly = 1.05;
+    if (T && T.alive) { lx = G.lerp(C.fx, T.x, 0.45); lz = G.lerp(C.fz, T.z, 0.45); ly = G.lerp(1.05, 1.1 * T.def.scale, 0.35); }
+    const cp = Math.cos(C.pitch), spch = Math.sin(C.pitch);
+    let d = dist;
+    // pull in when a wall is behind
+    const bx = -Math.sin(C.yaw) * cp, bz = -Math.cos(C.yaw) * cp;
+    for (let s = 0.6; s <= dist; s += 0.25) {
+      const x = C.fx + bx * s, z = C.fz + bz * s, tx = Math.floor(x / G.TILE), tz = Math.floor(z / G.TILE);
+      const i = tz * L.W + tx, y = C.fy + spch * s;
+      if (tx < 0 || tz < 0 || tx >= L.W || tz >= L.H) break;
+      if (L.tiles[i] === W().WALL && (L.wallH[i] || 3) * 1.0 + 0.4 > y) { d = Math.max(1.4, s - 0.45); break; }
+    }
+    C.d = C.snap ? d : G.damp(C.d || d, d, d < (C.d || d) ? 30 : 4, dt);
+    camPos.set(C.fx + bx * C.d, Math.max(0.5, C.fy + spch * C.d), C.fz + bz * C.d);
+    camTgt.set(lx, ly, lz);
+    const F = G.fx;
+    if (F.trauma > 0 && G.save.settings.shake !== false) {
+      const s = F.trauma * F.trauma;
+      camPos.x += (Math.random() - 0.5) * 0.9 * s; camPos.y += (Math.random() - 0.5) * 0.7 * s; camPos.z += (Math.random() - 0.5) * 0.9 * s;
+      F.trauma = Math.max(0, F.trauma - dt * 1.9);
+    } else F.trauma = Math.max(0, F.trauma - dt * 1.9);
+    cam.position.copyFrom(camPos);
+    cam.setTarget(camTgt);
+    cam.fov = G.damp(cam.fov, T && T.def.boss ? 0.9 : 0.84, 3, dt);
+    C.snap = false;
+    const sun = G.scene.getLightByName('sun');
+    if (sun) sun.position.set(P.x - sun.direction.x * 60, 1 - sun.direction.y * 60, P.z - sun.direction.z * 60);
+  }
+
+  // ---------------------------------------------------------------- per frame
+  SO.step = function (realDt) {
+    const gm = g(), I = G.input, F = G.fx, L = SO.level;
+    if (!L) return;
+    const paused = G.ui.blocking() || gm.transitioning;
+    if (!G.ui.blocking() && gm.state === 'souls' && I.hit('pause')) { SO.pause(); }
+    I.mouse.drag = !I.locked && I.mouse.inside && G.save.settings.mouseLook !== false && !paused && !G.TEST && SO.hoverLook;
+    const ts = G.heroCtl.updateTime(realDt);
+    let dt = realDt * ts;
+    if (F.hitstopT > 0) { F.hitstopT -= realDt; dt *= 0.06; }
+    if (!paused) {
+      gm.runStats.time += realDt;
+      SO.data().time += realDt;
+      const P = H();
+      if (gm.state === 'souls' && P.alive) {
+        if (I.codeHit('KeyQ') || I.codeHit('Tab') || I.mouse.middlePressed) G.heroCtl.lockToggle(SO.cam.yaw);
+        if (P.lock && (I.codeHit('KeyZ') || I.wheel < 0)) G.heroCtl.lockSwitch(SO.cam.yaw, -1);
+        if (P.lock && (I.codeHit('KeyC') || I.wheel > 0)) G.heroCtl.lockSwitch(SO.cam.yaw, 1);
+      }
+      G.heroCtl.update(dt, L, SO.cam);
+      G.foes.update(dt, L);
+      G.buddy.update(dt, L);
+      G.polish.update(dt);
+      interactables(dt);
+      rooms();
+      if (gm.state === 'soulsDead') { SO.deadT += realDt; if (SO.deadT > 3.6 && !gm.transitioning) afterDeath(); }
+      ambient(dt);
+      G.audio.intensity = G.damp(G.audio.intensity || 0, SO.inBoss ? 1 : G.foes.list.some((f) => f.alive && f.aggro && f.state !== 'home') ? 0.7 : 0.2, 1.5, dt);
+      F.update(dt);
+    }
+    updateCamera(realDt);
+    F.updateAberration(realDt);
+    const P = H();
+    G.audio.setDanger(P.alive ? G.clamp((0.3 - P.hp / P.maxHp) / 0.25, 0, 1) : 0);
+    SO.updateHud(realDt);
+  };
+  function interactables(dt) {
+    const gm = g(), P = H(), I = G.input;
+    let best = null, bd = 1e9;
+    for (const it of gm.interact) {
+      it.t += dt;
+      if (it.update) it.update(it, dt);
+      if (it.used || it.noUse || it.dead) continue;
+      const d = Math.hypot(P.x - it.x, P.z - it.z);
+      if (d < it.r && d < bd) { best = it; bd = d; }
+    }
+    const fighting = G.foes.list.some((f) => f.alive && f.aggro && (f.state === 'attack' || Math.hypot(f.x - P.x, f.z - P.z) < 6) && f.state !== 'home');
+    gm.nearInteract = P.alive && gm.state === 'souls' && P.act === 'free' ? best : null;
+    if (best && best.kind === 'bonfire' && fighting) gm.nearInteract = null;
+    if (gm.nearInteract && (I.codeHit('KeyE')) && !gm.transitioning) { G.audio.play('ui'); gm.nearInteract.use(gm.nearInteract); }
+  }
+  function rooms() {
+    const L = SO.level, P = H(), D = SO.data();
+    const rid = W().roomAt(L, P.x, P.z);
+    if (rid >= 0 && rid !== SO.lastRoom) {
+      SO.lastRoom = rid;
+      const r = L.rooms[rid];
+      if (!r.visited) { r.visited = true; for (const k of r.links) L.rooms[k].seen = true; }
+      r.seen = true;
+      if (!D.seen.includes(rid)) { D.seen.push(rid); save(); SO.areaName(r.name); }
+    }
+  }
+  function ambient(dt) {
+    const P = H(), n = dt * 14 * G.fx.quality, col = G.hex('#ffb070');
+    for (let k = 0; k < n + (Math.random() < n % 1 ? 1 : 0); k++) {
+      const x = P.x + (Math.random() - 0.5) * 40, z = P.z + (Math.random() - 0.5) * 40;
+      G.fx.spawn(x, -1 + Math.random() * 3, z, (Math.random() - 0.5) * 0.4, 0.7 + Math.random() * 0.5, (Math.random() - 0.5) * 0.4, 5, 0.13, 0.02, col.scale(0.5), 0, 0);
+    }
+  }
+
+  // ---------------------------------------------------------------- menus
+  SO.pause = function () {
+    const U = G.ui, h = U.h, D = SO.data();
+    G.input.unlock();
+    U.open('pause', (p, o) => {
+      p.innerHTML = `<h2>暂停</h2><div class="pinfo">${h.esc(SO.level.rooms[Math.max(0, SO.lastRoom)].name)} · 用时 ${G.fmtTime(D.time)} · 击败 ${D.kills} · 倒下 ${D.deaths} 次</div><div class="menu"></div>`;
+      const m = h.$('.menu', p);
+      m.appendChild(h.btn('继续', 'primary', () => U.close(o)));
+      m.appendChild(h.btn('操作说明', '', () => SO.showControls()));
+      m.appendChild(h.btn('设置', '', () => U.showSettings()));
+      m.appendChild(h.btn('回到标题', '', () => { U.closeAll(); SO.leave(); g().toTitle(); }));
+    }, { onClose: () => G.heroCtl.swallowClick() });
+  };
+  SO.leave = function () {
+    SO.active = false; SO.inBoss = false;
+    SO.ungrade(); G.camera.fov = 0.72;
+    G.foes.clear();
+    SO.hud(false);
+    G.input.unlock();
+    G.input.mouse.drag = false;
+    if (G.buddy) G.buddy.campSpot = null;
+  };
+  SO.showControls = function (first) {
+    const U = G.ui, h = U.h;
+    G.input.unlock();
+    U.open('help', (p, o) => {
+      p.innerHTML = `<h2>${first ? '灯火墓园' : '操作说明'}</h2>
+        ${first ? '<p class="intro">太阳睡着了，骷髅们占领了墓园。布布要一路点亮篝火，打倒守灯人，把灯火找回来。<br>这里的敌人很强：看准它们武器闪光的时机，翻滚或者弹反。</p>' : ''}
+        <div class="keys">
+          <div><b>W A S D</b><span>移动（按住 Shift 奔跑）</span></div>
+          <div><b>鼠标</b><span>转动镜头（点一下画面锁定鼠标，Esc 解锁）</span></div>
+          <div><b>左键 / J</b><span>轻攻击，连按三连击</span></div>
+          <div><b>F / K</b><span>重攻击</span></div>
+          <div><b>右键 / L</b><span>举盾防御；敌人打中前一瞬间举盾 = 弹反</span></div>
+          <div><b>空格</b><span>翻滚（有无敌时间）；原地按是后跳</span></div>
+          <div><b>Q / 中键 / Tab</b><span>锁定敌人；Z、C 或滚轮切换目标</span></div>
+          <div><b>R</b><span>喝原素瓶回血</span></div>
+          <div><b>E</b><span>互动：篝火、拾取、开门</span></div>
+          <div><b>方向键</b><span>也可以转动镜头</span></div>
+        </div>
+        <p class="muted">攻击、翻滚、举盾都消耗绿色的耐力条。敌人被弹反或失去平衡时，靠近按攻击可以处决。倒下会把身上的余烬留在原地，回去捡起来就不会丢。</p>`;
+      p.appendChild(h.btn(first ? '出发' : '知道了', 'primary', () => U.close(o)));
+    }, { onClose: () => G.heroCtl.swallowClick() });
+  };
+  SO.itemCard = function (it) {
+    const U = G.ui, h = U.h;
+    G.input.unlock();
+    U.open('item', (p, o) => {
+      p.innerHTML = `<div class="itemname">${h.esc(it.name)}</div><div class="itemtext">${h.esc(it.text)}</div>`;
+      p.appendChild(h.btn('好', 'primary', () => U.close(o)));
+    }, { cls: 'itemcard', onClose: () => G.heroCtl.swallowClick(), keys: (I) => { if (I.codeHit('KeyE') || I.hit('confirm')) U.close(); } });
+  };
+
+  // ---------------------------------------------------------------- HUD
+  const CSS = `
+  #shud{position:absolute;inset:0;pointer-events:none;font-family:inherit;color:#fff3e6}
+  #shud.hidden{display:none}
+  #shud .bars{position:absolute;left:28px;top:24px;display:flex;gap:12px;align-items:center}
+  #shud .face{width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 50% 40%,#3a2e4a,#1c1626);border:3px solid #e8c89a;box-shadow:0 0 0 2px #2a1e1a,0 4px 14px #0008;overflow:hidden;display:flex;align-items:center;justify-content:center}
+  #shud .face svg{width:56px;height:56px}
+  #shud .bar{position:relative;height:13px;border-radius:7px;background:#16101ecc;border:2px solid #2a1e1a;box-shadow:0 2px 6px #0007;margin:5px 0;overflow:hidden}
+  #shud .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
+  #shud .hp i.f{background:linear-gradient(#ff8a7a,#d8384a)} #shud .hp i.g{background:#ffd9b0}
+  #shud .st i.f{background:linear-gradient(#b9f28a,#4fa85a)} #shud .st i.g{background:#efffd0aa}
+  #shud .st.low i.f{background:linear-gradient(#ffd27a,#d8903a)}
+  #shud .flask{position:absolute;left:28px;bottom:26px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:20px;text-shadow:0 2px 4px #000}
+  #shud .flask .ic{width:44px;height:44px;border-radius:12px;background:#1c1626cc;border:2px solid #e8c89a;display:flex;align-items:center;justify-content:center}
+  #shud .flask .ic b{width:20px;height:24px;border-radius:50% 50% 45% 45%;background:radial-gradient(circle at 40% 35%,#ffe0a0,#ff8a2a);box-shadow:0 0 12px #ff9a3c}
+  #shud .flask.empty .ic b{background:#554a50;box-shadow:none}
+  #shud .souls{position:absolute;right:30px;bottom:26px;text-align:right;font-weight:800;font-size:24px;text-shadow:0 2px 6px #000}
+  #shud .souls small{display:block;font-size:12px;opacity:.75;font-weight:600}
+  #shud .souls .add{position:absolute;right:0;bottom:44px;font-size:16px;color:#ffe3a0;opacity:0;transition:opacity .3s}
+  #shud .souls .add.on{opacity:1}
+  #shud .boss{position:absolute;left:50%;bottom:64px;width:min(640px,70vw);transform:translateX(-50%)}
+  #shud .boss .nm{font-size:18px;font-weight:800;text-shadow:0 2px 4px #000;margin-bottom:4px}
+  #shud .boss .nm small{font-size:13px;opacity:.75;margin-left:8px}
+  #shud .boss .bar{height:12px}
+  #shud .boss i.f{background:linear-gradient(#ff7a5a,#b0283a)} #shud .boss i.g{background:#ffd9b0}
+  #shud .boss.hidden{display:none}
+  #shud .lock{position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border:3px solid #fff3c4;border-radius:50%;box-shadow:0 0 10px #ffcf7a,inset 0 0 6px #ffcf7a}
+  #shud .lock.hidden{display:none}
+  #shud .fbar{position:absolute;width:64px;height:6px;margin-left:-32px;background:#16101ecc;border-radius:3px;overflow:hidden;border:1px solid #2a1e1a}
+  #shud .fbar i{display:block;height:100%;background:#e04a4a}
+  #shud .big{position:absolute;left:0;right:0;top:40%;text-align:center;font-size:64px;font-weight:900;letter-spacing:12px;opacity:0;transition:opacity .9s,letter-spacing 2.5s;text-shadow:0 0 30px currentColor,0 4px 10px #000}
+  #shud .big.on{opacity:1;letter-spacing:22px}
+  #shud .big.dead{color:#e0505a} #shud .big.lit{color:#ffd27a} #shud .big.win{color:#ffe3a0}
+  #shud .big:before{content:'';position:absolute;left:0;right:0;top:-20px;bottom:-20px;background:linear-gradient(90deg,transparent,#000a 20%,#000a 80%,transparent);z-index:-1}
+  #shud .area{position:absolute;left:0;right:0;top:20%;text-align:center;font-size:30px;font-weight:800;letter-spacing:6px;opacity:0;transition:opacity 1s;text-shadow:0 2px 10px #000}
+  #shud .area.on{opacity:1}
+  #shud .area small{display:block;width:280px;height:2px;margin:10px auto 0;background:linear-gradient(90deg,transparent,#ffe3a0,transparent)}
+  #shud .hint{position:absolute;left:50%;top:16px;transform:translateX(-50%);font-size:13px;opacity:.8;background:#0006;padding:4px 12px;border-radius:10px}
+  #shud .hint.hidden{display:none}
+  .ov-bonfire .panel{min-width:420px} .bfinfo{opacity:.85;margin:6px 0 12px;line-height:1.6}
+  .bfstats{display:flex;gap:18px;margin:8px 0 12px} .bfstats div{display:flex;flex-direction:column} .bfstats span{font-size:12px;opacity:.7} .bfstats b{font-size:22px}
+  .bfstats b.no{color:#ff8a7a} .bfstats b.ok{color:#a8f08a}
+  .lvrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;margin:6px 0;border-radius:10px;background:#0002}
+  .lvrow em{font-style:normal;color:#ffd27a;margin-left:6px} .lvrow small{display:block;opacity:.7}
+  .ov-item .panel.itemcard{text-align:center;min-width:340px} .itemname{font-size:24px;font-weight:800;color:#ffd27a;margin-bottom:10px} .itemtext{margin-bottom:16px;line-height:1.6}
+  .ov-help .intro{line-height:1.7;opacity:.9}`;
+  SO.hud = function (on) {
+    if (G.TEST) { SO.hudOn = on; return; }
+    if (!SO.el) {
+      const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+      const d = document.createElement('div'); d.id = 'shud'; d.className = 'hidden';
+      d.innerHTML = `<div class="bars"><div class="face">${G.ui.svgBubu ? G.ui.svgBubu() : ''}</div><div><div class="bar hp"><i class="g"></i><i class="f"></i></div><div class="bar st"><i class="g"></i><i class="f"></i></div></div></div>
+        <div class="flask"><div class="ic"><b></b></div><span>3</span></div>
+        <div class="souls"><div class="add"></div><span>0</span><small>余烬</small></div>
+        <div class="boss hidden"><div class="nm">守灯人<small>骨王</small></div><div class="bar"><i class="g"></i><i class="f"></i></div></div>
+        <div class="lock hidden"></div><div class="fbars"></div>
+        <div class="area"></div><div class="big"></div><div class="hint hidden">点一下画面，用鼠标转动镜头</div>`;
+      (document.getElementById('ui') || document.body).appendChild(d);
+      SO.el = d;
+      SO.q = (s) => d.querySelector(s);
+      SO.fbars = [];
+      for (let k = 0; k < 8; k++) { const b = document.createElement('div'); b.className = 'fbar'; b.innerHTML = '<i></i>'; b.style.display = 'none'; SO.q('.fbars').appendChild(b); SO.fbars.push(b); }
+    }
+    SO.el.classList.toggle('hidden', !on);
+    SO.hudOn = on;
+    SO.ghost = { hp: 1, st: 1, boss: 1 };
+  };
+  SO.bigText = function (t, cls) {
+    if (!SO.el) return;
+    const b = SO.q('.big');
+    b.className = 'big ' + cls; b.textContent = t;
+    void b.offsetWidth; b.classList.add('on');
+    clearTimeout(SO.bigTimer);
+    SO.bigTimer = setTimeout(() => b.classList.remove('on'), cls === 'dead' ? 2600 : 2400);
+  };
+  SO.areaName = function (n) {
+    if (!SO.el) return;
+    const a = SO.q('.area');
+    a.innerHTML = `${G.ui.h.esc(n)}<small></small>`;
+    a.classList.add('on'); clearTimeout(SO.areaTimer);
+    SO.areaTimer = setTimeout(() => a.classList.remove('on'), 2600);
+  };
+  SO.soulsGain = function (n) {
+    SO.gainAcc = (SO.gainAcc || 0) + n; SO.gainT = 1.8;
+    if (!SO.el) return;
+    const a = SO.q('.souls .add'); a.textContent = '+' + SO.gainAcc; a.classList.add('on');
+  };
+  const sp = { x: 0, y: 0, z: 0 };
+  SO.updateHud = function (dt) {
+    if (!SO.el || !SO.hudOn) return;
+    const P = H(), D = SO.data(), gh = SO.ghost;
+    const hk = G.clamp(P.hp / P.maxHp, 0, 1), sk = G.clamp(P.st / P.maxSt, 0, 1);
+    gh.hp = hk > gh.hp ? hk : G.damp(gh.hp, hk, 2.2, dt);
+    gh.st = sk > gh.st ? sk : G.damp(gh.st, sk, 4, dt);
+    const hb = SO.q('.hp'), sb = SO.q('.st');
+    hb.style.width = Math.round(180 + P.maxHp * 1.3) + 'px';
+    sb.style.width = Math.round(150 + P.maxSt * 1.2) + 'px';
+    hb.children[1].style.width = hk * 100 + '%'; hb.children[0].style.width = gh.hp * 100 + '%';
+    sb.children[1].style.width = sk * 100 + '%'; sb.children[0].style.width = gh.st * 100 + '%';
+    sb.classList.toggle('low', sk < 0.25);
+    const fl = SO.q('.flask'); fl.lastChild.textContent = P.flasks; fl.classList.toggle('empty', P.flasks <= 0);
+    SO.gainT = (SO.gainT || 0) - dt;
+    if (SO.gainT <= 0 && SO.gainAcc) { SO.gainAcc = 0; SO.q('.souls .add').classList.remove('on'); }
+    SO.shownSouls = SO.shownSouls == null ? D.souls : SO.shownSouls + (D.souls - SO.shownSouls) * Math.min(1, dt * 6);
+    if (Math.abs(SO.shownSouls - D.souls) < 1) SO.shownSouls = D.souls;
+    SO.q('.souls span').textContent = Math.round(SO.shownSouls);
+    // boss
+    const B = G.foes.boss, bb = SO.q('.boss');
+    if (B && B.alive && SO.inBoss) {
+      bb.classList.remove('hidden');
+      const k = B.hp / B.maxHp;
+      gh.boss = k > gh.boss ? k : G.damp(gh.boss, k, 2, dt);
+      bb.querySelector('i.f').style.width = k * 100 + '%'; bb.querySelector('i.g').style.width = gh.boss * 100 + '%';
+    } else bb.classList.add('hidden');
+    // lock reticle
+    const lk = SO.q('.lock');
+    if (P.lock && P.lock.alive && G.fx.toScreen(P.lock.x, 1.15 * P.lock.def.scale, P.lock.z, sp)) {
+      lk.classList.remove('hidden'); lk.style.left = sp.x + 'px'; lk.style.top = sp.y + 'px';
+    } else lk.classList.add('hidden');
+    // small bars over hurt foes
+    let bi = 0;
+    for (const f of G.foes.list) {
+      if (bi >= SO.fbars.length) break;
+      if (!f.alive || f.def.boss || f.hp >= f.maxHp) continue;
+      if (Math.hypot(f.x - P.x, f.z - P.z) > 18) continue;
+      if (!G.fx.toScreen(f.x, 2.3 * f.def.scale, f.z, sp)) continue;
+      const b = SO.fbars[bi++];
+      b.style.display = 'block'; b.style.left = sp.x + 'px'; b.style.top = sp.y + 'px';
+      b.firstChild.style.width = (f.hp / f.maxHp) * 100 + '%';
+    }
+    for (; bi < SO.fbars.length; bi++) if (SO.fbars[bi].style.display !== 'none') SO.fbars[bi].style.display = 'none';
+    SO.q('.hint').classList.toggle('hidden', G.input.locked || G.ui.blocking() || D.time > 90);
+  };
+})();

@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'ashlight'
 
 export interface AppInfo {
   id: AppId
@@ -57,6 +57,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/workout',
     gradient: 'linear-gradient(135deg, #f97316 0%, #14b8a6 100%)',
     accent: 'rgba(240, 130, 60, 0.9)',
+  },
+  {
+    id: 'ashlight',
+    name: '烬灯 ASHLIGHT',
+    shortName: '烬灯',
+    desc: '3D 动作游戏：布布提着灯笼，和一二穿过浮岛。有魂类模式「灯火墓园」和经典肉鸽模式，用电脑键盘和鼠标玩。',
+    href: '/apps/ashlight',
+    gradient: 'linear-gradient(135deg, #7c2d12 0%, #f59e0b 100%)',
+    accent: 'rgba(245, 158, 11, 0.9)',
   },
 ]
 

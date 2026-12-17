@@ -1,0 +1,448 @@
+// 烬灯 ASHLIGHT — finish: cel shading with rim light, one even ink outline for the whole scene,
+// soft contact shadows, a ribbon trail on the weapon, dust / petals / sparks, squash and stretch,
+// and grass that sways in the wind and bends away from Bubu and Yier.
+(function () {
+  const G = window.G;
+  const PL = (G.polish = { t: 0, styleId: 'B' });
+
+  // ---------------------------------------------------------------- looks
+  // ramp: [t1, t2, dark, mid, lit, softness]; rim: [r, g, b, strength]; ink: outline width in pixels
+  G.STYLES = {
+    flat: { name: '旧版平涂', ramp: null, rim: null, ink: 0 },
+    A: { name: '柔和三阶', ramp: [0.3, 0.62, 0.74, 0.88, 1.0, 0.07], rim: [1.0, 0.94, 0.86, 0.22], ink: 2.2 },
+    B: { name: '清晰三阶', ramp: [0.34, 0.66, 0.62, 0.83, 1.0, 0.018], rim: [1.0, 0.86, 0.62, 0.42], ink: 3.0 },
+    C: { name: '两阶硬朗', ramp: [0.48, 9.0, 0.68, 1.0, 1.0, 0.012], rim: [1.0, 1.0, 1.0, 0.55], ink: 4.0 },
+  };
+  PL.style = () => G.STYLES[PL.styleId] || G.STYLES.B;
+  PL.setStyle = function (id) {
+    PL.styleId = G.STYLES[id] ? id : 'B';
+    PL.restyleAll();
+    if (G.game && G.game.applyQuality) G.game.applyQuality();
+  };
+  PL.lightRef = 1.4;
+
+  // ---------------------------------------------------------------- cel shading plugin (StandardMaterial)
+  let ToonPlugin = null, WindPlugin = null;
+  function definePlugins() {
+    if (ToonPlugin || !BABYLON.MaterialPluginBase) return;
+    ToonPlugin = class extends BABYLON.MaterialPluginBase {
+      constructor(material) {
+        super(material, 'Toon', 210, { TOON: false });
+        this._isEnabled = false; this.rim = 1;
+      }
+      get isEnabled() { return this._isEnabled; }
+      set isEnabled(v) { if (this._isEnabled === v) return; this._isEnabled = v; this.markAllDefinesAsDirty(); this._enable(v); }
+      prepareDefines(defines) { defines.TOON = this._isEnabled; }
+      getClassName() { return 'ToonPlugin'; }
+      getUniforms() {
+        return {
+          ubo: [{ name: 'toonA', size: 4, type: 'vec4' }, { name: 'toonB', size: 4, type: 'vec4' }, { name: 'toonRim', size: 4, type: 'vec4' }],
+          fragment: '#ifdef TOON\nuniform vec4 toonA;\nuniform vec4 toonB;\nuniform vec4 toonRim;\n#endif\n',
+        };
+      }
+      bindForSubMesh(ubo) {
+        if (!this._isEnabled) return;
+        const S = PL.style(), r = S.ramp || [0.3, 0.6, 1, 1, 1, 0.1], rim = S.rim || [0, 0, 0, 0];
+        ubo.updateFloat4('toonA', r[0], r[1], r[5], PL.lightRef);
+        ubo.updateFloat4('toonB', r[2], r[3], r[4], 0);
+        ubo.updateFloat4('toonRim', rim[0], rim[1], rim[2], rim[3] * this.rim);
+      }
+      getCustomCode(type) {
+        if (type !== 'fragment') return null;
+        return {
+          CUSTOM_FRAGMENT_BEFORE_FOG: `
+#ifdef TOON
+{
+  float tl = dot(diffuseBase, vec3(0.299, 0.587, 0.114)) / max(toonA.w, 0.01);
+  float b1 = smoothstep(toonA.x - toonA.z, toonA.x + toonA.z, tl);
+  float b2 = smoothstep(toonA.y - toonA.z, toonA.y + toonA.z, tl);
+  float tq = mix(mix(toonB.x, toonB.y, b1), toonB.z, b2);
+  vec3 thue = mix(vec3(1.0), diffuseBase / max(dot(diffuseBase, vec3(0.3333)), 0.001), 0.3);
+  vec3 talb = clamp(diffuseColor + emissiveColor, 0.0, 1.0) * baseColor.rgb;
+  float trim = pow(1.0 - clamp(dot(normalW, viewDirectionW), 0.0, 1.0), 3.0) * toonRim.w * (0.35 + 0.65 * b1);
+  color.rgb = talb * tq * thue + toonRim.rgb * trim + finalSpecular * 0.35;
+}
+#endif
+`,
+        };
+      }
+    };
+    // grass and flowers: a breeze, and a push away from whoever walks through
+    WindPlugin = class extends BABYLON.MaterialPluginBase {
+      constructor(material) { super(material, 'Wind', 200, { GWIND: false }); this._isEnabled = false; }
+      get isEnabled() { return this._isEnabled; }
+      set isEnabled(v) { if (this._isEnabled === v) return; this._isEnabled = v; this.markAllDefinesAsDirty(); this._enable(v); }
+      prepareDefines(defines) { defines.GWIND = this._isEnabled; }
+      getClassName() { return 'WindPlugin'; }
+      getUniforms() {
+        return {
+          ubo: [{ name: 'gwA', size: 4, type: 'vec4' }, { name: 'gwB', size: 4, type: 'vec4' }],
+          vertex: '#ifdef GWIND\nuniform vec4 gwA;\nuniform vec4 gwB;\n#endif\n',
+        };
+      }
+      bindForSubMesh(ubo) {
+        if (!this._isEnabled) return;
+        ubo.updateFloat4('gwA', PL.t, PL.windAmp, PL.pushers[0], PL.pushers[1]);
+        ubo.updateFloat4('gwB', PL.pushers[2], PL.pushers[3], 0, 0);
+      }
+      getCustomCode(type) {
+        if (type !== 'vertex') return null;
+        return {
+          CUSTOM_VERTEX_UPDATE_WORLDPOS: `
+#ifdef GWIND
+{
+  float gh = clamp(positionUpdated.y * 2.4, 0.0, 1.0); gh *= gh;
+  vec2 gp = worldPos.xz;
+  float gw = sin(gwA.x * 1.6 + gp.x * 0.55 + gp.y * 0.35) * 0.65 + sin(gwA.x * 2.7 + gp.x * 1.3 - gp.y * 0.9) * 0.35;
+  worldPos.xz += vec2(gw, gw * 0.45) * gwA.y * gh;
+  vec2 d1 = gp - gwA.zw; float l1 = length(d1); float p1 = 1.0 - smoothstep(0.25, 1.25, l1);
+  vec2 d2 = gp - gwB.xy; float l2 = length(d2); float p2 = 1.0 - smoothstep(0.2, 1.0, l2);
+  worldPos.xz += (d1 / (l1 + 0.001) * p1 * 0.34 + d2 / (l2 + 0.001) * p2 * 0.26) * gh;
+  worldPos.y -= (p1 + p2) * 0.12 * gh;
+}
+#endif
+`,
+        };
+      }
+    };
+  }
+  PL.windAmp = 0.07;
+  PL.pushers = [1e4, 1e4, 1e4, 1e4];
+
+  const NO_TOON = /(_glow$|^ink_|^fx|^ring|^tlm|^bolt|^parc|^blob|^soft|^trail|^sky|^barrier|^rune|^portal|^fire|^flash|^hole)/;
+  const NO_RIM = /(eye|mouth|tongue|cheek|blush|ink|floor|wall|cap|patch|rock|bridge|tuft|deco|leaf|stem|flower|kit_)/i;
+  function toonable(m) {
+    return m && m.getClassName && m.getClassName() === 'StandardMaterial' && !m.disableLighting && !NO_TOON.test(m.name || '')
+      && !(m.metadata && m.metadata.glow) && m.alpha >= 1 && m.alphaMode !== BABYLON.Engine.ALPHA_ADD;
+  }
+  PL.toonify = function (m) {
+    if (G.TEST || !ToonPlugin || !toonable(m)) return;
+    if (!m.toonPlugin) m.toonPlugin = new ToonPlugin(m);
+    m.toonPlugin.rim = NO_RIM.test(m.name || '') ? 0 : 1;
+    m.toonPlugin.isEnabled = !!PL.style().ramp;
+  };
+  PL.windify = function (m) {
+    if (G.TEST || !WindPlugin || !m) return;
+    if (!m.windPlugin) m.windPlugin = new WindPlugin(m);
+    m.windPlugin.isEnabled = true;
+  };
+  PL.restyleAll = function () {
+    if (!PL.scene) return;
+    for (const m of PL.scene.materials) PL.toonify(m);
+    PL.applyInkHulls();
+  };
+  const pending = [];
+
+  // ---------------------------------------------------------------- one even ink line for everything
+  PL.screenInk = false;
+  PL.applyInkHulls = function () {
+    if (!PL.scene) return;
+    for (const m of PL.scene.meshes) if (/_ink$/.test(m.name)) m.isVisible = !PL.screenInk;
+  };
+  PL.setupPost = function (scene, camera, quality) {
+    if (PL.inkPP) { PL.inkPP.dispose(); PL.inkPP = null; }
+    PL.screenInk = false;
+    const S = PL.style();
+    if (G.TEST || quality === 'low' || !S.ink) { PL.applyInkHulls(); return; }
+    const caps = scene.getEngine().getCaps();
+    if (!caps.textureFloatRender) { PL.applyInkHulls(); return; }
+    try {
+      if (!PL.depth) {
+        PL.depth = scene.enableDepthRenderer(camera, false, true, BABYLON.Texture.NEAREST_SAMPLINGMODE, true);
+        PL.depth.getDepthMap().renderList = null;
+      }
+      if (!BABYLON.Effect.ShadersStore.inkEdgeFragmentShader) BABYLON.Effect.ShadersStore.inkEdgeFragmentShader = INK_FRAG;
+      const pp = new BABYLON.PostProcess('inkEdge', 'inkEdge', ['texel', 'inkCol', 'edgeP'], ['depthSampler'], 1.0, camera,
+        BABYLON.Texture.BILINEAR_SAMPLINGMODE, scene.getEngine(), false);
+      pp.onApply = (fx) => {
+        const st = PL.style(), w = st.ink * (scene.getEngine().getHardwareScalingLevel() < 0.75 ? 1.5 : 1);
+        fx.setTexture('depthSampler', PL.depth.getDepthMap());
+        fx.setFloat2('texel', w / pp.width, w / pp.height);
+        fx.setFloat4('inkCol', 0.21, 0.14, 0.16, 0.88);
+        fx.setFloat3('edgeP', 0.022, 46, 78);
+      };
+      PL.inkPP = pp; PL.screenInk = true;
+    } catch (e) { console.warn('ink pass off', e); PL.inkPP = null; PL.screenInk = false; }
+    PL.applyInkHulls();
+  };
+  const INK_FRAG = `
+precision highp float;
+varying vec2 vUV;
+uniform sampler2D textureSampler;
+uniform sampler2D depthSampler;
+uniform vec2 texel;
+uniform vec4 inkCol;
+uniform vec3 edgeP;
+float zAt(vec2 uv) { float z = texture2D(depthSampler, uv).r; return z > 0.01 ? z : 1e5; }
+void main(void) {
+  vec4 c = texture2D(textureSampler, vUV);
+  float zc = zAt(vUV), ic = 1.0 / zc;
+  vec2 dx = vec2(texel.x, 0.0), dy = vec2(0.0, texel.y);
+  float l1 = 1.0 / zAt(vUV + dx) + 1.0 / zAt(vUV - dx) - 2.0 * ic;
+  float l2 = 1.0 / zAt(vUV + dy) + 1.0 / zAt(vUV - dy) - 2.0 * ic;
+  float l3 = 1.0 / zAt(vUV + dx + dy) + 1.0 / zAt(vUV - dx - dy) - 2.0 * ic;
+  float l4 = 1.0 / zAt(vUV + dx - dy) + 1.0 / zAt(vUV - dx + dy) - 2.0 * ic;
+  float lap = max(max(l1, l2), max(l3, l4) * 0.7071);
+  float e = smoothstep(edgeP.x, edgeP.x * 2.2, lap * min(zc, 400.0));
+  e *= 1.0 - smoothstep(edgeP.y, edgeP.z, min(zc, 1e4));
+  gl_FragColor = vec4(mix(c.rgb, inkCol.rgb * (0.55 + 0.45 * c.rgb), e * inkCol.a), c.a);
+}`;
+
+  // ---------------------------------------------------------------- init
+  PL.init = function (scene) {
+    PL.scene = scene;
+    definePlugins();
+    if (G.TEST) return;
+    scene.onNewMaterialAddedObservable.add((m) => pending.push(m));
+    // contact shadow disc material
+    const bm = new BABYLON.StandardMaterial('blobShadowM', scene);
+    bm.disableLighting = true; bm.diffuseColor = BABYLON.Color3.Black(); bm.emissiveColor = new BABYLON.Color3(0.16, 0.08, 0.16);
+    bm.specularColor = BABYLON.Color3.Black();
+    bm.opacityTexture = blobTexture(scene); bm.alpha = 0.999; bm.disableDepthWrite = true; bm.zOffset = -3; bm.backFaceCulling = false;
+    bm.fogEnabled = true;
+    PL.blobMat = bm;
+    const disc = BABYLON.MeshBuilder.CreateGround('blobDyn', { width: 1, height: 1 }, scene);
+    disc.material = bm; disc.isPickable = false; disc.hasVertexAlpha = true; disc.alwaysSelectAsActiveMesh = true;
+    PL.dynBlob = disc; PL.dynBuf = new Float32Array(16 * 96); PL.dynCol = new Float32Array(4 * 96);
+    disc.thinInstanceSetBuffer('matrix', PL.dynBuf, 16, false);
+    disc.thinInstanceSetBuffer('color', PL.dynCol, 4, false);
+    disc.thinInstanceCount = 0;
+    initSoft(scene);
+  };
+  // soft-edged disc that is darker in the middle, a little warm
+  function blobTexture(scene) {
+    const n = 64, data = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const dx = (x + 0.5) / n * 2 - 1, dy = (y + 0.5) / n * 2 - 1, d = Math.sqrt(dx * dx + dy * dy);
+      const v = Math.max(0, Math.min(1, (1 - d) / 0.55));
+      const a = Math.round(255 * v * v * (3 - 2 * v));
+      const i = (y * n + x) * 4; data[i] = data[i + 1] = data[i + 2] = a; data[i + 3] = a;
+    }
+    const t = BABYLON.RawTexture.CreateRGBATexture(data, n, n, scene, false, false, BABYLON.Texture.BILINEAR_SAMPLINGMODE);
+    t.wrapU = t.wrapV = BABYLON.Texture.CLAMP_ADDRESSMODE; t.getAlphaFromRGB = false;
+    return t;
+  }
+
+  // static contact shadows for one level (trees, props, lamps): [x, y, z, r, a]
+  PL.staticBlobs = function (scene, list, mk) {
+    if (G.TEST || !PL.blobMat || !list.length) return null;
+    const m = BABYLON.MeshBuilder.CreateGround('blobStatic', { width: 1, height: 1 }, scene);
+    m.material = PL.blobMat; m.isPickable = false; m.hasVertexAlpha = true;
+    const M = new Float32Array(list.length * 16), C = new Float32Array(list.length * 4), mat = new BABYLON.Matrix();
+    list.forEach(([x, y, z, r, a], i) => {
+      BABYLON.Matrix.ComposeToRef(new BABYLON.Vector3(r * 2, 1, r * 2 * 0.86), BABYLON.Quaternion.Identity(), new BABYLON.Vector3(x, y, z), mat);
+      mat.copyToArray(M, i * 16);
+      C.set([1, 1, 1, a == null ? 0.42 : a], i * 4);
+    });
+    m.thinInstanceSetBuffer('matrix', M, 16, true);
+    m.thinInstanceSetBuffer('color', C, 4, true);
+    return mk ? mk(m) : m;
+  };
+  const tmpM = new BABYLON.Matrix(), tmpS = new BABYLON.Vector3(), tmpP = new BABYLON.Vector3(), Q0 = BABYLON.Quaternion.Identity();
+  function updateDynBlobs() {
+    const d = PL.dynBlob; if (!d) return;
+    let n = 0;
+    const put = (x, z, r, a, y) => {
+      if (n >= 96) return;
+      tmpS.set(r * 2, 1, r * 2 * 0.86); tmpP.set(x, (y || 0) + 0.075, z);
+      BABYLON.Matrix.ComposeToRef(tmpS, Q0, tmpP, tmpM); tmpM.copyToArray(PL.dynBuf, n * 16);
+      PL.dynCol[n * 4] = PL.dynCol[n * 4 + 1] = PL.dynCol[n * 4 + 2] = 1; PL.dynCol[n * 4 + 3] = a; n++;
+    };
+    const P = G.player, gs = G.game.state;
+    if (P.root && P.root.isEnabled() && gs !== 'end') {
+      const h = (P.body ? P.body.position.y : 0) + (P.dashT > 0 ? 0.15 : 0);
+      put(P.root.position.x, P.root.position.z, 0.78 * (1 - h * 0.9), 0.5 * (1 - h * 1.6));
+    }
+    const B = G.buddy;
+    if (B && B.root && B.root.isEnabled()) {
+      const h = B.root.position.y;
+      put(B.root.position.x, B.root.position.z, 0.62 * (1 - h * 0.9), 0.36 * (1 - h * 1.8));
+    }
+    for (const e of G.enemies.list) {
+      if (!e.alive || !e.root) continue;
+      const h = Math.max(0, e.root.position.y);
+      const r = (e.r || 0.6) * (e.boss ? 1.05 : 1.15) * (1 - Math.min(0.5, h * 0.35));
+      put(e.x, e.z, r, 0.44 * (1 - Math.min(0.6, h * 0.4)));
+    }
+    for (const it of G.game.interact) if (it.shadowR && it.x != null) put(it.x, it.z, it.shadowR, 0.36);
+    d.thinInstanceCount = n;
+    d.thinInstanceBufferUpdated('matrix'); d.thinInstanceBufferUpdated('color');
+  }
+
+  // ---------------------------------------------------------------- soft particles (dust, petals): normal blending, not additive
+  const MAXS = 320;
+  function initSoft(scene) {
+    const sps = new BABYLON.SolidParticleSystem('softsps', scene, { isPickable: false, updatable: true });
+    const q = BABYLON.MeshBuilder.CreatePlane('softq', { size: 1 }, scene);
+    sps.addShape(q, MAXS); q.dispose();
+    const mesh = sps.buildMesh();
+    sps.billboard = true; sps.computeParticleTexture = false; sps.computeBoundingBox = false;
+    mesh.alwaysSelectAsActiveMesh = true; mesh.isPickable = false; mesh.hasVertexAlpha = true;
+    const m = new BABYLON.StandardMaterial('softm', scene);
+    m.disableLighting = true; m.diffuseColor = BABYLON.Color3.Black(); m.emissiveColor = BABYLON.Color3.White(); m.specularColor = BABYLON.Color3.Black();
+    m.opacityTexture = blobTexture(scene); m.alpha = 0.999; m.disableDepthWrite = true; m.backFaceCulling = false; m.fogEnabled = false;
+    mesh.material = m; mesh.renderingGroupId = 1;
+    PL.soft = { sps, mesh, p: [], cur: 0 };
+    for (let i = 0; i < MAXS; i++) { PL.soft.p.push({ alive: false }); sps.particles[i].isVisible = false; }
+    sps.setParticles();
+  }
+  PL.puff = function (x, y, z, vx, vy, vz, life, s0, s1, col, a, drag, grav, flutter) {
+    const S = PL.soft; if (!S) return;
+    const p = S.p[S.cur]; S.cur = (S.cur + 1) % MAXS;
+    Object.assign(p, { alive: true, x, y, z, vx, vy, vz, life, max: life, s0, s1, r: col.r, g: col.g, b: col.b, a, drag: drag || 0, grav: grav || 0, fl: flutter || 0, ph: Math.random() * 6 });
+  };
+  function updateSoft(dt) {
+    const S = PL.soft; if (!S) return;
+    const ps = S.sps.particles;
+    for (let i = 0; i < MAXS; i++) {
+      const p = S.p[i], q = ps[i];
+      if (!p.alive) { if (q.isVisible) q.isVisible = false; continue; }
+      p.life -= dt;
+      if (p.life <= 0) { p.alive = false; q.isVisible = false; continue; }
+      const k = Math.exp(-p.drag * dt);
+      p.vx *= k; p.vz *= k; p.vy = p.vy * k - p.grav * dt;
+      p.ph += dt * 7;
+      p.x += (p.vx + Math.sin(p.ph) * p.fl) * dt; p.y += p.vy * dt; p.z += (p.vz + Math.cos(p.ph * 0.8) * p.fl) * dt;
+      if (p.y < 0.06) { p.y = 0.06; p.vy = 0; p.vx *= 0.8; p.vz *= 0.8; }
+      const t = p.life / p.max, s = p.s1 + (p.s0 - p.s1) * t;
+      q.isVisible = true; q.position.set(p.x, p.y, p.z);
+      q.scaling.set(s, s * (p.fl ? 0.62 : 1), s);
+      q.color.set(p.r, p.g, p.b, p.a * Math.min(1, t * 2.2) * Math.min(1, (1 - t) * 8 + 0.2));
+    }
+    S.sps.setParticles();
+  }
+  function dustCol() {
+    const L = G.world.level, B = L && G.lookBiome ? G.lookBiome(L.biome) : null;
+    const c = G.hex((B && (L.camp ? B.floor : B.wallTop)) || '#e8dccc');
+    return G.mixColor(c, G.hex('#fff4e6'), 0.55);
+  }
+  PL.dust = function (x, z, n, power) {
+    const c = dustCol(), m = Math.max(1, Math.round(n * (G.fx.quality || 1)));
+    for (let i = 0; i < m; i++) {
+      const a = Math.random() * 6.283, s = (0.6 + Math.random()) * (power || 1);
+      PL.puff(x + Math.sin(a) * 0.2, 0.12, z + Math.cos(a) * 0.2, Math.sin(a) * s, 0.5 + Math.random() * 0.6, Math.cos(a) * s,
+        0.45 + Math.random() * 0.25, 0.22 + Math.random() * 0.12, 0.55 + Math.random() * 0.3, c, 0.55, 3.5, -0.2, 0);
+    }
+  };
+  PL.petals = function (x, z, col, n) {
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * 6.283;
+      PL.puff(x + Math.sin(a) * 0.25, 0.35 + Math.random() * 0.2, z + Math.cos(a) * 0.25, Math.sin(a) * 1.3, 1.4 + Math.random() * 1.2, Math.cos(a) * 1.3,
+        0.9 + Math.random() * 0.6, 0.15, 0.1, G.mixColor(col, G.hex('#ffffff'), 0.15), 0.95, 1.6, 2.2, 0.9);
+    }
+  };
+
+  // ---------------------------------------------------------------- weapon ribbon
+  const RN = 16;
+  function ensureRibbon() {
+    const P = G.player;
+    if (!P.root || G.TEST) return null;
+    if (PL.rib && PL.rib.owner === P.root && !PL.rib.mesh.isDisposed()) return PL.rib;
+    if (PL.rib) { PL.rib.mesh.dispose(); }
+    const scene = PL.scene, W = P.weapon || G.WEAPONS.blade;
+    const pos = new Float32Array(RN * 2 * 3), col = new Float32Array(RN * 2 * 4), ind = [];
+    for (let i = 0; i < RN - 1; i++) { const b = i * 2; ind.push(b, b + 1, b + 2, b + 1, b + 3, b + 2); }
+    const m = new BABYLON.Mesh('trailRibbon', scene);
+    const vd = new BABYLON.VertexData(); vd.positions = pos; vd.indices = ind; vd.colors = col; vd.applyToMesh(m, true);
+    const mat = new BABYLON.StandardMaterial('trailM', scene);
+    mat.disableLighting = true; mat.emissiveColor = BABYLON.Color3.White(); mat.diffuseColor = BABYLON.Color3.Black();
+    mat.alphaMode = BABYLON.Engine.ALPHA_ADD; mat.alpha = 0.999; mat.backFaceCulling = false; mat.disableDepthWrite = true; mat.fogEnabled = false;
+    m.material = mat; m.isPickable = false; m.renderingGroupId = 1; m.alwaysSelectAsActiveMesh = true; m.hasVertexAlpha = true;
+    const len = W.id === 'maul' ? 0.35 + W.len : 0.42 + W.len;
+    PL.rib = { mesh: m, owner: P.root, pos, col, samples: [], c: G.hex(W.color), tip: new BABYLON.Vector3(0, 0, len), base: new BABYLON.Vector3(0, 0, Math.max(0.4, len * 0.45)) };
+    return PL.rib;
+  }
+  const wT = new BABYLON.Vector3(), wB = new BABYLON.Vector3();
+  function updateRibbon(dt) {
+    const R = ensureRibbon(); if (!R) return;
+    const P = G.player;
+    for (const s of R.samples) s.age += dt;
+    while (R.samples.length && R.samples[0].age > 0.13) R.samples.shift();
+    const swinging = P.alive && P.swingT >= 0 && P.wpn;
+    if (swinging) {
+      for (const n of [P.root, P.body, P.pivot, P.wpn]) n.computeWorldMatrix(true);
+      const M = P.wpn.getWorldMatrix();
+      BABYLON.Vector3.TransformCoordinatesToRef(R.tip, M, wT); BABYLON.Vector3.TransformCoordinatesToRef(R.base, M, wB);
+      R.samples.push({ t: wT.clone(), b: wB.clone(), age: 0 });
+      if (R.samples.length > RN) R.samples.shift();
+      if (Math.random() < 0.55) G.fx.spawn(wT.x, wT.y, wT.z, (Math.random() - 0.5) * 2, 1 + Math.random(), (Math.random() - 0.5) * 2, 0.25, 0.2, 0, G.mixColor(R.c, G.hex('#ffffff'), 0.5), 2, 4);
+    }
+    const n = R.samples.length;
+    R.mesh.setEnabled(n > 1);
+    if (n < 2) return;
+    for (let i = 0; i < RN; i++) {
+      const s = R.samples[Math.min(n - 1, Math.max(0, n - RN + i))];
+      const k = Math.min(n - 1, i) / (RN - 1), fade = Math.max(0, 1 - s.age / 0.13) * (n >= RN ? k : Math.min(1, i / (n - 1)));
+      R.pos.set([s.t.x, s.t.y, s.t.z, s.b.x, s.b.y, s.b.z], i * 6);
+      const f = fade * fade;
+      R.col.set([Math.min(1, R.c.r * 0.6 + 0.5) * f, Math.min(1, R.c.g * 0.6 + 0.5) * f, Math.min(1, R.c.b * 0.6 + 0.5) * f, f,
+        R.c.r * f * 0.25, R.c.g * f * 0.25, R.c.b * f * 0.25, f * 0.2], i * 8);
+    }
+    R.mesh.updateVerticesData(BABYLON.VertexBuffer.PositionKind, R.pos, false, false);
+    R.mesh.updateVerticesData(BABYLON.VertexBuffer.ColorKind, R.col, false, false);
+    R.mesh.refreshBoundingInfo();
+  }
+
+  // ---------------------------------------------------------------- squash and stretch (a damped spring on Bubu's body)
+  const SQ = { s: 0, v: 0, moving: false, stepT: 0, petalT: 0 };
+  PL.kick = function (amt) { SQ.v += amt; };
+  function updateSquash(dt) {
+    const P = G.player;
+    if (!P.body) return;
+    const sp = Math.hypot(P.vx || 0, P.vz || 0);
+    const moving = P.alive && sp > 1.6;
+    if (moving !== SQ.moving) {
+      SQ.moving = moving;
+      if (moving) { SQ.v -= 2.6; PL.dust(P.x, P.z, 4, 0.7); }
+      else { SQ.v += 2.4; PL.dust(P.x, P.z, 3, 0.5); }
+    }
+    const k = 320, c = 15;
+    SQ.v += (-k * SQ.s - c * SQ.v) * dt; SQ.s += SQ.v * dt;
+    SQ.s = Math.max(-0.28, Math.min(0.28, SQ.s));
+    const s = SQ.s;
+    P.body.scaling.set(1 + s * 0.6, 1 - s, 1 + s * 0.6);
+    // footstep dust and petals kicked from flower patches
+    if (moving && P.dashT <= 0) {
+      SQ.stepT -= dt;
+      if (SQ.stepT <= 0) { SQ.stepT = 0.17; PL.dust(P.x - Math.sin(P.facing) * 0.3, P.z - Math.cos(P.facing) * 0.3, 1, 0.35); }
+      SQ.petalT -= dt;
+      const fl = G.world.flowerAt ? G.world.flowerAt(P.x, P.z) : null;
+      if (fl && SQ.petalT <= 0) { SQ.petalT = 0.12; PL.petals(P.x, P.z, fl, 2); }
+    }
+  }
+
+  // ---------------------------------------------------------------- per frame
+  PL.update = function (dt) {
+    PL.t += dt;
+    if (G.TEST) return;
+    while (pending.length) PL.toonify(pending.shift());
+    const P = G.player, B = G.buddy;
+    PL.pushers[0] = P.root ? P.root.position.x : 1e4; PL.pushers[1] = P.root ? P.root.position.z : 1e4;
+    PL.pushers[2] = B && B.root ? B.root.position.x : 1e4; PL.pushers[3] = B && B.root ? B.root.position.z : 1e4;
+    PL.windAmp = 0.07 + 0.03 * Math.sin(PL.t * 0.37);
+    if (PL.scene) for (const m of PL.windMats || []) m.markDirty && 0;
+    updateSquash(dt);
+    updateRibbon(dt);
+    updateDynBlobs();
+    updateSoft(dt);
+    // the camera leans a little toward the swing
+    const tx = P.swingT >= 0 ? Math.sin(P.facing) * 0.9 : 0, tz = P.swingT >= 0 ? Math.cos(P.facing) * 0.9 : 0;
+    const k = 1 - Math.exp(-(P.swingT >= 0 ? 7 : 2.5) * dt);
+    PL.lookX += (tx - PL.lookX) * k; PL.lookZ += (tz - PL.lookZ) * k;
+  };
+  PL.lookX = 0; PL.lookZ = 0;
+  PL.resetLevel = function () { if (PL.rib) PL.rib.samples.length = 0; SQ.s = SQ.v = 0; };
+
+  // game events
+  if (G.on) {
+    G.on('enemyHit', (e) => {
+      if (G.TEST || !e) return;
+      const P = G.player;
+      const a = G.angTo(P.x, P.z, e.x, e.z);
+      G.fx.spray(e.x, 0.9, e.z, a, 1.6, G.hex('#fff3c4'), { n: 7, speed: 9, up: 0.9, life: 0.28, size: 0.22 });
+      G.fx.spawn(e.x, 1.0, e.z, 0, 0, 0, 0.12, 1.3, 0.2, G.hex('#ffffff'), 0, 0);
+    });
+    G.on('dash', () => { if (!G.TEST) { PL.kick(-3.6); PL.dust(G.player.x, G.player.z, 6, 1.2); } });
+    G.on('playerHurt', () => PL.kick(3.2));
+  }
+})();

@@ -35,6 +35,15 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M13.5 4.5l1.2 1.2 2.3-2.3" strokeOpacity="0.8" />
     </>
   ),
+  ashlight: (
+    <>
+      <path d="M12 2.5v2" />
+      <path d="M9 4.5h6" />
+      <path d="M8 7h8l-.6 9.5a1.5 1.5 0 0 1-1.5 1.4h-3.8a1.5 1.5 0 0 1-1.5-1.4Z" />
+      <path d="M9.5 20.5h5" />
+      <path d="M12 9.5c1.3 1.3 1.6 2.6 1 3.8-.4.8-1.2 1.2-2 1-.9-.3-1.3-1.2-1-2.1.2-.6.7-1 .9-1.6.1.6.5.9 1.1 1-.2-.8 0-1.5 0-2.1Z" fill="currentColor" stroke="none" />
+    </>
+  ),
   playground: (
     <>
       <path d="M4 10.5 12 4l8 6.5" />

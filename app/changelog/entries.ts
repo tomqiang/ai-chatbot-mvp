@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
+    title: '烬灯搬进应用中心',
+    kind: '新功能',
+    items: [
+      '应用中心多了第六张卡「烬灯 ASHLIGHT」，点开就是原来的 3D 游戏，魂类模式「灯火墓园」和经典模式都在，代码和素材一字未改。',
+      '存档存在这个网站的浏览器数据里，和之前在别处玩的存档分开，第一次打开从头开始。用电脑键盘和鼠标玩，手机上还没有触屏操作。',
+    ],
+  },
+  {
+    date: '2026-12-17',
     title: '照上次练、离线记录和训练回顾',
     kind: '新功能',
     items: [
