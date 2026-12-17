@@ -8,21 +8,29 @@ import { MuscleMap } from './MuscleMap'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
-// Last week's AI summary at the top of the log page. It is written once, the
-// first time the page opens in a new week, and saved; nothing shows for a
-// week with no records.
+// Last week's AI summary on the log page. It is written once, the first time
+// the page opens in a new week, and saved; nothing shows for a week with no
+// records. It opens by itself the first time it is seen, then stays a single
+// line that opens on a tap.
 export function WeeklySummaryCard({ today }: { today: string }) {
   const week = addDays(weekStart(today), -7)
-  const hideKey = `workout-summary-hidden:${week}`
+  const seenKey = `workout-summary-seen:${week}`
   const [text, setText] = useState<string | null>(null)
-  const [hidden, setHidden] = useState(false)
+  const [hidden, setHidden] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [entries, setEntries] = useState<Entry[]>([])
   const { settings } = useSettings()
 
   useEffect(() => {
-    setHidden(window.localStorage.getItem(hideKey) === '1')
+    try {
+      if (!window.localStorage.getItem(seenKey)) {
+        window.localStorage.setItem(seenKey, '1')
+        setHidden(false)
+      }
+    } catch {
+      // private mode: it just starts folded
+    }
     let cancelled = false
     api
       .summary(week)
@@ -44,23 +52,25 @@ export function WeeklySummaryCard({ today }: { today: string }) {
     return () => {
       cancelled = true
     }
-  }, [week, hideKey])
+  }, [week, seenKey])
 
   if (!text && !error) return null
   const range = `${formatDay(week, false)}–${formatDay(addDays(week, 6), false)}`
 
+  const days = new Set(entries.map((e) => e.date)).size
+
   if (hidden) {
     return (
-      <button
-        type="button"
-        className={s.summaryCollapsed}
-        onClick={() => {
-          window.localStorage.removeItem(hideKey)
-          setHidden(false)
-        }}
-      >
-        上周小结 · {range}
-      </button>
+      <div className={s.weekStrip}>
+        <button type="button" className={s.weekStripHead} aria-expanded={false} onClick={() => setHidden(false)}>
+          <span className={s.weekStripTitle}>上周小结</span>
+          <span className={s.weekStripMeta}>
+            {range}
+            {days > 0 ? ` · 练了 ${days} 天` : ''}
+          </span>
+          <span className={s.weekStripMore}>展开</span>
+        </button>
+      </div>
     )
   }
 
@@ -72,7 +82,7 @@ export function WeeklySummaryCard({ today }: { today: string }) {
       </div>
       {text && <p className={s.summaryText}>{text}</p>}
       {error && <p className={s.err}>{error}</p>}
-      <MuscleMap entries={entries} settings={settings} />
+      <MuscleMap entries={entries} settings={settings} title="上周练到的肌肉" period="上周" />
       <div className={s.summaryActions}>
         <button
           type="button"
@@ -95,10 +105,7 @@ export function WeeklySummaryCard({ today }: { today: string }) {
         <button
           type="button"
           className={s.edit}
-          onClick={() => {
-            window.localStorage.setItem(hideKey, '1')
-            setHidden(true)
-          }}
+          onClick={() => setHidden(true)}
         >
           收起
         </button>

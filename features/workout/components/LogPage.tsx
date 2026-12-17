@@ -12,6 +12,7 @@ import { EntryItem } from './EntryItem'
 import { readLiveSession } from './LivePage'
 import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
+import { ThisWeekMuscles } from './ThisWeekMuscles'
 import { WeeklySummaryCard } from './WeeklySummaryCard'
 import { CameraIcon, SendIcon } from './icons'
 import s from './workout.module.css'
@@ -198,7 +199,10 @@ export function LogPage() {
 
       <GoalHits titles={goalHits} onClose={() => setGoalHits([])} />
 
-      <WeeklySummaryCard today={today} />
+      <div className={s.weekStrips}>
+        <ThisWeekMuscles today={today} todayEntries={entries} />
+        <WeeklySummaryCard today={today} />
+      </div>
 
       {loadError && <p className={s.err}>今天的记录没读出来：{loadError}</p>}
 
@@ -299,8 +303,10 @@ export function LogPage() {
         </div>
       )}
 
-      <div className={s.composerSpacer} />
+      {/* while a card waits to be confirmed, its buttons are the only thing to press */}
+      <div className={s.composerSpacer} hidden={pending !== null} />
       <form
+        hidden={pending !== null}
         className={s.composer}
         onSubmit={(e) => {
           e.preventDefault()

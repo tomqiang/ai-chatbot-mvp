@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { localDay } from '../lib/dates'
+import { addDays, localDay } from '../lib/dates'
 import type { NextKind, NextPlan } from '../lib/next'
 import type { RecordHit } from '../lib/records'
 import type { EntryBody, Settings, WeightUnit } from '../lib/schema'
@@ -127,6 +127,8 @@ export function LivePage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState<Saved | null>(null)
+  // gym exercises from the last six weeks, newest first, to add with one tap
+  const [recent, setRecent] = useState<string[]>([])
   const audio = useRef<AudioContext | null>(null)
   const alerted = useRef<number | null>(null)
 
@@ -190,6 +192,31 @@ export function LivePage() {
     }
   }, [live !== null]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    if (!live) return
+    let cancelled = false
+    const today = localDay()
+    api
+      .list(addDays(today, -41), today)
+      .then((res) => {
+        if (cancelled) return
+        const names: string[] = []
+        const sorted = [...res.entries].sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date)))
+        for (const e of sorted) {
+          if (e.sport !== 'gym') continue
+          const name = canonical(settings, e.gym.exercise) ?? e.gym.exercise
+          if (!names.some((n) => sameName(n, name))) names.push(name)
+        }
+        setRecent(names.slice(0, 10))
+      })
+      .catch(() => {
+        // the chips just don't show; typing still works
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [live !== null]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const current = live ? live.exercises[live.current] ?? null : null
   const plan = current ? plans[current.name.toLowerCase()] : undefined
 
@@ -246,8 +273,8 @@ export function LivePage() {
     setError(null)
   }
 
-  const addExercise = () => {
-    const typed = adding.trim()
+  const addExercise = (picked?: string) => {
+    const typed = (picked ?? adding).trim()
     if (!typed) return
     const name = canonical(settings, typed) ?? typed
     update((v) => {
@@ -382,6 +409,8 @@ export function LivePage() {
   const restOver = live.restUntil !== null && now >= live.restUntil
   const elapsed = Math.max(0, Math.round((now - live.startedAt) / 60000))
   const totalSets = live.exercises.reduce((n, e) => n + e.sets.length, 0)
+  const quick = recent.filter((name) => !live.exercises.some((e) => sameName(e.name, name))).slice(0, 8)
+  const weightStep = live.unit === 'kg' ? 2.5 : 5
 
   return (
     <div className={s.livePage}>
@@ -441,10 +470,21 @@ export function LivePage() {
             <option key={e.name} value={e.name} />
           ))}
         </datalist>
-        <button type="button" className={s.ghost} onClick={addExercise} disabled={!adding.trim()}>
+        <button type="button" className={s.ghost} onClick={() => addExercise()} disabled={!adding.trim()}>
           添加
         </button>
       </div>
+
+      {quick.length > 0 && (
+        <div className={s.quickAdd}>
+          <span className={s.muted}>最近练过</span>
+          {quick.map((name) => (
+            <button key={name} type="button" onClick={() => addExercise(name)}>
+              + {name}
+            </button>
+          ))}
+        </div>
+      )}
 
       {current && (
         <div className={s.card}>
@@ -473,19 +513,13 @@ export function LivePage() {
             </div>
           )}
 
-          <div className={s.liveInputs}>
-            <label className={s.field}>
-              <input className={`${s.num} ${s.numWide}`} inputMode="decimal" placeholder="重量" value={weight} onChange={(e) => setWeight(e.target.value)} />
-              {live.unit}
-            </label>
-            <span className={s.muted}>×</span>
-            <label className={s.field}>
-              <input className={s.num} inputMode="numeric" placeholder="次数" value={reps} onChange={(e) => setReps(e.target.value)} />个
-            </label>
-            <button type="button" className={s.primary} onClick={finishSet}>
-              完成第 {current.sets.length + 1} 组
-            </button>
+          <div className={s.steppers}>
+            <Stepper label="重量" unit={live.unit} value={weight} step={weightStep} decimal placeholder="自重" onChange={setWeight} />
+            <Stepper label="次数" unit="个" value={reps} step={1} placeholder="0" onChange={setReps} />
           </div>
+          <button type="button" className={`${s.primary} ${s.bigDone}`} onClick={finishSet}>
+            完成第 {current.sets.length + 1} 组
+          </button>
           <p className={s.hint}>重量空着就是自重。</p>
         </div>
       )}
@@ -505,8 +539,49 @@ export function LivePage() {
         <button type="button" className={s.primary} onClick={save} disabled={saving || totalSets === 0}>
           {saving ? '保存中…' : '结束并保存'}
         </button>
-        <button type="button" className={s.danger} onClick={discard} disabled={saving}>
-          放弃
+      </div>
+      <button type="button" className={s.quietDanger} onClick={discard} disabled={saving}>
+        放弃这次训练
+      </button>
+    </div>
+  )
+}
+
+// A number with big − and + buttons around it, easy to hit between sets.
+function Stepper({
+  label,
+  unit,
+  value,
+  step,
+  decimal = false,
+  placeholder,
+  onChange,
+}: {
+  label: string
+  unit: string
+  value: string
+  step: number
+  decimal?: boolean
+  placeholder: string
+  onChange: (v: string) => void
+}) {
+  const bump = (dir: 1 | -1) => {
+    const v = numOrNull(value) ?? 0
+    const next = Math.max(0, Math.round((v + dir * step) * 100) / 100)
+    onChange(next === 0 && decimal ? '' : String(next))
+  }
+  return (
+    <div className={s.stepper}>
+      <small>
+        {label} <span className={s.muted}>{unit}</span>
+      </small>
+      <div className={s.stepperRow}>
+        <button type="button" onClick={() => bump(-1)} aria-label={`${label}减 ${step}`}>
+          −
+        </button>
+        <input inputMode={decimal ? 'decimal' : 'numeric'} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />
+        <button type="button" onClick={() => bump(1)} aria-label={`${label}加 ${step}`}>
+          +
         </button>
       </div>
     </div>

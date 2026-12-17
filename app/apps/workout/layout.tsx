@@ -21,7 +21,7 @@ export const metadata: Metadata = {
 
 export default function WorkoutLayout({ children }: { children: ReactNode }) {
   return (
-    <AppFrame appId="workout">
+    <AppFrame appId="workout" hideBarWhenInstalled>
       <SettingsProvider>
         <WorkoutShell>{children}</WorkoutShell>
       </SettingsProvider>

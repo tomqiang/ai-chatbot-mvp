@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { RecordHit } from '../lib/records'
 import type { Draft, Entry, Settings } from '../lib/schema'
 import { api, draftBody, entryToDraft } from './client'
@@ -38,6 +38,18 @@ export function EntryItem({
   const [analysisBusy, setAnalysisBusy] = useState(false)
   const [analysisError, setAnalysisError] = useState<string | null>(null)
   const [showFacts, setShowFacts] = useState(false)
+  const [menu, setMenu] = useState(false)
+  const menuRef = useRef<HTMLDivElement>(null)
+
+  // the ⋯ menu closes on a tap anywhere else
+  useEffect(() => {
+    if (!menu) return
+    const close = (e: PointerEvent) => {
+      if (!menuRef.current?.contains(e.target as Node)) setMenu(false)
+    }
+    document.addEventListener('pointerdown', close)
+    return () => document.removeEventListener('pointerdown', close)
+  }, [menu])
 
   // An edited entry gets a fresh analysis.
   useEffect(() => {
@@ -125,21 +137,54 @@ export function EntryItem({
     <div className={s.card}>
       <div className={s.cardHead}>
         <SportChip sport={entry.sport} />
-        <span className={s.meta}>
+        <div className={s.meta}>
           {timeOf(entry)}
           {entry.source === 'image' ? ' · 图片' : ''}
-          <button
-            type="button"
-            className={s.edit}
-            onClick={() => {
-              setDate(entry.date)
-              setError(null)
-              setEditing(entryToDraft(entry))
-            }}
-          >
-            修改
-          </button>
-        </span>
+          <div className={s.menuWrap} ref={menuRef}>
+            <button type="button" className={s.moreBtn} aria-label="更多" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+              ⋯
+            </button>
+            {menu && (
+              <div className={s.menu} role="menu">
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(false)
+                    setDate(entry.date)
+                    setError(null)
+                    setEditing(entryToDraft(entry))
+                  }}
+                >
+                  修改
+                </button>
+                {entry.raw && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(false)
+                      setShowRaw(!showRaw)
+                    }}
+                  >
+                    {showRaw ? '收起原文' : '看原文'}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(false)
+                    if (analysis) setAnalysisOpen(true)
+                    else void analyze(false)
+                  }}
+                >
+                  AI 分析
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
       <EntryView entry={entry} settings={settings} />
       {entry.photo && (
@@ -150,16 +195,8 @@ export function EntryItem({
       )}
       {records && records.length > 0 && <RecordLine records={records} />}
       {entry.note && <p className={s.noteText}>{entry.note}</p>}
-      {entry.raw && (
-        <button type="button" className={s.rawToggle} onClick={() => setShowRaw(!showRaw)}>
-          {showRaw ? entry.raw : '看原文'}
-        </button>
-      )}
-      {!analysisOpen ? (
-        <button type="button" className={s.analysisBtn} onClick={() => (analysis ? setAnalysisOpen(true) : analyze(false))}>
-          AI 分析
-        </button>
-      ) : (
+      {entry.raw && showRaw && <p className={s.rawText}>{entry.raw}</p>}
+      {analysisOpen && (
         <div className={s.analysisBox}>
           <div className={s.summaryHead}>
             <span>AI 分析</span>

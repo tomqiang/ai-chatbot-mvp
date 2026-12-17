@@ -5,7 +5,7 @@
 .shell {
   --mint: #7ee0c8;
   --line: rgba(255, 255, 255, 0.1);
-  --muted: rgba(255, 255, 255, 0.52);
+  --muted: rgba(255, 255, 255, 0.62);
   --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
   --nav-h: 62px;
   position: relative;
@@ -62,7 +62,7 @@
   align-items: center;
   gap: 3px;
   font-size: 11px;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.55);
   text-decoration: none;
   -webkit-tap-highlight-color: transparent;
 }
@@ -86,6 +86,33 @@
 
 .unitsLink:hover {
   color: #fff;
+}
+
+/* phones: the gear sits on the page title's row instead of a row of its own */
+@media (max-width: 859px) {
+  .topRow {
+    position: absolute;
+    z-index: 5;
+    top: 12px;
+    right: 18px;
+    padding: 0;
+  }
+
+  .shell .pageHead {
+    margin-top: 14px;
+    padding-right: 48px;
+  }
+
+  .unitsLink {
+    width: 40px;
+    height: 40px;
+    justify-content: center;
+    padding: 0;
+  }
+
+  .unitsLink span {
+    display: none;
+  }
 }
 
 /* page heads */
@@ -112,8 +139,8 @@
 }
 
 .hint {
-  font-size: 12px;
-  color: rgba(255, 255, 255, 0.45);
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
   margin: 6px 0 0;
   line-height: 1.5;
 }
@@ -181,7 +208,7 @@
   padding: 22px 18px;
   border-radius: 18px;
   border: 1px dashed rgba(255, 255, 255, 0.14);
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.6;
 }
 
@@ -223,7 +250,8 @@
 .edit {
   border: 0;
   background: none;
-  padding: 4px 2px;
+  padding: 10px 8px;
+  margin: -8px -6px;
   font-size: 13px !important;
   color: var(--mint) !important;
 }
@@ -276,7 +304,9 @@
 .pillX {
   border: 0;
   background: none;
-  padding: 0 0 0 2px;
+  padding: 8px 8px 8px 6px;
+  margin: -8px -8px -8px -4px;
+  font-size: 16px !important;
   color: var(--muted) !important;
 }
 
@@ -286,16 +316,66 @@
   color: rgba(255, 255, 255, 0.7);
 }
 
-.rawToggle {
-  display: block;
-  margin-top: 8px;
-  padding: 0;
+.rawText {
+  margin: 8px 0 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+  white-space: pre-wrap;
+}
+
+/* the ⋯ menu on a saved card: 修改, 看原文, AI 分析 */
+.menuWrap {
+  position: relative;
+}
+
+.moreBtn {
+  width: 36px;
+  height: 32px;
+  margin: -6px -8px -6px 0;
   border: 0;
+  border-radius: 10px;
+  background: none;
+  font-size: 18px !important;
+  letter-spacing: 1px;
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+
+.moreBtn[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.menu {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  right: -6px;
+  min-width: 140px;
+  padding: 6px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(24, 26, 34, 0.98);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.8);
+}
+
+.menu button {
+  display: block;
+  width: 100%;
+  height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
   background: none;
   text-align: left;
-  font-size: 12px !important;
-  color: rgba(255, 255, 255, 0.4) !important;
-  white-space: pre-wrap;
+  font-size: 16px !important;
+  color: rgba(255, 255, 255, 0.9) !important;
+}
+
+.menu button:hover,
+.menu button:active {
+  background: rgba(255, 255, 255, 0.08);
 }
 
 /* pending drafts */
@@ -408,7 +488,7 @@
 
 .select {
   padding: 0 8px;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .select option {
@@ -502,7 +582,8 @@
 .linkBtn {
   border: 0;
   background: none;
-  padding: 4px 0;
+  padding: 10px 0;
+  margin: -6px 0;
   font-size: 13px !important;
   color: var(--mint) !important;
   text-decoration: none;
@@ -587,7 +668,7 @@
 
 .shotRow .num {
   width: 100%;
-  font-size: 15px;
+  font-size: 16px;
   height: 34px;
 }
 
@@ -613,7 +694,7 @@
   height: 42px;
   padding: 0 16px;
   border-radius: 12px;
-  font-size: 15px !important;
+  font-size: 16px !important;
   font-weight: 600;
 }
 
@@ -685,7 +766,7 @@
 }
 
 .input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.5);
 }
 
 .iconBtn,
@@ -764,7 +845,7 @@
 
 .dayTitle {
   margin: 0 2px 10px;
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
 }
 
@@ -807,13 +888,13 @@
 }
 
 .itemSelect {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
   max-width: 55%;
 }
 
 .itemTitle {
-  font-size: 17px;
+  font-size: 18px;
   font-weight: 600;
 }
 
@@ -930,7 +1011,7 @@
 }
 
 .hero b span {
-  font-size: 17px;
+  font-size: 18px;
   color: var(--muted);
 }
 
@@ -1052,7 +1133,7 @@
   justify-content: space-between;
   gap: 12px;
   padding: 8px 0;
-  font-size: 15px;
+  font-size: 16px;
 }
 
 .exList {
@@ -1523,7 +1604,7 @@
 }
 .muscleSets {
   color: #8ef0d6;
-  font-size: 15px;
+  font-size: 16px;
 }
 .muscleItem {
   display: flex;
@@ -1618,9 +1699,180 @@
   color: #b8e9dc;
 }
 
+/* log page: one line each for this week's muscles and last week's summary */
+.weekStrips {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.weekStrips:empty {
+  display: none;
+}
+
+.weekStrip {
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--glass);
+}
+
+.weekStripOpen {
+  padding-bottom: 12px;
+}
+
+.weekStripOpen .muscleMap {
+  margin: 0 14px;
+}
+
+.weekStripHead {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 4px 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 0;
+  background: none;
+  text-align: left;
+  font-size: 14px !important;
+}
+
+.weekStrips .summaryCard {
+  margin-bottom: 0;
+}
+
+.weekStripTitle {
+  font-weight: 600;
+  color: #fff;
+}
+
+.weekStripMeta {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.weekStripMore {
+  font-size: 13px;
+  color: var(--mint);
+}
+
+.weekStripLine {
+  grid-column: 1 / -1;
+  font-size: 13px;
+}
+
+.weekStripWarn {
+  color: #ffb27a;
+}
+
+.weekStripGood {
+  color: var(--mint);
+}
+
+/* 训练中: tap to add a recent exercise, big steppers, one wide done button */
+.quickAdd {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin: -4px 0 14px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  font-size: 13px;
+}
+
+.quickAdd > span {
+  flex-shrink: 0;
+}
+
+.quickAdd button {
+  flex-shrink: 0;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 999px;
+  border: 1px dashed rgba(126, 224, 200, 0.45);
+  background: rgba(126, 224, 200, 0.06);
+  font-size: 14px !important;
+  white-space: nowrap;
+}
+
+.steppers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.stepper small {
+  display: block;
+  margin: 0 0 6px 2px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.75);
+}
+
+.stepperRow {
+  display: flex;
+  align-items: stretch;
+  height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  overflow: hidden;
+}
+
+.stepperRow button {
+  width: 44px;
+  flex-shrink: 0;
+  border: 0;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 22px !important;
+  line-height: 1;
+}
+
+.stepperRow button:active {
+  background: rgba(126, 224, 200, 0.2);
+}
+
+.stepperRow input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+  font-size: 22px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+
+.stepperRow:focus-within {
+  border-color: var(--mint);
+}
+
+.bigDone {
+  display: block;
+  width: 100%;
+  height: 54px !important;
+  margin-top: 12px;
+  font-size: 18px !important;
+}
+
+.quietDanger {
+  display: block;
+  margin: 28px auto 0;
+  padding: 12px 16px;
+  border: 0;
+  background: none;
+  font-size: 14px !important;
+  color: rgba(252, 165, 165, 0.8) !important;
+}
+
 @media (max-width: 380px) {
   .tile b {
-    font-size: 17px;
+    font-size: 18px;
   }
   .num {
     width: 50px;
@@ -1777,7 +2029,7 @@
 
 .summaryText {
   margin: 8px 0 4px;
-  font-size: 15px;
+  font-size: 16px;
   line-height: 1.65;
 }
 
@@ -1845,14 +2097,14 @@
 
 .calendarRows span {
   width: 14px;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 11px;
   color: var(--muted);
 }
 
 .calendarMonth {
   width: 11px;
-  font-size: 9px;
+  font-size: 10px;
   line-height: 14px;
   white-space: nowrap;
   color: var(--muted);

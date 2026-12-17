@@ -151,7 +151,7 @@ export function ReviewPage() {
               <MonthGrid month={month} dayMap={review.dayMap} />
 
               <section className={s.reviewSection}>
-                <MuscleMap entries={monthEntries} settings={settings} weeks={weeks} title="这个月练到的肌肉" />
+                <MuscleMap entries={monthEntries} settings={settings} weeks={weeks} title="这个月练到的肌肉" period="这个月" />
               </section>
 
               {(records.length > 0 || reached.length > 0) && (

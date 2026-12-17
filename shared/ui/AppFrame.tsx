@@ -5,11 +5,22 @@ import { AppGlyph } from './AppGlyph'
 import styles from './AppFrame.module.css'
 
 // Wraps an app page in the dark glass look of the home page, with a top bar
-// that leads back to the app center.
-export function AppFrame({ appId, right, children }: { appId: AppId; right?: ReactNode; children: ReactNode }) {
+// that leads back to the app center. An app that can be added to the phone's
+// home screen on its own can drop that bar when opened from there.
+export function AppFrame({
+  appId,
+  right,
+  hideBarWhenInstalled = false,
+  children,
+}: {
+  appId: AppId
+  right?: ReactNode
+  hideBarWhenInstalled?: boolean
+  children: ReactNode
+}) {
   const app = getApp(appId)
   return (
-    <div className={styles.frame}>
+    <div className={`${styles.frame} ${hideBarWhenInstalled ? styles.installable : ''}`}>
       <div className={styles.glow} aria-hidden="true" />
       <header className={styles.bar}>
         <div className={styles.left}>

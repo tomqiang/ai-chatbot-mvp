@@ -100,3 +100,15 @@
 .right {
   flex-shrink: 0;
 }
+
+/* opened from its own home-screen icon: no way back to the app center is
+   needed, so the bar goes and only the notch space stays */
+@media (display-mode: standalone) {
+  .installable .bar {
+    display: none;
+  }
+
+  .installable .body {
+    padding-top: env(safe-area-inset-top);
+  }
+}

@@ -57,7 +57,7 @@ export function HistoryPage() {
     <div className={s.column}>
       <div className={s.pageHead}>
         <h1 className={s.h1}>历史</h1>
-        <p className={s.sub}>点“修改”可以改数字、换日期或删除</p>
+        <p className={s.sub}>点卡片右上角的 ⋯ 可以修改、换日期或删除</p>
       </div>
       <PracticeCalendar today={today} />
       {error && <p className={s.err}>没读出来：{error}</p>}

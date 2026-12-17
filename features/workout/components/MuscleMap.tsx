@@ -83,11 +83,13 @@ export function MuscleMap({
   settings,
   weeks = 1,
   title = '练到的肌肉',
+  period = '这周',
 }: {
   entries: Entry[]
   settings: Settings
   weeks?: number // how many weeks the entries cover; above 1, shade by the weekly average
   title?: string
+  period?: string // how the hints name the time span: 这周, 上周, 这个月
 }) {
   const week = useMemo(() => muscleWeek(entries, settings), [entries, settings])
   const top = useMemo(() => [...MUSCLE_IDS].sort((a, b) => week.sets[b] - week.sets[a])[0], [week])
@@ -129,7 +131,7 @@ export function MuscleMap({
             <b className={s.muscleSets}>{fmt(week.sets[selected])} 组</b>
           </div>
           {weeks > 1 && week.sets[selected] > 0 && <p className={s.muted}>平均每周 {fmt(Math.round((week.sets[selected] / weeks) * 10) / 10)} 组</p>}
-          {items.length === 0 && <p className={s.muted}>{weeks > 1 ? '这个月' : '这周'}没练到。</p>}
+          {items.length === 0 && <p className={s.muted}>{period}没练到。</p>}
           {items.map((it) => (
             <div key={`${it.label}-${it.role}`} className={s.muscleItem}>
               <span>{it.label}</span>
@@ -143,7 +145,7 @@ export function MuscleMap({
 
       {missed.length > 0 && (
         <div className={s.muscleMissed}>
-          {missedAreas.length > 0 && <p>{weeks > 1 ? '这个月' : '这周'}{missedAreas.join('、')}没练。</p>}
+          {missedAreas.length > 0 && <p>{period}{missedAreas.join('、')}没练。</p>}
           <div className={s.pills}>
             {missed.map((m) => (
               <button key={m.id} type="button" className={s.missedChip} onClick={() => setPicked(m.id)}>
