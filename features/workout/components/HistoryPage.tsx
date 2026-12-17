@@ -1,12 +1,13 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import { sportName } from '../lib/constants'
 import { addDays, localDay, relativeDayName } from '../lib/dates'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Entry } from '../lib/schema'
 import { PracticeCalendar } from './PracticeCalendar'
 import { api } from './client'
-import { EntryItem } from './EntryItem'
+import { SessionList } from './SessionList'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
@@ -71,13 +72,9 @@ export function HistoryPage() {
         <section key={day} className={s.daySection}>
           <h2 className={s.dayTitle}>
             {relativeDayName(day, today)}
-            <span className={s.muted}> · {list.length} 条</span>
+            <span className={s.muted}> · {[...new Set(list.map((e) => sportName(e.sport)))].join('、')}</span>
           </h2>
-          <div className={s.list}>
-            {list.map((entry) => (
-              <EntryItem key={entry.id} entry={entry} settings={settings} records={records[entry.id]} onSaved={replace} onDeleted={drop} />
-            ))}
-          </div>
+          <SessionList entries={list} settings={settings} records={records} onSaved={replace} onDeleted={drop} />
         </section>
       ))}
       {older && (

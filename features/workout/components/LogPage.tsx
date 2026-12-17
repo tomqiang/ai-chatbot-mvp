@@ -8,7 +8,7 @@ import type { RecordMap } from '../lib/records'
 import type { Draft, Entry } from '../lib/schema'
 import { ApiError, api, draftBody, shrinkForStorage, shrinkImage } from './client'
 import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
-import { EntryItem } from './EntryItem'
+import { SessionList } from './SessionList'
 import { readLiveSession } from './LivePage'
 import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
@@ -216,19 +216,18 @@ export function LogPage() {
             </p>
           </div>
         )}
-        {entries?.map((entry) => (
-          <EntryItem
-            key={entry.id}
-            entry={entry}
+        {entries && entries.length > 0 && (
+          <SessionList
+            entries={entries}
             settings={settings}
-            records={records[entry.id]}
+            records={records}
             onSaved={(saved, hits) => {
               setEntries((old) => (old ?? []).flatMap((x) => (x.id === saved.id ? (saved.date === today ? [saved] : []) : [x])))
               setRecords((old) => ({ ...old, [saved.id]: hits }))
             }}
             onDeleted={(id) => setEntries((old) => (old ?? []).filter((x) => x.id !== id))}
           />
-        ))}
+        )}
       </div>
 
       {pending && (

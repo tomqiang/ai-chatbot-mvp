@@ -14,16 +14,19 @@ function timeOf(entry: Entry): string {
 }
 
 // A saved entry: shown as a card, with 修改 turning it into the editor.
+// Bare: one row inside a session card, which shows the sport and time instead.
 export function EntryItem({
   entry,
   settings,
   records,
+  bare = false,
   onSaved,
   onDeleted,
 }: {
   entry: Entry
   settings: Settings
   records?: RecordHit[]
+  bare?: boolean
   onSaved: (e: Entry, records: RecordHit[]) => void
   onDeleted: (id: string) => void
 }) {
@@ -133,59 +136,67 @@ export function EntryItem({
     )
   }
 
-  return (
-    <div className={s.card}>
-      <div className={s.cardHead}>
-        <SportChip sport={entry.sport} />
-        <div className={s.meta}>
-          {timeOf(entry)}
-          {entry.source === 'image' ? ' · 图片' : ''}
-          <div className={s.menuWrap} ref={menuRef}>
-            <button type="button" className={s.moreBtn} aria-label="更多" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-              ⋯
+  const menuEl = (
+    <div className={s.menuWrap} ref={menuRef}>
+      <button type="button" className={s.moreBtn} aria-label="更多" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+        ⋯
+      </button>
+      {menu && (
+        <div className={s.menu} role="menu">
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(false)
+              setDate(entry.date)
+              setError(null)
+              setEditing(entryToDraft(entry))
+            }}
+          >
+            修改
+          </button>
+          {entry.raw && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => {
+                setMenu(false)
+                setShowRaw(!showRaw)
+              }}
+            >
+              {showRaw ? '收起原文' : '看原文'}
             </button>
-            {menu && (
-              <div className={s.menu} role="menu">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenu(false)
-                    setDate(entry.date)
-                    setError(null)
-                    setEditing(entryToDraft(entry))
-                  }}
-                >
-                  修改
-                </button>
-                {entry.raw && (
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenu(false)
-                      setShowRaw(!showRaw)
-                    }}
-                  >
-                    {showRaw ? '收起原文' : '看原文'}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenu(false)
-                    if (analysis) setAnalysisOpen(true)
-                    else void analyze(false)
-                  }}
-                >
-                  AI 分析
-                </button>
-              </div>
-            )}
+          )}
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => {
+              setMenu(false)
+              if (analysis) setAnalysisOpen(true)
+              else void analyze(false)
+            }}
+          >
+            AI 分析
+          </button>
+        </div>
+      )}
+    </div>
+  )
+
+  return (
+    <div className={bare ? s.sessionItem : s.card}>
+      {bare ? (
+        <div className={s.sessionItemMenu}>{menuEl}</div>
+      ) : (
+        <div className={s.cardHead}>
+          <SportChip sport={entry.sport} />
+          <div className={s.meta}>
+            {timeOf(entry)}
+            {entry.source === 'image' ? ' · 图片' : ''}
+            {menuEl}
           </div>
         </div>
-      </div>
+      )}
       <EntryView entry={entry} settings={settings} />
       {entry.photo && (
         <button type="button" className={`${s.photoBtn} ${bigPhoto ? s.photoBig : ''}`} onClick={() => setBigPhoto(!bigPhoto)} aria-label={bigPhoto ? '缩小照片' : '放大照片'}>
