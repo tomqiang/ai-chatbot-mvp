@@ -1,3 +1,4 @@
+import { ballsHit } from './sessions'
 import { getOpenAI } from '@/features/story/llm/client'
 import { ANGLE_NAMES } from './constants'
 import { bestLevel, findGym, problemLevel, type Level } from './climb'
@@ -73,22 +74,6 @@ function simpleLines(entries: Entry[]): string[] {
     }
   }
   return out
-}
-
-// Balls hit on the range, per day: a simple record's count stands for the
-// whole day, so the detailed shots of that day are not added on top.
-function ballsHit(entries: Entry[]): number {
-  const days = new Map<string, { session: number; shots: number }>()
-  for (const e of entries) {
-    if (e.sport !== 'golf') continue
-    const d = days.get(e.date) ?? { session: 0, shots: 0 }
-    if (e.golf.mode === 'session') d.session += e.golf.balls ?? 0
-    if (e.golf.mode === 'range') d.shots += e.golf.shots.length
-    days.set(e.date, d)
-  }
-  let total = 0
-  for (const d of days.values()) total += d.session > 0 ? d.session : d.shots
-  return total
 }
 
 function climbLine(entries: Entry[], settings: Settings): { tried: number; sent: number; top: string | null; byAngle: string[]; byColor: string[] } {

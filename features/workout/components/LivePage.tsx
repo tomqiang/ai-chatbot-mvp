@@ -116,7 +116,7 @@ interface Saved {
 }
 
 export function LivePage() {
-  const { settings } = useSettings()
+  const { settings, loaded: settingsLoaded } = useSettings()
   const [live, setLive] = useState<LiveSession | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [now, setNow] = useState(() => Date.now())
@@ -218,19 +218,20 @@ export function LivePage() {
   }, [live !== null]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const current = live ? live.exercises[live.current] ?? null : null
-  const plan = current ? plans[current.name.toLowerCase()] : undefined
+  const planKey = live && current ? JSON.stringify([live.date, live.unit, current.name.toLowerCase()]) : null
+  const plan = planKey ? plans[planKey] : undefined
 
   // load "last time" and the suggestion for the exercise on screen
   useEffect(() => {
-    if (!current) return
-    const key = current.name.toLowerCase()
+    if (!current || !live || !planKey) return
+    const key = planKey
     if (plans[key]) return
     setPlans((p) => ({ ...p, [key]: 'loading' }))
     api
-      .next(current.name, live?.date ?? localDay())
+      .next(current.name, live.date, live.unit)
       .then((res) => setPlans((p) => ({ ...p, [key]: res })))
       .catch(() => setPlans((p) => ({ ...p, [key]: 'error' })))
-  }, [current?.name]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [planKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // fill the inputs: the last set done now, else the suggestion, else last time's top set
   useEffect(() => {
@@ -287,9 +288,14 @@ export function LivePage() {
 
   const finishSet = () => {
     if (!live || !current) return
+    const w = numOrNull(weight)
+    if (weight.trim() && w === null) {
+      setError('请输入有效重量，或留空表示自重。')
+      return
+    }
     const r = numOrNull(reps)
-    if (r === null || r === 0) {
-      setError('先填这组做了几个。')
+    if (r === null || r === 0 || !Number.isInteger(r)) {
+      setError('次数请填正整数。')
       return
     }
     setError(null)
@@ -305,7 +311,7 @@ export function LivePage() {
     const t = Date.now()
     update((v) => ({
       ...v,
-      exercises: v.exercises.map((e, i) => (i === v.current ? { ...e, sets: [...e.sets, { weight: numOrNull(weight), reps: r, at: t }] } : e)),
+      exercises: v.exercises.map((e, i) => (i === v.current ? { ...e, sets: [...e.sets, { weight: w, reps: r, at: t }] } : e)),
       restUntil: t + v.restSec * 1000,
     }))
     setNow(t)
@@ -316,9 +322,16 @@ export function LivePage() {
   }
 
   const removeExercise = (ex: number) => {
+    const count = live?.exercises[ex]?.sets.length ?? 0
+    if (count && !window.confirm(`移除这个动作和已完成的 ${count} 组？`)) return
     update((v) => {
       const exercises = v.exercises.filter((_, i) => i !== ex)
-      return { ...v, exercises, current: Math.max(0, Math.min(v.current, exercises.length - 1)) }
+      return {
+        ...v,
+        exercises,
+        current: Math.max(0, Math.min(v.current, exercises.length - 1)),
+        restUntil: exercises.some((e) => e.sets.length > 0) ? v.restUntil : null,
+      }
     })
   }
 
@@ -360,10 +373,11 @@ export function LivePage() {
     if (!window.confirm('放弃这次训练？已经记的组不会保存。')) return
     writeLiveSession(null)
     setLive(null)
+    setPlans({})
     setError(null)
   }
 
-  if (!loaded) return <div className={s.skeleton} />
+  if (!loaded || !settingsLoaded) return <div className={s.skeleton} />
 
   if (!live) {
     return (

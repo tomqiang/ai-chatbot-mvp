@@ -15,7 +15,9 @@ export async function GET(request: Request) {
     const today = DateString.safeParse(url.searchParams.get('today'))
     if (!exercise || exercise.length > 60) return badRequest('缺少动作名。')
     if (!today.success) return badRequest('日期格式不对。')
+    // A resumed live session keeps the unit it started with.
+    const unit = url.searchParams.get('unit')
     const [entries, settings] = await Promise.all([listUpTo(user, today.data), getSettings(user)])
-    return NextResponse.json(nextPlan(entries, exercise, settings.weightUnit, today.data))
+    return NextResponse.json(nextPlan(entries, exercise, unit === 'kg' || unit === 'lb' ? unit : settings.weightUnit, today.data))
   })
 }

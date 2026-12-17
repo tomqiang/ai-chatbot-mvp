@@ -1,6 +1,6 @@
 'use client'
 
-import type { Sport } from '../lib/constants'
+import { ballsHit, groupSessions, type Session } from '../lib/sessions'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Entry, Settings } from '../lib/schema'
 import { EntryItem } from './EntryItem'
@@ -11,38 +11,6 @@ import s from './workout.module.css'
 // saved within a few hours of each other, shows as one card. A gym workout
 // saved one exercise at a time, or a bouldering day saved one route per photo,
 // reads as a single session.
-
-const GAP_MS = 3 * 60 * 60 * 1000
-
-interface Session {
-  key: string
-  sport: Sport
-  entries: Entry[] // oldest first, the order things were done
-}
-
-const at = (e: Entry) => {
-  const t = new Date(e.createdAt).getTime()
-  return Number.isNaN(t) ? 0 : t
-}
-
-export function groupSessions(entries: Entry[]): Session[] {
-  const sorted = [...entries].sort((a, b) => at(a) - at(b))
-  const open = new Map<Sport, Session>()
-  const out: Session[] = []
-  for (const e of sorted) {
-    const cur = open.get(e.sport)
-    const last = cur?.entries[cur.entries.length - 1]
-    if (cur && last && last.date === e.date && at(e) - at(last) <= GAP_MS) {
-      cur.entries.push(e)
-      continue
-    }
-    const next: Session = { key: e.id, sport: e.sport, entries: [e] }
-    open.set(e.sport, next)
-    out.push(next)
-  }
-  // newest session first, like the rest of the page
-  return out.sort((a, b) => at(b.entries[b.entries.length - 1]) - at(a.entries[a.entries.length - 1]))
-}
 
 function clock(e: Entry): string {
   const d = new Date(e.createdAt)
@@ -72,17 +40,15 @@ function summary(session: Session): string {
     }
     if (routes > 0) parts.push(`${routes} 条`, `完成 ${sent}`)
   } else {
-    let balls = 0
+    const balls = ballsHit(session.entries)
     const clubs = new Set<string>()
     let rounds = 0
     for (const e of session.entries) {
       if (e.sport !== 'golf') continue
       const g = e.golf
       if (g.mode === 'range') {
-        balls += g.shots.length
         clubs.add(g.club)
       } else if (g.mode === 'session') {
-        balls += g.balls ?? 0
         g.clubs.forEach((c) => clubs.add(c))
       } else {
         rounds += 1

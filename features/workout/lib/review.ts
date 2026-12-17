@@ -1,3 +1,4 @@
+import { ballsHit } from './sessions'
 import { bestLevel, findGym, problemLevel, type Level } from './climb'
 import { CLUBS, type Sport } from './constants'
 import type { Entry, Settings } from './schema'
@@ -119,17 +120,7 @@ export function monthReview(all: Entry[], settings: Settings, month: string): Mo
   const sportDays: Record<Sport, number> = { gym: 0, golf: 0, climb: 0 }
   for (const sports of Object.values(dayMap)) for (const sp of sports) sportDays[sp]++
 
-  // balls per day: a "100 球" session stands for the whole day; shots with
-  // numbers only add up when no total was given
-  const ballsByDay = new Map<string, { session: number; shots: number }>()
-  for (const e of cur) {
-    if (e.sport !== 'golf') continue
-    const b = ballsByDay.get(e.date) ?? { session: 0, shots: 0 }
-    if (e.golf.mode === 'session') b.session += e.golf.balls ?? 0
-    if (e.golf.mode === 'range') b.shots += e.golf.shots.length
-    ballsByDay.set(e.date, b)
-  }
-  const balls = [...ballsByDay.values()].reduce((n, b) => n + (b.session > 0 ? Math.max(b.session, b.shots) : b.shots), 0)
+  const balls = ballsHit(cur)
 
   const exercises = [...new Set(cur.flatMap((e) => (e.sport === 'gym' && !e.gym.session ? [e.gym.exercise] : [])))]
   const gym: GymLine[] = exercises

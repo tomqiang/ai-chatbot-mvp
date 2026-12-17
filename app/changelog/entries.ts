@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-17',
+    title: '训练输入和高尔夫球数修正',
+    kind: '修复',
+    items: [
+      '手机上重量和次数都能看见。训练中切换偏好单位，当前训练仍按开始时的单位给建议。移除已经记过组的动作前先确认。',
+      '同一次练习里，总球数和逐球数据取较大值，不再重复相加。记录卡、周小结和月度回顾按同样的规则统计。',
+    ],
+  },
+  {
     date: '2026-12-16',
     title: '同一次训练放进一张卡',
     kind: '改进',

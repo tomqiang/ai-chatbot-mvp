@@ -1,6 +1,6 @@
 'use client'
 
-import type { Draft, Entry, EntryBody, GoalInput, ParseResponse, SaveRequest, Settings } from '../lib/schema'
+import type { Draft, Entry, EntryBody, GoalInput, ParseResponse, SaveRequest, Settings, WeightUnit } from '../lib/schema'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Stats } from '../lib/stats'
 import type { CalendarDay } from '../lib/calendar'
@@ -60,8 +60,8 @@ export const api = {
     ),
   gymChart: (image: string) =>
     call<{ name: string | null; circuits: Settings['gyms'][number]['circuits'] }>('/api/workout/gym-chart', { method: 'POST', body: JSON.stringify({ image }) }),
-  next: (exercise: string, today: string) =>
-    call<NextPlan>(`/api/workout/next?${new URLSearchParams({ exercise, today })}`),
+  next: (exercise: string, today: string, unit?: WeightUnit) =>
+    call<NextPlan>(`/api/workout/next?${new URLSearchParams(unit ? { exercise, today, unit } : { exercise, today })}`),
   goals: (today: string) => call<{ goals: GoalProgress[]; hits: string[] }>(`/api/workout/goals?today=${today}`),
   addGoal: (goal: GoalInput, today: string) =>
     call<{ goals: GoalProgress[] }>('/api/workout/goals', { method: 'POST', body: JSON.stringify({ goal, today }) }),
