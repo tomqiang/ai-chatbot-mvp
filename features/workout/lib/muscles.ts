@@ -68,7 +68,8 @@ const SESSION_RULES: [RegExp, MuscleId[]][] = [
 ]
 const SESSION_SETS = 3
 
-// One bouldering session or one golf day, in sets.
+// One bouldering day or one golf day, in sets. Counted once per day, since a
+// day's climbing is often saved as one record per route (one per photo).
 const CLIMB_SETS: [MuscleId, number][] = [
   ['forearms', 4],
   ['lats', 4],
@@ -128,6 +129,7 @@ export function muscleWeek(entries: Entry[], settings: Settings): MuscleWeek {
   }
 
   const golfDays = new Set<string>()
+  const climbDays = new Set<string>()
   for (const e of entries) {
     if (e.sport === 'gym') {
       const g = e.gym
@@ -148,11 +150,12 @@ export function muscleWeek(entries: Entry[], settings: Settings): MuscleWeek {
       for (const id of m.primary) add(id, g.exercise, n, null, 'primary', 'gym')
       for (const id of m.secondary) if (!m.primary.includes(id)) add(id, g.exercise, n / 2, n, 'secondary', 'gym')
     } else if (e.sport === 'climb') {
-      for (const [id, n] of CLIMB_SETS) add(id, '抱石', n, null, 'estimate', 'climb')
+      climbDays.add(e.date)
     } else if (e.sport === 'golf') {
       golfDays.add(e.date)
     }
   }
+  for (let i = 0; i < climbDays.size; i++) for (const [id, n] of CLIMB_SETS) add(id, '抱石', n, null, 'estimate', 'climb')
   for (let i = 0; i < golfDays.size; i++) for (const [id, n] of GOLF_SETS) add(id, '高尔夫', n, null, 'estimate', 'golf')
 
   for (const id of MUSCLE_IDS) items[id].sort((a, b) => b.sets - a.sets)

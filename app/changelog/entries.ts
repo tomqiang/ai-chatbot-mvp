@@ -11,6 +11,14 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
+    title: '人体图里抱石算多了',
+    kind: '修复',
+    items: [
+      '抱石之前是每条记录算一次，传几张路线照片就会存成几条，前臂、背阔肌、二头、腹肌的组数跟着翻倍。现在改成一天算一次（前臂 4、背阔肌 4、上背 2、二头 2、腹肌 2，都是估算），和高尔夫一样。',
+    ],
+  },
+  {
+    date: '2026-12-16',
     title: '健身记录：这周的人体图，界面更好用',
     kind: '改进',
     items: [

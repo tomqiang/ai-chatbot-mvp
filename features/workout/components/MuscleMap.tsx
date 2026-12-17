@@ -141,7 +141,7 @@ export function MuscleMap({
           ))}
         </div>
       )}
-      <p className={s.hint}>点一块肌肉看是哪些动作。辅助肌算半组，抱石和高尔夫没有组数，按次估算。</p>
+      <p className={s.hint}>点一块肌肉看是哪些动作。辅助肌算半组，抱石和高尔夫没有组数，按天估算。</p>
 
       {missed.length > 0 && (
         <div className={s.muscleMissed}>
