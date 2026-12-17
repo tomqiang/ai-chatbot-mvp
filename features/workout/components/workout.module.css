@@ -1933,6 +1933,59 @@
   color: rgba(252, 165, 165, 0.8) !important;
 }
 
+/* The ⋯ menu as a list of big buttons in a sheet from the bottom */
+.actionList {
+  display: grid;
+  gap: 8px;
+}
+.actionList button {
+  min-height: 54px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 18px;
+  font-weight: 600;
+  color: #fff;
+}
+.actionList .actionCancel {
+  margin-top: 4px;
+  background: transparent;
+  border-color: transparent;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+/* Feel like an app on a phone: no double-tap zoom or grey flash on tap, no
+   text selected by a long press on buttons, and a small press-down. */
+.shell {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+.shell button,
+.shell a,
+.shell label,
+.shell summary,
+.shell [role='tab'] {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.shell button,
+.shell a {
+  transition: scale 0.12s ease, opacity 0.12s ease;
+}
+.shell button:not(:disabled):active,
+.shell a:active {
+  scale: 0.97;
+  opacity: 0.85;
+}
+@media (prefers-reduced-motion: reduce) {
+  .shell button:not(:disabled):active,
+  .shell a:active {
+    scale: none;
+  }
+}
+
 @media (max-width: 380px) {
   .tile b {
     font-size: 18px;

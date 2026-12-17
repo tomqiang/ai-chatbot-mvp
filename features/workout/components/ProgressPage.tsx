@@ -6,7 +6,7 @@ import { ANGLES, ANGLE_NAMES, SPORTS, sportColor, type Angle, type Sport } from 
 import { addDays, formatDay, localDay, parseDay } from '../lib/dates'
 import type { ClimbStats, GolfStats, GymStats, Stats } from '../lib/stats'
 import type { NextPlan } from '../lib/next'
-import { api } from './client'
+import { api, cached } from './client'
 import { Dispersion, LineChart } from './LineChart'
 import { NextBox } from './LivePage'
 import { SportDetails } from './SportDetails'
@@ -52,18 +52,23 @@ export function ProgressPage() {
   const [sport, setSport] = useState<Sport>('gym')
   const [range, setRange] = useState(91)
   const [items, setItems] = useState<Partial<Record<Sport, string | null>>>({})
-  const [stats, setStats] = useState<Stats | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
   const today = localDay()
   const item = items[sport] ?? null
+  const query = { sport, from: addDays(today, -(range - 1)), to: today, today, item }
+  const [stats, setStats] = useState<Stats | null>(() => cached.stats(query) ?? null)
+  const [loading, setLoading] = useState(() => !cached.stats(query))
+  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    const q = { sport, from: addDays(today, -(range - 1)), to: today, today, item }
+    // a view read before shows at once; the refresh happens quietly
+    const hit = cached.stats(q)
+    if (hit) setStats(hit)
+    setLoading(!hit)
     setError(null)
     api
-      .stats({ sport, from: addDays(today, -(range - 1)), to: today, today, item })
+      .stats(q)
       .then((res) => {
         if (!cancelled) setStats(res)
       })
@@ -206,10 +211,10 @@ function GymView({ stats }: { stats: GymStats }) {
 
 // What to try next time on this exercise, from the last sessions.
 function NextForItem({ item }: { item: string }) {
-  const [plan, setPlan] = useState<NextPlan | 'loading' | 'error'>('loading')
+  const [plan, setPlan] = useState<NextPlan | 'loading' | 'error'>(() => cached.next(item, localDay()) ?? 'loading')
   useEffect(() => {
     let cancelled = false
-    setPlan('loading')
+    setPlan(cached.next(item, localDay()) ?? 'loading')
     api
       .next(item, localDay())
       .then((res) => {

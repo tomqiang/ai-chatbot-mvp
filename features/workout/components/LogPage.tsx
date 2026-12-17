@@ -6,7 +6,7 @@ import { SPORTS, MAX_IMAGES, MAX_INPUT_CHARS, MAX_TOTAL_IMAGE_CHARS, type Sport 
 import { addDays, formatDay, localDay, relativeDayName } from '../lib/dates'
 import type { RecordMap } from '../lib/records'
 import type { Draft, Entry } from '../lib/schema'
-import { ApiError, api, draftBody, shrinkForStorage, shrinkImage } from './client'
+import { ApiError, api, cached, draftBody, shrinkForStorage, shrinkImage } from './client'
 import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
 import { SessionList } from './SessionList'
 import { Today } from './Today'
@@ -56,8 +56,8 @@ export function LogPage() {
   const { settings, owner } = useSettings()
   const [revision,bump] = useState(0)
   const [today, setToday] = useState(() => localDay())
-  const [entries, setEntries] = useState<Entry[] | null>(null)
-  const [records, setRecords] = useState<RecordMap>({})
+  const [entries, setEntries] = useState<Entry[] | null>(() => cached.list(today, today)?.entries ?? null)
+  const [records, setRecords] = useState<RecordMap>(() => cached.list(today, today)?.records ?? {})
   // a 训练中 session still open in this browser
   const [liveSets, setLiveSets] = useState<number | null>(null)
   const [goalHits, setGoalHits] = useState<string[]>([])

@@ -16,7 +16,34 @@ export class ApiError extends Error {
   }
 }
 
+// What each page last read, kept in memory while the app is open, so going
+// back to a tab shows it at once and refreshes it quietly. Only in this tab's
+// memory: nothing is written to the phone. Any change clears it.
+const memo = new Map<string, unknown>()
+// POSTs that only read or ask, and change no saved data
+const READ_ONLY_POST = /^\/api\/workout\/(parse|coach|gym-chart)\b/
+
+export function peek<T>(url: string): T | undefined {
+  return memo.get(url) as T | undefined
+}
+
+export async function get<T>(url: string): Promise<T> {
+  const value = await call<T>(url)
+  if (typeof window !== 'undefined') memo.set(url, value)
+  return value
+}
+
 export async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const writes = Boolean(init?.method && init.method !== 'GET' && !READ_ONLY_POST.test(url))
+  if (writes) memo.clear()
+  try {
+    return await send<T>(url, init)
+  } finally {
+    if (writes) memo.clear()
+  }
+}
+
+async function send<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } })
@@ -33,26 +60,44 @@ export async function call<T>(url: string, init?: RequestInit): Promise<T> {
   return data as T
 }
 
+export const urls = {
+  list: (from: string, to: string) => `/api/workout/entries?from=${from}&to=${to}`,
+  stats: (q: { sport: string; from: string; to: string; today: string; item?: string | null }) => {
+    const p = new URLSearchParams({ sport: q.sport, from: q.from, to: q.to, today: q.today })
+    if (q.item) p.set('item', q.item)
+    return `/api/workout/stats?${p}`
+  },
+  summary: (week: string) => `/api/workout/summary?week=${week}`,
+  next: (exercise: string, today: string, unit?: WeightUnit) =>
+    `/api/workout/next?${new URLSearchParams(unit ? { exercise, today, unit } : { exercise, today })}`,
+  goals: (today: string) => `/api/workout/goals?today=${today}`,
+}
+
+type ListResult = { entries: Entry[]; older: string | null; records: RecordMap }
+type SummaryResult = { week: string; text: string | null; entries: number; createdAt: string | null }
+
+// The last answer for a read, if this tab has one.
+export const cached = {
+  list: (from: string, to: string) => peek<ListResult>(urls.list(from, to)),
+  stats: (q: Parameters<typeof urls.stats>[0]) => peek<Stats>(urls.stats(q)),
+  summary: (week: string) => peek<SummaryResult>(urls.summary(week)),
+  next: (exercise: string, today: string) => peek<NextPlan>(urls.next(exercise, today)),
+  goals: (today: string) => peek<{ goals: GoalProgress[]; hits: string[] }>(urls.goals(today)),
+}
+
 export const api = {
   parse: (text: string, images: string[]) =>
     call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, images }) }),
-  list: (from: string, to: string) => call<{ entries: Entry[]; older: string | null; records: RecordMap }>(`/api/workout/entries?from=${from}&to=${to}`),
+  list: (from: string, to: string) => get<ListResult>(urls.list(from, to)),
   save: (body: SaveRequest) =>
     call<{ entries: Entry[]; records: RecordMap; photoError?: string | null; goalHits?: string[] }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),
   update: (id: string, date: string, entry: EntryBody) =>
     call<{ entry: Entry; records: RecordHit[] }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ date, entry }) }),
   remove: (id: string) => call<{ ok: true }>(`/api/workout/entries/${encodeURIComponent(id)}`, { method: 'DELETE' }),
-  stats: (q: { sport: string; from: string; to: string; today: string; item?: string | null }) => {
-    const p = new URLSearchParams({ sport: q.sport, from: q.from, to: q.to, today: q.today })
-    if (q.item) p.set('item', q.item)
-    return call<Stats>(`/api/workout/stats?${p}`)
-  },
+  stats: (q: Parameters<typeof urls.stats>[0]) => get<Stats>(urls.stats(q)),
   calendar: (from: string, to: string) => call<{ days: CalendarDay[] }>(`/api/workout/calendar?from=${from}&to=${to}`),
   summary: (week: string, refresh = false) =>
-    call<{ week: string; text: string | null; entries: number; createdAt: string | null }>(
-      `/api/workout/summary?week=${week}`,
-      refresh ? { method: 'POST' } : undefined
-    ),
+    refresh ? call<SummaryResult>(urls.summary(week), { method: 'POST' }) : get<SummaryResult>(urls.summary(week)),
   analysis: (id: string, refresh = false) =>
     call<{ text: string; facts: string; createdAt: string; cached: boolean }>(
       `/api/workout/analysis/${encodeURIComponent(id)}${refresh ? '?refresh=1' : ''}`,
@@ -60,9 +105,8 @@ export const api = {
     ),
   gymChart: (image: string) =>
     call<{ name: string | null; circuits: Settings['gyms'][number]['circuits'] }>('/api/workout/gym-chart', { method: 'POST', body: JSON.stringify({ image }) }),
-  next: (exercise: string, today: string, unit?: WeightUnit) =>
-    call<NextPlan>(`/api/workout/next?${new URLSearchParams(unit ? { exercise, today, unit } : { exercise, today })}`),
-  goals: (today: string) => call<{ goals: GoalProgress[]; hits: string[] }>(`/api/workout/goals?today=${today}`),
+  next: (exercise: string, today: string, unit?: WeightUnit) => get<NextPlan>(urls.next(exercise, today, unit)),
+  goals: (today: string) => get<{ goals: GoalProgress[]; hits: string[] }>(urls.goals(today)),
   addGoal: (goal: GoalInput, today: string) =>
     call<{ goals: GoalProgress[] }>('/api/workout/goals', { method: 'POST', body: JSON.stringify({ goal, today }) }),
   removeGoal: (id: string, today: string) =>

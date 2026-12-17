@@ -5,7 +5,7 @@ import { MUSCLES } from '../lib/constants'
 import { addDays, weekStart } from '../lib/dates'
 import { MUSCLE_AREAS, muscleWeek } from '../lib/muscles'
 import type { Entry } from '../lib/schema'
-import { api } from './client'
+import { api, cached } from './client'
 import { MuscleMap } from './MuscleMap'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
@@ -18,7 +18,7 @@ const NONE: Entry[] = []
 export function ThisWeekMuscles({ today, todayEntries }: { today: string; todayEntries: Entry[] | null }) {
   const { settings } = useSettings()
   const start = weekStart(today)
-  const [earlier, setEarlier] = useState<Entry[] | null>(null)
+  const [earlier, setEarlier] = useState<Entry[] | null>(() => (start === today ? [] : cached.list(start, addDays(today, -1))?.entries ?? null))
   const [open, setOpen] = useState(false)
 
   useEffect(() => {

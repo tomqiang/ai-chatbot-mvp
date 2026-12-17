@@ -8,7 +8,7 @@ import type { GoalProgress } from '../lib/goals'
 import type { RecordHit, RecordMap } from '../lib/records'
 import { monthEnd, monthReview, monthStart, shiftMonth } from '../lib/review'
 import type { Entry } from '../lib/schema'
-import { api } from './client'
+import { api, cached } from './client'
 import { Milestones } from './Milestones'
 import { MuscleMap } from './MuscleMap'
 import { useSettings } from './SettingsContext'
@@ -33,18 +33,26 @@ function diff(now: number | null, before: number | null, unit: string): { text: 
   return d > 0 ? { text: `比上月 +${d} ${unit}`, cls: s.up } : { text: `比上月 ${d} ${unit}`, cls: s.down }
 }
 
+// The month as this tab last read it, if it did.
+function readMonth(m: string) {
+  const hit = cached.list(monthStart(shiftMonth(m, -1)), monthEnd(m))
+  return hit ? { month: m, entries: hit.entries, records: hit.records } : null
+}
+
 export function ReviewPage() {
   const { settings } = useSettings()
   const thisMonth = localDay().slice(0, 7)
   const [month, setMonth] = useState(thisMonth)
-  const [data, setData] = useState<{ month: string; entries: Entry[]; records: RecordMap } | null>(null)
-  const [goals, setGoals] = useState<GoalProgress[]>([])
-  const [loading, setLoading] = useState(true)
+  const [data, setData] = useState<{ month: string; entries: Entry[]; records: RecordMap } | null>(() => readMonth(thisMonth))
+  const [goals, setGoals] = useState<GoalProgress[]>(() => cached.goals(localDay())?.goals ?? [])
+  const [loading, setLoading] = useState(() => !readMonth(thisMonth))
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    const hit = readMonth(month)
+    if (hit) setData(hit)
+    setLoading(!hit)
     setError(null)
     api
       .list(monthStart(shiftMonth(month, -1)), monthEnd(month))

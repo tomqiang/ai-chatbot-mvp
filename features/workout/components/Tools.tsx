@@ -2,21 +2,82 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { localDay } from '../lib/dates'
-import { call } from './client'
+import { call, get, peek } from './client'
 import s from './tools.module.css'
 
-export function Sheet({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+export function Sheet({
+  title,
+  close,
+  children,
+  plain = false,
+}: {
+  title: string
+  close: () => void
+  children: ReactNode
+  plain?: boolean
+}) {
   const ref = useRef<HTMLDialogElement>(null)
+  const drag = useRef<{ y: number; dy: number } | null>(null)
+  const leaving = useRef(false)
   useEffect(() => {
     const el = ref.current!
     el.showModal()
     return () => el.close()
   }, [])
+
+  // slide away, then close
+  const dismiss = () => {
+    const el = ref.current
+    if (!el || leaving.current) return
+    leaving.current = true
+    const phone = window.matchMedia('(max-width: 600px)').matches
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (still) return close()
+    el.style.transition = 'transform 0.2s ease-in, opacity 0.2s ease-in'
+    if (phone) el.style.transform = 'translateY(100%)'
+    else el.style.opacity = '0'
+    window.setTimeout(close, 190)
+  }
+
+  // A tap on the dimmed area around the sheet closes it, and so does pulling
+  // the top bar down, as on iOS.
   return (
-    <dialog ref={ref} aria-label={title} className={s.sheet} onCancel={close}>
-      <div className={s.bar}>
+    <dialog
+      ref={ref}
+      aria-label={title}
+      className={plain ? s.sheetPlain : s.sheet}
+      onCancel={(e) => {
+        e.preventDefault()
+        dismiss()
+      }}
+      onClick={(e) => {
+        if (e.target === ref.current) dismiss()
+      }}
+    >
+      <div
+        className={s.bar}
+        onTouchStart={(e) => {
+          drag.current = { y: e.touches[0].clientY, dy: 0 }
+          if (ref.current) ref.current.style.transition = 'none'
+        }}
+        onTouchMove={(e) => {
+          const d = drag.current
+          if (!d || !ref.current) return
+          d.dy = Math.max(0, e.touches[0].clientY - d.y)
+          ref.current.style.transform = `translateY(${d.dy}px)`
+        }}
+        onTouchEnd={() => {
+          const d = drag.current
+          drag.current = null
+          if (!d || !ref.current) return
+          if (d.dy > 90) return dismiss()
+          ref.current.style.transition = 'transform 0.18s ease-out'
+          ref.current.style.transform = ''
+        }}
+      >
+        <span className={s.grab} aria-hidden />
         <h2>{title}</h2>
-        <button type="button" aria-label="关闭" onClick={close}>
+        <button type="button" aria-label="关闭" onClick={dismiss}>
           ×
         </button>
       </div>
@@ -26,14 +87,17 @@ export function Sheet({ title, close, children }: { title: string; close: () => 
 }
 
 export function useView<T>(view: string, revision = 0) {
-  const [data, setData] = useState<T>()
+  const url = view ? '/api/workout/training?view=' + view + '&today=' + localDay() : ''
+  const [data, setData] = useState<T | undefined>(() => (url ? peek<T>(url) : undefined))
   const [error, setError] = useState('')
   const [attempt, retry] = useState(0)
   useEffect(() => {
-    if (!view) return
+    if (!url) return
     let stop = false
     setError('')
-    call<T>('/api/workout/training?view=' + view + '&today=' + localDay())
+    const hit = peek<T>(url)
+    if (hit !== undefined) setData(hit)
+    get<T>(url)
       .then((value) => {
         if (!stop) setData(value)
       })
@@ -43,7 +107,7 @@ export function useView<T>(view: string, revision = 0) {
     return () => {
       stop = true
     }
-  }, [view, attempt, revision])
+  }, [url, attempt, revision])
   const status = error ? (
     <button className={s.link} onClick={() => retry((v) => v + 1)}>
       {error} · 重试

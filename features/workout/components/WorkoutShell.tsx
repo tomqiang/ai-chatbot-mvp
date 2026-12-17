@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 import { SyncStatus } from './Offline'
 import { SettingsProvider, useSettings } from './SettingsContext'
 import { GearIcon, HistoryIcon, LogIcon, ProgressIcon, ReviewIcon, TimerIcon } from './icons'
@@ -46,6 +46,18 @@ function SettingsBadge() {
 }
 
 export function WorkoutShell({ children }: { children: ReactNode }) {
+  // No rubber-band bounce past the top or bottom while in this app.
+  useEffect(() => {
+    const root = document.documentElement
+    const body = document.body
+    const before = [root.style.overscrollBehaviorY, body.style.overscrollBehaviorY]
+    root.style.overscrollBehaviorY = 'none'
+    body.style.overscrollBehaviorY = 'none'
+    return () => {
+      root.style.overscrollBehaviorY = before[0]
+      body.style.overscrollBehaviorY = before[1]
+    }
+  }, [])
   return (
     <div className={s.shell}>
       <div className={s.topRow}>

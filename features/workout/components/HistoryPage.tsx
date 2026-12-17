@@ -6,7 +6,7 @@ import { addDays, localDay, relativeDayName } from '../lib/dates'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Entry } from '../lib/schema'
 import { PracticeCalendar } from './PracticeCalendar'
-import { api } from './client'
+import { api, cached } from './client'
 import { SessionList } from './SessionList'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
@@ -16,9 +16,11 @@ const WINDOW_DAYS = 30
 export function HistoryPage() {
   const { settings } = useSettings()
   const [today] = useState(() => localDay())
-  const [entries, setEntries] = useState<Entry[] | null>(null)
-  const [records, setRecords] = useState<RecordMap>({})
-  const [older, setOlder] = useState<string | null>(null)
+  // what this tab read last time, shown at once while it refreshes
+  const [first] = useState(() => cached.list(addDays(today, -(WINDOW_DAYS - 1)), today))
+  const [entries, setEntries] = useState<Entry[] | null>(first?.entries ?? null)
+  const [records, setRecords] = useState<RecordMap>(first?.records ?? {})
+  const [older, setOlder] = useState<string | null>(first?.older ?? null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

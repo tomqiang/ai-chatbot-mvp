@@ -5,7 +5,7 @@ import { CLUBS, GRADES } from '../lib/constants'
 import { formatDay, localDay } from '../lib/dates'
 import type { GoalProgress } from '../lib/goals'
 import type { GoalInput } from '../lib/schema'
-import { api } from './client'
+import { api, cached } from './client'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
@@ -23,8 +23,8 @@ const KINDS: { id: Kind; label: string }[] = [
 export function GoalsCard() {
   const { settings } = useSettings()
   const today = localDay()
-  const [goals, setGoals] = useState<GoalProgress[] | null>(null)
-  const [fresh, setFresh] = useState<string[]>([])
+  const [goals, setGoals] = useState<GoalProgress[] | null>(() => cached.goals(today)?.goals ?? null)
+  const [fresh, setFresh] = useState<string[]>(() => cached.goals(today)?.hits ?? [])
   const [error, setError] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [busy, setBusy] = useState(false)

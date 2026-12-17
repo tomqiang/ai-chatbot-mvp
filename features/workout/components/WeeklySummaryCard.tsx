@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react'
 import { addDays, formatDay, weekStart } from '../lib/dates'
 import type { Entry } from '../lib/schema'
-import { api } from './client'
+import { api, cached } from './client'
 import { MuscleMap } from './MuscleMap'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
@@ -15,11 +15,11 @@ import s from './workout.module.css'
 export function WeeklySummaryCard({ today }: { today: string }) {
   const week = addDays(weekStart(today), -7)
   const seenKey = `workout-summary-seen:${week}`
-  const [text, setText] = useState<string | null>(null)
+  const [text, setText] = useState<string | null>(() => cached.summary(week)?.text ?? null)
   const [hidden, setHidden] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [entries, setEntries] = useState<Entry[]>([])
+  const [entries, setEntries] = useState<Entry[]>(() => cached.list(week, addDays(week, 6))?.entries ?? [])
   const { settings } = useSettings()
 
   useEffect(() => {

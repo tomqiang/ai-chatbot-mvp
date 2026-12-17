@@ -6,6 +6,7 @@ import type { Draft, Entry, Settings } from '../lib/schema'
 import { api, draftBody, entryToDraft } from './client'
 import { DraftEditor, draftProblems } from './DraftEditor'
 import { EntryView, SportChip } from './EntryView'
+import { Sheet } from './Tools'
 import s from './workout.module.css'
 
 function timeOf(entry: Entry): string {
@@ -42,6 +43,8 @@ export function EntryItem({
   const [analysisError, setAnalysisError] = useState<string | null>(null)
   const [showFacts, setShowFacts] = useState(false)
   const [menu, setMenu] = useState(false)
+  // on a phone the ⋯ menu comes up from the bottom instead
+  const [menuSheet, setMenuSheet] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
 
   // the ⋯ menu closes on a tap anywhere else
@@ -74,9 +77,10 @@ export function EntryItem({
     }
   }
 
-  if (editing) {
-    const problems = draftProblems(editing)
-    return (
+  const problems = editing ? draftProblems(editing) : []
+  // Editing happens in a sheet over the page, so the list stays where it was.
+  const editorEl = editing && (
+    <Sheet plain title="修改记录" close={() => setEditing(null)}>
       <DraftEditor
         draft={editing}
         settings={settings}
@@ -133,51 +137,58 @@ export function EntryItem({
           </>
         }
       />
-    )
-  }
+    </Sheet>
+  )
+
+  const actions = [
+    {
+      label: '修改',
+      run: () => {
+        setDate(entry.date)
+        setError(null)
+        setEditing(entryToDraft(entry))
+      },
+    },
+    ...(entry.raw ? [{ label: showRaw ? '收起原文' : '看原文', run: () => setShowRaw(!showRaw) }] : []),
+    {
+      label: 'AI 分析',
+      run: () => {
+        if (analysis) setAnalysisOpen(true)
+        else void analyze(false)
+      },
+    },
+  ]
 
   const menuEl = (
     <div className={s.menuWrap} ref={menuRef}>
-      <button type="button" className={s.moreBtn} aria-label="更多" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+      <button
+        type="button"
+        className={s.moreBtn}
+        aria-label="更多"
+        aria-haspopup="menu"
+        aria-expanded={menu || menuSheet}
+        onClick={() => {
+          if (window.matchMedia('(max-width: 600px)').matches) setMenuSheet(true)
+          else setMenu(!menu)
+        }}
+      >
         ⋯
       </button>
       {menu && (
         <div className={s.menu} role="menu">
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setMenu(false)
-              setDate(entry.date)
-              setError(null)
-              setEditing(entryToDraft(entry))
-            }}
-          >
-            修改
-          </button>
-          {entry.raw && (
+          {actions.map((a) => (
             <button
+              key={a.label}
               type="button"
               role="menuitem"
               onClick={() => {
                 setMenu(false)
-                setShowRaw(!showRaw)
+                a.run()
               }}
             >
-              {showRaw ? '收起原文' : '看原文'}
+              {a.label}
             </button>
-          )}
-          <button
-            type="button"
-            role="menuitem"
-            onClick={() => {
-              setMenu(false)
-              if (analysis) setAnalysisOpen(true)
-              else void analyze(false)
-            }}
-          >
-            AI 分析
-          </button>
+          ))}
         </div>
       )}
     </div>
@@ -231,6 +242,28 @@ export function EntryItem({
           </div>
         </div>
       )}
+      {menuSheet && (
+        <Sheet plain title="这条记录" close={() => setMenuSheet(false)}>
+          <div className={s.actionList}>
+            {actions.map((a) => (
+              <button
+                key={a.label}
+                type="button"
+                onClick={() => {
+                  setMenuSheet(false)
+                  a.run()
+                }}
+              >
+                {a.label}
+              </button>
+            ))}
+            <button type="button" className={s.actionCancel} onClick={() => setMenuSheet(false)}>
+              取消
+            </button>
+          </div>
+        </Sheet>
+      )}
+      {editorEl}
     </div>
   )
 }
