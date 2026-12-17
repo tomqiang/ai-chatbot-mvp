@@ -9,6 +9,7 @@ import type { NextPlan } from '../lib/next'
 import { api } from './client'
 import { Dispersion, LineChart } from './LineChart'
 import { NextBox } from './LivePage'
+import { SportDetails } from './SportDetails'
 import { GoalsCard } from './GoalsCard'
 import s from './workout.module.css'
 
@@ -82,7 +83,10 @@ export function ProgressPage() {
   return (
     <div className={s.progressPage}>
       <div className={s.pageHead}>
-        <h1 className={s.h1}>进度</h1>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+          <h1 className={s.h1}>进度</h1>
+          <SportDetails key={sport} sport={sport} initial={current && current.sport!=='climb' ? current.item??'' : ''}/>
+        </div>
       </div>
       <GoalsCard />
       <div className={s.seg} role="tablist">

@@ -16,7 +16,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
+export async function call<T>(url: string, init?: RequestInit): Promise<T> {
   let res: Response
   try {
     res = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } })
@@ -67,7 +67,7 @@ export const api = {
     call<{ goals: GoalProgress[] }>('/api/workout/goals', { method: 'POST', body: JSON.stringify({ goal, today }) }),
   removeGoal: (id: string, today: string) =>
     call<{ goals: GoalProgress[] }>(`/api/workout/goals?${new URLSearchParams({ id, today })}`, { method: 'DELETE' }),
-  settings: () => call<Settings>('/api/workout/settings'),
+  settings: () => call<Settings & { owner: string }>('/api/workout/settings'),
   saveSettings: (s: Settings) => call<Settings>('/api/workout/settings', { method: 'PUT', body: JSON.stringify(s) }),
 }
 

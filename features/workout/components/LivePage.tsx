@@ -6,6 +6,9 @@ import { addDays, localDay } from '../lib/dates'
 import type { NextKind, NextPlan } from '../lib/next'
 import type { RecordHit } from '../lib/records'
 import type { EntryBody, Settings, WeightUnit } from '../lib/schema'
+import { QuickStart, RoutineLibrary, draftKey, repeatKey, type Plan } from './Routines'
+import { saveWorkout } from './Offline'
+import { convertWeight, round } from '../lib/units'
 import { api } from './client'
 import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
@@ -23,6 +26,7 @@ interface LiveSet {
 
 interface LiveExercise {
   name: string
+  targets?: Plan['moves'][number]['targets']
   sets: LiveSet[]
 }
 
@@ -36,12 +40,11 @@ export interface LiveSession {
   restUntil: number | null
 }
 
-const KEY = 'workout-live-v1'
 const REST_CHOICES = [60, 90, 120, 180]
 
-export function readLiveSession(): LiveSession | null {
+export function readLiveSession(owner: string): LiveSession | null {
   try {
-    const raw = window.localStorage.getItem(KEY)
+    const raw = window.localStorage.getItem(draftKey(owner))
     if (!raw) return null
     const v = JSON.parse(raw) as LiveSession
     return v && Array.isArray(v.exercises) ? v : null
@@ -50,10 +53,10 @@ export function readLiveSession(): LiveSession | null {
   }
 }
 
-function writeLiveSession(v: LiveSession | null) {
+function writeLiveSession(owner: string, v: LiveSession | null) {
   try {
-    if (v) window.localStorage.setItem(KEY, JSON.stringify(v))
-    else window.localStorage.removeItem(KEY)
+    if (v) window.localStorage.setItem(draftKey(owner), JSON.stringify(v))
+    else window.localStorage.removeItem(draftKey(owner))
   } catch {
     // private mode or full storage: the session still works until reload
   }
@@ -115,11 +118,35 @@ interface Saved {
   goals: string[]
 }
 
+function buildLive(settings: Settings, plan?: Plan): LiveSession {
+  const unit = settings.weightUnit
+  return {
+    startedAt: Date.now(),
+    date: localDay(),
+    unit,
+    current: 0,
+    restSec: plan?.rest ?? 90,
+    restUntil: null,
+    exercises: (plan?.moves ?? []).map((m) => ({
+      name: m.name,
+      sets: [],
+      targets: m.targets.map((t) => ({
+        reps: t.reps,
+        weight: t.weight == null ? null : round(convertWeight(t.weight, plan!.unit, unit)),
+      })),
+    })),
+  }
+}
+
 export function LivePage() {
-  const { settings, loaded: settingsLoaded } = useSettings()
+  const [template, setTemplate] = useState(false)
+  const [queued, setQueued] = useState(false)
+  const dirty = useRef(false)
+  const { settings, owner, reload, loaded: settingsLoaded } = useSettings()
   const [live, setLive] = useState<LiveSession | null>(null)
   const [loaded, setLoaded] = useState(false)
   const [now, setNow] = useState(() => Date.now())
+  const [picker, setPicker] = useState(false)
   const [adding, setAdding] = useState('')
   const [weight, setWeight] = useState('')
   const [reps, setReps] = useState('')
@@ -133,18 +160,45 @@ export function LivePage() {
   const alerted = useRef<number | null>(null)
 
   useEffect(() => {
-    setLive(readLiveSession())
+    if (!settingsLoaded) return
+    if (!owner) {
+      setLoaded(true)
+      return
+    }
+    let draft = readLiveSession(owner)
+    try {
+      if (owner && !draft && localStorage.getItem('workout-live-v1') && confirm('发现旧版的本机训练，确认属于当前账号并继续？')) {
+        const old = JSON.parse(localStorage.getItem('workout-live-v1')!)
+        if (Array.isArray(old.exercises)) {
+          localStorage.setItem(draftKey(owner), JSON.stringify(old))
+          localStorage.removeItem('workout-live-v1')
+          draft = old
+        }
+      }
+      const raw = sessionStorage.getItem(repeatKey(owner))
+      if (!draft && raw) {
+        draft = buildLive(settings, JSON.parse(raw))
+        localStorage.setItem(draftKey(owner), JSON.stringify(draft))
+      }
+      sessionStorage.removeItem(repeatKey(owner))
+    } catch {
+      setError('本机存储不可用，请在离开前保存。')
+    }
+    setLive(draft)
     setLoaded(true)
-  }, [])
+  }, [settingsLoaded, owner]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const update = useCallback((fn: (v: LiveSession) => LiveSession | null) => {
-    setLive((old) => {
-      if (!old) return old
-      const next = fn(old)
-      writeLiveSession(next)
-      return next
-    })
-  }, [])
+  const update = useCallback(
+    (fn: (v: LiveSession) => LiveSession | null) => {
+      setLive((old) => {
+        if (!old) return old
+        const next = fn(old)
+        writeLiveSession(owner, next)
+        return next
+      })
+    },
+    [owner]
+  )
 
   // tick while a rest is running or the session is open (for the elapsed time)
   useEffect(() => {
@@ -201,7 +255,9 @@ export function LivePage() {
       .then((res) => {
         if (cancelled) return
         const names: string[] = []
-        const sorted = [...res.entries].sort((a, b) => (a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date)))
+        const sorted = [...res.entries].sort((a, b) =>
+          a.date === b.date ? b.createdAt.localeCompare(a.createdAt) : b.date.localeCompare(a.date)
+        )
         for (const e of sorted) {
           if (e.sport !== 'gym') continue
           const name = canonical(settings, e.gym.exercise) ?? e.gym.exercise
@@ -217,7 +273,7 @@ export function LivePage() {
     }
   }, [live !== null]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const current = live ? live.exercises[live.current] ?? null : null
+  const current = live ? (live.exercises[live.current] ?? null) : null
   const planKey = live && current ? JSON.stringify([live.date, live.unit, current.name.toLowerCase()]) : null
   const plan = planKey ? plans[planKey] : undefined
 
@@ -233,10 +289,14 @@ export function LivePage() {
       .catch(() => setPlans((p) => ({ ...p, [key]: 'error' })))
   }, [planKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => {
+    dirty.current = false
+  }, [current?.name, current?.sets.length])
   // fill the inputs: the last set done now, else the suggestion, else last time's top set
   useEffect(() => {
     if (!current) return
-    const lastSet = current.sets[current.sets.length - 1]
+    if (dirty.current) return
+    const lastSet = current.targets?.[current.sets.length] ?? current.sets[current.sets.length - 1]
     if (lastSet) {
       setWeight(lastSet.weight === null ? '' : String(lastSet.weight))
       setReps(lastSet.reps === null ? '' : String(lastSet.reps))
@@ -248,8 +308,8 @@ export function LivePage() {
         (best, x) => (best === null || (x.weight ?? 0) > (best.weight ?? 0) ? x : best),
         null
       )
-      const w = sug ? sug.weight : top?.weight ?? null
-      const r = sug ? sug.reps : top?.reps ?? null
+      const w = sug ? sug.weight : (top?.weight ?? null)
+      const r = sug ? sug.reps : (top?.reps ?? null)
       setWeight(w === null ? '' : String(w))
       setReps(r === null ? '' : String(r))
     } else {
@@ -258,17 +318,15 @@ export function LivePage() {
     }
   }, [current?.name, current?.sets.length, typeof plan === 'object' ? plan : null]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const start = () => {
-    const v: LiveSession = {
-      startedAt: Date.now(),
-      date: localDay(),
-      unit: settings.weightUnit,
-      exercises: [],
-      current: 0,
-      restSec: 90,
-      restUntil: null,
+  const start = (plan?: Plan) => {
+    if (plan && (plan.moves.length > 20 || plan.moves.some(m => m.targets.length > 50))) {
+      setError('这次训练太长，单次最多 20 个动作，每个动作 50 组。请分次训练。')
+      return
     }
-    writeLiveSession(v)
+    const v = buildLive(settings, plan)
+    setPicker(false)
+    setQueued(false)
+    writeLiveSession(owner, v)
     setLive(v)
     setSaved(null)
     setError(null)
@@ -277,6 +335,10 @@ export function LivePage() {
   const addExercise = (picked?: string) => {
     const typed = (picked ?? adding).trim()
     if (!typed) return
+    if (typed.length > 60 || (live && live.exercises.length >= 20)) {
+      setError('每次最多 20 个动作，名称最多 60 字。')
+      return
+    }
     const name = canonical(settings, typed) ?? typed
     update((v) => {
       const at = v.exercises.findIndex((e) => sameName(e.name, name))
@@ -284,10 +346,15 @@ export function LivePage() {
       return { ...v, exercises: [...v.exercises, { name, sets: [] }], current: v.exercises.length }
     })
     setAdding('')
+    setPicker(false)
   }
 
   const finishSet = () => {
     if (!live || !current) return
+    if (current.sets.length >= 50) {
+      setError('一个动作最多 50 组。')
+      return
+    }
     const w = numOrNull(weight)
     if (weight.trim() && w === null) {
       setError('请输入有效重量，或留空表示自重。')
@@ -318,7 +385,10 @@ export function LivePage() {
   }
 
   const removeSet = (ex: number, idx: number) => {
-    update((v) => ({ ...v, exercises: v.exercises.map((e, i) => (i === ex ? { ...e, sets: e.sets.filter((_, j) => j !== idx) } : e)) }))
+    update((v) => ({
+      ...v,
+      exercises: v.exercises.map((e, i) => (i === ex ? { ...e, sets: e.sets.filter((_, j) => j !== idx) } : e)),
+    }))
   }
 
   const removeExercise = (ex: number) => {
@@ -335,7 +405,8 @@ export function LivePage() {
     })
   }
 
-  const shiftRest = (sec: number) => update((v) => (v.restUntil ? { ...v, restUntil: Math.max(Date.now(), v.restUntil + sec * 1000) } : v))
+  const shiftRest = (sec: number) =>
+    update((v) => (v.restUntil ? { ...v, restUntil: Math.max(Date.now(), v.restUntil + sec * 1000) } : v))
 
   const save = async () => {
     if (!live || saving) return
@@ -356,12 +427,15 @@ export function LivePage() {
         minutes: i === 0 ? minutes : null,
       }))
       const newExercises = done.filter((e) => canonical(settings, e.name) === null).map((e) => e.name)
-      const raw = ('训练中模式：' + done.map((e) => `${e.name} ${e.sets.map((x) => setText(x, live.unit)).join('，')}`).join('；')).slice(0, 4000)
-      const res = await api.save({ date: live.date, raw, source: 'manual', entries, newExercises, aliases: [], photos: [] })
-      writeLiveSession(null)
+      const raw = (
+        '训练中模式：' + done.map((e) => `${e.name} ${e.sets.map((x) => setText(x, live.unit)).join('，')}`).join('；')
+      ).slice(0, 4000)
+      const res = await saveWorkout({ date: live.date, raw, source: 'manual', entries, newExercises, aliases: [], photos: [] }, owner)
+      setQueued(!res)
+      writeLiveSession(owner, null)
       setLive(null)
       setPlans({})
-      setSaved({ count: res.entries.length, records: Object.values(res.records ?? {}).flat(), goals: res.goalHits ?? [] })
+      if (res) setSaved({ count: res.entries.length, records: Object.values(res.records ?? {}).flat(), goals: res.goalHits ?? [] })
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -371,7 +445,7 @@ export function LivePage() {
 
   const discard = () => {
     if (!window.confirm('放弃这次训练？已经记的组不会保存。')) return
-    writeLiveSession(null)
+    writeLiveSession(owner, null)
     setLive(null)
     setPlans({})
     setError(null)
@@ -379,6 +453,15 @@ export function LivePage() {
 
   if (!loaded || !settingsLoaded) return <div className={s.skeleton} />
 
+  if (!owner)
+    return (
+      <div className={s.empty}>
+        <p>未能读取账号，请联网后重试。</p>
+        <button className={s.ghost} onClick={() => void reload()}>
+          重试
+        </button>
+      </div>
+    )
   if (!live) {
     return (
       <div className={s.livePage}>
@@ -407,14 +490,10 @@ export function LivePage() {
             </Link>
           </div>
         )}
-        <div className={s.card}>
-          <p className={s.muted}>每做完一组点一下“完成一组”，休息倒计时会自动开始，到时间手机会震动并响一声（锁屏时要回到这页才会提醒）。练完点“结束并保存”，一次存成今天的记录。</p>
-          <div className={s.actions} style={{ marginTop: 12 }}>
-            <button type="button" className={s.primary} onClick={start}>
-              开始训练
-            </button>
-          </div>
-        </div>
+        {queued && <p className={s.hint}>已暂存本机，联网后自动同步。</p>}
+        {error && <p className={s.err}>{error}</p>}
+        <QuickStart start={start} />
+        <p className={s.hint}>每组后自动计时。锁屏时回到本页查看提醒。</p>
       </div>
     )
   }
@@ -435,128 +514,207 @@ export function LivePage() {
         </p>
       </div>
 
-      {(resting || restOver) && (
-        <div className={`${s.restCard} ${restOver ? s.restOver : ''}`}>
-          <div>
-            <small>{restOver ? '休息好了，开始下一组' : '组间休息'}</small>
-            <b>{restOver ? '0:00' : clock(live.restUntil! - now)}</b>
-          </div>
-          <div className={s.restBtns}>
-            {resting && (
-              <>
-                <button type="button" onClick={() => shiftRest(-15)}>
-                  −15 秒
-                </button>
-                <button type="button" onClick={() => shiftRest(15)}>
-                  +15 秒
-                </button>
-              </>
-            )}
-            <button type="button" onClick={() => update((v) => ({ ...v, restUntil: null }))}>
-              {resting ? '跳过' : '关掉'}
-            </button>
-          </div>
-        </div>
-      )}
-
-      <div className={s.exTabs}>
-        {live.exercises.map((e, i) => (
-          <button key={e.name} type="button" className={i === live.current ? s.exTabOn : ''} onClick={() => update((v) => ({ ...v, current: i }))}>
-            {e.name}
-            {e.sets.length > 0 && <span> {e.sets.length}</span>}
-          </button>
-        ))}
-      </div>
-
-      <div className={s.row} style={{ margin: '10px 0 14px' }}>
-        <input
-          className={s.text}
-          list="live-exercises"
-          placeholder={live.exercises.length ? '加一个动作' : '先选一个动作，比如 卧推'}
-          value={adding}
-          onChange={(e) => setAdding(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') addExercise()
-          }}
-        />
-        <datalist id="live-exercises">
-          {settings.exercises.map((e) => (
-            <option key={e.name} value={e.name} />
-          ))}
-        </datalist>
-        <button type="button" className={s.ghost} onClick={() => addExercise()} disabled={!adding.trim()}>
-          添加
-        </button>
-      </div>
-
-      {quick.length > 0 && (
-        <div className={s.quickAdd}>
-          <span className={s.muted}>最近练过</span>
-          {quick.map((name) => (
-            <button key={name} type="button" onClick={() => addExercise(name)}>
-              + {name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {current && (
-        <div className={s.card}>
-          <div className={s.cardHead}>
-            <p className={s.cardTitle} style={{ margin: 0 }}>
-              {current.name}
-            </p>
-            <button type="button" className={s.edit} onClick={() => removeExercise(live.current)}>
-              移除
-            </button>
-          </div>
-
-          <NextBox plan={plan} />
-
-          {current.sets.length > 0 && (
-            <div className={s.sets}>
-              {current.sets.map((x, i) => (
-                <div key={x.at} className={s.setRow}>
-                  <span className={s.setNo}>第 {i + 1} 组</span>
-                  <span>{setText(x, live.unit)}</span>
-                  <button type="button" className={s.pillX} aria-label={`删掉第 ${i + 1} 组`} onClick={() => removeSet(live.current, i)}>
-                    ×
-                  </button>
-                </div>
-              ))}
+      <fieldset disabled={saving} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
+        {(resting || restOver) && (
+          <div className={`${s.restCard} ${restOver ? s.restOver : ''}`}>
+            <div>
+              <small>{restOver ? '休息好了，开始下一组' : '组间休息'}</small>
+              <b>{restOver ? '0:00' : clock(live.restUntil! - now)}</b>
             </div>
-          )}
-
-          <div className={s.steppers}>
-            <Stepper label="重量" unit={live.unit} value={weight} step={weightStep} decimal placeholder="自重" onChange={setWeight} />
-            <Stepper label="次数" unit="个" value={reps} step={1} placeholder="0" onChange={setReps} />
+            <div className={s.restBtns}>
+              {resting && (
+                <>
+                  <button type="button" onClick={() => shiftRest(-15)}>
+                    −15 秒
+                  </button>
+                  <button type="button" onClick={() => shiftRest(15)}>
+                    +15 秒
+                  </button>
+                </>
+              )}
+              <button type="button" onClick={() => update((v) => ({ ...v, restUntil: null }))}>
+                {resting ? '跳过' : '关掉'}
+              </button>
+            </div>
           </div>
-          <button type="button" className={`${s.primary} ${s.bigDone}`} onClick={finishSet}>
-            完成第 {current.sets.length + 1} 组
-          </button>
-          <p className={s.hint}>重量空着就是自重。</p>
+        )}
+
+        <div className={s.exTabs}>
+          {live.exercises.map((e, i) => (
+            <button
+              key={e.name}
+              type="button"
+              className={i === live.current ? s.exTabOn : ''}
+              onClick={() => update((v) => ({ ...v, current: i }))}
+            >
+              {e.name}
+              {e.sets.length > 0 && <span> {e.sets.length}</span>}
+            </button>
+          ))}
+          {current && (
+            <button type="button" onClick={() => setPicker(!picker)} aria-expanded={picker}>
+              {picker ? '收起' : '＋ 动作'}
+            </button>
+          )}
         </div>
-      )}
 
-      <div className={s.restPick}>
-        <span className={s.muted}>每组休息</span>
-        {REST_CHOICES.map((sec) => (
-          <button key={sec} type="button" className={live.restSec === sec ? s.restPickOn : ''} onClick={() => update((v) => ({ ...v, restSec: sec }))}>
-            {sec < 120 ? `${sec} 秒` : `${sec / 60} 分`}
+        {(!current || picker) && (
+          <>
+            <div className={s.row} style={{ margin: '10px 0 14px' }}>
+              <input
+                className={s.text}
+                list="live-exercises"
+                placeholder={live.exercises.length ? '加一个动作' : '先选一个动作，比如 卧推'}
+                value={adding}
+                onChange={(e) => setAdding(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') addExercise()
+                }}
+              />
+              <datalist id="live-exercises">
+                {settings.exercises.map((e) => (
+                  <option key={e.name} value={e.name} />
+                ))}
+              </datalist>
+              <button type="button" className={s.ghost} onClick={() => addExercise()} disabled={!adding.trim()}>
+                添加
+              </button>
+            </div>
+
+            {quick.length > 0 && (
+              <div className={s.quickAdd}>
+                <span className={s.muted}>最近练过</span>
+                {quick.map((name) => (
+                  <button key={name} type="button" onClick={() => addExercise(name)}>
+                    + {name}
+                  </button>
+                ))}
+              </div>
+            )}
+          </>
+        )}
+        {current && (
+          <div className={s.card} style={{ marginTop: 12 }}>
+            <div className={s.cardHead}>
+              <p className={s.cardTitle} style={{ margin: 0 }}>
+                {current.name}
+              </p>
+              <button type="button" className={s.edit} onClick={() => removeExercise(live.current)}>
+                移除
+              </button>
+            </div>
+
+            {current.targets ? (
+              <p className={s.hint}>
+                目标 {current.targets.length} 组 · 已完成 {current.sets.length} 组
+              </p>
+            ) : (
+              <NextBox plan={plan} />
+            )}
+
+            {current.sets.length > 0 && (
+              <details key={current.name} className={s.pastSets}>
+                <summary>
+                  上一组 · {setText(current.sets.at(-1)!, live.unit)}　查看 {current.sets.length} 组
+                </summary>
+                <div className={s.sets}>
+                  {current.sets.map((x, i) => (
+                    <div key={x.at} className={s.setRow}>
+                      <span className={s.setNo}>第 {i + 1} 组</span>
+                      <span>{setText(x, live.unit)}</span>
+                      <button
+                        type="button"
+                        className={s.pillX}
+                        aria-label={`删掉第 ${i + 1} 组`}
+                        onClick={() => removeSet(live.current, i)}
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              </details>
+            )}
+
+            <div className={s.steppers}>
+              <Stepper
+                label="重量"
+                unit={live.unit}
+                value={weight}
+                step={weightStep}
+                decimal
+                placeholder="自重"
+                onChange={(v) => {
+                  dirty.current = true
+                  setWeight(v)
+                }}
+              />
+              <Stepper
+                label="次数"
+                unit="个"
+                value={reps}
+                step={1}
+                placeholder="0"
+                onChange={(v) => {
+                  dirty.current = true
+                  setReps(v)
+                }}
+              />
+            </div>
+            <button type="button" className={`${s.primary} ${s.bigDone}`} onClick={finishSet}>
+              完成第 {current.sets.length + 1} 组
+            </button>
+            <p className={s.hint}>重量空着就是自重。</p>
+          </div>
+        )}
+      </fieldset>
+      <details className={s.pastSets}>
+        <summary>休息 {live.restSec} 秒 · 训练选项</summary>
+        {live.exercises.length > 0 && (
+          <button className={s.linkBtn} disabled={saving} onClick={() => setTemplate(true)}>
+            存为模板
           </button>
-        ))}
-      </div>
+        )}
+        {template && (
+          <RoutineLibrary
+            close={() => setTemplate(false)}
+            seed={{
+              unit: live.unit,
+              rest: live.restSec,
+              moves: live.exercises.map((e) => ({
+                name: e.name,
+                targets: e.sets.length
+                  ? e.sets.map(({ weight, reps }) => ({ weight, reps }))
+                  : (e.targets ?? [{ weight: null, reps: 8 }]),
+              })),
+            }}
+          />
+        )}
+        <div className={s.restPick}>
+          <span className={s.muted}>每组休息</span>
+          {REST_CHOICES.map((sec) => (
+            <button
+              key={sec}
+              type="button"
+              className={live.restSec === sec ? s.restPickOn : ''}
+              onClick={() => update((v) => ({ ...v, restSec: sec }))}
+            >
+              {sec < 120 ? `${sec} 秒` : `${sec / 60} 分`}
+            </button>
+          ))}
+        </div>
 
+        <button type="button" className={s.quietDanger} onClick={discard} disabled={saving}>
+          放弃这次训练
+        </button>
+      </details>
       {error && <p className={s.err}>{error}</p>}
 
       <div className={s.actions} style={{ marginTop: 16 }}>
-        <button type="button" className={s.primary} onClick={save} disabled={saving || totalSets === 0}>
+        <button type="button" className={totalSets ? s.ghost : s.primary} onClick={save} disabled={saving || totalSets === 0}>
           {saving ? '保存中…' : '结束并保存'}
         </button>
       </div>
-      <button type="button" className={s.quietDanger} onClick={discard} disabled={saving}>
-        放弃这次训练
-      </button>
     </div>
   )
 }
@@ -593,7 +751,13 @@ function Stepper({
         <button type="button" onClick={() => bump(-1)} aria-label={`${label}减 ${step}`}>
           −
         </button>
-        <input inputMode={decimal ? 'decimal' : 'numeric'} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} />
+        <input
+          inputMode={decimal ? 'decimal' : 'numeric'}
+          placeholder={placeholder}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          aria-label={label}
+        />
         <button type="button" onClick={() => bump(1)} aria-label={`${label}加 ${step}`}>
           +
         </button>

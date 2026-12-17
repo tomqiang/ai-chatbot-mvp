@@ -3,6 +3,7 @@
 import { ballsHit, groupSessions, type Session } from '../lib/sessions'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Entry, Settings } from '../lib/schema'
+import { Repeat } from './Routines'
 import { EntryItem } from './EntryItem'
 import { SportChip, formatMinutes } from './EntryView'
 import s from './workout.module.css'
@@ -70,9 +71,11 @@ export function SessionList({
   records,
   onSaved,
   onDeleted,
+  repeat=false,
 }: {
   entries: Entry[]
   settings: Settings
+  repeat?: boolean
   records: RecordMap
   onSaved: (e: Entry, hits: RecordHit[]) => void
   onDeleted: (id: string) => void
@@ -80,7 +83,7 @@ export function SessionList({
   return (
     <div className={s.list}>
       {groupSessions(entries).map((session) => {
-        if (session.entries.length === 1) {
+        if (session.entries.length === 1 && (!repeat || !session.entries.some(e=>e.sport==='gym' && !e.gym.session))) {
           const e = session.entries[0]
           return <EntryItem key={e.id} entry={e} settings={settings} records={records[e.id]} onSaved={onSaved} onDeleted={onDeleted} />
         }
@@ -92,6 +95,7 @@ export function SessionList({
           <section key={session.key} className={`${s.card} ${s.sessionCard}`}>
             <div className={s.cardHead}>
               <SportChip sport={session.sport} />
+              {repeat && session.sport === 'gym' && <Repeat entries={session.entries}/>}
               <span className={s.meta}>{from === to ? from : `${from}–${to}`}</span>
             </div>
             <div className={s.sessionSummary}>{summary(session)}</div>

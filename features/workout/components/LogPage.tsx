@@ -9,6 +9,8 @@ import type { Draft, Entry } from '../lib/schema'
 import { ApiError, api, draftBody, shrinkForStorage, shrinkImage } from './client'
 import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
 import { SessionList } from './SessionList'
+import { Today } from './Today'
+import { saveWorkout } from './Offline'
 import { readLiveSession } from './LivePage'
 import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
@@ -51,7 +53,8 @@ function countKept(pending: Pending): number {
 }
 
 export function LogPage() {
-  const { settings } = useSettings()
+  const { settings, owner } = useSettings()
+  const [revision,bump] = useState(0)
   const [today, setToday] = useState(() => localDay())
   const [entries, setEntries] = useState<Entry[] | null>(null)
   const [records, setRecords] = useState<RecordMap>({})
@@ -59,9 +62,9 @@ export function LogPage() {
   const [liveSets, setLiveSets] = useState<number | null>(null)
   const [goalHits, setGoalHits] = useState<string[]>([])
   useEffect(() => {
-    const live = readLiveSession()
+    const live = readLiveSession(owner)
     setLiveSets(live ? live.exercises.reduce((n, e) => n + e.sets.length, 0) : null)
-  }, [])
+  }, [owner])
   const [loadError, setLoadError] = useState<string | null>(null)
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
@@ -90,6 +93,9 @@ export function LogPage() {
 
   useEffect(() => {
     void load()
+    const refresh = ()=>{ void load();bump(v=>v+1) }
+    window.addEventListener('workout-synced',refresh)
+    return ()=>window.removeEventListener('workout-synced',refresh)
   }, [load])
 
   // grow the text box with its content, up to a few lines
@@ -101,7 +107,7 @@ export function LogPage() {
   }, [text])
 
   useEffect(() => {
-    if (pending) pendingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    if (pending) pendingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }, [pending])
 
   const submit = async () => {
@@ -154,7 +160,7 @@ export function LogPage() {
         else newExercises.push(d.gym.exercise.trim())
       }
       const photos = await photosToKeep(pending)
-      const { entries: saved, records: hits, photoError, goalHits: reached } = await api.save({
+      const result = await saveWorkout({
         date: pending.date,
         raw: pending.raw,
         source: pending.source,
@@ -162,14 +168,21 @@ export function LogPage() {
         newExercises,
         aliases,
         photos,
-      })
+      },owner)
+      setPending(null)
+      if (!result) {
+        setText('')
+        return
+      }
+      const { entries: saved, records: hits, photoError, goalHits: reached } = result
+      setText('')
+      bump(v=>v+1)
       if (photoError) setError({ message: photoError, manual: false })
       setGoalHits(reached ?? [])
       if (pending.date === today) {
         setEntries((old) => [...(old ?? []), ...saved])
         setRecords((old) => ({ ...old, ...(hits ?? {}) }))
       }
-      setPending(null)
     } catch (e) {
       setError({ message: e instanceof Error ? e.message : String(e), manual: false })
     } finally {
@@ -190,7 +203,7 @@ export function LogPage() {
         </p>
       </div>
 
-      {liveSets !== null && (
+      {liveSets !== null && !pending && (
         <Link href="/apps/workout/live" className={s.liveBanner}>
           <span>训练进行中{liveSets > 0 ? `，已记 ${liveSets} 组` : ''}</span>
           <b>继续 →</b>
@@ -199,14 +212,15 @@ export function LogPage() {
 
       <GoalHits titles={goalHits} onClose={() => setGoalHits([])} />
 
-      <div className={s.weekStrips}>
+      {!pending && <aside className={s.dailyAside}><Today revision={revision} manual={addManual} active={liveSets!==null}/>
+      <div className={s.weekStrips} key={revision}>
         <ThisWeekMuscles today={today} todayEntries={entries} />
         <WeeklySummaryCard today={today} />
-      </div>
+      </div></aside>}
 
       {loadError && <p className={s.err}>今天的记录没读出来：{loadError}</p>}
 
-      <div className={s.list}>
+      <div className={s.list} hidden={!!pending}>
         {entries === null && <div className={s.skeleton} />}
         {entries?.length === 0 && !pending && (
           <div className={s.empty}>
@@ -222,16 +236,17 @@ export function LogPage() {
             settings={settings}
             records={records}
             onSaved={(saved, hits) => {
+              bump(v=>v+1)
               setEntries((old) => (old ?? []).flatMap((x) => (x.id === saved.id ? (saved.date === today ? [saved] : []) : [x])))
               setRecords((old) => ({ ...old, [saved.id]: hits }))
             }}
-            onDeleted={(id) => setEntries((old) => (old ?? []).filter((x) => x.id !== id))}
+            onDeleted={(id) => { bump(v=>v+1);setEntries((old) => (old ?? []).filter((x) => x.id !== id)) }}
           />
         )}
       </div>
 
       {pending && (
-        <div ref={pendingRef} className={s.pending}>
+        <fieldset disabled={saving} style={{margin:0,border:0,padding:0,minWidth:0}}><div ref={pendingRef} className={s.pending}>
           <div className={s.pendingHead}>
             <span className={s.aiNote}>{pending.source === 'manual' ? '手动填写' : 'AI 整理好了，确认一下'}</span>
             <label className={s.dateLabel}>
@@ -283,7 +298,7 @@ export function LogPage() {
               放弃
             </button>
           </div>
-        </div>
+        </div></fieldset>
       )}
 
       {error && (

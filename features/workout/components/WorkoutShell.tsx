@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import type { ReactNode } from 'react'
+import { SyncStatus } from './Offline'
 import { SettingsProvider, useSettings } from './SettingsContext'
 import { GearIcon, HistoryIcon, LogIcon, ProgressIcon, ReviewIcon, TimerIcon } from './icons'
 import s from './workout.module.css'
@@ -51,7 +52,7 @@ export function WorkoutShell({ children }: { children: ReactNode }) {
         <Nav />
         <SettingsBadge />
       </div>
-      <div className={s.content}>{children}</div>
+      <div className={s.content}><SyncStatus />{children}</div>
     </div>
   )
 }

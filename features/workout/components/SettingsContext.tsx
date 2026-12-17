@@ -8,21 +8,25 @@ import { api } from './client'
 const FALLBACK: Settings = { weightUnit: 'lb', distanceUnit: 'yd', exercises: DEFAULT_EXERCISES, gyms: DEFAULT_GYMS }
 
 interface Value {
+  owner: string
   settings: Settings
   loaded: boolean
   reload: () => Promise<void>
   update: (next: Settings) => Promise<void>
 }
 
-const Ctx = createContext<Value>({ settings: FALLBACK, loaded: false, reload: async () => {}, update: async () => {} })
+const Ctx = createContext<Value>({ owner: '', settings: FALLBACK, loaded: false, reload: async () => {}, update: async () => {} })
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
+  const [owner, setOwner] = useState('')
   const [settings, setSettings] = useState<Settings>(FALLBACK)
   const [loaded, setLoaded] = useState(false)
 
   const reload = useCallback(async () => {
     try {
-      setSettings(await api.settings())
+      const { owner: id, ...preferences } = await api.settings()
+      setOwner(id)
+      setSettings(preferences)
     } catch {
       // keep the defaults; pages show their own errors
     } finally {
@@ -31,7 +35,6 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const update = useCallback(async (next: Settings) => {
-    setSettings(next)
     setSettings(await api.saveSettings(next))
   }, [])
 
@@ -39,7 +42,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     void reload()
   }, [reload])
 
-  return <Ctx.Provider value={{ settings, loaded, reload, update }}>{children}</Ctx.Provider>
+  return <Ctx.Provider value={{ owner, settings, loaded, reload, update }}>{children}</Ctx.Provider>
 }
 
 export function useSettings(): Value {

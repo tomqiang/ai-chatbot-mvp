@@ -9,6 +9,7 @@ import type { RecordHit, RecordMap } from '../lib/records'
 import { monthEnd, monthReview, monthStart, shiftMonth } from '../lib/review'
 import type { Entry } from '../lib/schema'
 import { api } from './client'
+import { Milestones } from './Milestones'
 import { MuscleMap } from './MuscleMap'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
@@ -94,7 +95,10 @@ export function ReviewPage() {
   return (
     <div className={s.reviewPage}>
       <div className={s.pageHead}>
-        <h1 className={s.h1}>月度回顾</h1>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:8,flexWrap:'wrap'}}>
+          <h1 className={s.h1}>月度回顾</h1>
+          <Milestones/>
+        </div>
       </div>
       <div className={s.monthNav}>
         <button type="button" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="上个月">
@@ -140,12 +144,13 @@ export function ReviewPage() {
                     {review.balls > 0 ? review.balls : '–'}
                     {review.balls > 0 && <span> 球</span>}
                   </b>
-                  <small className={s.tileSub}>
-                    {SPORTS.filter((sp) => review.sportDays[sp.id] > 0)
-                      .map((sp) => `${sp.name} ${review.sportDays[sp.id]} 天`)
-                      .join(' · ')}
-                  </small>
+                  <small className={s.tileSub}>高尔夫练习</small>
                 </div>
+              </div>
+              <div className={s.sportDays}>
+                {SPORTS.filter(sp=>review.sportDays[sp.id]>0).map(sp=>
+                  <span key={sp.id}><i style={{ background:sp.color }}/>{sp.name} {review.sportDays[sp.id]} 天</span>
+                )}
               </div>
 
               <MonthGrid month={month} dayMap={review.dayMap} />

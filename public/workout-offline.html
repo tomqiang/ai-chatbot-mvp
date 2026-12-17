@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+  <meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>离线记录</title>
+  <style>
+    body {
+      color: white;
+      background: #0b0f16;
+      font: 16px/1.6 system-ui;
+      max-width: 440px;
+      margin: 32px auto;
+      padding: 16px;
+      color-scheme: dark;
+    }
+    p {
+      color: #bdc7d3;
+    }
+    input,
+    button,
+    select {
+      display: block;
+      width: 100%;
+      box-sizing: border-box;
+      background: #19202a;
+      border-radius: 14px;
+      padding: 13px;
+      font: inherit;
+      color: white;
+      border: 1px solid #303948;
+      margin: 6px 0 12px;
+    }
+    button {
+      background: #7ee0c8;
+      color: #101d1b;
+    }
+    a,
+    output {
+      color: #7ee0c8;
+    }
+    output {
+      display: block;
+      margin-bottom: 20px;
+    }
+    [hidden] {
+      display: none !important;
+    }
+  </style>
+  <h1>离线记录</h1>
+  <p>暂存到本机，联网后用上次登录的账号打开健身记录即可同步。之前进行中的训练会单独保留。</p>
+  <form id="form">
+    <label>日期<input type="date" required id="day" /></label>
+    <select aria-label="运动" id="sport">
+      <option value="gym">健身</option>
+      <option value="golf">高尔夫</option>
+      <option value="climb">抱石</option>
+    </select>
+    <section id="gym">
+      <input id="move" placeholder="动作" maxlength="60" /><select aria-label="重量单位" id="unit">
+        <option>lb</option>
+        <option>kg</option>
+      </select>
+      <input id="weight" type="number" min="0" step="any" placeholder="重量，留空为自重" /><input
+        type="number"
+        id="reps"
+        min="1"
+        placeholder="次数"
+      /><input type="number" min="1" max="50" id="sets" value="1" aria-label="组数" placeholder="组数" />
+    </section>
+    <input hidden id="balls" type="number" min="1" placeholder="球数" />
+    <input id="time" type="number" min="1" max="1440" placeholder="时长（分钟）" />
+    <button>保存到本机</button>
+  </form>
+  <output id="msg"></output
+  ><a href="/apps/workout">返回健身记录并同步 →</a>
+  <script>
+    const el = (id) => document.getElementById(id),
+      v = (id) => el(id).value.trim(),
+      num = (id) => Number(v(id)) || null
+    const d = new Date()
+    el('day').value = el('day').max = new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
+    let profile
+    try {
+      profile = JSON.parse(localStorage.getItem('wk-offline-profile'))
+    } catch {}
+    if (!profile) {
+      el('msg').textContent = '请先联网登录一次。'
+      el('form').hidden = true
+    } else el('unit').value = profile.unit
+    el('sport').onchange = () => {
+      el('gym').hidden = v('sport') !== 'gym'
+      el('balls').hidden = v('sport') !== 'golf'
+    }
+    let count = 0
+    el('form').onsubmit = (e) => {
+      e.preventDefault()
+      const sport = v('sport'),
+        minutes = num('time'),
+        entry = { sport, minutes },
+        msg = el('msg')
+      if (sport === 'gym') {
+        if (!v('move') || !num('reps') || !num('sets')) return (msg.textContent = '请填写动作、次数和组数。')
+        entry.gym = {
+          exercise: v('move'),
+          weightUnit: v('unit'),
+          sets: Array.from({ length: num('sets') }, () => ({ weight: num('weight'), reps: num('reps') })),
+        }
+      } else if (sport === 'golf') {
+        if (!num('balls') && !minutes) return (msg.textContent = '请填写球数或时长。')
+        entry.golf = { mode: 'session', clubs: [], place: null, balls: num('balls') }
+      } else {
+        if (!minutes) return (msg.textContent = '请填写抱石时长。')
+        entry.climb = { problems: [] }
+      }
+      const delivery = { id: crypto.randomUUID(), owner: profile.owner, at: new Date().toISOString() }
+      try {
+        localStorage.setItem(
+          'wk-outbox:' + profile.owner + ':' + delivery.id,
+          JSON.stringify({ delivery, source: 'manual', entries: [entry], raw: '离线记录', date: v('day') })
+        )
+        msg.textContent = '本次已暂存 ' + ++count + ' 条。'
+        for (const k of ['time', 'balls', 'reps', 'move', 'weight']) el(k).value = ''
+      } catch {
+        msg.textContent = '无法暂存，请保留页面。'
+      }
+    }
+    window.addEventListener('online', () => {
+      if (!['time', 'balls', 'reps', 'move', 'weight'].some(v)) location.replace('/apps/workout')
+      else el('msg').textContent = '已联网，请先保存输入，再点下方链接同步。'
+    })
+  </script>
+</html>

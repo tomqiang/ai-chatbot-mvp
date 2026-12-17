@@ -63,6 +63,7 @@ export const GolfData = z.discriminatedUnion('mode', [
 export type GolfData = z.infer<typeof GolfData>
 
 export const ClimbProblem = z.object({
+  project: z.string().trim().max(48).optional(),
   grade: z.enum(GRADES).nullable(),
   attempts: num,
   sent: z.boolean().nullable(),
@@ -96,6 +97,7 @@ export const DateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 export type Entry = EntryBody & {
   id: string
   date: string // YYYY-MM-DD, the user's local day
+  sequence?: number
   createdAt: string
   updatedAt?: string
   raw: string // what was typed, kept so it can be read again later
@@ -105,6 +107,7 @@ export type Entry = EntryBody & {
 }
 
 export const SaveRequest = z.object({
+  delivery: z.object({ id: z.string().uuid(), owner: z.string().length(32), at: z.string().datetime() }).optional(),
   date: DateString,
   raw: z.string().max(4000),
   source: z.enum(['text', 'image', 'manual']),

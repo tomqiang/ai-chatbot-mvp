@@ -74,7 +74,7 @@ export function HistoryPage() {
             {relativeDayName(day, today)}
             <span className={s.muted}> · {[...new Set(list.map((e) => sportName(e.sport)))].join('、')}</span>
           </h2>
-          <SessionList entries={list} settings={settings} records={records} onSaved={replace} onDeleted={drop} />
+          <SessionList repeat entries={list} settings={settings} records={records} onSaved={replace} onDeleted={drop} />
         </section>
       ))}
       {older && (

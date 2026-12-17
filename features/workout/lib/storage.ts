@@ -3,7 +3,8 @@ import { createClient } from 'redis'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 import { DEFAULT_EXERCISES, DEFAULT_GYMS, type Exercise } from './constants'
 import { dayScore } from './dates'
-import { Goal, Settings, type Entry, type EntryBody } from './schema'
+import { Measurement, Routine } from './training'
+import { Goal, Settings, type SaveRequest, type Entry, type EntryBody } from './schema'
 import { goalProgress, markReached, type GoalProgress } from './goals'
 
 // Redis layout, all under one signed-in user:
@@ -77,11 +78,7 @@ export function matchExercise(list: Exercise[], name: string): Exercise | null {
 }
 
 // Add new exercises and new aliases that the user confirmed on the card.
-export async function learnExercises(
-  user: string,
-  newExercises: string[],
-  aliases: { alias: string; to: string }[]
-): Promise<void> {
+export async function learnExercises(user: string, newExercises: string[], aliases: { alias: string; to: string }[]): Promise<void> {
   if (newExercises.length === 0 && aliases.length === 0) return
   const settings = await getSettings(user)
   const list = settings.exercises.map((ex) => ({ ...ex, aliases: [...ex.aliases] }))
@@ -102,26 +99,47 @@ export async function addEntries(
   source: Entry['source'],
   bodies: EntryBody[],
   // photos by position in bodies
-  photos: Map<number, NonNullable<Entry['photo']>> = new Map()
+  photos: Map<number, NonNullable<Entry['photo']>> = new Map(),
+  delivery?: SaveRequest['delivery']
 ): Promise<Entry[]> {
   const c = await redis()
-  const now = new Date().toISOString()
+  const now = delivery?.at ?? new Date().toISOString()
   const entries: Entry[] = bodies.map((body, i) => ({
     ...body,
     id: randomUUID(),
+    sequence: i,
     date,
     createdAt: now,
     raw,
     source,
     ...(photos.has(i) ? { photo: photos.get(i) } : {}),
   }))
-  const multi = c.multi()
-  for (const entry of entries) {
-    multi.set(k.entry(user, entry.id), JSON.stringify(entry))
-    multi.zAdd(k.index(user), { score: dayScore(date), value: entry.id })
+  const write = async (db: Client, receipt?: string) => {
+    const multi = db.multi()
+    for (const entry of entries) {
+      multi.set(k.entry(user, entry.id), JSON.stringify(entry))
+      multi.zAdd(k.index(user), { score: dayScore(date), value: entry.id })
+    }
+    if (receipt) multi.set(receipt, JSON.stringify(entries.map((e) => e.id)))
+    await multi.exec()
+    return entries
   }
-  await multi.exec()
-  return entries
+  if (!delivery) return write(c)
+  // Commit the receipt and its rows together. WATCH runs on a dedicated connection.
+  const receipt = 'wk:' + user + ':delivery:' + delivery.id
+  return c.executeIsolated(async (db) => {
+    await db.watch(receipt)
+    try {
+      const existing = await db.get(receipt)
+      if (existing) {
+        const values = await db.mGet((JSON.parse(existing) as string[]).map((id) => k.entry(user, id)))
+        return values.flatMap((v) => (v ? [JSON.parse(v) as Entry] : []))
+      }
+      return await write(db as Client, receipt)
+    } finally {
+      await db.unwatch()
+    }
+  })
 }
 
 export async function getEntry(user: string, id: string): Promise<Entry | null> {
@@ -137,6 +155,7 @@ export async function updateEntry(user: string, id: string, date: string, body: 
     id,
     date,
     createdAt: old.createdAt,
+    sequence: old.sequence,
     updatedAt: new Date().toISOString(),
     raw: old.raw,
     source: old.source,
@@ -176,7 +195,9 @@ export async function listEntries(user: string, from: string, to: string): Promi
       }
     }
   }
-  return entries.sort((a, b) => (a.date === b.date ? a.createdAt.localeCompare(b.createdAt) : a.date.localeCompare(b.date)))
+  return entries.sort((a, b) =>
+    a.date === b.date ? a.createdAt.localeCompare(b.createdAt) || (a.sequence ?? 0) - (b.sequence ?? 0) : a.date.localeCompare(b.date)
+  )
 }
 
 // The newest day before `before` that has anything logged, for paging the history.
@@ -255,15 +276,32 @@ export async function deleteAnalysis(user: string, id: string): Promise<void> {
 const goalsKey = (u: string) => `wk:${u}:goals`
 export const MAX_GOALS = 20
 
+// Edit one routine or measurement at a time so separate devices don't replace each other's data.
+type Collection = 'routines' | 'measurements'
+export async function library(user: string, kind: Collection) {
+  const values = await (await redis()).hVals('wk:' + user + ':' + kind)
+  return values.map((v) => (kind === 'routines' ? Routine : Measurement).parse(JSON.parse(v)))
+}
+
+export async function changeItem(user: string, kind: Collection, id: string, value?: Routine | Measurement) {
+  const key = 'wk:' + user + ':' + kind
+  const db = await redis()
+  if (value) await db.hSet(key, id, JSON.stringify(value))
+  else await db.hDel(key, id)
+  return library(user, kind)
+}
+
 export async function getGoals(user: string): Promise<Goal[]> {
   const raw = await (await redis()).get(goalsKey(user))
   if (!raw) return []
   try {
     const list = JSON.parse(raw)
-    return Array.isArray(list) ? list.flatMap((g) => {
-      const ok = Goal.safeParse(g)
-      return ok.success ? [ok.data] : []
-    }) : []
+    return Array.isArray(list)
+      ? list.flatMap((g) => {
+          const ok = Goal.safeParse(g)
+          return ok.success ? [ok.data] : []
+        })
+      : []
   } catch {
     return []
   }

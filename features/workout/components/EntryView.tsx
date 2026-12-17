@@ -48,11 +48,16 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
       <>
         <div className={s.entryTitle}>{gym.exercise}</div>
         <div className={s.pills}>
-          {gym.sets.map((set, i) => (
+          {gym.sets.map((set, i) => {
+            const same = (x: typeof set) => x.weight === set.weight && x.reps === set.reps
+            if (i && same(gym.sets[i-1])) return null
+            let count = 1
+            while (gym.sets[i+count] && same(gym.sets[i+count])) count++
+            return (
             <span key={i} className={s.pill}>
-              {set.weight === null ? '自重' : `${fmt(w(set.weight))} ${settings.weightUnit}`} × {fmt(set.reps)}
+              {set.weight === null ? '自重' : `${fmt(w(set.weight))} ${settings.weightUnit}`} × {fmt(set.reps)}{count>1?' · '+count+' 组':''}
             </span>
-          ))}
+          )})}
         </div>
         {time && <div className={s.entrySub}>{time}</div>}
       </>
@@ -119,7 +124,7 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
         {problems.map((p, i) => (
           <span key={i} className={`${s.pill} ${p.sent ? s.pillSent : ''}`}>
             {p.color && <i className={s.holdDot} style={{ background: holdColor(p.color) }} />}
-            {problemLabel(p, gym)}
+            {p.project && p.project+' · '}{problemLabel(p, gym) === '?' ? '难度未记' : problemLabel(p, gym)}
             {p.angle ? ` ${ANGLE_NAMES[p.angle]}` : ''}
             {p.attempts !== null ? ` · ${p.attempts} 次` : ''}
             {p.sent === true ? ' ✓' : p.sent === false ? ' ✗' : ''}

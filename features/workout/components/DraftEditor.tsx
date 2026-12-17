@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { ANGLE_NAMES, ANGLES, CLUBS, GRADES, SPORTS, sportColor, type Sport } from '../lib/constants'
 import type { ClimbProblem, Draft, GolfShot, GymSet, Settings } from '../lib/schema'
 import { SMALL_LABEL } from '../lib/units'
 import { circuitLabel, findCircuit, findGym } from '../lib/climb'
 import s from './workout.module.css'
+import { useView } from './Tools'
+import type { projects } from '../lib/training'
 
 // Editable card for one entry: a fresh AI draft on the log page, or a saved
 // entry being changed. Empty numbers are highlighted so they are easy to spot.
@@ -341,6 +343,7 @@ export function DraftEditor({
                     </option>
                   ))}
                 </select>
+                <ProjectInput value={p.project??''} gym={draft.climb.gym||gym?.name||'未指定场馆'} onChange={project=>set({project})}/>
                 <Remove label={`删掉第${i + 1}条`} onClick={() => onChange({ ...draft, climb: { ...draft.climb, problems: draft.climb.problems.filter((_, j) => j !== i) } })} />
               </div>
             )
@@ -532,6 +535,15 @@ function SessionEditor({ draft, onChange }: { draft: Extract<Draft, { sport: 'go
       <span className={s.hint}>用了哪些杆可以不选。这种记录不进球杆距离和纪录。</span>
     </div>
   )
+}
+
+function ProjectInput({value,gym,onChange}:{value:string;gym:string;onChange:(v:string)=>void}){
+  const [show,setShow]=useState(!!value)
+  const id=useId()
+  const {data}=useView<ReturnType<typeof projects>>(show?'projects':'')
+  if(!show)return <button type="button" className={s.linkBtn} onClick={()=>setShow(true)}>＋ 追踪路线</button>
+  return <><input className={s.text} aria-label="路线名" list={id} placeholder="路线名 · 同馆同名会合并" maxLength={48} value={value} onChange={e=>onChange(e.target.value)}/>
+    <datalist id={id}>{data?.filter(item=>item.gym===gym).map(item=><option key={item.name} value={item.name}/>)}</datalist></>
 }
 
 // Which gym a climbing session was at: the home gym unless another is picked.

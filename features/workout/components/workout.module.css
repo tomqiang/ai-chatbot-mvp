@@ -724,6 +724,30 @@
   margin-top: 16px;
 }
 
+.pastSets {margin:10px 0;color:var(--muted);font-size:14px}
+.pastSets summary {cursor:pointer;line-height:38px;min-height:38px}
+.pastSets .sets {color:#fff}
+.sportDays {display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:13px;color:#c7cdd6;margin:12px 0}
+.sportDays i {display:inline-block;margin-right:6px;width:7px;height:7px;border-radius:50%}
+.logPage > .list[hidden] {display:none}
+.logPage fieldset {padding-bottom:28px!important}
+.dailyAside {min-width:0}
+@media (min-width:1000px) {
+  .shell:has(.dailyAside) .topRow, .shell:has(.dailyAside) .content {max-width:1060px}
+  .shell .logPage:has(.dailyAside) {display:grid;grid-template-columns:minmax(0,1fr) minmax(322px,36%);column-gap:24px;align-content:start;align-items:start}
+  .logPage:has(.dailyAside) > * {grid-column:1;min-width:0}
+  .logPage:has(.dailyAside) > .dailyAside {grid-column:2;grid-row:2/span 5}
+  .logPage:has(.dailyAside) > .pageHead {grid-row:1;grid-column:1/-1}
+  .shell .logPage:has(.dailyAside) .composerSpacer {display:none}
+  .shell .logPage:has(.dailyAside) .composer {grid-row:2;position:sticky;top:10px;bottom:auto;margin:0 0 14px}
+  .shell .dailyAside {position:sticky;top:10px}
+  .shell .dailyAside:has(.weekStripOpen,.summaryCard) {position:static}
+}
+@media(max-width:370px){
+  .shell .h1 {font-size:24px}
+  .restBtns button {padding:0 7px}
+}
+
 /* composer: fixed above the tab bar on phones */
 .composerSpacer {
   height: 96px;

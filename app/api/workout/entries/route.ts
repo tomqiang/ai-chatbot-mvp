@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { badRequest, withUser } from '@/features/workout/lib/api'
+import { ownerKey } from '@/features/workout/lib/auth'
 import { savePhoto } from '@/features/workout/lib/photos'
 import { findRecords, pickRecords } from '@/features/workout/lib/records'
 import { DateString, SaveRequest } from '@/features/workout/lib/schema'
@@ -25,6 +26,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   return withUser(async (user) => {
     const body = SaveRequest.parse(await request.json().catch(() => null))
+    if (body.delivery && (body.delivery.owner !== ownerKey(user) || body.photos.length)) return badRequest('请切换回记录时的账号。')
     await learnExercises(user, body.newExercises, body.aliases)
     // keep each route photo with its entry; if the photo store fails, save the
     // entries anyway and say so
@@ -40,7 +42,7 @@ export async function POST(request: Request) {
       }
     })
     const photoError = failed === 0 ? null : failed === wanted.length && failed === 1 ? '记录已保存，但照片没存上。' : `记录已保存，但有 ${failed} 张照片没存上。`
-    const entries = await addEntries(user, body.date, body.raw, body.source, body.entries, photos)
+    const entries = await addEntries(user, body.date, body.raw, body.source, body.entries, photos, body.delivery)
     const [all, settings] = await Promise.all([listUpTo(user, body.date), getSettings(user)])
     const records = pickRecords(findRecords(all, settings), entries.map((e) => e.id))
     // goals this save reached; a goal check that fails must not fail the save
