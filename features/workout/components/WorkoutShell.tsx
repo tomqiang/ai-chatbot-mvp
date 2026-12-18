@@ -46,16 +46,21 @@ function SettingsBadge() {
 }
 
 export function WorkoutShell({ children }: { children: ReactNode }) {
-  // No rubber-band bounce past the top or bottom while in this app.
+  // No rubber-band bounce past the top or bottom while in this app, and a dark page behind it.
   useEffect(() => {
     const root = document.documentElement
     const body = document.body
-    const before = [root.style.overscrollBehaviorY, body.style.overscrollBehaviorY]
+    const before = [root.style.overscrollBehaviorY, body.style.overscrollBehaviorY, root.style.background, body.style.background]
     root.style.overscrollBehaviorY = 'none'
     body.style.overscrollBehaviorY = 'none'
+    // dark behind Safari's bars too, not the site's light page colour
+    root.style.background = '#07080c'
+    body.style.background = '#07080c'
     return () => {
       root.style.overscrollBehaviorY = before[0]
       body.style.overscrollBehaviorY = before[1]
+      root.style.background = before[2]
+      body.style.background = before[3]
     }
   }, [])
   return (

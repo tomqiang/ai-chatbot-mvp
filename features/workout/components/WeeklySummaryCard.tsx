@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { addDays, formatDay, weekStart } from '../lib/dates'
 import type { Entry } from '../lib/schema'
 import { api, cached } from './client'
+import { BurnLine } from './Body'
 import { MuscleMap } from './MuscleMap'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
@@ -70,6 +71,7 @@ export function WeeklySummaryCard({ today }: { today: string }) {
           </span>
           <span className={s.weekStripMore}>展开</span>
         </button>
+        <BurnLine entries={entries} day={addDays(week, 6)} label="上周" />
       </div>
     )
   }
@@ -82,6 +84,7 @@ export function WeeklySummaryCard({ today }: { today: string }) {
       </div>
       {text && <p className={s.summaryText}>{text}</p>}
       {error && <p className={s.err}>{error}</p>}
+      <BurnLine entries={entries} day={addDays(week, 6)} label="上周" />
       <MuscleMap entries={entries} settings={settings} title="上周练到的肌肉" period="上周" />
       <div className={s.summaryActions}>
         <button

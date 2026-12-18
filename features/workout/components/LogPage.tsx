@@ -16,6 +16,8 @@ import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
 import { ThisWeekMuscles } from './ThisWeekMuscles'
 import { TodayPickCard } from './TodayPick'
+import { saveTypedMeasures } from './Body'
+import { readMeasureText } from '../lib/measureText'
 import { WeeklySummaryCard } from './WeeklySummaryCard'
 import { CameraIcon, SendIcon } from './icons'
 import s from './workout.module.css'
@@ -74,6 +76,7 @@ export function LogPage() {
   const [pending, setPending] = useState<Pending | null>(null)
   const [error, setError] = useState<{ message: string; manual: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const pendingRef = useRef<HTMLDivElement>(null)
@@ -115,8 +118,17 @@ export function LogPage() {
     if (parsing || reading || (!text.trim() && images.length === 0)) return
     setParsing(true)
     setError(null)
+    setNotice(null)
     const raw = text.trim()
     try {
+      // body weight and other measurements are read here, without the AI
+      const measure = images.length === 0 ? readMeasureText(raw, settings.weightUnit) : null
+      if (measure) {
+        setNotice(await saveTypedMeasures(measure, settings.weightUnit))
+        setText('')
+        bump((v) => v + 1)
+        return
+      }
       const res = await api.parse(raw, images)
       if (res.drafts.length === 0) {
         setError({ message: res.unparsed ? `没看出是哪项运动：“${res.unparsed.slice(0, 60)}”。换个说法，或者手动填。` : '没看出记录了什么，可以换个说法，或者手动填。', manual: true })
@@ -301,6 +313,12 @@ export function LogPage() {
             </button>
           </div>
         </div></fieldset>
+      )}
+
+      {notice && (
+        <p className={s.noticeOk} role="status">
+          {notice}
+        </p>
       )}
 
       {error && (

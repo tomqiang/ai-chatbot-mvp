@@ -6,6 +6,7 @@ import { addDays, weekStart } from '../lib/dates'
 import { MUSCLE_AREAS, muscleWeek } from '../lib/muscles'
 import type { Entry } from '../lib/schema'
 import { api, cached } from './client'
+import { BurnLine } from './Body'
 import { MuscleMap } from './MuscleMap'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
@@ -57,6 +58,7 @@ export function ThisWeekMuscles({ today, todayEntries }: { today: string; todayE
           <span className={s.weekStripTitle}>这周</span>
           <span className={s.muted}>{days > 0 ? `练了 ${days} 天，还没有能算肌肉的记录` : '还没练'}</span>
         </div>
+        <BurnLine entries={entries} day={today} label="这周" />
       </div>
     )
   }
@@ -73,6 +75,7 @@ export function ThisWeekMuscles({ today, todayEntries }: { today: string; todayE
           {missedAreas.length ? `还没练：${missedAreas.join('、')}` : '腿、胸、背、肩、手臂、核心都练到了'}
         </span>
       </button>
+      <BurnLine entries={entries} day={today} label="这周" />
       {open && <MuscleMap entries={entries} settings={settings} title="这周练到的肌肉" period="这周" />}
     </section>
   )

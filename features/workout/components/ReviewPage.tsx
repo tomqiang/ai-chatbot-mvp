@@ -11,6 +11,7 @@ import type { Entry } from '../lib/schema'
 import { api, cached } from './client'
 import { Milestones } from './Milestones'
 import { MuscleMap } from './MuscleMap'
+import { BurnLine } from './Body'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
@@ -160,6 +161,8 @@ export function ReviewPage() {
                   <span key={sp.id}><i style={{ background:sp.color }}/>{sp.name} {review.sportDays[sp.id]} 天</span>
                 )}
               </div>
+
+              <BurnLine entries={monthEntries} day={month === thisMonth ? today : monthEnd(month)} label="这个月" />
 
               <MonthGrid month={month} dayMap={review.dayMap} />
 

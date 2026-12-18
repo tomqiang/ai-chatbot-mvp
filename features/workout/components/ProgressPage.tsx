@@ -7,6 +7,7 @@ import { addDays, formatDay, localDay, parseDay } from '../lib/dates'
 import type { ClimbStats, GolfStats, GymStats, Stats } from '../lib/stats'
 import type { NextPlan } from '../lib/next'
 import { api, cached } from './client'
+import { WeightCard } from './Body'
 import { Dispersion, LineChart } from './LineChart'
 import { NextBox } from './LivePage'
 import { SportDetails } from './SportDetails'
@@ -94,6 +95,7 @@ export function ProgressPage() {
         </div>
       </div>
       <GoalsCard />
+      <WeightCard />
       <div className={s.seg} role="tablist">
         {SPORTS.map((sp) => (
           <button
