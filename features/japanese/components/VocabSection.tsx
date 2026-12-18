@@ -123,6 +123,8 @@ export function VocabSection({
   const [sheet, setSheet] = useState<'topics' | 'curve' | null>(null)
   const [page, setPage] = useState<Page>('study')
   const [hint, setHint] = useState(false) // 选了模糊，先听例句再决定
+  // 这一轮里已经先学过一遍的新词：第一次出现直接给意思，没有「忘记」；隔几个词再出现时才用三个按钮考
+  const [introduced, setIntroduced] = useState<Set<string>>(new Set())
   // 刚标了熟知的词，可以撤销
   const [undo, setUndo] = useState<{ id: string; prev: Card | undefined } | null>(null)
 
@@ -158,6 +160,7 @@ export function VocabSection({
     setRated(null)
     setHint(false)
     setUndo(null)
+    setIntroduced(new Set())
     setTurn((n) => n + 1)
     setStats({ reviews: 0, fresh: 0, again: 0, seen: new Set() })
     setPhase({ kind: 'study' })
@@ -241,6 +244,18 @@ export function VocabSection({
       setPhase({ kind: 'done' })
     } else setQueue(rest)
   }, [word, rated, queue, audio])
+
+  // 新词第一次出现：看完意思点「记住了」，这时还不存进度，隔几个词再考一次，第一次打分才开始记忆曲线
+  const learned = useCallback(() => {
+    if (!word) return
+    audio.stop()
+    setIntroduced((s) => new Set(s).add(word.id))
+    const rest = queue.slice(1)
+    rest.splice(Math.min(rest.length, RETRY_GAP), 0, word.id)
+    setUndo(null)
+    setTurn((n) => n + 1)
+    setQueue(rest)
+  }, [word, queue, audio])
 
   // 模糊：先只听例句（不看中文），再决定想起来没有
   const fuzzy = useCallback(() => {
@@ -383,6 +398,9 @@ export function VocabSection({
             turn={turn}
             card={cards[word.id]}
             isNew={rated ? !before : !cards[word.id]}
+            learn={!rated && !cards[word.id] && !introduced.has(word.id)}
+            retest={!cards[word.id] || (!!rated && !before)}
+            onLearned={learned}
             left={queue.length}
             rated={rated}
             hint={hint}
@@ -567,6 +585,9 @@ function StudyCard({
   left,
   rated,
   hint,
+  learn,
+  retest,
+  onLearned,
   starred,
   audio,
   onRate,
@@ -584,6 +605,9 @@ function StudyCard({
   left: number
   rated: Rating | null
   hint: boolean
+  learn: boolean
+  retest: boolean
+  onLearned: () => void
   starred: boolean
   audio: Speech
   onRate: (r: Rating) => void
@@ -595,8 +619,26 @@ function StudyCard({
   onQuit: () => void
 }) {
   const say = wordSay(word)
-  const { ready, replay } = useListening(audio, say, turn, wordClip(word.id))
-  const canRate = ready || !!audio.error
+  // 新词第一次出现：连着读词和例句；其他时候只读词，听完才能打分
+  const listening = useListening(audio, learn ? undefined : say, turn, wordClip(word.id))
+  const canRate = listening.ready || !!audio.error
+  const replay = useCallback(
+    () => (learn ? audio.speak(say, undefined, wordClip(word.id)) : listening.replay()),
+    [learn, audio, say, word, listening],
+  )
+  useEffect(() => {
+    if (!learn) return
+    void audio.run(
+      [
+        { text: say, clip: wordClip(word.id), gap: 700 },
+        { text: exampleSay(word), clip: exampleClip(word.id) },
+      ],
+      'vocab-learn',
+    )
+    return audio.stop
+    // 只在这张卡第一次出现时读一遍
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
   const playExample = useCallback(() => {
     void audio.speak(exampleSay(word), undefined, exampleClip(word.id))
   }, [audio, word])
@@ -611,6 +653,12 @@ function StudyCard({
         void replay()
       } else if (e.key === 'e' || e.key === 'E') playExample()
       else if (e.key === 'k' || e.key === 'K') onKnown()
+      else if (learn) {
+        if (e.key === 'Enter' || e.key === 'ArrowRight') {
+          e.preventDefault()
+          onLearned()
+        }
+      }
       else if (!rated && hint && (e.key === '1' || e.key === '2')) onRate(e.key === '1' ? 2 : 1)
       else if (!rated && !hint && canRate && e.key === '2') onFuzzy()
       else if (!rated && !hint && canRate && (e.key === '1' || e.key === '3')) onRate((4 - Number(e.key)) as Rating)
@@ -621,12 +669,14 @@ function StudyCard({
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [replay, playExample, rated, hint, canRate, onRate, onFuzzy, onKnown, onNext, onWrong])
+  }, [replay, playExample, rated, hint, learn, canRate, onRate, onFuzzy, onKnown, onLearned, onNext, onWrong])
 
   return (
     <div className={styles.vocabCard}>
       <div className={styles.vocabTop}>
-        <span className={isNew ? styles.vocabTagNew : styles.vocabTagReview}>{isNew ? '新词' : card && card.lapses > 0 ? '容易忘的词' : '复习'}</span>
+        <span className={isNew ? styles.vocabTagNew : styles.vocabTagReview}>
+          {learn ? '新词' : isNew && retest ? '新词 · 考一考' : isNew ? '新词' : card && card.lapses > 0 ? '容易忘的词' : '复习'}
+        </span>
         <span className={styles.sub}>还剩 {left} 个</span>
         <button type="button" className={styles.vocabKnownBtn} onClick={onKnown} title="已经会了，以后不再出现（K）">
           熟知
@@ -639,7 +689,52 @@ function StudyCard({
       <button type="button" className={styles.bigPlay} onClick={() => void replay()} aria-label="再听一遍">
         <PlayIcon size={40} />
       </button>
-      {!rated && hint && (
+      {learn && (
+        <div className={styles.vocabDetail}>
+          <p className={styles.vocabWord}>
+            <span lang="ja">{wordText(word)}</span>
+            <button
+              type="button"
+              className={starred ? styles.vlStarOn : styles.vlStar}
+              onClick={onStar}
+              aria-label={starred ? '移出生词本' : '加入生词本'}
+              aria-pressed={starred}
+            >
+              {starred ? '★' : '☆'}
+            </button>
+          </p>
+          <p className={styles.vocabReading} lang="ja">
+            {word.kanji ? `${word.kana} · ` : ''}
+            {word.romaji}
+          </p>
+          <p className={styles.vocabZh}>{word.zh}</p>
+          <button type="button" className={styles.vocabExample} onClick={playExample}>
+            <span className={styles.vocabExPlay}>
+              <PlayIcon size={12} />
+            </span>
+            <span>
+              <span lang="ja" className={styles.vocabExJp}>
+                {word.ex}
+              </span>
+              <span className={styles.vocabExZh}>{word.exZh}</span>
+            </span>
+          </button>
+          {(word.anime?.length || word.songs?.length) && (
+            <p className={styles.vocabSource}>
+              {word.anime?.length ? <>常在{word.anime.map((a) => `《${animeName(a)}》`).join('')}里听到</> : null}
+              {word.anime?.length && word.songs?.length ? ' · ' : null}
+              {word.songs?.length ? <>YOASOBI {word.songs.map((s) => `《${s}》`).join('')}的歌名里有这个词</> : null}
+            </p>
+          )}
+          <p className={styles.vocabResult}>新词先听几遍记一下，过几个词会再考你一次。早就会了可以点右上角「熟知」。</p>
+          <div className={styles.vocabNextRow}>
+            <button type="button" className={styles.vocabNext} onClick={onLearned}>
+              记住了，下一个<span className={styles.vocabKey}>Enter</span>
+            </button>
+          </div>
+        </div>
+      )}
+      {!learn && !rated && hint && (
         <>
           <p className={styles.cardHint}>听听这个词在句子里的用法，想起来了吗？</p>
           <button type="button" className={styles.tool} onClick={playExample}>
@@ -655,7 +750,7 @@ function StudyCard({
           </div>
         </>
       )}
-      {!rated && !hint && (
+      {!learn && !rated && !hint && (
         <>
           <p className={styles.cardHint}>{canRate ? '听到这个词，想起它的意思了吗？' : audio.position ? '正在播放…' : '点上面的按钮听发音'}</p>
           <button type="button" className={styles.tool} onClick={playExample}>
