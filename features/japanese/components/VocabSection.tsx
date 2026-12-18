@@ -71,10 +71,15 @@ export function VocabSection({
   const [before, setBefore] = useState<Card | undefined>(undefined) // 打分前的状态，「记错了」用
   const [stats, setStats] = useState({ reviews: 0, fresh: 0, again: 0, seen: new Set<string>() })
   const [now, setNow] = useState(() => Date.now())
+  // 专注模式：只显示当前的词，话题和曲线点开才看。触屏（iPad）默认打开。
+  const [focus, setFocus] = useState(false)
+  const [sheet, setSheet] = useState<'topics' | 'curve' | null>(null)
 
   useEffect(() => {
     const saved = window.localStorage.getItem('jp-vocab-topic')
     if (saved && (saved === 'all' || VOCAB_TOPICS.some((t) => t.id === saved))) setTopic(saved)
+    const savedFocus = window.localStorage.getItem('jp-vocab-focus')
+    setFocus(savedFocus ? savedFocus === '1' : window.matchMedia('(pointer: coarse)').matches)
     const timer = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(timer)
   }, [])
@@ -100,8 +105,24 @@ export function VocabSection({
 
   const pickTopic = (id: string) => {
     setTopic(id)
+    setSheet(null)
     window.localStorage.setItem('jp-vocab-topic', id)
   }
+
+  const toggleFocus = () => {
+    window.localStorage.setItem('jp-vocab-focus', focus ? '0' : '1')
+    setFocus(!focus)
+    setSheet(null)
+  }
+
+  useEffect(() => {
+    if (!sheet) return
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSheet(null)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [sheet])
 
   const rate = useCallback(
     (r: Rating) => {
@@ -158,12 +179,33 @@ export function VocabSection({
   }, [word, rated, queue, audio])
 
   return (
-    <div className={styles.vocab}>
-      <aside className={styles.vocabLeft}>
-        <TopicPanel cards={cards} topic={topic} pickTopic={pickTopic} />
-      </aside>
+    <div className={`${styles.vocab} ${focus ? styles.vocabFocus : ''}`}>
+      {focus ? (
+        <div className={styles.vocabBar}>
+          <button type="button" onClick={() => setSheet('topics')}>
+            话题：{topic === 'all' ? '全部' : topicName(topic)}
+          </button>
+          <button type="button" onClick={() => setSheet('curve')}>
+            记忆曲线和计划
+          </button>
+          <button type="button" className={styles.vocabBarEnd} onClick={toggleFocus}>
+            显示面板
+          </button>
+        </div>
+      ) : (
+        <aside className={styles.vocabLeft}>
+          <TopicPanel cards={cards} topic={topic} pickTopic={pickTopic} />
+        </aside>
+      )}
 
       <section className={styles.vocabMain}>
+        {!focus && (
+          <div className={styles.vocabModeRow}>
+            <button type="button" onClick={toggleFocus}>
+              专注模式
+            </button>
+          </div>
+        )}
         {phase.kind === 'idle' && (
           <Start today={today} newPerDay={newPerDay} setNewPerDay={setNewPerDay} topic={topic} loaded={loaded} onStart={() => start()} />
         )}
@@ -201,10 +243,30 @@ export function VocabSection({
         )}
       </section>
 
-      <aside className={styles.vocabRight}>
-        <CurvePanel word={phase.kind === 'study' ? word : undefined} card={word ? cards[word.id] : undefined} />
-        <PlanPanel cards={cards} now={now} />
-      </aside>
+      {!focus && (
+        <aside className={styles.vocabRight}>
+          <CurvePanel word={phase.kind === 'study' ? word : undefined} card={word ? cards[word.id] : undefined} />
+          <PlanPanel cards={cards} now={now} />
+        </aside>
+      )}
+
+      {focus && sheet && (
+        <div className={styles.vocabSheetBack} onClick={() => setSheet(null)}>
+          <div className={styles.vocabSheet} role="dialog" aria-label={sheet === 'topics' ? '话题' : '记忆曲线和计划'} onClick={(e) => e.stopPropagation()}>
+            <button type="button" className={styles.vocabSheetClose} onClick={() => setSheet(null)}>
+              关闭
+            </button>
+            {sheet === 'topics' ? (
+              <TopicPanel cards={cards} topic={topic} pickTopic={pickTopic} />
+            ) : (
+              <>
+                <CurvePanel word={phase.kind === 'study' ? word : undefined} card={word ? cards[word.id] : undefined} />
+                <PlanPanel cards={cards} now={now} />
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
@@ -252,7 +314,7 @@ function Start({
       </div>
       {today.reduced && <p className={styles.vocabNote}>今天要复习的词比较多，先少学几个新词。</p>}
       {fresh === 0 && today.newLeft > 0 && today.fresh.length === 0 && (
-        <p className={styles.vocabNote}>{topic === 'all' ? '所有词都学过了。' : `「${topicName(topic)}」的词都学过了，可以在左边换个话题。`}</p>
+        <p className={styles.vocabNote}>{topic === 'all' ? '所有词都学过了。' : `「${topicName(topic)}」的词都学过了，可以换个话题。`}</p>
       )}
       {today.newLeft === 0 && !today.reduced && <p className={styles.vocabNote}>今天的 {newPerDay} 个新词学完了，可以明天再来，或者学完后选「再学 10 个」。</p>}
       <button type="button" className={styles.vocabStart} disabled={total === 0} onClick={onStart}>
