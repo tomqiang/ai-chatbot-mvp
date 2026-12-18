@@ -58,3 +58,31 @@ test('each daily bonus is awarded once, preserving XP across year boundaries and
   assert.equal(r.best, 2)
   assert.equal(r.xp, 77)
 })
+
+test('listening vocabulary: ids are unique, every word has a topic, meaning and example', async () => {
+  const { WORDS, VOCAB_TOPICS } = await import('../features/japanese/lib/vocab')
+  const topics = new Set(VOCAB_TOPICS.map((t) => t.id))
+  assert.equal(new Set(WORDS.map((w) => w.id)).size, WORDS.length)
+  assert.ok(WORDS.length >= 500)
+  for (const w of WORDS) {
+    assert.ok(topics.has(w.t), w.id)
+    assert.ok(w.kana && w.zh && w.ex && w.exZh, w.id)
+  }
+})
+
+test('listening vocabulary scheduling: forgotten words come back the same day, known words get longer gaps', async () => {
+  const { review, DAY } = await import('../features/japanese/lib/srs')
+  const start = new Date(2026, 11, 18, 10).getTime()
+  const forgot = review(undefined, 1, start)
+  assert.equal(forgot.due, start)
+  const relearned = review(forgot, 3, start + 5 * 60000)
+  assert.ok(relearned.due - start <= DAY, 'a word forgotten today comes back tomorrow')
+  let card = review(undefined, 3, start)
+  let gap = 0
+  for (let i = 0; i < 3; i++) {
+    const next = card.due - card.last
+    assert.ok(next > gap)
+    gap = next
+    card = review(card, 3, card.due + 9 * 3600000)
+  }
+})

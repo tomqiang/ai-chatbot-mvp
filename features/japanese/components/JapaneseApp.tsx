@@ -8,6 +8,8 @@ import { Shadow } from './Shadow'
 import { REGISTER } from '../lib/audio'
 import { emptyRewards, reward, type Rewards } from '../lib/rewards'
 import { KanaSection, type KanaScores } from './KanaSection'
+import { VocabSection, type VocabCards } from './VocabSection'
+import type { Card, Rating } from '../lib/srs'
 import styles from './japanese.module.css'
 
 interface Progress {
@@ -15,9 +17,11 @@ interface Progress {
   learned: string[]
   listen: Record<string, { level: number; at: number }>
   kana: KanaScores
+  vocab: VocabCards
+  vocabNew?: number
 }
 
-type Tab = 'phrases' | 'kana'
+type Tab = 'phrases' | 'kana' | 'vocab'
 
 type View = { kind: 'home' } | { kind: 'scene'; scene: SceneId } | { kind: 'practice'; scene: SceneId | null }
 type Filter = AnimeId | 'all'
@@ -36,7 +40,14 @@ async function loadProgress(): Promise<Progress> {
   }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data?.error || `出错了（${res.status}）`)
-  return { rewards: data.rewards, learned: data.learned ?? [], listen: data.listen ?? {}, kana: data.kana ?? {} }
+  return {
+    rewards: data.rewards,
+    learned: data.learned ?? [],
+    listen: data.listen ?? {},
+    kana: data.kana ?? {},
+    vocab: data.vocab ?? {},
+    vocabNew: data.vocabNew,
+  }
 }
 
 async function storeProgress(progress: Progress): Promise<void> {
@@ -86,7 +97,7 @@ export function JapaneseApp() {
   const [shadow, setShadow] = useState<Phrase | null>(null)
   const pending = useRef(Promise.resolve())
   const [tab, setTab] = useState<Tab>('phrases')
-  const [progress, setProgress] = useState<Progress>({ learned: [], listen: {}, kana: {} })
+  const [progress, setProgress] = useState<Progress>({ learned: [], listen: {}, kana: {}, vocab: {} })
   const progressRef = useRef(progress)
   const [loaded, setLoaded] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -94,7 +105,8 @@ export function JapaneseApp() {
 
   useEffect(() => {
     let cancelled = false
-    if (window.localStorage.getItem('jp-tab') === 'kana') setTab('kana')
+    const savedTab = window.localStorage.getItem('jp-tab')
+    if (savedTab === 'kana' || savedTab === 'vocab') setTab(savedTab)
     loadProgress()
       .then((p) => {
         if (cancelled) return
@@ -153,6 +165,13 @@ export function JapaneseApp() {
       }
     })
 
+  const rateWord = (id: string, card: Card, rating: Rating) =>
+    update((p) => ({
+      ...p,
+      rewards: reward(p.rewards ?? emptyRewards, rating === 3 ? 'correct' : 'attempt'),
+      vocab: { ...p.vocab, [id]: card },
+    }))
+
   const go = (next: View) => {
     speech.stop()
     setView(next)
@@ -160,7 +179,7 @@ export function JapaneseApp() {
   }
 
   return (
-    <div className={`${styles.page} ${tab === 'kana' ? styles.pageWide : ''}`}>
+    <div className={`${styles.page} ${tab !== 'phrases' ? styles.pageWide : ''}`}>
       <StudioBar
         audio={speech}
         rewards={progress.rewards ?? emptyRewards}
@@ -176,7 +195,7 @@ export function JapaneseApp() {
         </div>
       )}
 
-      {(view.kind === 'home' || tab === 'kana') && (
+      {(view.kind === 'home' || tab !== 'phrases') && (
         <div className={styles.tabs} role="tablist">
           <button
             type="button"
@@ -196,6 +215,15 @@ export function JapaneseApp() {
           >
             五十音
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'vocab'}
+            className={tab === 'vocab' ? styles.tabOn : styles.tab}
+            onClick={() => switchTab('vocab')}
+          >
+            听词
+          </button>
         </div>
       )}
 
@@ -205,6 +233,16 @@ export function JapaneseApp() {
         </p>
       )}
       {!loading && tab === 'kana' && <KanaSection scores={progress.kana} onScore={scoreKana} audio={speech} />}
+      {!loading && tab === 'vocab' && (
+        <VocabSection
+          cards={progress.vocab}
+          newPerDay={progress.vocabNew ?? 20}
+          setNewPerDay={(n) => update((p) => ({ ...p, vocabNew: n }))}
+          onRate={rateWord}
+          audio={speech}
+          loaded={loaded}
+        />
+      )}
 
       {!loading && tab === 'phrases' && view.kind === 'home' && (
         <Home
