@@ -524,3 +524,455 @@
   font-size: 12px;
   color: rgba(255, 255, 255, 0.4);
 }
+
+/* ---------- 顶部切换：动漫常用句 / 五十音 ---------- */
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 20px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.tab,
+.tabOn {
+  padding: 9px 0;
+  border: 0;
+  border-radius: 999px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.tab {
+  background: none;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.tabOn {
+  background: linear-gradient(135deg, #ef4444, #f472b6);
+  color: #fff;
+}
+
+.seg {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  margin-bottom: 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.segItem,
+.segOn {
+  flex: 1;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 999px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.segItem {
+  background: none;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.segOn {
+  background: rgba(255, 255, 255, 0.16);
+  color: #fff;
+}
+
+/* ---------- 五十音表 ---------- */
+.kanaHead {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.knownCount {
+  flex-shrink: 0;
+  font-size: 13px;
+  color: #7ee0c8;
+}
+
+.quizBtn {
+  margin-left: auto;
+  padding: 8px 20px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ef4444, #f472b6);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.kanaGroup {
+  margin-top: 18px;
+}
+
+.groupTitle {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.groupTitle small {
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.groupNote {
+  margin: 4px 0 0 40px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.kanaRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.rowPlay {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding-left: 2px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(244, 114, 182, 0.18);
+  color: #f9a8d4;
+  cursor: pointer;
+}
+
+.rowPlayOn {
+  background: linear-gradient(135deg, #ef4444, #f472b6);
+  color: #fff;
+}
+
+.cells5,
+.cells3 {
+  flex: 1;
+  display: grid;
+  gap: 5px;
+}
+
+.cells5 {
+  grid-template-columns: repeat(5, 1fr);
+}
+
+.cells3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  padding: 6px 0;
+  border-radius: 11px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.1s ease, border-color 0.2s ease;
+}
+
+.cell:active {
+  transform: scale(0.95);
+}
+
+.cellKnown {
+  border-color: rgba(126, 224, 200, 0.45);
+  background: rgba(126, 224, 200, 0.1);
+}
+
+.cellPlaying {
+  border-color: #f472b6;
+  box-shadow: 0 0 0 1px #f472b6;
+}
+
+.cellEmpty {
+  min-height: 56px;
+}
+
+.cellMain {
+  font-size: 22px;
+  line-height: 1.2;
+  font-family: 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', sans-serif;
+}
+
+.cellKata {
+  font-size: 13px;
+  color: #f9a8d4;
+  font-family: 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', sans-serif;
+}
+
+.cellRomaji {
+  margin-top: 2px;
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+/* ---------- 小测 ---------- */
+.label {
+  margin: 14px 0 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.linkBtn {
+  margin-top: 6px;
+  border: 0;
+  background: none;
+  color: #f9a8d4;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.rowChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.startBtn {
+  display: block;
+  width: 100%;
+  margin-top: 22px;
+  padding: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ef4444, #f472b6);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.startBtn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.streak {
+  color: #f9a8d4;
+}
+
+.quizCard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 16px;
+  padding: 22px 20px;
+  border-radius: 22px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  text-align: center;
+}
+
+.quizCard .cardTools {
+  justify-content: center;
+  margin: 16px 0 0;
+}
+
+.quizKana {
+  margin: 0;
+  font-size: 84px;
+  line-height: 1.2;
+  color: #fff;
+  font-family: 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', sans-serif;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.option {
+  min-height: 92px;
+  border-radius: 18px;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+  color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.option:disabled {
+  cursor: default;
+}
+
+.optKana {
+  font-size: 40px;
+  font-family: 'Hiragino Sans', 'Yu Gothic UI', 'Meiryo', 'Noto Sans JP', sans-serif;
+}
+
+.optRomaji {
+  font-size: 26px;
+  letter-spacing: 0.04em;
+}
+
+.optRight {
+  border-color: #7ee0c8;
+  background: rgba(126, 224, 200, 0.15);
+}
+
+.optWrong {
+  border-color: #ef4444;
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.optDim {
+  opacity: 0.45;
+}
+
+.feedback {
+  margin-top: 14px;
+  text-align: center;
+  font-size: 15px;
+  color: #7ee0c8;
+}
+
+.feedback p {
+  margin: 0;
+}
+
+.missed {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.endBtns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+/* ---------- 电脑优先：五十音板块更宽，表分两栏，鼠标悬停和键盘提示 ---------- */
+.optKey {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.option {
+  position: relative;
+}
+
+.keyHint {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+@media (hover: none) {
+  .optKey,
+  .keyHint {
+    display: none;
+  }
+}
+
+@media (hover: hover) {
+  .cell:hover {
+    border-color: rgba(244, 114, 182, 0.6);
+    background: rgba(244, 114, 182, 0.08);
+  }
+
+  .option:not(:disabled):hover {
+    border-color: rgba(244, 114, 182, 0.6);
+    background: rgba(244, 114, 182, 0.08);
+  }
+
+  .rowPlay:hover {
+    background: rgba(244, 114, 182, 0.32);
+  }
+}
+
+@media (min-width: 900px) {
+  .pageWide {
+    max-width: 1120px;
+  }
+
+  .kanaGroups {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    column-gap: 36px;
+    align-items: start;
+  }
+
+  .kanaGroupMain {
+    grid-row: span 2;
+  }
+
+  .kanaGroup {
+    margin-top: 8px;
+  }
+
+  .cell,
+  .cellEmpty {
+    min-height: 64px;
+  }
+
+  .cellMain {
+    font-size: 26px;
+  }
+
+  .cellRomaji {
+    font-size: 11px;
+  }
+
+  /* 小测不需要那么宽，居中放 */
+  .pageWide .quizCard,
+  .pageWide .options,
+  .pageWide .bar,
+  .pageWide .feedback,
+  .pageWide .keyHint {
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+
+  .options {
+    grid-template-columns: repeat(4, 1fr);
+  }
+
+  .option {
+    min-height: 104px;
+  }
+}
+
+@media (min-width: 900px) {
+  .pageWide .startBtn {
+    max-width: 640px;
+    margin-left: auto;
+    margin-right: auto;
+  }
+}

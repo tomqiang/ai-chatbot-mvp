@@ -3,12 +3,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ANIME, PHRASES, SCENES, animeName, sceneOf, type AnimeId, type Phrase, type SceneId } from '../lib/phrases'
 import { useSpeech } from './useSpeech'
+import { KanaSection, type KanaScores } from './KanaSection'
 import styles from './japanese.module.css'
 
 interface Progress {
   learned: string[]
   listen: Record<string, { level: number; at: number }>
+  kana: KanaScores
 }
+
+type Tab = 'phrases' | 'kana'
 
 type View = { kind: 'home' } | { kind: 'scene'; scene: SceneId } | { kind: 'practice'; scene: SceneId | null }
 type Filter = AnimeId | 'all'
@@ -32,7 +36,7 @@ async function loadProgress(): Promise<Progress> {
   }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data?.error || `出错了（${res.status}）`)
-  return { learned: data.learned ?? [], listen: data.listen ?? {} }
+  return { learned: data.learned ?? [], listen: data.listen ?? {}, kana: data.kana ?? {} }
 }
 
 async function storeProgress(progress: Progress): Promise<void> {
@@ -80,7 +84,8 @@ export function JapaneseApp() {
   const [view, setView] = useState<View>({ kind: 'home' })
   const [filter, setFilter] = useState<Filter>('all')
   const [slow, setSlow] = useState(false)
-  const [progress, setProgress] = useState<Progress>({ learned: [], listen: {} })
+  const [tab, setTab] = useState<Tab>('phrases')
+  const [progress, setProgress] = useState<Progress>({ learned: [], listen: {}, kana: {} })
   const progressRef = useRef(progress)
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -88,6 +93,7 @@ export function JapaneseApp() {
 
   useEffect(() => {
     setSlow(window.localStorage.getItem('jp-slow') === '1')
+    if (window.localStorage.getItem('jp-tab') === 'kana') setTab('kana')
     loadProgress()
       .then((p) => {
         progressRef.current = p
@@ -128,6 +134,22 @@ export function JapaneseApp() {
   const learned = useMemo(() => new Set(progress.learned), [progress.learned])
   const visible = useMemo(() => PHRASES.filter((p) => matches(p, filter)), [filter])
 
+  const switchTab = (next: Tab) => {
+    speech.stop()
+    setPlayingId(null)
+    setTab(next)
+    setView({ kind: 'home' })
+    window.localStorage.setItem('jp-tab', next)
+    window.scrollTo({ top: 0 })
+  }
+
+  const scoreKana = (key: string, correct: boolean) =>
+    update((p) => {
+      const old = p.kana[key]?.score ?? 0
+      const score = correct ? Math.min(5, old + 1) : Math.max(0, old - 2)
+      return { ...p, kana: { ...p.kana, [key]: { score, at: Date.now() } } }
+    })
+
   const go = (next: View) => {
     speech.stop()
     setPlayingId(null)
@@ -136,7 +158,7 @@ export function JapaneseApp() {
   }
 
   return (
-    <div className={styles.page}>
+    <div className={`${styles.page} ${tab === 'kana' ? styles.pageWide : ''}`}>
       {!speech.hasJapanese && <VoiceTip unsupported={speech.state === 'unsupported'} />}
       {error && (
         <div className={styles.error} role="alert">
@@ -147,7 +169,22 @@ export function JapaneseApp() {
         </div>
       )}
 
-      {view.kind === 'home' && (
+      {(view.kind === 'home' || tab === 'kana') && (
+        <div className={styles.tabs} role="tablist">
+          <button type="button" role="tab" aria-selected={tab === 'phrases'} className={tab === 'phrases' ? styles.tabOn : styles.tab} onClick={() => switchTab('phrases')}>
+            动漫常用句
+          </button>
+          <button type="button" role="tab" aria-selected={tab === 'kana'} className={tab === 'kana' ? styles.tabOn : styles.tab} onClick={() => switchTab('kana')}>
+            五十音
+          </button>
+        </div>
+      )}
+
+      {tab === 'kana' && (
+        <KanaSection scores={progress.kana} onScore={scoreKana} speak={speech.speak} stop={speech.stop} slow={slow} toggleSlow={toggleSlow} />
+      )}
+
+      {tab === 'phrases' && view.kind === 'home' && (
         <Home
           visible={visible}
           learned={learned}
@@ -159,7 +196,7 @@ export function JapaneseApp() {
         />
       )}
 
-      {view.kind === 'scene' && (
+      {tab === 'phrases' && view.kind === 'scene' && (
         <SceneList
           scene={view.scene}
           phrases={visible.filter((p) => p.scene === view.scene)}
@@ -183,7 +220,7 @@ export function JapaneseApp() {
         />
       )}
 
-      {view.kind === 'practice' && (
+      {tab === 'phrases' && view.kind === 'practice' && (
         <Practice
           key={`${view.scene ?? 'all'}-${filter}`}
           pool={view.scene ? visible.filter((p) => p.scene === view.scene) : visible}

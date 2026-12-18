@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
 // Redis layout, under one signed-in user:
-//   jp:{user}:progress   学习进度，JSON：哪些句子学会了，听力练习每句听懂到什么程度
+//   jp:{user}:progress   学习进度，JSON：哪些句子学会了，听力练习每句听懂到什么程度，五十音每个字的分数
 
 type Client = ReturnType<typeof createClient>
 let client: Client | null = null
@@ -43,6 +43,8 @@ export const ListenMark = z.object({ level: z.number().int().min(0).max(2), at: 
 export const Progress = z.object({
   learned: z.array(z.string().max(64)).max(2000).default([]),
   listen: z.record(z.string().max(64), ListenMark).default({}),
+  // 五十音小测：key 是「h:ka」（平假名）或「k:ka」（片假名），score 0～5，答对 +1，答错 -2。
+  kana: z.record(z.string().max(16), z.object({ score: z.number().int().min(0).max(5), at: z.number() })).default({}),
 })
 export type Progress = z.infer<typeof Progress>
 
@@ -50,11 +52,11 @@ const key = (user: string) => `jp:${user}:progress`
 
 export async function getProgress(user: string): Promise<Progress> {
   const raw = await (await redis()).get(key(user))
-  if (!raw) return { learned: [], listen: {} }
+  if (!raw) return { learned: [], listen: {}, kana: {} }
   try {
     return Progress.parse(JSON.parse(raw))
   } catch {
-    return { learned: [], listen: {} }
+    return { learned: [], listen: {}, kana: {} }
   }
 }
 
