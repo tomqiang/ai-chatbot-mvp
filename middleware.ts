@@ -32,6 +32,7 @@ export const config = {
     '/api/workout/:path*',
     '/apps/ashlight',
     '/apps/japanese/:path*',
+    '/audio/japanese/:path*',
     '/api/japanese/:path*',
     '/games/ashlight/:path*',
   ],

@@ -2,11 +2,16 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ANIME, PHRASES, SCENES, animeName, sceneOf, type AnimeId, type Phrase, type SceneId } from '../lib/phrases'
-import { useSpeech } from './useSpeech'
+import { useListening, useSpeech, type Speech } from './useSpeech'
+import { Credits, ListenButtons, StudioBar } from './StudioBar'
+import { Shadow } from './Shadow'
+import { REGISTER } from '../lib/audio'
+import { emptyRewards, reward, type Rewards } from '../lib/rewards'
 import { KanaSection, type KanaScores } from './KanaSection'
 import styles from './japanese.module.css'
 
 interface Progress {
+  rewards?: Rewards
   learned: string[]
   listen: Record<string, { level: number; at: number }>
   kana: KanaScores
@@ -17,12 +22,7 @@ type Tab = 'phrases' | 'kana'
 type View = { kind: 'home' } | { kind: 'scene'; scene: SceneId } | { kind: 'practice'; scene: SceneId | null }
 type Filter = AnimeId | 'all'
 
-const SLOW_RATE = 0.7
 const PRACTICE_SIZE = 10
-
-function textOf(p: Phrase): string {
-  return p.speak ?? p.jp
-}
 
 function matches(p: Phrase, filter: Filter): boolean {
   return filter === 'all' || p.anime.includes(filter)
@@ -36,7 +36,7 @@ async function loadProgress(): Promise<Progress> {
   }
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data?.error || `出错了（${res.status}）`)
-  return { learned: data.learned ?? [], listen: data.listen ?? {}, kana: data.kana ?? {} }
+  return { rewards: data.rewards, learned: data.learned ?? [], listen: data.listen ?? {}, kana: data.kana ?? {} }
 }
 
 async function storeProgress(progress: Progress): Promise<void> {
@@ -83,40 +83,47 @@ export function JapaneseApp() {
   const speech = useSpeech()
   const [view, setView] = useState<View>({ kind: 'home' })
   const [filter, setFilter] = useState<Filter>('all')
-  const [slow, setSlow] = useState(false)
+  const [shadow, setShadow] = useState<Phrase | null>(null)
+  const pending = useRef(Promise.resolve())
   const [tab, setTab] = useState<Tab>('phrases')
   const [progress, setProgress] = useState<Progress>({ learned: [], listen: {}, kana: {} })
   const progressRef = useRef(progress)
   const [loaded, setLoaded] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [playingId, setPlayingId] = useState<string | null>(null)
 
   useEffect(() => {
-    setSlow(window.localStorage.getItem('jp-slow') === '1')
+    let cancelled = false
     if (window.localStorage.getItem('jp-tab') === 'kana') setTab('kana')
     loadProgress()
       .then((p) => {
+        if (cancelled) return
+        setLoaded(true)
         progressRef.current = p
         setProgress(p)
       })
-      .catch((e: Error) => setError('进度没有读出来：' + e.message))
-      .finally(() => setLoaded(true))
+      .catch((e: Error) => {
+        if (!cancelled) setError('进度未加载，暂不保存新成绩。请刷新重试。' + e.message)
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false)
+      })
+    return () => {
+      cancelled = true
+    }
   }, [])
-
-  const toggleSlow = () => {
-    setSlow((s) => {
-      window.localStorage.setItem('jp-slow', s ? '0' : '1')
-      return !s
-    })
-  }
 
   // 改进度：页面上马上变，同时存到服务器。
-  const update = useCallback((change: (p: Progress) => Progress) => {
-    const next = change(progressRef.current)
-    progressRef.current = next
-    setProgress(next)
-    storeProgress(next).catch((e: Error) => setError('进度没存上：' + e.message))
-  }, [])
+  const update = useCallback(
+    (change: (p: Progress) => Progress) => {
+      if (!loaded) return
+      const next = change(progressRef.current)
+      progressRef.current = next
+      setProgress(next)
+      pending.current = pending.current.then(() => storeProgress(next)).catch((e: Error) => setError('进度没存上：' + e.message))
+    },
+    [loaded],
+  )
 
   const toggleLearned = (id: string) =>
     update((p) => ({
@@ -124,19 +131,11 @@ export function JapaneseApp() {
       learned: p.learned.includes(id) ? p.learned.filter((x) => x !== id) : [...p.learned, id],
     }))
 
-  const play = async (p: Phrase, text = textOf(p)) => {
-    speech.stop()
-    setPlayingId(p.id)
-    await speech.speak(text, slow ? SLOW_RATE : 1)
-    setPlayingId((cur) => (cur === p.id ? null : cur))
-  }
-
   const learned = useMemo(() => new Set(progress.learned), [progress.learned])
   const visible = useMemo(() => PHRASES.filter((p) => matches(p, filter)), [filter])
 
   const switchTab = (next: Tab) => {
     speech.stop()
-    setPlayingId(null)
     setTab(next)
     setView({ kind: 'home' })
     window.localStorage.setItem('jp-tab', next)
@@ -147,19 +146,27 @@ export function JapaneseApp() {
     update((p) => {
       const old = p.kana[key]?.score ?? 0
       const score = correct ? Math.min(5, old + 1) : Math.max(0, old - 2)
-      return { ...p, kana: { ...p.kana, [key]: { score, at: Date.now() } } }
+      return {
+        ...p,
+        rewards: reward(p.rewards ?? emptyRewards, correct ? 'correct' : 'attempt'),
+        kana: { ...p.kana, [key]: { score, at: Date.now() } },
+      }
     })
 
   const go = (next: View) => {
     speech.stop()
-    setPlayingId(null)
     setView(next)
     window.scrollTo({ top: 0 })
   }
 
   return (
     <div className={`${styles.page} ${tab === 'kana' ? styles.pageWide : ''}`}>
-      {!speech.hasJapanese && <VoiceTip unsupported={speech.state === 'unsupported'} />}
+      <StudioBar
+        audio={speech}
+        rewards={progress.rewards ?? emptyRewards}
+        known={Object.values(progress.kana).filter((x) => x.score >= 3).length}
+        learned={learned.size}
+      />
       {error && (
         <div className={styles.error} role="alert">
           {error}
@@ -171,20 +178,35 @@ export function JapaneseApp() {
 
       {(view.kind === 'home' || tab === 'kana') && (
         <div className={styles.tabs} role="tablist">
-          <button type="button" role="tab" aria-selected={tab === 'phrases'} className={tab === 'phrases' ? styles.tabOn : styles.tab} onClick={() => switchTab('phrases')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'phrases'}
+            className={tab === 'phrases' ? styles.tabOn : styles.tab}
+            onClick={() => switchTab('phrases')}
+          >
             动漫常用句
           </button>
-          <button type="button" role="tab" aria-selected={tab === 'kana'} className={tab === 'kana' ? styles.tabOn : styles.tab} onClick={() => switchTab('kana')}>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={tab === 'kana'}
+            className={tab === 'kana' ? styles.tabOn : styles.tab}
+            onClick={() => switchTab('kana')}
+          >
             五十音
           </button>
         </div>
       )}
 
-      {tab === 'kana' && (
-        <KanaSection scores={progress.kana} onScore={scoreKana} speak={speech.speak} stop={speech.stop} slow={slow} toggleSlow={toggleSlow} />
+      {loading && (
+        <p className={styles.sub} role="status">
+          读取进度…
+        </p>
       )}
+      {!loading && tab === 'kana' && <KanaSection scores={progress.kana} onScore={scoreKana} audio={speech} />}
 
-      {tab === 'phrases' && view.kind === 'home' && (
+      {!loading && tab === 'phrases' && view.kind === 'home' && (
         <Home
           visible={visible}
           learned={learned}
@@ -203,16 +225,10 @@ export function JapaneseApp() {
           filter={filter}
           setFilter={setFilter}
           learned={learned}
-          slow={slow}
-          toggleSlow={toggleSlow}
-          playingId={playingId}
-          onPlay={play}
-          onPlayAll={(list) => {
-            speech.speakAll(list.map(textOf), slow ? SLOW_RATE : 1, (i) => setPlayingId(i >= 0 ? list[i].id : null))
-          }}
-          onStop={() => {
+          audio={speech}
+          onShadow={(p) => {
             speech.stop()
-            setPlayingId(null)
+            setShadow(p)
           }}
           onToggle={toggleLearned}
           onBack={() => go({ kind: 'home' })}
@@ -226,38 +242,27 @@ export function JapaneseApp() {
           pool={view.scene ? visible.filter((p) => p.scene === view.scene) : visible}
           title={view.scene ? sceneOf(view.scene).name : filter === 'all' ? '全部句子' : animeName(filter)}
           progress={progress}
-          slow={slow}
-          toggleSlow={toggleSlow}
-          speak={(text, rate) => {
-            speech.stop()
-            return speech.speak(text, rate)
-          }}
-          onMark={(id, level) => update((p) => ({ ...p, listen: { ...p.listen, [id]: { level, at: Date.now() } } }))}
-          onLearned={(id) => {
-            if (!learned.has(id)) toggleLearned(id)
-          }}
+          audio={speech}
+          onMark={(id, level) =>
+            update((p) => ({
+              ...p,
+              rewards: reward(p.rewards ?? emptyRewards, level === 2 ? 'correct' : 'attempt'),
+              learned: level === 2 && !p.learned.includes(id) ? [...p.learned, id] : p.learned,
+              listen: { ...p.listen, [id]: { level, at: Date.now() } },
+            }))
+          }
           onExit={() => go(view.scene ? { kind: 'scene', scene: view.scene } : { kind: 'home' })}
         />
       )}
-    </div>
-  )
-}
-
-// ---------- 没有日语语音时的提示 ----------
-
-function VoiceTip({ unsupported }: { unsupported: boolean }) {
-  return (
-    <div className={styles.tip}>
-      {unsupported ? (
-        <p>这个浏览器不能朗读，换成 Chrome、Edge 或 Safari 再打开。</p>
-      ) : (
-        <>
-          <p>这个浏览器找不到日语语音，点 ▶ 可能没有声音。</p>
-          <p className={styles.tipSmall}>
-            Windows：设置 → 时间和语言 → 语音 → 添加语音，选「日本語」，装好后重开浏览器。Edge 和 Chrome 一般自带日语语音。
-          </p>
-        </>
+      {shadow && (
+        <Shadow
+          phrase={shadow}
+          audio={speech}
+          close={() => setShadow(null)}
+          onComplete={() => update((p) => ({ ...p, rewards: reward(p.rewards ?? emptyRewards, 'shadow') }))}
+        />
       )}
+      <Credits />
     </div>
   )
 }
@@ -314,9 +319,7 @@ function Home({
     <>
       <header className={styles.head}>
         <h1 className={styles.h1}>动漫日语</h1>
-        <p className={styles.sub}>
-          {loaded ? `已学会 ${done} / ${visible.length} 句` : '读取进度…'} · 点 ▶ 听发音
-        </p>
+        <p className={styles.sub}>{loaded ? `已学会 ${done} / ${visible.length} 句` : '进度未连接'} · 点 ▶ 听发音</p>
         <div className={styles.bar}>
           <div className={styles.barFill} style={{ width: `${visible.length ? (done / visible.length) * 100 : 0}%` }} />
         </div>
@@ -361,12 +364,8 @@ function SceneList({
   filter,
   setFilter,
   learned,
-  slow,
-  toggleSlow,
-  playingId,
-  onPlay,
-  onPlayAll,
-  onStop,
+  audio,
+  onShadow,
   onToggle,
   onBack,
   onPractice,
@@ -376,21 +375,16 @@ function SceneList({
   filter: Filter
   setFilter: (f: Filter) => void
   learned: Set<string>
-  slow: boolean
-  toggleSlow: () => void
-  playingId: string | null
-  onPlay: (p: Phrase, text?: string) => void
-  onPlayAll: (list: Phrase[]) => void
-  onStop: () => void
+  audio: Speech
+  onShadow: (p: Phrase) => void
   onToggle: (id: string) => void
   onBack: () => void
   onPractice: () => void
 }) {
   const s = sceneOf(scene)
-  const [all, setAll] = useState(false)
-  useEffect(() => {
-    if (playingId === null) setAll(false)
-  }, [playingId])
+  const all = audio.position?.group === 'scene'
+  const [tone, setTone] = useState(false)
+  const [repeat, setRepeat] = useState(1)
 
   return (
     <>
@@ -404,11 +398,17 @@ function SceneList({
         </p>
       </header>
 
-      <Chips filter={filter} setFilter={setFilter} />
+      <Chips
+        filter={filter}
+        setFilter={(f) => {
+          audio.stop()
+          setFilter(f)
+        }}
+      />
 
       <div className={styles.tools}>
         {all ? (
-          <button type="button" className={styles.toolOn} onClick={onStop}>
+          <button type="button" className={styles.toolOn} onClick={audio.stop}>
             <StopIcon /> 停止
           </button>
         ) : (
@@ -417,28 +417,77 @@ function SceneList({
             className={styles.tool}
             disabled={phrases.length === 0}
             onClick={() => {
-              setAll(true)
-              onPlayAll(phrases)
+              void audio.run(Array.from({ length: repeat }, () => phrases.map((p) => ({ text: p.jp, gap: 750 }))).flat(), 'scene')
             }}
           >
             <PlayIcon size={14} /> 全部连播
           </button>
         )}
-        <button type="button" className={slow ? styles.toolOn : styles.tool} onClick={toggleSlow} aria-pressed={slow}>
-          慢速
+        <button
+          type="button"
+          className={styles.tool}
+          onClick={() => {
+            audio.stop()
+            setRepeat((n) => (n === 3 ? 1 : n + 1))
+          }}
+        >
+          循环 ×{repeat}
+        </button>
+        <button
+          type="button"
+          className={tone ? styles.toolOn : styles.tool}
+          aria-expanded={tone}
+          onClick={() => {
+            audio.stop()
+            setTone((v) => !v)
+          }}
+        >
+          语气对比
         </button>
         <button type="button" className={styles.tool} onClick={onPractice} disabled={phrases.length === 0}>
           练这一组
         </button>
       </div>
 
+      {tone && (
+        <section className={styles.panel}>
+          <div className={styles.between}>
+            <strong>怎么说「等一下」？</strong>
+            <button
+              className={styles.tool}
+              onClick={() =>
+                audio.position?.group === 'tone'
+                  ? audio.stop()
+                  : audio.run(
+                      REGISTER.map(([, text]) => ({ text, gap: 700 })),
+                      'tone',
+                    )
+              }
+            >
+              {audio.position?.group === 'tone' ? '停止' : '依次听'}
+            </button>
+          </div>
+          {REGISTER.map(([id, text, note]) => (
+            <button key={id} className={styles.tone} aria-pressed={audio.position?.text === text} onClick={() => audio.speak(text)}>
+              <span lang="ja">▶ {text}</span>
+              <small>{note}</small>
+            </button>
+          ))}
+        </section>
+      )}
       <ul className={styles.list}>
         {phrases.map((p) => (
-          <li key={p.id} className={`${styles.row} ${playingId === p.id ? styles.rowPlaying : ''}`}>
-            <button type="button" className={styles.play} onClick={() => onPlay(p)} aria-label={`播放 ${p.jp}`}>
+          <li
+            key={p.id}
+            className={`${styles.row} ${audio.position?.text === p.jp || (p.polite && audio.position?.text === p.polite) ? styles.rowPlaying : ''}`}
+          >
+            <button type="button" className={styles.play} onClick={() => audio.speak(p.jp)} aria-label={`播放 ${p.jp}`}>
               <PlayIcon />
             </button>
             <div className={styles.rowText}>
+              <button className={styles.shadowBtn} onClick={() => onShadow(p)} aria-label={`跟读 ${p.jp}`}>
+                跟读
+              </button>
               <p className={styles.jp} lang="ja">
                 {p.jp}
               </p>
@@ -451,7 +500,7 @@ function SceneList({
               {p.polite && (
                 <p className={styles.polite}>
                   礼貌说法：
-                  <button type="button" className={styles.politeBtn} onClick={() => onPlay(p, p.polite)} lang="ja">
+                  <button type="button" className={styles.politeBtn} onClick={() => audio.speak(p.polite!)} lang="ja">
                     {p.polite} <PlayIcon size={11} />
                   </button>
                 </p>
@@ -501,21 +550,15 @@ function Practice({
   pool,
   title,
   progress,
-  slow,
-  toggleSlow,
-  speak,
+  audio,
   onMark,
-  onLearned,
   onExit,
 }: {
   pool: Phrase[]
   title: string
   progress: Progress
-  slow: boolean
-  toggleSlow: () => void
-  speak: (text: string, rate: number) => Promise<void>
+  audio: Speech
   onMark: (id: string, level: number) => void
-  onLearned: (id: string) => void
   onExit: () => void
 }) {
   // 只在开始时排一次队，练习中途进度变化不打乱顺序。
@@ -525,13 +568,7 @@ function Practice({
   const [shown, setShown] = useState(false)
   const [results, setResults] = useState<number[]>([])
   const current = queue[index]
-  const rate = slow ? SLOW_RATE : 1
-
-  useEffect(() => {
-    if (current) speak(textOf(current), rate)
-    // 换到下一句时自动读一遍
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index])
+  const { ready, replay } = useListening(audio, current?.jp, index)
 
   if (queue.length === 0) {
     return (
@@ -575,8 +612,8 @@ function Practice({
   }
 
   const answer = (level: number) => {
+    if (!ready) return
     onMark(current.id, level)
-    if (level === 2) onLearned(current.id)
     setResults((r) => [...r, level])
     setShown(false)
     setIndex((i) => i + 1)
@@ -599,17 +636,15 @@ function Practice({
 
       <div className={styles.card}>
         {!shown && <p className={styles.cardHint}>先听，猜猜是什么意思</p>}
-        <button type="button" className={styles.bigPlay} onClick={() => speak(textOf(current), rate)} aria-label="再听一遍">
+        <button type="button" className={styles.bigPlay} onClick={() => replay()} aria-label="再听一遍">
           <PlayIcon size={40} />
         </button>
-        <div className={styles.cardTools}>
-          <button type="button" className={styles.tool} onClick={() => speak(textOf(current), rate)}>
-            再听一遍
-          </button>
-          <button type="button" className={slow ? styles.toolOn : styles.tool} onClick={toggleSlow} aria-pressed={slow}>
-            慢速
-          </button>
-        </div>
+        <ListenButtons replay={replay} />
+        {!ready && (
+          <p role="status" className={styles.cue}>
+            {audio.position ? '正在播放…' : '请点播放，听完再看答案'}
+          </p>
+        )}
 
         {shown ? (
           <div className={styles.reveal}>
@@ -632,7 +667,7 @@ function Practice({
             )}
           </div>
         ) : (
-          <button type="button" className={styles.showBtn} onClick={() => setShown(true)}>
+          <button type="button" className={styles.showBtn} disabled={!ready} onClick={() => setShown(true)}>
             看答案
           </button>
         )}

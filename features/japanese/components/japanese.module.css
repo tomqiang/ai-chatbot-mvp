@@ -187,7 +187,9 @@
   color: #fff;
   text-align: left;
   cursor: pointer;
-  transition: transform 0.15s ease, border-color 0.15s ease;
+  transition:
+    transform 0.15s ease,
+    border-color 0.15s ease;
 }
 
 .tile:hover {
@@ -289,7 +291,9 @@
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.04);
-  transition: border-color 0.2s ease, background 0.2s ease;
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
 }
 
 .rowPlaying {
@@ -689,7 +693,9 @@
   color: #fff;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
-  transition: transform 0.1s ease, border-color 0.2s ease;
+  transition:
+    transform 0.1s ease,
+    border-color 0.2s ease;
 }
 
 .cell:active {
@@ -974,5 +980,307 @@
     max-width: 640px;
     margin-left: auto;
     margin-right: auto;
+  }
+}
+.studio,
+.panel,
+.transport {
+  border: 1px solid #ffffff21;
+  border-radius: 16px;
+  margin: 0 0 16px;
+  background: linear-gradient(110deg, #f472b610, #ffffff06);
+  color: #f5eff7;
+  font-size: 14px;
+}
+.deck,
+.between,
+.level,
+.deck label,
+.task,
+.transport,
+.tone,
+.badges,
+.credits div,
+.pairs > div,
+.pairs > div > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.deck {
+  padding: 8px 12px;
+  flex-wrap: wrap;
+}
+.deck label {
+  gap: 6px;
+  color: #f9a8d4;
+  min-width: 0;
+}
+.deck select,
+.level,
+.tone,
+.transport button,
+.pairs button,
+.shadowBtn {
+  font: inherit;
+  border: none;
+  cursor: pointer;
+  background: none;
+  color: #f6f2f7;
+  min-height: 36px;
+}
+.deck select {
+  font-size: 13px;
+  color-scheme: dark;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.deck option {
+  background: #221e29;
+}
+.deck > select {
+  background: #ffffff0e;
+  padding: 0 6px;
+}
+.level {
+  margin-left: auto;
+  font-size: 13px;
+}
+.level b,
+.shadowBtn,
+.unlocked,
+.task span:last-child {
+  color: #f9a8d4;
+}
+.level b {
+  border-radius: 9px;
+  background: #f472b61c;
+  padding: 4px 7px;
+}
+.quests,
+.panel {
+  padding: 14px 16px;
+}
+.quests {
+  border-top: 1px solid #ffffff21;
+}
+.between,
+.tone {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.quests small,
+.panel small,
+.shadow small,
+.credits,
+.listenState {
+  color: #bbb6c5;
+  font-size: 12px;
+}
+.task {
+  margin: 12px 0;
+  font-size: 13px;
+}
+.task span {
+  min-width: 78px;
+}
+.task span:last-child {
+  text-align: right;
+}
+.task progress {
+  flex: 1;
+  height: 7px;
+  accent-color: #f472b6;
+  min-width: 0;
+}
+.badges {
+  margin: 14px 0;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: #afabb8;
+}
+.badges span {
+  border: 1px solid #ffffff22;
+  border-radius: 20px;
+  padding: 5px 10px;
+}
+.badges .unlocked {
+  border-color: #f9a8d466;
+}
+.credits {
+  line-height: 1.8;
+  text-align: center;
+  margin: 32px auto 8px;
+}
+.credits a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
+.credits div {
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: 11px;
+  gap: 0 12px;
+}
+.cue {
+  margin: 14px 0;
+  color: #f9a8d4;
+  font-size: 14px;
+}
+.listenState {
+  min-height: 20px;
+  margin-top: 12px;
+}
+.tone {
+  width: 100%;
+  text-align: left;
+  margin-top: 5px;
+  padding: 8px 0;
+  border-top: 1px solid #ffffff14;
+}
+.tone span {
+  font-size: 16px;
+}
+.pairs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(186px, 1fr));
+  gap: 10px;
+  margin-top: 12px;
+}
+.pairs > div {
+  gap: 0;
+  background: #ffffff09;
+  justify-content: center;
+  border-radius: 12px;
+}
+.pairs > div > div {
+  gap: 0;
+}
+.pairs button {
+  padding: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 21px;
+  border-radius: 12px;
+}
+.pairs button[aria-pressed='true'],
+.tone[aria-pressed='true'],
+.pairs button:hover,
+.transport button:hover,
+.shadowBtn:hover {
+  background: #f472b622;
+  color: #f9a8d4;
+}
+.transport {
+  position: fixed;
+  bottom: calc(12px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  box-shadow: 0 6px 32px #0009;
+  background: #282230;
+  padding: 8px 12px;
+  margin: 0;
+  white-space: nowrap;
+  max-width: calc(100% - 12px);
+  gap: 5px;
+}
+.transport span {
+  color: #f9a8d4;
+  font-size: 13px;
+  margin-right: 6px;
+}
+.transport button {
+  border-radius: 12px;
+  padding: 0 9px;
+  min-width: 36px;
+  background: #ffffff0e;
+}
+.transport button[aria-label] {
+  font-size: 20px;
+}
+.transport button:disabled,
+.showBtn:disabled,
+.shadow button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.cellPlaying {
+  background: #f472b637;
+  color: #fff;
+}
+.shadowBtn {
+  float: right;
+  font-size: 13px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid #f472b64a;
+  border-radius: 16px;
+}
+.shadow {
+  background: #211d29;
+  border: 1px solid #ffffff24;
+  border-radius: 24px;
+  color: white;
+  width: min(430px, 92vw);
+  margin: auto;
+  padding: 22px;
+  text-align: center;
+}
+.shadow::backdrop {
+  background: #090611bc;
+  backdrop-filter: blur(6px);
+}
+.shadow h2 {
+  font-size: 28px;
+  line-height: 1.4;
+  margin: 26px 0 8px;
+}
+.shadow .cardTools {
+  margin: 14px 0;
+  justify-content: center;
+}
+.shadow small {
+  display: block;
+  line-height: 1.7;
+}
+.page button:focus-visible,
+.deck select:focus-visible {
+  outline: 2px solid #93e9d7;
+  outline-offset: 3px;
+}
+@media (max-width: 520px) {
+  .deck {
+    padding: 6px 9px;
+    gap: 5px;
+  }
+  .deck label {
+    flex: 1 1 100px;
+  }
+  .deck label select {
+    width: 100%;
+    min-width: 0;
+  }
+  .level {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .page .tools {
+    gap: 6px;
+  }
+  .page .tools button {
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+  .page .quizBtn {
+    margin-left: 0;
+  }
+  .shadowBtn {
+    padding: 3px 8px;
+  }
+  .transport {
+    gap: 4px;
+    padding: 5px;
   }
 }

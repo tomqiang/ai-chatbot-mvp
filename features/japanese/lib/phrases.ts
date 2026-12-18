@@ -1,5 +1,5 @@
 // 动漫日语的句子。加句子：往 PHRASES 里加一条，id 不要重复，也不要改已有的 id
-// （学习进度按 id 存）。只放常见的短句，不放动漫的音频、图片或长段台词。
+// （学习进度和音频按 id 存，新句子需要生成音频，见 scripts/japanese-audio.md）。只放常见的短句，不放动漫的音频、图片或长段台词。
 
 export type SceneId = 'greet' | 'thanks' | 'surprise' | 'fight' | 'people' | 'feelings' | 'famous'
 export type AnimeId = 'naruto' | 'conan' | 'opm' | 'hxh' | 'onepiece' | 'demonslayer' | 'jjk' | 'spyfamily'
@@ -26,7 +26,6 @@ export interface Phrase {
   polite?: string // 这句比较随便或粗鲁时，礼貌的说法
   anime: AnimeId[] // 常听到这句的动漫，空表示到处都能听到
   note?: string // 出处或用法说明
-  speak?: string // 朗读时用的文字，默认读 jp
 }
 
 export const SCENES: Scene[] = [

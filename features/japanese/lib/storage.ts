@@ -40,7 +40,11 @@ async function redis(): Promise<Client> {
 // level: 0 没听懂，1 有点印象，2 听懂了。at: 上次练习的时间（毫秒）。
 export const ListenMark = z.object({ level: z.number().int().min(0).max(2), at: z.number() })
 
+const count = z.number().int().nonnegative().safe()
 export const Progress = z.object({
+  rewards: z.object({
+    xp: count, day: z.string().max(12), answers: count, shadows: count, streak: count, best: count,
+  }).optional(),
   learned: z.array(z.string().max(64)).max(2000).default([]),
   listen: z.record(z.string().max(64), ListenMark).default({}),
   // 五十音小测：key 是「h:ka」（平假名）或「k:ka」（片假名），score 0～5，答对 +1，答错 -2。
