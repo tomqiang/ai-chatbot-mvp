@@ -10,6 +10,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-18',
+    title: '听词的专注模式只显示背词',
+    kind: '改进',
+    items: [
+      '专注模式里不再显示「背词 / 词表 / 数据」分页，整屏只留背词。',
+      '要看词表和学习数据，点「显示面板」退出专注模式，分页就会出现。',
+    ],
+  },
+  {
     date: '2026-12-17',
     title: '健身记录：消耗的热量、体重图',
     kind: '新功能',

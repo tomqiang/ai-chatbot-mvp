@@ -314,9 +314,10 @@ export function VocabSection({
     )
   }
 
+  // 专注模式只显示背词，分页藏起来；点「显示面板」退出专注模式就能看到词表和数据
   return (
     <>
-    {pageTabs}
+    {!focus && pageTabs}
     <div className={`${styles.vocab} ${focus ? styles.vocabFocus : ''}`}>
       {focus ? (
         <div className={styles.vocabBar}>
