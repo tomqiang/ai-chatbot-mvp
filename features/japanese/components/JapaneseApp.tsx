@@ -125,6 +125,7 @@ export function JapaneseApp() {
   const [loaded, setLoaded] = useState(false)
   const [vocab, setVocab] = useState<VocabCards>({})
   const [vocabLoaded, setVocabLoaded] = useState(false)
+  const [vocabFocus, setVocabFocus] = useState(false) // 听词的专注模式：只显示背词
   const vocabSaving = useRef(Promise.resolve())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
@@ -276,12 +277,14 @@ export function JapaneseApp() {
 
   return (
     <div className={`${styles.page} ${tab !== 'phrases' ? styles.pageWide : ''}`}>
+      {!(tab === 'vocab' && vocabFocus) && (
       <StudioBar
         audio={speech}
         rewards={progress.rewards ?? emptyRewards}
         known={Object.values(progress.kana).filter((x) => x.score >= 3).length}
         learned={learned.size}
       />
+      )}
       {error && (
         <div className={styles.error} role="alert">
           {error}
@@ -291,7 +294,7 @@ export function JapaneseApp() {
         </div>
       )}
 
-      {(view.kind === 'home' || tab !== 'phrases') && (
+      {(view.kind === 'home' || tab !== 'phrases') && !(tab === 'vocab' && vocabFocus) && (
         <div className={styles.tabs} role="tablist">
           <button
             type="button"
@@ -336,6 +339,7 @@ export function JapaneseApp() {
           setNewPerDay={(n) => update((p) => ({ ...p, vocabNew: n }))}
           onRate={rateWord}
           onMark={markWord}
+          onFocusChange={setVocabFocus}
           stars={stars}
           onStar={toggleStar}
           goal={progress.vocabGoal}

@@ -89,6 +89,7 @@ export function VocabSection({
   setNewPerDay,
   onRate,
   onMark,
+  onFocusChange,
   stars,
   onStar,
   goal,
@@ -101,6 +102,7 @@ export function VocabSection({
   setNewPerDay: (n: number) => void
   onRate: (id: string, card: Card, rating: Rating) => void
   onMark: (id: string, card: Card | undefined, rating: 0 | 4) => void
+  onFocusChange?: (focus: boolean) => void
   stars: Set<string>
   onStar: (id: string) => void
   goal: string | undefined
@@ -132,6 +134,12 @@ export function VocabSection({
     const timer = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(timer)
   }, [])
+
+  // 专注模式时外面的声音条和大分页也藏起来，整屏只剩背词
+  useEffect(() => {
+    onFocusChange?.(focus)
+  }, [focus, onFocusChange])
+  useEffect(() => () => onFocusChange?.(false), [onFocusChange])
 
   const daily = useMemo(() => dailyNew(cards, newPerDay, goal, now), [cards, newPerDay, goal, now])
   const today = useMemo(() => plan(cards, daily.perDay, topic, now), [cards, daily.perDay, topic, now])
