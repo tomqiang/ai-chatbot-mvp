@@ -1,5 +1,5 @@
 // 动漫日语的句子。加句子：往 PHRASES 里加一条，id 不要重复，也不要改已有的 id
-// （学习进度和音频按 id 存，新句子需要生成音频，见 scripts/japanese-audio.md）。只放常见的短句，不放动漫的音频、图片或长段台词。
+// （学习进度和音频按 id 存，新句子需要生成音频，见 scripts/japanese-audio.md；还没生成时会先用浏览器自带的日语语音）。只放常见的短句，不放动漫的音频、图片或长段台词。
 
 export type SceneId = 'greet' | 'thanks' | 'surprise' | 'fight' | 'people' | 'feelings' | 'famous'
 export type AnimeId = 'naruto' | 'conan' | 'opm' | 'hxh' | 'onepiece' | 'demonslayer' | 'jjk' | 'spyfamily'

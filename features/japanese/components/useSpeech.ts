@@ -3,6 +3,49 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clipUrl, clips, delay, playClip, RATES, VOICES, type Voice } from '../lib/audio'
 
+// 没有音频文件（比如新加的句子还没生成音频），或者音频放不出来时，退回浏览器自带的日语语音。
+// 只用日语声音：电脑上没装日语语音就不读，免得用英文声音读错，听力题也不会因此算作听过。
+const PREFERRED = ['Nanami', 'Google 日本語', 'Kyoko', 'O-Ren', 'Haruka', 'Ayumi', 'Sayaka', 'Keita', 'Ichiro', 'Otoya']
+
+function japaneseVoice(): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null
+  const ja = window.speechSynthesis.getVoices().filter((v) => v.lang.toLowerCase().replace('_', '-').startsWith('ja'))
+  for (const name of PREFERRED) {
+    const hit = ja.find((v) => v.name.includes(name))
+    if (hit) return hit
+  }
+  return ja[0] ?? null
+}
+
+function speakWithBrowser(text: string, rate: number, signal: AbortSignal, started: () => void): Promise<boolean> {
+  const voice = japaneseVoice()
+  if (!voice || signal.aborted) return Promise.resolve(false)
+  const synth = window.speechSynthesis
+  synth.cancel()
+  return new Promise((resolve) => {
+    let settled = false
+    const finish = (ok: boolean) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      signal.removeEventListener('abort', cancel)
+      if (!ok) synth.cancel()
+      resolve(ok)
+    }
+    const cancel = () => finish(false)
+    const timer = setTimeout(cancel, 15000)
+    signal.addEventListener('abort', cancel, { once: true })
+    const u = new SpeechSynthesisUtterance(text)
+    u.lang = 'ja-JP'
+    u.voice = voice
+    u.rate = rate
+    u.onstart = started
+    u.onend = () => finish(true)
+    u.onerror = cancel
+    synth.speak(u)
+  })
+}
+
 export type Step = { text: string; rate?: number; label?: string; gap?: number; gapLabel?: string }
 type Position = { group: string; index: number; text: string; label: string; playing: boolean }
 export type Speech = ReturnType<typeof useSpeech>
@@ -17,6 +60,7 @@ export function useSpeech() {
 
   const stop = useCallback(() => {
     active.current?.abort()
+    if (typeof window !== 'undefined' && 'speechSynthesis' in window) window.speechSynthesis.cancel()
     if (player.current?.src.startsWith('blob:')) {
       player.current.removeAttribute('src')
       player.current.load()
@@ -27,6 +71,7 @@ export function useSpeech() {
   }, [])
 
   useEffect(() => {
+    if ('speechSynthesis' in window) window.speechSynthesis.getVoices()
     const saved = VOICES.find((v) => v.id === localStorage.getItem('jp-voice'))
     const speed = Number(localStorage.getItem('jp-rate'))
     if (saved) setVoice(saved.id)
@@ -58,7 +103,9 @@ export function useSpeech() {
         const pos = { group, index, text, label, playing: false }
         setPosition(pos)
         const audio = (player.current ??= new Audio())
-        const ok = url && (await playClip(audio, url, speed, signal, () => setPosition({ ...pos, playing: true })))
+        const started = () => setPosition({ ...pos, playing: true })
+        let ok = url ? await playClip(audio, url, speed, signal, started) : false
+        if (!ok && !blob && !signal.aborted) ok = await speakWithBrowser(text, speed, signal, started)
         if (signal.aborted) return false
         if (!ok) {
           setError(blob ? '录音无法播放，请重新录制。' : '播放失败，请重试或切换声音。听力题不会计分。')
