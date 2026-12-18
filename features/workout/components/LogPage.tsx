@@ -15,6 +15,7 @@ import { readLiveSession } from './LivePage'
 import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
 import { ThisWeekMuscles } from './ThisWeekMuscles'
+import { TodayPickCard } from './TodayPick'
 import { WeeklySummaryCard } from './WeeklySummaryCard'
 import { CameraIcon, SendIcon } from './icons'
 import s from './workout.module.css'
@@ -214,6 +215,7 @@ export function LogPage() {
 
       {!pending && <aside className={s.dailyAside}><Today revision={revision} manual={addManual} active={liveSets!==null}/>
       <div className={s.weekStrips} key={revision}>
+        <TodayPickCard today={today} todayEntries={entries} active={liveSets !== null} />
         <ThisWeekMuscles today={today} todayEntries={entries} />
         <WeeklySummaryCard today={today} />
       </div></aside>}

@@ -1933,6 +1933,58 @@
   color: rgba(252, 165, 165, 0.8) !important;
 }
 
+/* 今天练什么 on the log page */
+.pickHead {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 10px;
+}
+.pickHead .weekStripHead {
+  flex: 1;
+  min-width: 0;
+}
+.pickStart {
+  flex: none;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--mint);
+  color: #0b1d19 !important;
+  font-size: 16px !important;
+  font-weight: 700;
+}
+.pickList {
+  list-style: none;
+  margin: 0;
+  padding: 0 14px;
+  display: grid;
+  gap: 10px;
+}
+.pickList li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.pickName {
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+}
+.pickPlan {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  color: #fff;
+}
+.pickNote {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  color: var(--muted);
+}
+
 /* The ⋯ menu as a list of big buttons in a sheet from the bottom */
 .actionList {
   display: grid;
