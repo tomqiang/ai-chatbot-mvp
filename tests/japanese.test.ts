@@ -93,3 +93,16 @@ test('listening vocabulary scheduling: forgotten words come back the same day, k
     card = review(card, 3, card.due + 9 * 3600000)
   }
 })
+
+test('listening vocabulary audio: every word listed as having audio has both clips on disk', async () => {
+  const { VOCAB_AUDIO, wordClip, exampleClip } = await import('../features/japanese/lib/vocabAudio')
+  const { WORDS } = await import('../features/japanese/lib/vocab')
+  const ids = new Set(WORDS.map((w) => w.id))
+  for (const id of VOCAB_AUDIO) {
+    assert.ok(ids.has(id), id)
+    for (const url of [wordClip(id), exampleClip(id)]) {
+      assert.ok(url, id)
+      assert.ok(statSync('public' + url!).size > 1000, url!)
+    }
+  }
+})

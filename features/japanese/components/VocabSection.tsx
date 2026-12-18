@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { animeName } from '../lib/phrases'
-import { NEW_ORDER, VOCAB_TOPICS, WORDS, wordSay, wordText, type Word } from '../lib/vocab'
+import { NEW_ORDER, VOCAB_TOPICS, WORDS, exampleSay, wordSay, wordText, type Word } from '../lib/vocab'
 import { DAY, intervalDays, isDue, isSolid, retrievability, review, sameDay, startOfDay, type Card, type Rating } from '../lib/srs'
 import { exampleClip, VOCAB_AUDIO, VOCAB_AUDIO_VOICE, wordClip } from '../lib/vocabAudio'
 import { useListening, type Speech } from './useSpeech'
@@ -125,7 +125,7 @@ export function VocabSection({
       void audio.run(
         [
           { text: wordSay(word), clip: wordClip(word.id), gap: 700 },
-          { text: word.ex, clip: exampleClip(word.id) },
+          { text: exampleSay(word), clip: exampleClip(word.id) },
         ],
         'vocab-detail',
       )
@@ -308,8 +308,8 @@ function StudyCard({
   const { ready, replay } = useListening(audio, say, turn, wordClip(word.id))
   const canRate = ready || !!audio.error
   const playExample = useCallback(() => {
-    void audio.speak(word.ex, undefined, exampleClip(word.id))
-  }, [audio, word.ex, word.id])
+    void audio.speak(exampleSay(word), undefined, exampleClip(word.id))
+  }, [audio, word])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -373,7 +373,7 @@ function StudyCard({
             {word.romaji}
           </p>
           <p className={styles.vocabZh}>{word.zh}</p>
-          <button type="button" className={styles.vocabExample} onClick={() => void audio.speak(word.ex, undefined, exampleClip(word.id))}>
+          <button type="button" className={styles.vocabExample} onClick={() => void audio.speak(exampleSay(word), undefined, exampleClip(word.id))}>
             <span className={styles.vocabExPlay}>
               <PlayIcon size={12} />
             </span>

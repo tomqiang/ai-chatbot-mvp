@@ -14,7 +14,8 @@ export interface Word {
   zh: string
   ex: string // 例句
   exZh: string
-  say?: string
+  say?: string // 词的读法（只给语音用）
+  exSay?: string // 例句的读法（只给语音用，例句里有语音引擎容易读错的汉字时才写）
   anime?: AnimeId[]
   songs?: string[]
   lv?: number // 难度级别，不写就是 1（最常用）
@@ -66,12 +67,12 @@ export const WORDS: Word[] = [
   { id: 'v-shio', t: 'food', kana: 'しお', kanji: '塩', romaji: 'shio', zh: '盐', ex: '塩を少し入れてください。', exZh: '请放一点盐。', say: 'しお' },
   { id: 'v-satou', t: 'food', kana: 'さとう', kanji: '砂糖', romaji: 'satou', zh: '糖', ex: '砂糖は入れますか。', exZh: '要放糖吗？' },
   { id: 'v-amai', t: 'food', kana: 'あまい', kanji: '甘い', romaji: 'amai', zh: '甜', ex: 'このケーキは甘すぎる。', exZh: '这个蛋糕太甜了。' },
-  { id: 'v-karai', t: 'food', kana: 'からい', kanji: '辛い', romaji: 'karai', zh: '辣', ex: '辛いのは大丈夫？', exZh: '能吃辣吗？', say: 'からい' },
+  { id: 'v-karai', t: 'food', kana: 'からい', kanji: '辛い', romaji: 'karai', zh: '辣', ex: '辛いのは大丈夫？', exZh: '能吃辣吗？', say: 'からい', exSay: 'からいのは大丈夫？' },
   { id: 'v-oishii', t: 'food', kana: 'おいしい', romaji: 'oishii', zh: '好吃', ex: 'わあ、これおいしい！', exZh: '哇，这个好好吃！' },
   { id: 'v-mazui', t: 'food', kana: 'まずい', romaji: 'mazui', zh: '难吃；不妙', ex: 'このスープはまずい。', exZh: '这个汤很难喝。' },
   { id: 'v-nomimono', t: 'food', kana: 'のみもの', kanji: '飲み物', romaji: 'nomimono', zh: '饮料', ex: '飲み物は何にしますか。', exZh: '饮料要什么？' },
   { id: 'v-tabemono', t: 'food', kana: 'たべもの', kanji: '食べ物', romaji: 'tabemono', zh: '食物；吃的', ex: '好きな食べ物は何？', exZh: '你喜欢吃什么？' },
-  { id: 'v-kome', t: 'food', kana: 'こめ', kanji: '米', romaji: 'kome', zh: '米', ex: '日本の米はおいしい。', exZh: '日本的米很好吃。', say: 'こめ' },
+  { id: 'v-kome', t: 'food', kana: 'こめ', kanji: '米', romaji: 'kome', zh: '米', ex: '日本の米はおいしい。', exZh: '日本的米很好吃。', say: 'こめ', exSay: 'にほんのこめはおいしい。' },
   { id: 'v-misoshiru', t: 'food', kana: 'みそしる', kanji: '味噌汁', romaji: 'misoshiru', zh: '味噌汤', ex: '朝は味噌汁を飲みます。', exZh: '早上喝味噌汤。' },
   { id: 'v-toufu', t: 'food', kana: 'とうふ', kanji: '豆腐', romaji: 'toufu', zh: '豆腐', ex: '豆腐は体にいい。', exZh: '豆腐对身体好。' },
   { id: 'v-karee', t: 'food', kana: 'カレー', romaji: 'karee', zh: '咖喱', ex: '今日の晩ご飯はカレーだよ。', exZh: '今天晚饭是咖喱哦。' },
@@ -150,7 +151,7 @@ export const WORDS: Word[] = [
   { id: 'v-isha', t: 'people', kana: 'いしゃ', kanji: '医者', romaji: 'isha', zh: '医生', ex: '医者に行ったほうがいい。', exZh: '最好去看医生。' },
   { id: 'v-keisatsu', t: 'people', kana: 'けいさつ', kanji: '警察', romaji: 'keisatsu', zh: '警察', ex: 'すぐ警察を呼んで！', exZh: '快叫警察！', anime: ['conan'] },
   { id: 'v-okyakusan', t: 'people', kana: 'おきゃくさん', kanji: 'お客さん', romaji: 'okyakusan', zh: '客人；顾客', ex: 'お客さんが来たよ。', exZh: '有客人来了。' },
-  { id: 'v-namae', t: 'people', kana: 'なまえ', kanji: '名前', romaji: 'namae', zh: '名字', ex: 'お名前は何ですか。', exZh: '您叫什么名字？' },
+  { id: 'v-namae', t: 'people', kana: 'なまえ', kanji: '名前', romaji: 'namae', zh: '名字', ex: 'お名前は何ですか。', exZh: '您叫什么名字？', exSay: 'お名前はなんですか。' },
   { id: 'v-ojiisan', t: 'people', kana: 'おじいさん', romaji: 'ojiisan', zh: '爷爷；老爷爷', ex: 'おじいさんは八十歳です。', exZh: '爷爷八十岁了。' },
   { id: 'v-obaasan', t: 'people', kana: 'おばあさん', romaji: 'obaasan', zh: '奶奶；老奶奶', ex: 'おばあさんの家に行く。', exZh: '去奶奶家。' },
   { id: 'v-otto', t: 'people', kana: 'おっと', kanji: '夫', romaji: 'otto', zh: '丈夫', ex: '夫は料理が好きです。', exZh: '我丈夫喜欢做菜。', say: 'おっと' },
@@ -196,7 +197,7 @@ export const WORDS: Word[] = [
   { id: 'v-konshuu', t: 'time', kana: 'こんしゅう', kanji: '今週', romaji: 'konshuu', zh: '这周', ex: '今週は忙しい。', exZh: '这周很忙。' },
   { id: 'v-raishuu', t: 'time', kana: 'らいしゅう', kanji: '来週', romaji: 'raishuu', zh: '下周', ex: '来週また来ます。', exZh: '下周再来。' },
   { id: 'v-senshuu', t: 'time', kana: 'せんしゅう', kanji: '先週', romaji: 'senshuu', zh: '上周', ex: '先週、京都に行きました。', exZh: '上周去了京都。' },
-  { id: 'v-kotoshi', t: 'time', kana: 'ことし', kanji: '今年', romaji: 'kotoshi', zh: '今年', ex: '今年は日本に行きたい。', exZh: '今年想去日本。', say: 'ことし' },
+  { id: 'v-kotoshi', t: 'time', kana: 'ことし', kanji: '今年', romaji: 'kotoshi', zh: '今年', ex: '今年は日本に行きたい。', exZh: '今年想去日本。', say: 'ことし', exSay: '今年はにほんに行きたい。' },
   { id: 'v-rainen', t: 'time', kana: 'らいねん', kanji: '来年', romaji: 'rainen', zh: '明年', ex: '来年、大学に入ります。', exZh: '明年上大学。' },
   { id: 'v-kyonen', t: 'time', kana: 'きょねん', kanji: '去年', romaji: 'kyonen', zh: '去年', ex: '去年の夏は暑かった。', exZh: '去年夏天很热。' },
   { id: 'v-jikan', t: 'time', kana: 'じかん', kanji: '時間', romaji: 'jikan', zh: '时间', ex: '時間がない！', exZh: '没时间了！' },
@@ -252,7 +253,7 @@ export const WORDS: Word[] = [
   { id: 'v-bangou', t: 'number', kana: 'ばんごう', kanji: '番号', romaji: 'bangou', zh: '号码', ex: '電話番号を教えて。', exZh: '告诉我电话号码。' },
   { id: 'v-ichiban', t: 'number', kana: 'いちばん', kanji: '一番', romaji: 'ichiban', zh: '第一；最', ex: 'これが一番好き。', exZh: '最喜欢这个。' },
   { id: 'v-saigo', t: 'number', kana: 'さいご', kanji: '最後', romaji: 'saigo', zh: '最后', ex: 'これが最後のチャンスだ。', exZh: '这是最后的机会。' },
-  { id: 'v-hajimete', t: 'number', kana: 'はじめて', kanji: '初めて', romaji: 'hajimete', zh: '第一次', ex: '日本は初めてです。', exZh: '第一次来日本。' },
+  { id: 'v-hajimete', t: 'number', kana: 'はじめて', kanji: '初めて', romaji: 'hajimete', zh: '第一次', ex: '日本は初めてです。', exZh: '第一次来日本。', exSay: 'にほんは初めてです。' },
   { id: 'v-eki', t: 'place', kana: 'えき', kanji: '駅', romaji: 'eki', zh: '车站', ex: '駅まで歩いて十分です。', exZh: '走到车站十分钟。', say: 'えき' },
   { id: 'v-michi', t: 'place', kana: 'みち', kanji: '道', romaji: 'michi', zh: '路', ex: 'この道で合ってる？', exZh: '这条路对吗？', say: 'みち' },
   { id: 'v-kuruma', t: 'place', kana: 'くるま', kanji: '車', romaji: 'kuruma', zh: '车', ex: '車で行きましょう。', exZh: '开车去吧。', say: 'くるま' },
@@ -275,7 +276,7 @@ export const WORDS: Word[] = [
   { id: 'v-kuukou', t: 'place', kana: 'くうこう', kanji: '空港', romaji: 'kuukou', zh: '机场', ex: '空港まで一時間かかる。', exZh: '到机场要一个小时。' },
   { id: 'v-machi', t: 'place', kana: 'まち', kanji: '町', romaji: 'machi', zh: '城镇；街上', ex: 'この町が好きです。', exZh: '我喜欢这个小镇。', say: 'まち' },
   { id: 'v-kuni', t: 'place', kana: 'くに', kanji: '国', romaji: 'kuni', zh: '国家', ex: 'どこの国から来ましたか。', exZh: '你从哪个国家来？', say: 'くに' },
-  { id: 'v-nihon', t: 'place', kana: 'にほん', kanji: '日本', romaji: 'nihon', zh: '日本', ex: '日本の夏は暑い。', exZh: '日本的夏天很热。' },
+  { id: 'v-nihon', t: 'place', kana: 'にほん', kanji: '日本', romaji: 'nihon', zh: '日本', ex: '日本の夏は暑い。', exZh: '日本的夏天很热。', say: 'にほん', exSay: 'にほんの夏は暑い。' },
   { id: 'v-chuugoku', t: 'place', kana: 'ちゅうごく', kanji: '中国', romaji: 'chuugoku', zh: '中国', ex: '中国から来ました。', exZh: '我从中国来。' },
   { id: 'v-amerika', t: 'place', kana: 'アメリカ', romaji: 'amerika', zh: '美国', ex: 'アメリカに住んでいます。', exZh: '我住在美国。' },
   { id: 'v-toukyou', t: 'place', kana: 'とうきょう', kanji: '東京', romaji: 'toukyou', zh: '东京', ex: '東京は人が多い。', exZh: '东京人很多。' },
@@ -446,13 +447,13 @@ export const WORDS: Word[] = [
   { id: 'v-muzukashii', t: 'adj', kana: 'むずかしい', kanji: '難しい', romaji: 'muzukashii', zh: '难', ex: '日本語は難しい？', exZh: '日语难吗？' },
   { id: 'v-kantan', t: 'adj', kana: 'かんたん', kanji: '簡単', romaji: 'kantan', zh: '简单', ex: 'これは簡単だよ。', exZh: '这个很简单。' },
   { id: 'v-isogashii', t: 'adj', kana: 'いそがしい', kanji: '忙しい', romaji: 'isogashii', zh: '忙', ex: '今日はとても忙しい。', exZh: '今天非常忙。' },
-  { id: 'v-hima', t: 'adj', kana: 'ひま', kanji: '暇', romaji: 'hima', zh: '闲；有空', ex: '今、暇？', exZh: '现在有空吗？', say: 'ひま' },
+  { id: 'v-hima', t: 'adj', kana: 'ひま', kanji: '暇', romaji: 'hima', zh: '闲；有空', ex: '今、暇？', exZh: '现在有空吗？', say: 'ひま', exSay: '今、ひま？' },
   { id: 'v-suki', t: 'adj', kana: 'すき', kanji: '好き', romaji: 'suki', zh: '喜欢', ex: 'この歌が好き。', exZh: '我喜欢这首歌。', songs: ['好きだ'] },
   { id: 'v-kirai', t: 'adj', kana: 'きらい', kanji: '嫌い', romaji: 'kirai', zh: '讨厌', ex: '野菜が嫌いです。', exZh: '我讨厌蔬菜。' },
   { id: 'v-daijoubu', t: 'adj', kana: 'だいじょうぶ', kanji: '大丈夫', romaji: 'daijoubu', zh: '没事；没问题', ex: '大丈夫、心配しないで。', exZh: '没事，别担心。' },
   { id: 'v-taisetsu', t: 'adj', kana: 'たいせつ', kanji: '大切', romaji: 'taisetsu', zh: '重要；珍贵', ex: '大切な人を守りたい。', exZh: '想保护重要的人。' },
   { id: 'v-abunai', t: 'adj', kana: 'あぶない', kanji: '危ない', romaji: 'abunai', zh: '危险', ex: '危ない！気をつけて！', exZh: '危险！小心！' },
-  { id: 'v-shizuka', t: 'adj', kana: 'しずか', kanji: '静か', romaji: 'shizuka', zh: '安静', ex: '静かにしてください。', exZh: '请安静。' },
+  { id: 'v-shizuka', t: 'adj', kana: 'しずか', kanji: '静か', romaji: 'shizuka', zh: '安静', ex: '静かにしてください。', exZh: '请安静。', say: 'しずか' },
   { id: 'v-nigiyaka', t: 'adj', kana: 'にぎやか', romaji: 'nigiyaka', zh: '热闹', ex: 'この町はにぎやかだね。', exZh: '这个镇子真热闹。' },
   { id: 'v-hiroi', t: 'adj', kana: 'ひろい', kanji: '広い', romaji: 'hiroi', zh: '宽敞', ex: '広い部屋ですね。', exZh: '好宽敞的房间。' },
   { id: 'v-semai', t: 'adj', kana: 'せまい', kanji: '狭い', romaji: 'semai', zh: '窄；小', ex: '私の部屋は狭い。', exZh: '我的房间很小。' },
@@ -470,9 +471,9 @@ export const WORDS: Word[] = [
   { id: 'v-dare', t: 'small', kana: 'だれ', kanji: '誰', romaji: 'dare', zh: '谁', ex: '誰ですか。', exZh: '是谁？', say: 'だれ' },
   { id: 'v-doushite', t: 'small', kana: 'どうして', romaji: 'doushite', zh: '为什么', ex: 'どうして泣いてるの？', exZh: '你为什么哭？' },
   { id: 'v-naze', t: 'small', kana: 'なぜ', romaji: 'naze', zh: '为什么', ex: 'なぜそう思うの？', exZh: '你为什么这么想？' },
-  { id: 'v-dou', t: 'small', kana: 'どう', romaji: 'dou', zh: '怎么样', ex: '日本はどう？', exZh: '日本怎么样？' },
+  { id: 'v-dou', t: 'small', kana: 'どう', romaji: 'dou', zh: '怎么样', ex: '日本はどう？', exZh: '日本怎么样？', exSay: 'にほんはどう？' },
   { id: 'v-dore', t: 'small', kana: 'どれ', romaji: 'dore', zh: '哪个', ex: 'どれがいい？', exZh: '哪个好？' },
-  { id: 'v-kore', t: 'small', kana: 'これ', romaji: 'kore', zh: '这个', ex: 'これは何ですか。', exZh: '这是什么？' },
+  { id: 'v-kore', t: 'small', kana: 'これ', romaji: 'kore', zh: '这个', ex: 'これは何ですか。', exZh: '这是什么？', exSay: 'これはなんですか。' },
   { id: 'v-sore', t: 'small', kana: 'それ', romaji: 'sore', zh: '那个', ex: 'それ、ちょうだい。', exZh: '那个给我。' },
   { id: 'v-are', t: 'small', kana: 'あれ', romaji: 'are', zh: '那个（远处）', ex: 'あれは何？', exZh: '那是什么？' },
   { id: 'v-hai', t: 'small', kana: 'はい', romaji: 'hai', zh: '是；好的', ex: 'はい、分かりました。', exZh: '好的，明白了。' },
@@ -534,15 +535,15 @@ export const WORDS: Word[] = [
   { id: 'v-uta', t: 'life', kana: 'うた', kanji: '歌', romaji: 'uta', zh: '歌', ex: 'この歌、知ってる？', exZh: '这首歌你知道吗？', say: 'うた' },
   { id: 'v-utau', t: 'life', kana: 'うたう', kanji: '歌う', romaji: 'utau', zh: '唱', ex: '一緒に歌おう。', exZh: '一起唱吧。' },
   { id: 'v-tegami', t: 'life', kana: 'てがみ', kanji: '手紙', romaji: 'tegami', zh: '信', ex: '友達に手紙を書いた。', exZh: '给朋友写了封信。', songs: ['ラブレター'] },
-  { id: 'v-ryokou', t: 'life', kana: 'りょこう', kanji: '旅行', romaji: 'ryokou', zh: '旅行', ex: '来月、日本に旅行します。', exZh: '下个月去日本旅行。' },
+  { id: 'v-ryokou', t: 'life', kana: 'りょこう', kanji: '旅行', romaji: 'ryokou', zh: '旅行', ex: '来月、日本に旅行します。', exZh: '下个月去日本旅行。', exSay: '来月、にほんに旅行します。' },
   { id: 'v-kaimono', t: 'life', kana: 'かいもの', kanji: '買い物', romaji: 'kaimono', zh: '买东西', ex: '母と買い物に行った。', exZh: '和妈妈去买东西了。' },
   { id: 'v-ryouri', t: 'life', kana: 'りょうり', kanji: '料理', romaji: 'ryouri', zh: '做菜；菜', ex: '料理が得意です。', exZh: '我很会做菜。' },
   { id: 'v-sanpo', t: 'life', kana: 'さんぽ', kanji: '散歩', romaji: 'sanpo', zh: '散步', ex: '犬と散歩に行く。', exZh: '带狗去散步。' },
   { id: 'v-geemu', t: 'life', kana: 'ゲーム', romaji: 'geemu', zh: '游戏', ex: '夜はゲームをします。', exZh: '晚上玩游戏。' },
-  { id: 'v-anime', t: 'life', kana: 'アニメ', romaji: 'anime', zh: '动漫', ex: '日本のアニメが好きです。', exZh: '我喜欢日本动漫。' },
+  { id: 'v-anime', t: 'life', kana: 'アニメ', romaji: 'anime', zh: '动漫', ex: '日本のアニメが好きです。', exZh: '我喜欢日本动漫。', exSay: 'にほんのアニメが好きです。' },
   { id: 'v-manga', t: 'life', kana: 'まんが', kanji: '漫画', romaji: 'manga', zh: '漫画', ex: 'この漫画、貸してあげる。', exZh: '这本漫画借给你。' },
   { id: 'v-supootsu', t: 'life', kana: 'スポーツ', romaji: 'supootsu', zh: '运动', ex: '何かスポーツをしていますか。', exZh: '你在做什么运动吗？' },
-  { id: 'v-shumi', t: 'life', kana: 'しゅみ', kanji: '趣味', romaji: 'shumi', zh: '爱好', ex: '趣味は何ですか。', exZh: '你的爱好是什么？' },
+  { id: 'v-shumi', t: 'life', kana: 'しゅみ', kanji: '趣味', romaji: 'shumi', zh: '爱好', ex: '趣味は何ですか。', exZh: '你的爱好是什么？', exSay: '趣味はなんですか。' },
   { id: 'v-kimochi', t: 'life', kana: 'きもち', kanji: '気持ち', romaji: 'kimochi', zh: '心情；感觉', ex: '気持ちいい！', exZh: '好舒服！' },
   { id: 'v-shinpai', t: 'life', kana: 'しんぱい', kanji: '心配', romaji: 'shinpai', zh: '担心', ex: '心配しないで。', exZh: '别担心。' },
   { id: 'v-yuuki', t: 'life', kana: 'ゆうき', kanji: '勇気', romaji: 'yuuki', zh: '勇气', ex: '勇気を出して言った。', exZh: '鼓起勇气说了。' },
@@ -569,3 +570,4 @@ export const NEW_ORDER: Word[] = (() => {
 
 export const wordText = (w: Word) => w.kanji ?? w.kana
 export const wordSay = (w: Word) => w.say ?? w.kanji ?? w.kana
+export const exampleSay = (w: Word) => w.exSay ?? w.ex

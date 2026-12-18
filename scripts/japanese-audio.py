@@ -4,7 +4,9 @@ import lameenc
 import numpy as np
 from voicevox_core.blocking import Onnxruntime,OpenJtalk,Synthesizer,VoiceModelFile
 from pathlib import Path
-rt=Onnxruntime.load_once(filename=str(next(Path('.').glob('*/lib/voicevox_onnxruntime.dll')).resolve()))
+# Windows 用 .dll，Linux 用 .so，同一份脚本两边都能跑。
+lib=next(p for pat in ('*/lib/voicevox_onnxruntime.dll','*/lib/libvoicevox_onnxruntime.so') for p in Path('.').glob(pat))
+rt=Onnxruntime.load_once(filename=str(lib.resolve()))
 s=Synthesizer(rt, OpenJtalk('open_jtalk_dic_utf_8-1.11'),acceleration_mode='CPU',cpu_num_threads=4)
 for model in [0,4,9]:
  with VoiceModelFile.open(f'{model}.vvm') as m: s.load_voice_model(m)
@@ -68,7 +70,10 @@ for voice in voices:
 # 听词：只用玄野武宏（沉稳男声）生成，词和例句各一个文件，48 kbps 省空间。生成完改写 features/japanese/lib/vocabAudio.ts。
 vocab_dir=out/'vocab'
 for w in data.get('vocab',[]):
-    build('takehiro',w['id'],w['say'],'word',folder=vocab_dir,kbps=48)
+    # 只有假名、又以は/へ开头的词，引擎会当成助词读成「わ/え」，改用片假名。
+    say=w['say']
+    if say[0] in 'はへ' and all('ぁ'<=c<='ゖ' for c in say): say=''.join(chr(ord(c)+96) for c in say)
+    build('takehiro',w['id'],say,'word',folder=vocab_dir,kbps=48)
     build('takehiro',w['id']+'-ex',w['ex'],'example',folder=vocab_dir,kbps=48)
 done=[w['id'] for w in data.get('vocab',[]) if (vocab_dir/(w['id']+'.mp3')).exists() and (vocab_dir/(w['id']+'-ex.mp3')).exists()]
 manifest=Path(__file__).resolve().parents[1]/'features/japanese/lib/vocabAudio.ts'

@@ -19,6 +19,10 @@ node ../ai-chatbot-mvp/scripts/japanese-lines.cjs
 python ../ai-chatbot-mvp/scripts/japanese-audio.py
 ```
 
+Linux x64 也能跑同一份脚本：换成 voicevox_core 0.17.1 的 manylinux wheel 和 voicevox_onnxruntime-linux-x64-1.17.3，其余一样（2026-12-18 的听词音频就是这样生成的）。
+
+例句里有引擎容易读错的汉字（比如 日本 读成 にっぽん、米 读成 べい、何ですか 读成 なにですか），在 `vocab.ts` 里给这个词写 `exSay`，只用于生成语音，页面上仍显示原句。只有假名、又以 は/へ 开头的词，脚本会改用片假名，免得被读成助词。生成后核对控制台里的读法。
+
 听词的词和例句只用玄野武宏生成，放在 `public/audio/japanese/vocab/`，生成完脚本会改写 `features/japanese/lib/vocabAudio.ts`，网页就会用这些音频；还没生成的词自动用浏览器自带的日语语音。加了新词后再跑一遍这两条命令就行。
 
 默认跳过已有音频。若修改了已有句子，传入 `--replace` 重新合成全部文件。生成脚本按假名指定音拍，を、ぢ、づ 采用现代标准读音。整句使用词典分析，更新后请核对控制台假名读法，试听各声线后再发布。新增声线时同步更新播放器、生成脚本和署名。

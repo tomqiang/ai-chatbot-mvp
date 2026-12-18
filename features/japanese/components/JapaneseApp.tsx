@@ -155,6 +155,44 @@ export function JapaneseApp() {
     }
   }, [])
 
+  // 换设备：在笔记本上背了词，切到 iPad 上这个页面时，先等本机没存完的写完，再从服务器拉最新进度。
+  // 听词每个词取较新的那条，其他进度用服务器上的。
+  useEffect(() => {
+    if (!loaded || !vocabLoaded) return
+    let busy = false
+    const refresh = () => {
+      if (document.visibilityState !== 'visible' || busy) return
+      busy = true
+      const before = progressRef.current
+      Promise.all([pending.current, vocabSaving.current])
+        .then(() => Promise.all([loadProgress(), loadVocab()]))
+        .then(([p, cards]) => {
+          // 拉取期间本机又改了，就保留本机的，免得盖掉刚做的。
+          if (progressRef.current === before) {
+            progressRef.current = p
+            setProgress(p)
+          }
+          setVocab((local) => {
+            const merged: VocabCards = { ...local }
+            for (const [id, card] of Object.entries(cards)) {
+              if (!merged[id] || card.last >= merged[id].last) merged[id] = card
+            }
+            return merged
+          })
+        })
+        .catch(() => {})
+        .finally(() => {
+          busy = false
+        })
+    }
+    document.addEventListener('visibilitychange', refresh)
+    window.addEventListener('focus', refresh)
+    return () => {
+      document.removeEventListener('visibilitychange', refresh)
+      window.removeEventListener('focus', refresh)
+    }
+  }, [loaded, vocabLoaded])
+
   // 改进度：页面上马上变，同时存到服务器。
   const update = useCallback(
     (change: (p: Progress) => Progress) => {
