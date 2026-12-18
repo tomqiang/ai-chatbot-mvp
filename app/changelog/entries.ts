@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
+    title: '词表按话题分类',
+    kind: '改进',
+    items: [
+      '词表搜索框下面排着全部话题，每个按钮上写学过几个；点一下只看这一类，再点一下回到全部。',
+      '话题和「未学 / 在学 / 记牢 / 熟知 / 生词本」可以一起用，比如只看「食物」里还没学的词。',
+    ],
+  },
+  {
+    date: '2026-12-18',
     title: '听词的专注模式只显示背词',
     kind: '改进',
     items: [

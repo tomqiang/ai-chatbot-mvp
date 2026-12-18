@@ -2061,14 +2061,45 @@
   margin: 12px 0 6px;
 }
 
-.vlTopic {
-  padding: 7px 10px;
-  border-radius: 999px;
+.vlTopics {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.vlTopicBtn,
+.vlTopicOn {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border-radius: 12px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.vlTopicBtn {
   border: 1px solid rgba(255, 255, 255, 0.14);
   background: rgba(255, 255, 255, 0.05);
   color: rgba(255, 255, 255, 0.85);
-  font-size: 13px;
-  color-scheme: dark;
+}
+
+.vlTopicBtn:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.vlTopicOn {
+  border: 1px solid transparent;
+  background: linear-gradient(135deg, #ef4444, #f472b6);
+  color: #fff;
+}
+
+.vlTopicBtn small,
+.vlTopicOn small {
+  font-size: 11px;
+  opacity: 0.65;
 }
 
 .vlList {

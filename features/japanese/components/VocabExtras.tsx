@@ -78,6 +78,16 @@ export function WordList({
     return c
   }, [cards, stars])
 
+  // 每个话题学过几个（话题按钮上显示）
+  const topics = useMemo(
+    () =>
+      VOCAB_TOPICS.map((t) => {
+        const words = WORDS.filter((w) => w.t === t.id)
+        return { t, total: words.length, learned: words.filter((w) => cards[w.id]).length }
+      }),
+    [cards],
+  )
+
   const list = useMemo(() => {
     const q = norm(query.trim())
     return WORDS.filter((w) => {
@@ -106,20 +116,32 @@ export function WordList({
         placeholder="搜假名、汉字、罗马字或中文，比如 mizu、水"
         aria-label="搜索词"
       />
+      <div className={styles.vlTopics} role="group" aria-label="话题">
+        <button type="button" className={topic === 'all' ? styles.vlTopicOn : styles.vlTopicBtn} onClick={() => setTopic('all')}>
+          全部
+          <small>{WORDS.length}</small>
+        </button>
+        {topics.map(({ t, total, learned }) => (
+          <button
+            key={t.id}
+            type="button"
+            className={topic === t.id ? styles.vlTopicOn : styles.vlTopicBtn}
+            onClick={() => setTopic(topic === t.id ? 'all' : t.id)}
+            title={t.desc}
+          >
+            {t.name}
+            <small>
+              {learned}/{total}
+            </small>
+          </button>
+        ))}
+      </div>
       <div className={styles.vlFilters}>
         {FILTERS.map(([id, name]) => (
           <button key={id} type="button" className={`${styles.chip} ${filter === id ? styles.chipOn : ''}`} onClick={() => setFilter(id)}>
             {name} {counts[id]}
           </button>
         ))}
-        <select className={styles.vlTopic} value={topic} onChange={(e) => setTopic(e.target.value)} aria-label="话题">
-          <option value="all">全部话题</option>
-          {VOCAB_TOPICS.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name}
-            </option>
-          ))}
-        </select>
       </div>
       {filter === 'star' && counts.star === 0 && <p className={styles.vocabNote}>生词本还是空的。在词表或者背词时点星号，就能把不熟的词收进来。</p>}
       <ul className={styles.vlList}>
