@@ -106,3 +106,28 @@ test('listening vocabulary audio: every word listed as having audio has both cli
     }
   }
 })
+
+test('listening vocabulary: known words leave the schedule, target date spreads new words', async () => {
+  const { review, markKnown, unmarkKnown, goalPerDay, finishDay, DAY } = await import('../features/japanese/lib/srs')
+  const now = new Date(2026, 11, 18, 10).getTime()
+  // 没学过直接标熟知：不再复习，取消后当回新词
+  const k = markKnown(undefined, now)
+  assert.equal(k.known, true)
+  assert.ok(k.due > now + 3650 * DAY)
+  assert.equal(k.reps, 0)
+  assert.equal(unmarkKnown(k, now + 1), undefined)
+  // 学过再标熟知：保留次数，取消后今天就复习
+  const learned = review(undefined, 3, now)
+  const k2 = markKnown(learned, now + 1000)
+  assert.equal(k2.reps, 1)
+  assert.equal(k2.first, learned.first)
+  const back = unmarkKnown(k2, now + 2000)
+  assert.ok(back && back.known === false && back.due <= now + 2000)
+  // 剩 100 个词，10 天后（含今天共 11 天）学完：每天 10 个；太远至少 5 个，太近最多 100 个
+  assert.equal(goalPerDay('2026-12-28', 100, 0, now), 10)
+  assert.equal(goalPerDay('2027-12-28', 100, 0, now), 5)
+  assert.equal(goalPerDay('2026-12-18', 1000, 0, now), 100)
+  // 今天已经学了 10 个，剩 90 个，每天 10 个：今天学完，再 9 天
+  const end = finishDay(90, 10, 10, now)
+  assert.equal(Math.round((end - new Date(2026, 11, 18).getTime()) / DAY), 9)
+})

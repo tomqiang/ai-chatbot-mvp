@@ -18,6 +18,8 @@ interface Progress {
   listen: Record<string, { level: number; at: number }>
   kana: KanaScores
   vocabNew?: number
+  vocabStar?: string[] // 生词本
+  vocabGoal?: string // 目标学完日期 YYYY-MM-DD
 }
 
 type Tab = 'phrases' | 'kana' | 'vocab'
@@ -45,6 +47,8 @@ async function loadProgress(): Promise<Progress> {
     listen: data.listen ?? {},
     kana: data.kana ?? {},
     vocabNew: data.vocabNew,
+    vocabStar: data.vocabStar,
+    vocabGoal: data.vocabGoal,
   }
 }
 
@@ -56,11 +60,12 @@ async function loadVocab(): Promise<VocabCards> {
 }
 
 // 听词打分时只存这一个词，词库再大也不用整份重写。
-async function storeWord(id: string, card: Card, rating: Rating): Promise<void> {
+// rating 4 是标熟知，0 是撤销熟知（写回原来的状态）；card 是 undefined 时删掉这个词的记录。
+async function storeWord(id: string, card: Card | undefined, rating: Rating | 0 | 4): Promise<void> {
   const res = await fetch('/api/japanese/vocab', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ id, card, rating, at: card.last }),
+    body: JSON.stringify(card ? { id, card, rating, at: Date.now() } : { id, remove: true, at: Date.now() }),
   })
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
@@ -242,6 +247,27 @@ export function JapaneseApp() {
     update((p) => ({ ...p, rewards: reward(p.rewards ?? emptyRewards, rating === 3 ? 'correct' : 'attempt') }))
   }
 
+  // 熟知和撤销熟知
+  const markWord = (id: string, card: Card | undefined, rating: 0 | 4) => {
+    if (!vocabLoaded) return
+    setVocab((v) => {
+      const next = { ...v }
+      if (card) next[id] = card
+      else delete next[id]
+      return next
+    })
+    vocabSaving.current = vocabSaving.current
+      .then(() => storeWord(id, card, rating))
+      .catch((e: Error) => setError('这个词的进度没存上：' + e.message))
+  }
+
+  const stars = useMemo(() => new Set(progress.vocabStar ?? []), [progress.vocabStar])
+  const toggleStar = (id: string) =>
+    update((p) => {
+      const list = p.vocabStar ?? []
+      return { ...p, vocabStar: list.includes(id) ? list.filter((x) => x !== id) : [...list, id] }
+    })
+
   const go = (next: View) => {
     speech.stop()
     setView(next)
@@ -309,6 +335,11 @@ export function JapaneseApp() {
           newPerDay={progress.vocabNew ?? 20}
           setNewPerDay={(n) => update((p) => ({ ...p, vocabNew: n }))}
           onRate={rateWord}
+          onMark={markWord}
+          stars={stars}
+          onStar={toggleStar}
+          goal={progress.vocabGoal}
+          setGoal={(g) => update((p) => ({ ...p, vocabGoal: g }))}
           audio={speech}
           loaded={vocabLoaded}
         />

@@ -3,9 +3,25 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { animeName } from '../lib/phrases'
 import { NEW_ORDER, VOCAB_TOPICS, WORDS, exampleSay, wordSay, wordText, type Word } from '../lib/vocab'
-import { DAY, intervalDays, isDue, isSolid, retrievability, review, sameDay, startOfDay, type Card, type Rating } from '../lib/srs'
+import {
+  DAY,
+  finishDay,
+  goalPerDay,
+  intervalDays,
+  isDue,
+  isSolid,
+  markKnown,
+  unmarkKnown,
+  retrievability,
+  review,
+  sameDay,
+  startOfDay,
+  type Card,
+  type Rating,
+} from '../lib/srs'
 import { exampleClip, VOCAB_AUDIO, VOCAB_AUDIO_VOICE, wordClip } from '../lib/vocabAudio'
 import { useListening, type Speech } from './useSpeech'
+import { DataPage, WordList } from './VocabExtras'
 import styles from './japanese.module.css'
 
 // 听词：学法照着墨墨背单词来。先只听声音，自己判断认识、模糊还是忘记，再看意思和例句。
@@ -19,6 +35,12 @@ const RETRY_GAP = 4 // 没记住的词，隔几个词再出现
 const MAX_REVIEWS = 200
 
 type Phase = { kind: 'idle' } | { kind: 'study' } | { kind: 'done' }
+type Page = 'study' | 'list' | 'data'
+const PAGES: [Page, string][] = [
+  ['study', '背词'],
+  ['list', '词表'],
+  ['data', '数据'],
+]
 
 function PlayIcon({ size = 16 }: { size?: number }) {
   return (
@@ -32,12 +54,25 @@ function topicName(id: string) {
   return VOCAB_TOPICS.find((t) => t.id === id)?.name ?? id
 }
 
+// 今天第一次学的新词（没学就直接标熟知的不算）
+function countLearnedToday(cards: VocabCards, now: number) {
+  return Object.entries(cards).filter(([id, c]) => BY_ID.has(id) && c.reps > 0 && sameDay(c.first, now)).length
+}
+
+// 设了目标日期就按日期算每天几个新词，否则用选的数
+export function dailyNew(cards: VocabCards, newPerDay: number, goal: string | undefined, now: number) {
+  const remaining = WORDS.filter((w) => !cards[w.id]).length
+  const learnedToday = countLearnedToday(cards, now)
+  const perDay = goal ? goalPerDay(goal, remaining, learnedToday, now) : newPerDay
+  return { perDay, remaining, finish: remaining > 0 ? finishDay(remaining, perDay, learnedToday, now) : null }
+}
+
 // 今天要复习的词和还能学的新词
 function plan(cards: VocabCards, limit: number, topic: string, now: number) {
   const due = WORDS.filter((w) => cards[w.id] && isDue(cards[w.id], now))
     .sort((a, b) => cards[a.id].due - cards[b.id].due)
     .slice(0, MAX_REVIEWS)
-  const learnedToday = Object.entries(cards).filter(([id, c]) => BY_ID.has(id) && sameDay(c.first, now)).length
+  const learnedToday = countLearnedToday(cards, now)
   let newLeft = Math.max(0, limit - learnedToday)
   // 复习多的时候少学新词，免得越积越多（墨墨也是这样调新词数量的）
   const cut = due.length > 60 ? Math.ceil((due.length - 60) / 2) : 0
@@ -53,6 +88,11 @@ export function VocabSection({
   newPerDay,
   setNewPerDay,
   onRate,
+  onMark,
+  stars,
+  onStar,
+  goal,
+  setGoal,
   audio,
   loaded,
 }: {
@@ -60,6 +100,11 @@ export function VocabSection({
   newPerDay: number
   setNewPerDay: (n: number) => void
   onRate: (id: string, card: Card, rating: Rating) => void
+  onMark: (id: string, card: Card | undefined, rating: 0 | 4) => void
+  stars: Set<string>
+  onStar: (id: string) => void
+  goal: string | undefined
+  setGoal: (goal: string | undefined) => void
   audio: Speech
   loaded: boolean
 }) {
@@ -74,6 +119,10 @@ export function VocabSection({
   // 专注模式：只显示当前的词，话题和曲线点开才看。触屏（iPad）默认打开。
   const [focus, setFocus] = useState(false)
   const [sheet, setSheet] = useState<'topics' | 'curve' | null>(null)
+  const [page, setPage] = useState<Page>('study')
+  const [hint, setHint] = useState(false) // 选了模糊，先听例句再决定
+  // 刚标了熟知的词，可以撤销
+  const [undo, setUndo] = useState<{ id: string; prev: Card | undefined } | null>(null)
 
   useEffect(() => {
     const saved = window.localStorage.getItem('jp-vocab-topic')
@@ -84,12 +133,13 @@ export function VocabSection({
     return () => clearInterval(timer)
   }, [])
 
-  const today = useMemo(() => plan(cards, newPerDay, topic, now), [cards, newPerDay, topic, now])
+  const daily = useMemo(() => dailyNew(cards, newPerDay, goal, now), [cards, newPerDay, goal, now])
+  const today = useMemo(() => plan(cards, daily.perDay, topic, now), [cards, daily.perDay, topic, now])
   const word = phase.kind === 'study' ? BY_ID.get(queue[0]) : undefined
 
   const start = (extraNew = 0) => {
     const t = Date.now()
-    const p = plan(cards, newPerDay, topic, t)
+    const p = plan(cards, dailyNew(cards, newPerDay, goal, t).perDay, topic, t)
     // 「再学 10 个」只加新词，不受每天新词数的限制
     const ids = extraNew
       ? p.fresh.slice(0, extraNew).map((w) => w.id)
@@ -98,6 +148,8 @@ export function VocabSection({
     if (ids.length === 0) return
     setQueue(ids)
     setRated(null)
+    setHint(false)
+    setUndo(null)
     setTurn((n) => n + 1)
     setStats({ reviews: 0, fresh: 0, again: 0, seen: new Set() })
     setPhase({ kind: 'study' })
@@ -131,6 +183,8 @@ export function VocabSection({
       const next = review(prev, r)
       setBefore(prev)
       setRated(r)
+      setHint(false)
+      setUndo(null)
       onRate(word.id, next, r)
       setStats((s) => {
         const first = !s.seen.has(word.id)
@@ -170,6 +224,8 @@ export function VocabSection({
     if (rated < 3) rest.splice(Math.min(rest.length, RETRY_GAP), 0, word.id)
     setRated(null)
     setBefore(undefined)
+    setHint(false)
+    setUndo(null)
     setTurn((n) => n + 1)
     if (rest.length === 0) {
       setQueue([])
@@ -178,7 +234,89 @@ export function VocabSection({
     } else setQueue(rest)
   }, [word, rated, queue, audio])
 
+  // 模糊：先只听例句（不看中文），再决定想起来没有
+  const fuzzy = useCallback(() => {
+    if (!word || rated) return
+    setHint(true)
+    void audio.speak(exampleSay(word), undefined, exampleClip(word.id))
+  }, [word, rated, audio])
+
+  // 熟知：这个词已经会了，以后不再出现。打分前后都能点，按打分前的状态记。
+  const known = useCallback(() => {
+    if (!word) return
+    audio.stop()
+    const prev = rated ? before : cards[word.id]
+    onMark(word.id, markKnown(prev), 4)
+    setUndo({ id: word.id, prev })
+    const rest = queue.filter((id) => id !== word.id)
+    setRated(null)
+    setBefore(undefined)
+    setHint(false)
+    setTurn((n) => n + 1)
+    if (rest.length === 0) {
+      setQueue([])
+      setNow(Date.now())
+      setPhase({ kind: 'done' })
+    } else setQueue(rest)
+  }, [word, rated, before, cards, queue, onMark, audio])
+
+  // 撤销熟知：写回原来的状态，这个词放回下一个
+  const undoKnown = useCallback(() => {
+    if (!undo) return
+    onMark(undo.id, undo.prev, 0)
+    setQueue((q) => [undo.id, ...q.filter((id) => id !== undo.id)])
+    setUndo(null)
+    setRated(null)
+    setHint(false)
+    setTurn((n) => n + 1)
+    setPhase({ kind: 'study' })
+  }, [undo, onMark])
+
+  // 词表里标熟知或取消
+  const listKnown = useCallback(
+    (w: Word, on: boolean) => {
+      const card = cards[w.id]
+      if (on) onMark(w.id, markKnown(card), 4)
+      else if (card) onMark(w.id, unmarkKnown(card), 0)
+    },
+    [cards, onMark],
+  )
+
+  const switchPage = (next: Page) => {
+    audio.stop()
+    setSheet(null)
+    setPage(next)
+    window.scrollTo({ top: 0 })
+  }
+
+  const pageTabs = (
+    <div className={styles.vocabPages} role="tablist" aria-label="听词">
+      {PAGES.map(([id, name]) => (
+        <button key={id} type="button" role="tab" aria-selected={page === id} className={page === id ? styles.vocabPageOn : styles.vocabPage} onClick={() => switchPage(id)}>
+          {name}
+        </button>
+      ))}
+    </div>
+  )
+
+  if (page !== 'study') {
+    return (
+      <>
+        {pageTabs}
+        <div className={styles.vocabWide}>
+          {page === 'list' ? (
+            <WordList cards={cards} stars={stars} onStar={onStar} onKnown={listKnown} audio={audio} />
+          ) : (
+            <DataPage cards={cards} goal={goal} perDay={daily.perDay} finish={daily.finish} />
+          )}
+        </div>
+      </>
+    )
+  }
+
   return (
+    <>
+    {pageTabs}
     <div className={`${styles.vocab} ${focus ? styles.vocabFocus : ''}`}>
       {focus ? (
         <div className={styles.vocabBar}>
@@ -206,8 +344,28 @@ export function VocabSection({
             </button>
           </div>
         )}
+        {undo && phase.kind !== 'idle' && (
+          <div className={styles.vocabUndo} role="status">
+            <span>
+              已标为熟知：<span lang="ja">{BY_ID.get(undo.id) ? wordText(BY_ID.get(undo.id)!) : ''}</span>，以后不再出现
+            </span>
+            <button type="button" onClick={undoKnown}>
+              撤销
+            </button>
+          </div>
+        )}
         {phase.kind === 'idle' && (
-          <Start today={today} newPerDay={newPerDay} setNewPerDay={setNewPerDay} topic={topic} loaded={loaded} onStart={() => start()} />
+          <Start
+            today={today}
+            newPerDay={newPerDay}
+            setNewPerDay={setNewPerDay}
+            goal={goal}
+            setGoal={setGoal}
+            daily={daily}
+            topic={topic}
+            loaded={loaded}
+            onStart={() => start()}
+          />
         )}
         {phase.kind === 'study' && word && (
           <StudyCard
@@ -218,8 +376,13 @@ export function VocabSection({
             isNew={rated ? !before : !cards[word.id]}
             left={queue.length}
             rated={rated}
+            hint={hint}
+            starred={stars.has(word.id)}
             audio={audio}
             onRate={rate}
+            onFuzzy={fuzzy}
+            onKnown={known}
+            onStar={() => onStar(word.id)}
             onWrong={wrong}
             onNext={advance}
             onQuit={() => {
@@ -268,15 +431,29 @@ export function VocabSection({
         </div>
       )}
     </div>
+    </>
   )
 }
 
 // ---------- 开始前：今天的任务 ----------
 
+function dateText(ms: number) {
+  const d = new Date(ms)
+  return `${d.getMonth() + 1} 月 ${d.getDate()} 日`
+}
+
+function localDay(ms: number) {
+  const d = new Date(ms)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
 function Start({
   today,
   newPerDay,
   setNewPerDay,
+  goal,
+  setGoal,
+  daily,
   topic,
   loaded,
   onStart,
@@ -284,6 +461,9 @@ function Start({
   today: ReturnType<typeof plan>
   newPerDay: number
   setNewPerDay: (n: number) => void
+  goal: string | undefined
+  setGoal: (goal: string | undefined) => void
+  daily: ReturnType<typeof dailyNew>
   topic: string
   loaded: boolean
   onStart: () => void
@@ -292,7 +472,7 @@ function Start({
   const total = today.due.length + fresh
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === 'Enter' && total > 0 && !(e.target instanceof HTMLSelectElement)) onStart()
+      if (e.key === 'Enter' && total > 0 && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLInputElement)) onStart()
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -316,25 +496,54 @@ function Start({
       {fresh === 0 && today.newLeft > 0 && today.fresh.length === 0 && (
         <p className={styles.vocabNote}>{topic === 'all' ? '所有词都学过了。' : `「${topicName(topic)}」的词都学过了，可以换个话题。`}</p>
       )}
-      {today.newLeft === 0 && !today.reduced && <p className={styles.vocabNote}>今天的 {newPerDay} 个新词学完了，可以明天再来，或者学完后选「再学 10 个」。</p>}
+      {today.newLeft === 0 && !today.reduced && daily.remaining > 0 && (
+        <p className={styles.vocabNote}>今天的 {daily.perDay} 个新词学完了，可以明天再来，或者学完后选「再学 10 个」。</p>
+      )}
       <button type="button" className={styles.vocabStart} disabled={total === 0} onClick={onStart}>
         {total === 0 ? '今天没有要复习的词' : `开始（${total} 个词）`}
       </button>
-      <div className={styles.vocabSetting}>
-        每天新词
-        {NEW_CHOICES.map((n) => (
-          <button key={n} type="button" className={`${styles.chip} ${n === newPerDay ? styles.chipOn : ''}`} onClick={() => setNewPerDay(n)}>
-            {n}
+      {goal ? (
+        <div className={styles.vocabSetting}>
+          目标 {dateText(new Date(goal + 'T00:00:00').getTime())} 学完，每天 {daily.perDay} 个新词
+          <button type="button" className={styles.chip} onClick={() => setGoal(undefined)}>
+            取消目标
           </button>
-        ))}
-      </div>
+        </div>
+      ) : (
+        <div className={styles.vocabSetting}>
+          每天新词
+          {NEW_CHOICES.map((n) => (
+            <button key={n} type="button" className={`${styles.chip} ${n === newPerDay ? styles.chipOn : ''}`} onClick={() => setNewPerDay(n)}>
+              {n}
+            </button>
+          ))}
+        </div>
+      )}
+      <label className={styles.vocabSetting}>
+        {goal ? '改目标日期' : '或者定个日期学完'}
+        <input
+          type="date"
+          className={styles.vocabDate}
+          min={localDay(Date.now() + DAY)}
+          value={goal ?? ''}
+          onChange={(e) => setGoal(/^\d{4}-\d{2}-\d{2}$/.test(e.target.value) ? e.target.value : undefined)}
+        />
+      </label>
+      {daily.finish !== null ? (
+        <p className={styles.vocabPanelNote}>
+          还有 {daily.remaining} 个新词，照每天 {daily.perDay} 个，{dateText(daily.finish)}学完全部 {WORDS.length} 个。
+          {goal && daily.perDay >= 100 ? '每天最多排 100 个，目标可能来不及。' : ''}
+        </p>
+      ) : (
+        <p className={styles.vocabPanelNote}>所有 {WORDS.length} 个词都学过了，接下来只复习。</p>
+      )}
       {!loaded && <p className={styles.vocabNote}>进度没连上，这次学的不会保存。</p>}
       <p className={styles.vocabPanelNote}>
         {VOCAB_AUDIO.size > 0
           ? `听词的发音是 ${VOCAB_AUDIO_VOICE}，上面选的声音不影响这里，速度可以调。`
           : '听词暂时用浏览器自带的日语声音，上面选的声音不影响这里，速度可以调。'}
       </p>
-      <p className={styles.keyHint}>回车 开始 · 学的时候 1 认识 · 2 模糊 · 3 忘记 · 空格 再听</p>
+      <p className={styles.keyHint}>回车 开始 · 学的时候 1 认识 · 2 模糊 · 3 忘记 · 空格 再听 · K 熟知</p>
     </div>
   )
 }
@@ -348,8 +557,13 @@ function StudyCard({
   isNew,
   left,
   rated,
+  hint,
+  starred,
   audio,
   onRate,
+  onFuzzy,
+  onKnown,
+  onStar,
   onWrong,
   onNext,
   onQuit,
@@ -360,8 +574,13 @@ function StudyCard({
   isNew: boolean
   left: number
   rated: Rating | null
+  hint: boolean
+  starred: boolean
   audio: Speech
   onRate: (r: Rating) => void
+  onFuzzy: () => void
+  onKnown: () => void
+  onStar: () => void
   onWrong: () => void
   onNext: () => void
   onQuit: () => void
@@ -382,7 +601,10 @@ function StudyCard({
         e.preventDefault()
         void replay()
       } else if (e.key === 'e' || e.key === 'E') playExample()
-      else if (!rated && canRate && (e.key === '1' || e.key === '2' || e.key === '3')) onRate((4 - Number(e.key)) as Rating)
+      else if (e.key === 'k' || e.key === 'K') onKnown()
+      else if (!rated && hint && (e.key === '1' || e.key === '2')) onRate(e.key === '1' ? 2 : 1)
+      else if (!rated && !hint && canRate && e.key === '2') onFuzzy()
+      else if (!rated && !hint && canRate && (e.key === '1' || e.key === '3')) onRate((4 - Number(e.key)) as Rating)
       else if (rated && (e.key === 'Enter' || e.key === 'ArrowRight')) {
         e.preventDefault()
         onNext()
@@ -390,13 +612,16 @@ function StudyCard({
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [replay, playExample, rated, canRate, onRate, onNext, onWrong])
+  }, [replay, playExample, rated, hint, canRate, onRate, onFuzzy, onKnown, onNext, onWrong])
 
   return (
     <div className={styles.vocabCard}>
       <div className={styles.vocabTop}>
         <span className={isNew ? styles.vocabTagNew : styles.vocabTagReview}>{isNew ? '新词' : card && card.lapses > 0 ? '容易忘的词' : '复习'}</span>
         <span className={styles.sub}>还剩 {left} 个</span>
+        <button type="button" className={styles.vocabKnownBtn} onClick={onKnown} title="已经会了，以后不再出现（K）">
+          熟知
+        </button>
         <button type="button" className={styles.vocabQuit} onClick={onQuit}>
           先学到这里
         </button>
@@ -405,7 +630,23 @@ function StudyCard({
       <button type="button" className={styles.bigPlay} onClick={() => void replay()} aria-label="再听一遍">
         <PlayIcon size={40} />
       </button>
-      {!rated && (
+      {!rated && hint && (
+        <>
+          <p className={styles.cardHint}>听听这个词在句子里的用法，想起来了吗？</p>
+          <button type="button" className={styles.tool} onClick={playExample}>
+            再听例句 <span className={styles.vocabKey}>E</span>
+          </button>
+          <div className={styles.vocabRates}>
+            <button type="button" className={`${styles.answer} ${styles.answerMid}`} onClick={() => onRate(2)}>
+              想起来了<span className={styles.vocabKey}>1</span>
+            </button>
+            <button type="button" className={`${styles.answer} ${styles.answerBad}`} onClick={() => onRate(1)}>
+              没想起来<span className={styles.vocabKey}>2</span>
+            </button>
+          </div>
+        </>
+      )}
+      {!rated && !hint && (
         <>
           <p className={styles.cardHint}>{canRate ? '听到这个词，想起它的意思了吗？' : audio.position ? '正在播放…' : '点上面的按钮听发音'}</p>
           <button type="button" className={styles.tool} onClick={playExample}>
@@ -415,7 +656,7 @@ function StudyCard({
             <button type="button" className={`${styles.answer} ${styles.answerGood}`} disabled={!canRate} onClick={() => onRate(3)}>
               认识<span className={styles.vocabKey}>1</span>
             </button>
-            <button type="button" className={`${styles.answer} ${styles.answerMid}`} disabled={!canRate} onClick={() => onRate(2)}>
+            <button type="button" className={`${styles.answer} ${styles.answerMid}`} disabled={!canRate} onClick={onFuzzy}>
               模糊<span className={styles.vocabKey}>2</span>
             </button>
             <button type="button" className={`${styles.answer} ${styles.answerBad}`} disabled={!canRate} onClick={() => onRate(1)}>
@@ -427,8 +668,17 @@ function StudyCard({
 
       {rated && (
         <div className={styles.vocabDetail}>
-          <p className={styles.vocabWord} lang="ja">
-            {wordText(word)}
+          <p className={styles.vocabWord}>
+            <span lang="ja">{wordText(word)}</span>
+            <button
+              type="button"
+              className={starred ? styles.vlStarOn : styles.vlStar}
+              onClick={onStar}
+              aria-label={starred ? '移出生词本' : '加入生词本'}
+              aria-pressed={starred}
+            >
+              {starred ? '★' : '☆'}
+            </button>
           </p>
           <p className={styles.vocabReading} lang="ja">
             {word.kanji ? `${word.kana} · ` : ''}
@@ -468,7 +718,7 @@ function StudyCard({
           </div>
         </div>
       )}
-      <p className={styles.keyHint}>空格 再听 · E 听例句</p>
+      <p className={styles.keyHint}>空格 再听 · E 听例句 · K 熟知</p>
     </div>
   )
 }
@@ -688,7 +938,7 @@ function PlanPanel({ cards, now }: { cards: VocabCards; now: number }) {
     return counts
   }, [cards, now])
   const max = Math.max(1, ...days)
-  const solid = Object.entries(cards).filter(([id, c]) => BY_ID.has(id) && isSolid(c)).length
+  const solid = Object.entries(cards).filter(([id, c]) => BY_ID.has(id) && !c.known && isSolid(c)).length
   const names = ['今天', '明天', '后天']
   return (
     <div className={styles.vocabPanel}>

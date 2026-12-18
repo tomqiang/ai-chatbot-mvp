@@ -56,6 +56,10 @@ export const Progress = z.object({
   vocab: z.record(z.string().max(64), z.unknown()).optional(),
   // 每天学几个新词
   vocabNew: z.number().int().min(5).max(100).optional(),
+  // 生词本：收藏的词 id
+  vocabStar: z.array(z.string().max(64)).max(5000).optional(),
+  // 目标日期（YYYY-MM-DD）：设了以后每天新词数按剩下的词和剩下的天数算
+  vocabGoal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 })
 export type Progress = z.infer<typeof Progress>
 
@@ -91,13 +95,15 @@ export const VocabCard = z.object({
   first: z.number().int().nonnegative(),
   reps: count,
   lapses: count,
+  known: z.boolean().optional(), // 熟知：已经会的词，不再安排复习
 })
 export type VocabCard = z.infer<typeof VocabCard>
 export const WordId = z.string().regex(/^v-[a-z0-9-]{1,60}$/)
 export const VocabUpdate = z.object({
   id: WordId,
   card: VocabCard,
-  rating: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  // 1 忘记，2 模糊，3 认识；4 标为熟知，0 取消熟知
+  rating: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   at: z.number().int().nonnegative(),
 })
 export type VocabUpdate = z.infer<typeof VocabUpdate>
@@ -154,7 +160,8 @@ export async function saveVocabCard(user: string, update: VocabUpdate): Promise<
   if (prevRaw) {
     try {
       const prev = VocabCard.safeParse(JSON.parse(prevRaw))
-      if (prev.success && prev.data.last > update.card.last) return prev.data
+      // rating 0 是撤销「熟知」：故意写回旧状态，所以不比时间
+      if (update.rating !== 0 && prev.success && prev.data.last > update.card.last) return prev.data
     } catch {
       // 旧值坏了，直接覆盖
     }
@@ -163,4 +170,48 @@ export async function saveVocabCard(user: string, update: VocabUpdate): Promise<
   await r.lPush(logKey(user), JSON.stringify({ id: update.id, r: update.rating, at: update.at }))
   await r.lTrim(logKey(user), 0, LOG_MAX - 1)
   return update.card
+}
+
+// 取消熟知、而且这个词以前没学过：删掉它的记录，当回没学过的新词。
+export async function removeVocabCard(user: string, id: string, at: number): Promise<void> {
+  const r = await redis()
+  await r.hDel(vocabKey(user), id)
+  await r.lPush(logKey(user), JSON.stringify({ id, r: -1, at }))
+  await r.lTrim(logKey(user), 0, LOG_MAX - 1)
+}
+
+// 学习数据：按天统计新学、复习、忘记、标熟知的次数。tz 是浏览器的 getTimezoneOffset()（分钟）。
+export interface VocabDay {
+  day: string // YYYY-MM-DD，按用户所在时区
+  fresh: number // 第一次学的词
+  reviews: number // 复习（不算第一次）
+  again: number // 忘记或模糊
+  known: number // 标为熟知
+}
+
+export async function getVocabStats(user: string, tz: number): Promise<VocabDay[]> {
+  const raw = await (await redis()).lRange(logKey(user), 0, -1)
+  const seen = new Set<string>()
+  const days = new Map<string, VocabDay>()
+  // 列表里最新的在前面，倒过来按时间顺序走，才知道哪一次是第一次学
+  for (let i = raw.length - 1; i >= 0; i--) {
+    let e: { id?: unknown; r?: unknown; at?: unknown }
+    try {
+      e = JSON.parse(raw[i])
+    } catch {
+      continue
+    }
+    if (typeof e.id !== 'string' || typeof e.r !== 'number' || typeof e.at !== 'number') continue
+    const day = new Date(e.at - tz * 60000).toISOString().slice(0, 10)
+    const row = days.get(day) ?? { day, fresh: 0, reviews: 0, again: 0, known: 0 }
+    if (e.r === 4) row.known++
+    else if (e.r >= 1 && e.r <= 3) {
+      if (seen.has(e.id)) row.reviews++
+      else row.fresh++
+      if (e.r < 3) row.again++
+      seen.add(e.id)
+    } else if (e.r === -1) seen.delete(e.id) // 删掉了（没学过就标熟知又取消），以后再学算新词
+    days.set(day, row)
+  }
+  return Array.from(days.values()).sort((a, b) => (a.day < b.day ? -1 : 1))
 }

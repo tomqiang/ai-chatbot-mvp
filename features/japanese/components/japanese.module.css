@@ -1930,3 +1930,445 @@
   font-size: 15px;
   cursor: pointer;
 }
+
+/* ---------- 听词：背词 / 词表 / 数据 三个分页 ---------- */
+
+.vocabPages {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+  max-width: 420px;
+  margin: -6px auto 16px;
+  padding: 3px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.vocabPage,
+.vocabPageOn {
+  padding: 8px 0;
+  border: 0;
+  border-radius: 9px;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.vocabPage {
+  background: none;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.vocabPage:hover {
+  color: #fff;
+}
+
+.vocabPageOn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-weight: 600;
+}
+
+.vocabWide {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.vocabWide .vocabCard {
+  align-items: stretch;
+  text-align: left;
+}
+
+/* 熟知、撤销 */
+
+.vocabKnownBtn {
+  margin-left: auto;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(126, 224, 200, 0.45);
+  background: rgba(126, 224, 200, 0.1);
+  color: #7ee0c8;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.vocabKnownBtn:hover {
+  background: rgba(126, 224, 200, 0.2);
+}
+
+.vocabKnownBtn + .vocabQuit {
+  margin-left: 4px;
+}
+
+.vocabUndo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: rgba(126, 224, 200, 0.1);
+  border: 1px solid rgba(126, 224, 200, 0.3);
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.vocabUndo button {
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 0;
+  background: #7ee0c8;
+  color: #07080c;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.vocabDate {
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 14px;
+  color-scheme: dark;
+}
+
+/* 词表 */
+
+.vlHead {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.vlSearch {
+  width: 100%;
+  margin-top: 14px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff;
+  font-size: 16px;
+}
+
+.vlFilters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0 6px;
+}
+
+.vlTopic {
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  color-scheme: dark;
+}
+
+.vlList {
+  list-style: none;
+  margin: 8px 0 12px;
+  padding: 0;
+}
+
+.vlRow {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.vlMain {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 56px;
+}
+
+.vlPlay {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(244, 114, 182, 0.16);
+  color: #f9a8d4;
+  cursor: pointer;
+}
+
+.vlText {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vlWord {
+  font-size: 18px;
+  color: #fff;
+}
+
+.vlWord small {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.vlZh {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.vlStatus {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  flex-shrink: 0;
+  font-size: 12px;
+}
+
+.vlStatus small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.45);
+}
+
+.vl_new {
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.vl_learning {
+  color: #fcd34d;
+}
+
+.vl_solid {
+  color: #f9a8d4;
+}
+
+.vl_known {
+  color: #7ee0c8;
+}
+
+.vlStar,
+.vlStarOn {
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  vertical-align: middle;
+}
+
+.vlStar {
+  color: rgba(255, 255, 255, 0.35);
+}
+
+.vlStarOn {
+  color: #fbbf24;
+}
+
+.vocabWord .vlStar,
+.vocabWord .vlStarOn {
+  margin-left: 6px;
+}
+
+.vlMore {
+  padding: 0 0 14px 48px;
+}
+
+.vlActions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+/* 学习数据 */
+
+.dpStats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
+  margin-top: 16px;
+}
+
+@media (min-width: 640px) {
+  .dpStats {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.dpStats > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 14px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dpStats b {
+  font-size: 28px;
+  color: #fff;
+}
+
+.dpStats span {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.dpBar {
+  display: flex;
+  height: 10px;
+  margin-top: 16px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.dpSolid,
+.dpDotSolid {
+  background: #f472b6;
+}
+
+.dpKnown,
+.dpDotKnown {
+  background: #7ee0c8;
+}
+
+.dpLearning,
+.dpDotLearning {
+  background: #fcd34d;
+}
+
+.dpDotNew {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.dpDotFresh,
+.dpColFresh {
+  background: #f472b6;
+}
+
+.dpDotReview,
+.dpColReview {
+  background: rgba(126, 224, 200, 0.75);
+}
+
+.dpLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.dpLegend > span {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: -8px;
+  border-radius: 3px;
+}
+
+.dpH {
+  margin: 24px 0 10px;
+  font-size: 15px;
+  color: #fff;
+}
+
+.dpCal {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.dpCalDays,
+.dpCalWeek {
+  display: grid;
+  grid-template-rows: repeat(7, 18px);
+  gap: 4px;
+}
+
+.dpCalDays small {
+  font-size: 10px;
+  line-height: 18px;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.dpCalWeek > span {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+}
+
+.dpCell0 {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.dpCell1 {
+  background: rgba(244, 114, 182, 0.3);
+}
+
+.dpCell2 {
+  background: rgba(244, 114, 182, 0.55);
+}
+
+.dpCell3 {
+  background: rgba(244, 114, 182, 0.8);
+}
+
+.dpCell4 {
+  background: #f472b6;
+}
+
+.dpCellFuture {
+  background: transparent;
+}
+
+.dpChart {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 130px;
+}
+
+.dpCol {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-end;
+  text-align: center;
+}
+
+.dpCol small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+.dpCol > span {
+  display: block;
+  border-radius: 3px;
+}
+
+.dpColFresh {
+  margin-top: 1px;
+}

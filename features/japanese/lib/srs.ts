@@ -6,6 +6,7 @@
 export type Rating = 1 | 2 | 3 // 1 忘记，2 模糊，3 认识
 
 export interface Card {
+  known?: boolean // 熟知：已经会了，不再安排复习
   s: number // 稳定性（天）
   d: number // 难度 1～10
   due: number // 下次复习时间（毫秒）
@@ -98,6 +99,41 @@ export function review(card: Card | undefined, r: Rating, now = Date.now()): Car
     reps: (card?.reps ?? 0) + 1,
     lapses: (card?.lapses ?? 0) + (r === 1 && card ? 1 : 0),
   }
+}
+
+// 标为熟知：一百年内不再复习。以前学过的词保留难度和次数，取消熟知时从今天重新复习。
+export function markKnown(card: Card | undefined, now = Date.now()): Card {
+  return {
+    s: MAX_DAYS,
+    d: card?.d ?? 1,
+    due: startOfDay(now) + MAX_DAYS * DAY,
+    last: now,
+    first: card?.first ?? now,
+    reps: card?.reps ?? 0,
+    lapses: card?.lapses ?? 0,
+    known: true,
+  }
+}
+
+// 取消熟知。没学过就标熟知的词（reps 是 0）返回 undefined，当回新词；学过的今天重新复习。
+export function unmarkKnown(card: Card, now = Date.now()): Card | undefined {
+  if (card.reps === 0) return undefined
+  return { ...card, s: 1, due: now, last: now, known: false }
+}
+
+// 设了目标日期时，每天学几个新词：剩下的新词平均分到剩下的天里（含今天），至少 5 个，最多 100 个。
+// learnedToday 是今天已经学过的新词，算进今天的份额里，这样一天之内这个数不会变来变去。
+export function goalPerDay(goal: string, remaining: number, learnedToday: number, now = Date.now()): number {
+  const end = new Date(goal + 'T00:00:00')
+  const days = Math.max(1, Math.round((end.getTime() - startOfDay(now)) / DAY) + 1)
+  return Math.min(100, Math.max(5, Math.ceil((remaining + learnedToday) / days)))
+}
+
+// 按每天 perDay 个新词，剩下的词哪天能学完（返回那天 0 点的时间）。
+export function finishDay(remaining: number, perDay: number, learnedToday: number, now = Date.now()): number {
+  const leftToday = Math.max(0, perDay - learnedToday)
+  if (remaining <= leftToday) return startOfDay(now)
+  return startOfDay(now) + Math.ceil((remaining - leftToday) / perDay) * DAY
 }
 
 export const isDue = (c: Card, now = Date.now()) => c.due <= now

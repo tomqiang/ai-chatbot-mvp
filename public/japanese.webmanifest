@@ -1,0 +1,16 @@
+{
+  "id": "/apps/japanese",
+  "name": "动漫日语",
+  "short_name": "动漫日语",
+  "description": "听词、常用句和五十音，听着学日语",
+  "start_url": "/apps/japanese",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#07080c",
+  "theme_color": "#07080c",
+  "icons": [
+    { "src": "/japanese-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/japanese-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/japanese-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
