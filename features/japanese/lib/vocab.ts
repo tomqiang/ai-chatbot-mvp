@@ -1,6 +1,7 @@
 // 听词的词表：最常用的日语词，按话题分组。例句都是自己写的，不引用歌词或台词；
 // anime 表示常在这部动漫里听到这个词，songs 是 YOASOBI 歌名里有这个词的歌，只标歌名不引歌词。
-// 学习进度按 id 存，不要改已有的 id。say 是朗读时用的写法（单个汉字等容易读错的词用假名读）。
+// 学习进度按 id 存在服务器上，已有的 id 永远不要改、不要删、不要重复用（改了那个词的进度就找不回来了）。
+// 加词往末尾加，见下面 NEW_ORDER 的说明。say 是朗读时用的写法（单个汉字等容易读错的词用假名读）。
 import type { AnimeId } from './phrases'
 
 export interface VocabTopic { id: string; name: string; desc: string }
@@ -16,6 +17,7 @@ export interface Word {
   say?: string
   anime?: AnimeId[]
   songs?: string[]
+  lv?: number // 难度级别，不写就是 1（最常用）
 }
 
 export const VOCAB_TOPICS: VocabTopic[] = [
@@ -547,6 +549,23 @@ export const WORDS: Word[] = [
   { id: 'v-ai', t: 'life', kana: 'あい', kanji: '愛', romaji: 'ai', zh: '爱', ex: '愛は強い。', exZh: '爱是强大的。', say: 'あい' },
   { id: 'v-egao', t: 'life', kana: 'えがお', kanji: '笑顔', romaji: 'egao', zh: '笑脸', ex: '笑顔がすてきですね。', exZh: '你的笑容真好看。' },
 ]
+
+// 学新词的顺序（选「全部话题」时）：先学完第 1 级（最常用的词），再学第 2 级，以此类推；
+// 同一级里各话题轮流出，一次不会连着学一大串同一类的词。以后加词：往 WORDS 末尾加，id 用新的，
+// 更难或更不常用的词标 lv: 2、3……，已经学过的词的进度不受影响。
+export const wordLevel = (w: Word) => w.lv ?? 1
+
+export const NEW_ORDER: Word[] = (() => {
+  const levels = Array.from(new Set(WORDS.map(wordLevel))).sort((a, b) => a - b)
+  const out: Word[] = []
+  for (const lv of levels) {
+    const groups = VOCAB_TOPICS.map((t) => WORDS.filter((w) => w.t === t.id && wordLevel(w) === lv))
+    const known = new Set(VOCAB_TOPICS.map((t) => t.id))
+    groups.push(WORDS.filter((w) => !known.has(w.t) && wordLevel(w) === lv))
+    for (let i = 0; groups.some((g) => i < g.length); i++) for (const g of groups) if (i < g.length) out.push(g[i])
+  }
+  return out
+})()
 
 export const wordText = (w: Word) => w.kanji ?? w.kana
 export const wordSay = (w: Word) => w.say ?? w.kanji ?? w.kana

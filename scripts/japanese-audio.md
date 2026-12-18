@@ -19,4 +19,6 @@ node ../ai-chatbot-mvp/scripts/japanese-lines.cjs
 python ../ai-chatbot-mvp/scripts/japanese-audio.py
 ```
 
+听词的词和例句只用玄野武宏生成，放在 `public/audio/japanese/vocab/`，生成完脚本会改写 `features/japanese/lib/vocabAudio.ts`，网页就会用这些音频；还没生成的词自动用浏览器自带的日语语音。加了新词后再跑一遍这两条命令就行。
+
 默认跳过已有音频。若修改了已有句子，传入 `--replace` 重新合成全部文件。生成脚本按假名指定音拍，を、ぢ、づ 采用现代标准读音。整句使用词典分析，更新后请核对控制台假名读法，试听各声线后再发布。新增声线时同步更新播放器、生成脚本和署名。

@@ -64,6 +64,13 @@ test('listening vocabulary: ids are unique, every word has a topic, meaning and 
   const topics = new Set(VOCAB_TOPICS.map((t) => t.id))
   assert.equal(new Set(WORDS.map((w) => w.id)).size, WORDS.length)
   assert.ok(WORDS.length >= 500)
+  // 进度按 id 存：这些 id 上线后不能改，服务器也只收这种格式的 id
+  for (const id of ['v-mizu', 'v-taberu', 'v-ninja', 'v-yoru', 'v-hana', 'v-hana-2']) assert.ok(WORDS.some((w) => w.id === id), id)
+  for (const w of WORDS) assert.match(w.id, /^v-[a-z0-9-]{1,60}$/)
+  const { NEW_ORDER, wordLevel } = await import('../features/japanese/lib/vocab')
+  assert.equal(NEW_ORDER.length, WORDS.length)
+  assert.equal(new Set(NEW_ORDER).size, WORDS.length)
+  for (let i = 1; i < NEW_ORDER.length; i++) assert.ok(wordLevel(NEW_ORDER[i - 1]) <= wordLevel(NEW_ORDER[i]))
   for (const w of WORDS) {
     assert.ok(topics.has(w.t), w.id)
     assert.ok(w.kana && w.zh && w.ex && w.exZh, w.id)

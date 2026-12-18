@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { animeName } from '../lib/phrases'
-import { VOCAB_TOPICS, WORDS, wordSay, wordText, type Word } from '../lib/vocab'
+import { NEW_ORDER, VOCAB_TOPICS, WORDS, wordSay, wordText, type Word } from '../lib/vocab'
 import { DAY, intervalDays, isDue, isSolid, retrievability, review, sameDay, startOfDay, type Card, type Rating } from '../lib/srs'
+import { exampleClip, VOCAB_AUDIO, VOCAB_AUDIO_VOICE, wordClip } from '../lib/vocabAudio'
 import { useListening, type Speech } from './useSpeech'
 import styles from './japanese.module.css'
 
@@ -36,13 +37,14 @@ function plan(cards: VocabCards, limit: number, topic: string, now: number) {
   const due = WORDS.filter((w) => cards[w.id] && isDue(cards[w.id], now))
     .sort((a, b) => cards[a.id].due - cards[b.id].due)
     .slice(0, MAX_REVIEWS)
-  const learnedToday = Object.values(cards).filter((c) => sameDay(c.first, now)).length
+  const learnedToday = Object.entries(cards).filter(([id, c]) => BY_ID.has(id) && sameDay(c.first, now)).length
   let newLeft = Math.max(0, limit - learnedToday)
   // 复习多的时候少学新词，免得越积越多（墨墨也是这样调新词数量的）
   const cut = due.length > 60 ? Math.ceil((due.length - 60) / 2) : 0
   const reduced = cut > 0 && newLeft > 0
   newLeft = Math.max(0, newLeft - cut)
-  const fresh = WORDS.filter((w) => !cards[w.id] && (topic === 'all' || w.t === topic))
+  // 新词按 NEW_ORDER：先学最常用的一级，各话题轮流出；选了话题就只出这个话题的词
+  const fresh = NEW_ORDER.filter((w) => !cards[w.id] && (topic === 'all' || w.t === topic))
   return { due, fresh, newLeft, learnedToday, reduced }
 }
 
@@ -120,7 +122,13 @@ export function VocabSection({
         }
       })
       // 看详情时把词和例句连着读一遍
-      void audio.run([{ text: wordSay(word), gap: 700 }, { text: word.ex }], 'vocab-detail')
+      void audio.run(
+        [
+          { text: wordSay(word), clip: wordClip(word.id), gap: 700 },
+          { text: word.ex, clip: exampleClip(word.id) },
+        ],
+        'vocab-detail',
+      )
     },
     [word, rated, cards, onRate, audio],
   )
@@ -259,7 +267,11 @@ function Start({
         ))}
       </div>
       {!loaded && <p className={styles.vocabNote}>进度没连上，这次学的不会保存。</p>}
-      <p className={styles.vocabPanelNote}>听词暂时用浏览器自带的日语声音，上面选的声音不影响这里，速度可以调。</p>
+      <p className={styles.vocabPanelNote}>
+        {VOCAB_AUDIO.size > 0
+          ? `听词的发音是 ${VOCAB_AUDIO_VOICE}，上面选的声音不影响这里，速度可以调。`
+          : '听词暂时用浏览器自带的日语声音，上面选的声音不影响这里，速度可以调。'}
+      </p>
       <p className={styles.keyHint}>回车 开始 · 学的时候 1 认识 · 2 模糊 · 3 忘记 · 空格 再听</p>
     </div>
   )
@@ -293,11 +305,11 @@ function StudyCard({
   onQuit: () => void
 }) {
   const say = wordSay(word)
-  const { ready, replay } = useListening(audio, say, turn)
+  const { ready, replay } = useListening(audio, say, turn, wordClip(word.id))
   const canRate = ready || !!audio.error
   const playExample = useCallback(() => {
-    void audio.speak(word.ex)
-  }, [audio, word.ex])
+    void audio.speak(word.ex, undefined, exampleClip(word.id))
+  }, [audio, word.ex, word.id])
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
@@ -361,7 +373,7 @@ function StudyCard({
             {word.romaji}
           </p>
           <p className={styles.vocabZh}>{word.zh}</p>
-          <button type="button" className={styles.vocabExample} onClick={() => void audio.speak(word.ex)}>
+          <button type="button" className={styles.vocabExample} onClick={() => void audio.speak(word.ex, undefined, exampleClip(word.id))}>
             <span className={styles.vocabExPlay}>
               <PlayIcon size={12} />
             </span>
@@ -477,7 +489,7 @@ function TopicPanel({ cards, topic, pickTopic }: { cards: VocabCards; topic: str
       </div>
       <p className={styles.vocabPanelNote}>新词从选中的话题里出</p>
       <button type="button" className={topic === 'all' ? styles.vocabTopicOn : styles.vocabTopic} onClick={() => pickTopic('all')}>
-        <span>全部话题（按顺序）</span>
+        <span>全部话题（常用的先学，话题轮流）</span>
       </button>
       {rows.map(({ t, total, learned, solid }) => (
         <button
@@ -606,14 +618,15 @@ function PlanPanel({ cards, now }: { cards: VocabCards; now: number }) {
   const days = useMemo(() => {
     const start = startOfDay(now)
     const counts = Array.from({ length: 7 }, () => 0)
-    for (const c of Object.values(cards)) {
+    for (const [id, c] of Object.entries(cards)) {
+      if (!BY_ID.has(id)) continue
       const i = Math.max(0, Math.floor((c.due - start) / DAY))
       if (i < 7) counts[i]++
     }
     return counts
   }, [cards, now])
   const max = Math.max(1, ...days)
-  const solid = Object.values(cards).filter(isSolid).length
+  const solid = Object.entries(cards).filter(([id, c]) => BY_ID.has(id) && isSolid(c)).length
   const names = ['今天', '明天', '后天']
   return (
     <div className={styles.vocabPanel}>

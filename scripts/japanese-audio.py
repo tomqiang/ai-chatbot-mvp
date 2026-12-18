@@ -13,13 +13,18 @@ out=Path(__file__).resolve().parents[1]/'public/audio/japanese'
 data=json.loads(Path('lines.json').read_text(encoding='utf8'))
 voices={'metan':2,'takehiro':11,'tsumugi':8,'kotaro':12}
 custom={'majika':'マジか？','arere':'あれれー？','honkideiku':'本気で行くぞ！','chichihaha':'父、母','shumide':'趣味でヒーローをやっている者だ。','usodesho':'うそでしょ？'}
-def build(voice, key, text, scene, force='--replace' in sys.argv):
+def build(voice, key, text, scene, force='--replace' in sys.argv, folder=None, kbps=80):
     style=voices[voice]
-    folder=out/voice
+    folder=folder or out/voice
     folder.mkdir(exist_ok=True,parents=True)
     path=folder/(key+'.mp3')
     if path.exists() and not force:return
-    if scene=='kana':
+    if scene in ('word','example'):
+        q=s.create_audio_query(text,style)
+        q.speed_scale=.9 if scene=='word' else .95
+        q.intonation_scale=1.03
+        print('vocab',key,text,q.kana,flush=True)
+    elif scene=='kana':
         t={'ヲ':'オ','ヂ':'ジ','ヅ':'ズ'}.get(text,text)
         # The isolated vowels of the normal Metan style can become breathy.
         if style==2 and t in ('ア','イ','ウ','エ','オ'): style=6
@@ -48,7 +53,7 @@ def build(voice, key, text, scene, force='--replace' in sys.argv):
     enc=lameenc.Encoder()
     enc.set_in_sample_rate(24000)
     enc.set_channels(1)
-    enc.set_bit_rate(80)
+    enc.set_bit_rate(kbps)
     enc.set_quality(2)
     path.write_bytes(enc.encode(x.astype('<i2').tobytes())+enc.flush())
     return x.astype('<i2')
@@ -59,3 +64,17 @@ for voice in voices:
         if p.get('polite'):build(voice,p['id']+'-polite',p['polite'],'polite')
     for key,text,_ in data['register']:
         build(voice,key,text,'fight' if key=='mate' else 'polite')
+
+# 听词：只用玄野武宏（沉稳男声）生成，词和例句各一个文件，48 kbps 省空间。生成完改写 features/japanese/lib/vocabAudio.ts。
+vocab_dir=out/'vocab'
+for w in data.get('vocab',[]):
+    build('takehiro',w['id'],w['say'],'word',folder=vocab_dir,kbps=48)
+    build('takehiro',w['id']+'-ex',w['ex'],'example',folder=vocab_dir,kbps=48)
+done=[w['id'] for w in data.get('vocab',[]) if (vocab_dir/(w['id']+'.mp3')).exists() and (vocab_dir/(w['id']+'-ex.mp3')).exists()]
+manifest=Path(__file__).resolve().parents[1]/'features/japanese/lib/vocabAudio.ts'
+text=manifest.read_text(encoding='utf8')
+start=text.index('export const VOCAB_AUDIO = new Set<string>([')
+end=text.index('])',start)+2
+ids=''.join(f"\n  '{i}'," for i in done)
+manifest.write_text(text[:start]+'export const VOCAB_AUDIO = new Set<string>(['+ids+('\n' if ids else '')+'])'+text[end:],encoding='utf8')
+print('vocab audio:',len(done),'words')

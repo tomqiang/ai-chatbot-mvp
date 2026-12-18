@@ -17,7 +17,6 @@ interface Progress {
   learned: string[]
   listen: Record<string, { level: number; at: number }>
   kana: KanaScores
-  vocab: VocabCards
   vocabNew?: number
 }
 
@@ -45,8 +44,27 @@ async function loadProgress(): Promise<Progress> {
     learned: data.learned ?? [],
     listen: data.listen ?? {},
     kana: data.kana ?? {},
-    vocab: data.vocab ?? {},
     vocabNew: data.vocabNew,
+  }
+}
+
+async function loadVocab(): Promise<VocabCards> {
+  const res = await fetch('/api/japanese/vocab')
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) throw new Error(data?.error || `出错了（${res.status}）`)
+  return data.cards ?? {}
+}
+
+// 听词打分时只存这一个词，词库再大也不用整份重写。
+async function storeWord(id: string, card: Card, rating: Rating): Promise<void> {
+  const res = await fetch('/api/japanese/vocab', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ id, card, rating, at: card.last }),
+  })
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}))
+    throw new Error(data?.error || `保存失败（${res.status}）`)
   }
 }
 
@@ -97,9 +115,12 @@ export function JapaneseApp() {
   const [shadow, setShadow] = useState<Phrase | null>(null)
   const pending = useRef(Promise.resolve())
   const [tab, setTab] = useState<Tab>('phrases')
-  const [progress, setProgress] = useState<Progress>({ learned: [], listen: {}, kana: {}, vocab: {} })
+  const [progress, setProgress] = useState<Progress>({ learned: [], listen: {}, kana: {} })
   const progressRef = useRef(progress)
   const [loaded, setLoaded] = useState(false)
+  const [vocab, setVocab] = useState<VocabCards>({})
+  const [vocabLoaded, setVocabLoaded] = useState(false)
+  const vocabSaving = useRef(Promise.resolve())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -116,6 +137,15 @@ export function JapaneseApp() {
       })
       .catch((e: Error) => {
         if (!cancelled) setError('进度未加载，暂不保存新成绩。请刷新重试。' + e.message)
+      })
+      .then(() => loadVocab())
+      .then((cards) => {
+        if (cancelled || !cards) return
+        setVocab(cards)
+        setVocabLoaded(true)
+      })
+      .catch((e: Error) => {
+        if (!cancelled) setError('听词进度未加载，暂不保存。请刷新重试。' + e.message)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -165,12 +195,14 @@ export function JapaneseApp() {
       }
     })
 
-  const rateWord = (id: string, card: Card, rating: Rating) =>
-    update((p) => ({
-      ...p,
-      rewards: reward(p.rewards ?? emptyRewards, rating === 3 ? 'correct' : 'attempt'),
-      vocab: { ...p.vocab, [id]: card },
-    }))
+  const rateWord = (id: string, card: Card, rating: Rating) => {
+    if (!vocabLoaded) return
+    setVocab((v) => ({ ...v, [id]: card }))
+    vocabSaving.current = vocabSaving.current
+      .then(() => storeWord(id, card, rating))
+      .catch((e: Error) => setError('这个词的进度没存上：' + e.message))
+    update((p) => ({ ...p, rewards: reward(p.rewards ?? emptyRewards, rating === 3 ? 'correct' : 'attempt') }))
+  }
 
   const go = (next: View) => {
     speech.stop()
@@ -235,12 +267,12 @@ export function JapaneseApp() {
       {!loading && tab === 'kana' && <KanaSection scores={progress.kana} onScore={scoreKana} audio={speech} />}
       {!loading && tab === 'vocab' && (
         <VocabSection
-          cards={progress.vocab}
+          cards={vocab}
           newPerDay={progress.vocabNew ?? 20}
           setNewPerDay={(n) => update((p) => ({ ...p, vocabNew: n }))}
           onRate={rateWord}
           audio={speech}
-          loaded={loaded}
+          loaded={vocabLoaded}
         />
       )}
 

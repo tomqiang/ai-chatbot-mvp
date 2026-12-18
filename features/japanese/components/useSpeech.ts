@@ -46,7 +46,8 @@ function speakWithBrowser(text: string, rate: number, signal: AbortSignal, start
   })
 }
 
-export type Step = { text: string; rate?: number; label?: string; gap?: number; gapLabel?: string }
+// clip：这句话自己的音频地址（比如听词的词和例句），不随上面选的声音变；没有就按 text 找。
+export type Step = { text: string; clip?: string; rate?: number; label?: string; gap?: number; gapLabel?: string }
 type Position = { group: string; index: number; text: string; label: string; playing: boolean }
 export type Speech = ReturnType<typeof useSpeech>
 
@@ -96,10 +97,10 @@ export function useSpeech() {
       active.current = task
       const signal = task.signal
       for (let index = start; index < steps.length; index++) {
-        const { text, rate: speed = rate, label = '', gap = 350, gapLabel } = steps[index]
+        const { text, clip, rate: speed = rate, label = '', gap = 350, gapLabel } = steps[index]
         const blob = text.startsWith('blob:')
         const id = clips.get(text)
-        const url = blob ? text : id ? clipUrl(voice, id) : null
+        const url = blob ? text : clip ? clip : id ? clipUrl(voice, id) : null
         const pos = { group, index, text, label, playing: false }
         setPosition(pos)
         const audio = (player.current ??= new Audio())
@@ -126,7 +127,7 @@ export function useSpeech() {
     [voice, rate, stop],
   )
 
-  const speak = useCallback((text: string, speed?: number) => run([{ text, rate: speed }]), [run])
+  const speak = useCallback((text: string, speed?: number, clip?: string) => run([{ text, rate: speed, clip }]), [run])
   function chooseVoice(next: Voice) {
     stop()
     setVoice(next)
@@ -142,15 +143,15 @@ export function useSpeech() {
 
 // Each question owns its completion flag. A replay from a previous question
 // cannot unlock this one, including when the same kana occurs twice.
-export function useListening(audio: Speech, text: string | undefined, turn: number) {
+export function useListening(audio: Speech, text: string | undefined, turn: number, clip?: string) {
   const [heard, setHeard] = useState<string | null>(null)
   const { speak, stop } = audio
   const key = turn + '-' + text
   const replay = useCallback(
     async (speed?: number) => {
-      if (text && (await speak(text, speed))) setHeard(key)
+      if (text && (await speak(text, speed, clip))) setHeard(key)
     },
-    [speak, text, key],
+    [speak, text, key, clip],
   )
   useEffect(() => {
     setHeard(null)
