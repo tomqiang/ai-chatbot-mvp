@@ -7,7 +7,7 @@ const vm = require('node:vm');
 function setup() {
   const G = { save: { settings: { shake: true } }, input: {} };
   const BABYLON = { Color3: { FromHexString: h => h }, Vector3: class {}, Matrix: class {}, Quaternion: {Identity: () => ({})} };
-  for (const file of ['util','fx','polish']) {
+  for (const file of ['util','fx','polish','player','buddy']) {
     const js = fs.readFileSync(path.join(__dirname, '../public/games/ashlight/js', file+'.js'), 'utf8');
     vm.runInNewContext(js, {window: {G}, BABYLON});
   }
@@ -61,4 +61,24 @@ test('braking and reversing are faster than accelerating in either direction', (
   const brake = polish.response(actor,0,0);
   assert.ok(polish.response(actor,-3,4)>brake);
   assert.ok(brake>polish.response(actor,3,-4));
+});
+
+test('Yier follows a moving player with a speed relic and the bag settles after stopping', () => {
+  const G=setup(), p=G.player, y=G.buddy;
+  const node=()=>({position:{set() {}}, rotation:{x:0,y:0,z:0}, scaling:{set() {}}});
+  G.game={state:'run'};
+  Object.assign(p,{root:node(),alive:true,x:0,z:0,stats:{moveSpeed:1.25}});
+  Object.assign(y,{root:node(),body:node(),neck:node(),bag:node(),bow:node(),armL:node(),armR:node(),
+    x:0,z:0,facing:0,phase:0,squash:0,stride:0,trail:[],trailT:0,throwT:0,throwCd:9,hugCd:9,sayCd:9});
+  const angles=[];
+  for(let i=0;i<300;i++) {
+    if(i<60) p.x+=p.runSpeed()/60;
+    else if(i<120) p.z+=p.runSpeed()/60;
+    y.update(1/60,{});
+    assert.ok(Number.isFinite(y.x) && Number.isFinite(y.z));
+    if(i>=60 && i<120) angles.push(y.bag.rotation.z);
+  }
+  assert.ok(Math.max(...angles)-Math.min(...angles)>.08);
+  assert.ok(G.dist(p.x,p.z,y.x,y.z)<3.5);
+  assert.ok(y.stride<.001 && Math.abs(y.bag.rotation.z-.14)<.001);
 });

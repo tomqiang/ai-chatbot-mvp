@@ -21,12 +21,15 @@
     </svg>`;
   };
   U.svgYier = function () {
-    return `<svg viewBox="0 0 100 100"><g stroke="${OL}" stroke-width="3">
-      <circle cx="20" cy="28" r="14" fill="#231a1a"/><circle cx="80" cy="28" r="14" fill="#231a1a"/>
-      <ellipse cx="50" cy="60" rx="44" ry="38" fill="#fffdf8"/></g>
-      <ellipse cx="22" cy="70" rx="9" ry="6" fill="#ffb3c2"/><ellipse cx="78" cy="70" rx="9" ry="6" fill="#ffb3c2"/>
-      <circle cx="35" cy="57" r="5" fill="#231a1a"/><circle cx="65" cy="57" r="5" fill="#231a1a"/><circle cx="36.5" cy="55" r="1.6" fill="#fff"/><circle cx="66.5" cy="55" r="1.6" fill="#fff"/>
-      <ellipse cx="50" cy="69" rx="4.5" ry="5.5" fill="#231a1a"/><ellipse cx="50" cy="71.5" rx="3" ry="2.6" fill="#ff8fa8"/>
+    return `<svg viewBox="0 0 100 100" fill="#402320" stroke-linejoin="round">
+      <circle cx="20" cy="21" r="10"/><circle cx="80" cy="21" r="10"/>
+      <path d="M6 57Q6 13 50 13T94 57Q95 83 71 84Q49 86 29 84Q5 83 6 57Z" fill="#fffdf8" stroke="${OL}" stroke-width="3"/>
+      <circle cx="19" cy="66" r="8" fill="#ffb7b5"/><circle cx="81" cy="66" r="8" fill="#ffb7b5"/>
+      <circle cx="34" cy="57" r="4.25"/><circle cx="66" cy="57" r="4.25"/>
+      <circle cx="33" cy="56" r=".9" fill="#fff"/><circle cx="65" cy="56" r=".9" fill="#fff"/>
+      <rect x="47" y="58" width="6" height="11" rx="3" fill="#fc9694" stroke="${OL}" stroke-width="2"/>
+      <path d="M45 57Q46 60 50 57Q54 60 55 57" fill="none" stroke="${OL}" stroke-linecap="round" stroke-width="2"/>
+      <path d="M50 87Q38 77 38 88T50 90Q62 99 62 88T50 87Z"/>
     </svg>`;
   };
   const HEART = (c) => `<svg viewBox="0 0 24 24"><path d="M12 21 C5 15 2 11.5 2 8 a5 5 0 0 1 10 -1.5 a5 5 0 0 1 10 1.5 c0 3.5 -3 7 -10 13z" fill="${c || '#ff6f91'}" stroke="${OL}" stroke-width="2.2" stroke-linejoin="round"/><ellipse cx="7.5" cy="8" rx="2" ry="1.4" fill="#fff" opacity=".7"/></svg>`;

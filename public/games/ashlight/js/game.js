@@ -129,7 +129,7 @@
     list.length = 0;
     for (const m of G.world.shadowCasters || []) if (!m.isDisposed()) list.push(m);
     // Only the silhouette contributes at the resolution of the shadow map.
-    const caster = /^(phead|ptorso|pear|plpaw|prpaw|pfoot|pshieldDisc|pblade|pcape|phat|yhead|ytorso|year|yfoot|yarm)$/;
+    const caster = /^(phead|ptorso|pear|plpaw|prpaw|pfoot|pshieldDisc|pblade|pcape|phat|yhead|ytorso|year|yfoot|yarm|ySunBag)$/;
     if (G.player.parts) for (const m of G.player.parts) if(caster.test(m.name)) list.push(m);
     if (G.buddy && G.buddy.parts && G.buddy.root) for (const m of G.buddy.parts) if(caster.test(m.name)) list.push(m);
     for (const e of G.enemies.list) if (e.parts) for (const m of e.parts) list.push(m);

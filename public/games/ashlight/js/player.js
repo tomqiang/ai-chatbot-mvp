@@ -324,6 +324,8 @@
   };
 
   // ---------------- update ----------------
+  // Both runners use the same world units per second, including relics.
+  P.runSpeed = () => 7.6 * (P.stats?.moveSpeed ?? 1);
   P.update = function (dt, L, I, cam) {
     if (!P.alive) return;
     const S = P.stats;
@@ -380,7 +382,7 @@
       G.fx.burst(P.x, 0.4, P.z, G.hex('#ffcf8a'), { n: 10, speed: 5, up: 0.2, life: 0.35, size: 0.35, grav: 0 });
       G.emit('dash');
     }
-    let speed = 7.6 * S.moveSpeed * Math.min(1, ml);
+    let speed = P.runSpeed() * Math.min(1, ml);
     let vx = 0, vz = 0;
     if (P.dashT > 0) {
       P.dashT -= dt;
