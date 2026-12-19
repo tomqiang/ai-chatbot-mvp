@@ -35,6 +35,13 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M13.5 4.5l1.2 1.2 2.3-2.3" strokeOpacity="0.8" />
     </>
   ),
+  adventure: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="m16.5 7.5-2.8 6.2-6.2 2.8 2.8-6.2Z" />
+      <path d="M12 3v2m0 14v2M3 12h2m14 0h2" />
+    </>
+  ),
   ashlight: (
     <>
       <path d="M12 2.5v2" />

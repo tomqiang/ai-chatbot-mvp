@@ -1,0 +1,117 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { journey, localTime } from '../features/adventure/journey'
+import { Settings, type Goal, type Entry, type EntryBody } from '../features/workout/lib/schema'
+import { parseStory } from '../features/adventure/story'
+import { GET } from '../app/api/cron/adventure/route'
+
+const settings = Settings.parse({ weightUnit: 'kg', distanceUnit: 'm', exercises: [] })
+const base = { id: 'a', createdAt: '2026-01-01T00:00:00Z', achievedAt: '2026-12-14' }
+const row = (date: string, e: EntryBody): Entry => ({
+  ...e,
+  date: '2026-12-' + date,
+  id: date,
+  source: 'text',
+  createdAt: base.createdAt,
+  raw: 'private',
+  note: 'private',
+  photo: { url: 'private', pathname: 'private' },
+})
+const climb = (date: string, sent: boolean | null) =>
+  row(date, { sport: 'climb', climb: { problems: [{ grade: 'V5', attempts: 4, sent, angle: null }] } })
+const goal: Goal = { ...base, kind: 'climb', grade: 'V5' }
+const book = (entries: Entry[], goals: Goal[] = [goal]) => journey(entries, goals, settings, '2026-12-22', 'UTC')
+
+test('local cutoff respects calendar date, DST and fractional time zones', () => {
+  assert.equal(localTime(new Date('2026-07-02T04:59Z'), 'America/Los_Angeles').due, '2026-06-30')
+  assert.equal(localTime(new Date('2026-07-02T05:00Z'), 'America/Los_Angeles').due, '2026-07-01')
+  assert.equal(localTime(new Date('2026-12-02T06:00Z'), 'America/Los_Angeles').due, '2026-12-01')
+  assert.equal(localTime(new Date('2026-12-01T16:15Z'), 'Asia/Kathmandu').due, '2026-12-01')
+  assert.equal(localTime(new Date('2026-12-01T17:00Z'), 'Asia/Shanghai').today, '2026-12-02')
+})
+
+test('rest days, retries and future rows earn nothing, raw data stays out of the book', () => {
+  assert.equal(book([]).days.length, 0)
+  const result = book([climb('14', false), climb('14', null), climb('23', true)])
+  assert.equal(result.xp, 20)
+  assert.equal(result.stats.climb, 1)
+  assert.deepEqual(result.days[0].wins, [])
+  assert.doesNotMatch(JSON.stringify(result), /private/)
+})
+
+test('first actual send wins, independently of the cached achievement date', () => {
+  const rows = [climb('14', false), climb('15', null), climb('16', true), climb('17', true)]
+  assert.deepEqual(
+    book(rows).days.map((d) => d.wins.length),
+    [0, 0, 1, 0]
+  )
+  assert.deepEqual(
+    book(rows, [{ ...goal, createdAt: '2026-12-17T00:00Z' }]).days.flatMap((d) => d.wins),
+    []
+  )
+})
+
+test('weekly count resets on Monday, gym respects both reps and converted weight', () => {
+  const gym = (date: string, reps: number) =>
+    row(date, { sport: 'gym', gym: { exercise: '卧推', weightUnit: 'lb', sets: [{ weight: 111, reps }] } })
+  const result = book(
+    [gym('19', 4), climb('19', false), gym('20', 5), gym('21', 6), gym('22', 6)],
+    [
+      { ...base, kind: 'days', days: 2 },
+      { ...base, kind: 'gym', weight: 50, unit: 'kg', reps: 5, exercise: '卧推' },
+    ]
+  )
+  assert.deepEqual(
+    result.days.map((d) => d.wins.length),
+    [0, 2, 0, 1]
+  )
+  assert.equal(result.xp, 100)
+})
+
+test('carry requires five actual matching shots and never repeats a victory', () => {
+  const golf = (date: string, n: number, carry: number) =>
+    row(date, {
+      sport: 'golf',
+      golf: {
+        mode: 'range',
+        club: '1号木',
+        distanceUnit: 'yd',
+        shots: Array(n).fill({ carry, ballSpeed: null, total: null, launch: null, offline: null, spin: null }),
+      },
+    })
+  const result = book(
+    [golf('13', 4, 220), golf('14', 1, 220), golf('15', 6, 110), golf('16', 40, 240)],
+    [{ ...base, kind: 'carry', club: '1号木', distance: 200, unit: 'm' }]
+  )
+  assert.deepEqual(
+    result.days.map((d) => d.wins.length),
+    [0, 1, 0, 0]
+  )
+})
+
+test('cron refuses absent configuration, missing and incorrect credentials', async () => {
+  const original = process.env.CRON_SECRET
+  const req = (authorization: string) => new Request('https://example.com', { headers: { authorization } })
+  try {
+    delete process.env.CRON_SECRET
+    assert.equal((await GET(req('Bearer undefined'))).status, 401)
+    process.env.CRON_SECRET = 'local'
+    for (const auth of ['', 'Bearer abcde']) assert.equal((await GET(req(auth))).status, 401)
+  } finally {
+    if (original === undefined) delete process.env.CRON_SECRET
+    else process.env.CRON_SECRET = original
+  }
+})
+
+test('a missing or invented victory is never saved as a valid chapter', () => {
+  const response = JSON.stringify({
+    title: '星灯',
+    next_story_state_summary: '星灯亮了。',
+    chapter: '布布和一二'.repeat(30),
+    victories: ['岩壁守卫'],
+  })
+  assert.throws(() => parseStory(response, []))
+  assert.throws(() => parseStory(response.replace('["岩壁守卫"]', '[]'), ['岩壁守卫']))
+  assert.throws(() => parseStory('{}', []))
+  assert.equal(parseStory(response, ['岩壁守卫']).title, '星灯')
+})

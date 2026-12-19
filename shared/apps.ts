@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'ashlight' | 'japanese'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese'
 
 export interface AppInfo {
   id: AppId
@@ -57,6 +57,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/workout',
     gradient: 'linear-gradient(135deg, #f97316 0%, #14b8a6 100%)',
     accent: 'rgba(240, 130, 60, 0.9)',
+  },
+  {
+    id: 'adventure',
+    name: '布布和一二的冒险日记',
+    shortName: '冒险日记',
+    desc: '白天照常记训练，晚上和布布、一二读新章节。积累经验，挑战健身目标变成的 Boss。',
+    href: '/apps/adventure',
+    gradient: 'linear-gradient(135deg, #283d83, #469d9a)',
+    accent: 'rgba(99, 212, 194, 0.9)',
   },
   {
     id: 'ashlight',

@@ -14,7 +14,7 @@ export interface GoalProgress {
   done: boolean
 }
 
-const CARRY_DAYS = 30
+export const CARRY_DAYS = 30
 const CARRY_MIN_SHOTS = 5
 
 function sameName(a: string, b: string): boolean {

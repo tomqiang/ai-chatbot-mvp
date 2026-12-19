@@ -18,7 +18,7 @@ type Client = ReturnType<typeof createClient>
 let client: Client | null = null
 let connecting: Promise<Client> | null = null
 
-async function redis(): Promise<Client> {
+export async function redis(): Promise<Client> {
   if (client?.isOpen) return client
   if (!connecting) {
     connecting = (async () => {

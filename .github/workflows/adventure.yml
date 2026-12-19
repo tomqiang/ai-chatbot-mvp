@@ -1,0 +1,28 @@
+name: Adventure diary
+on:
+  schedule:
+    - cron: '13 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: adventure-diary
+  cancel-in-progress: false
+
+jobs:
+  write:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run nightly chapters for local evenings
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -z "$CRON_SECRET" ]; then
+            echo "::warning::Set CRON_SECRET on GitHub and Vercel to enable nightly chapters."
+            exit 0
+          fi
+          curl --fail --silent --show-error --max-time 70 \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            https://bubuqishi.com/api/cron/adventure

@@ -31,6 +31,8 @@ export const config = {
     '/apps/workout/:path*',
     '/api/workout/:path*',
     '/api/account/owner',
+    '/apps/adventure/:path*',
+    '/api/adventure/:path*',
     '/apps/ashlight',
     '/apps/japanese/:path*',
     '/audio/japanese/:path*',

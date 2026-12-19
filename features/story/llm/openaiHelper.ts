@@ -419,13 +419,54 @@ function validateAndFixSuggestions(
 }
 
 // Compress summary to 2-3 sentences
-function compressSummary(summary: string): string {
+export function compressSummary(summary: string): string {
   const sentences = summary.split(/[。！？]/).filter(s => s.trim().length > 0)
   if (sentences.length <= 3) {
     return summary.trim()
   }
   // Take first 2-3 sentences
   return sentences.slice(0, 3).join('。') + '。'
+}
+
+// Private journals use the same chapter completion without the shared story log.
+export async function requestChapter(
+  system: string,
+  prompt: string,
+  log?: { recordUsage: (usage?: { prompt_tokens?: number; completion_tokens?: number }) => void },
+  options?: { timeout: number; maxRetries: number },
+) {
+  const completion = await getOpenAI().chat.completions.create({
+    model,
+    messages: [
+      {
+        role: 'system',
+        content: system
+      },
+      {
+        role: 'user',
+        content: prompt
+      }
+    ],
+    temperature: 0.6,
+    max_tokens: 3000, // Increased to ensure chapter has enough tokens (700-900 chars ≈ 1400-1800 tokens, plus other fields)
+    response_format: { type: 'json_object' }, // Force JSON output
+  }, options)
+  log?.recordUsage(completion.usage)
+
+  const choice = completion.choices[0]
+
+  // finish_reason 'length' means the model hit max_tokens mid-answer, so the
+  // JSON is cut off. Fail so the user can retry, instead of saving a stub.
+  if (choice?.finish_reason === 'length') {
+    throw new Error('故事生成被截断（输出超过长度上限），请重试。')
+  }
+
+  const responseText = choice?.message?.content?.trim()
+
+  if (!responseText) {
+    throw new Error('No response generated')
+  }
+  return responseText
 }
 
 // Generate complete chapter bundle in a single LLM call
@@ -466,37 +507,7 @@ export async function generateChapterBundle(
       meta: { ...meta },
     },
     async (log) => {
-      const completion = await getOpenAI().chat.completions.create({
-        model,
-        messages: [
-          {
-            role: 'system',
-            content: `你是一位擅长写${style.genre}故事的作家。请严格按照JSON格式输出，不要添加任何说明或注释。**重要：chapter字段必须达到${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符，这是硬性要求。如果章节太短，输出将被视为不合格。**`
-          },
-          {
-            role: 'user',
-            content: prompt
-          }
-        ],
-        temperature: 0.6,
-        max_tokens: 3000, // Increased to ensure chapter has enough tokens (700-900 chars ≈ 1400-1800 tokens, plus other fields)
-        response_format: { type: 'json_object' }, // Force JSON output
-      })
-      log.recordUsage(completion.usage)
-
-      const choice = completion.choices[0]
-
-      // finish_reason 'length' means the model hit max_tokens mid-answer, so the
-      // JSON is cut off. Fail so the user can retry, instead of saving a stub.
-      if (choice?.finish_reason === 'length') {
-        throw new Error('故事生成被截断（输出超过长度上限），请重试。')
-      }
-
-      const responseText = choice?.message?.content?.trim()
-
-      if (!responseText) {
-        throw new Error('No response generated')
-      }
+      const responseText = await requestChapter(`你是一位擅长写${style.genre}故事的作家。请严格按照JSON格式输出，不要添加任何说明或注释。**重要：chapter字段必须达到${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符，这是硬性要求。如果章节太短，输出将被视为不合格。**`, prompt, log)
 
       // Parse JSON response
       try {
