@@ -27,9 +27,12 @@
     if (ToonPlugin || !BABYLON.MaterialPluginBase) return;
     ToonPlugin = class extends BABYLON.MaterialPluginBase {
       constructor(material) {
-        super(material, 'Toon', 210, { TOON: false, PLUSH: false, PORTRAIT: false, SCENERY: false, PAVING: false });
+        super(material, 'Toon', 210, { TOON: false, PLUSH: false, PORTRAIT: false, SCENERY: false, PAVING: false, KEYED: false, ABBEY: false });
         this._isEnabled = false; this.rim = 1;
         this.plush = /^(p_fur|y_fur|y_ink|p_ear)$/.test(material.name);
+        this.abbey = material.name === 'ruinStone';
+        this.keyed = this.plush || /^(p_steel|p_steelEdge|p_shield_rim|bf_iron|bf_brass|bf_stone)$/.test(material.name);
+        if (this.keyed) material.maxSimultaneousLights = 5;
         this.face = /^(p_fur|y_fur|p_cheek|y_cheek)$/.test(material.name);
         this.ground = /^(floorM|bridgeM|kit_.*_floor)$/.test(material.name);
         this.scenery = /^(kit_|floorM|wallM|rockM|capM|leafM|decoM|bridgeM|ruin|tuft|flower|mush)/.test(material.name);
@@ -42,6 +45,8 @@
         defines.PORTRAIT=this.face;
         defines.SCENERY=this.scenery;
         defines.PAVING=this.ground;
+        defines.KEYED=this.keyed;
+        defines.ABBEY=this.abbey;
       }
       getClassName() { return 'ToonPlugin'; }
       getUniforms() {
@@ -55,7 +60,7 @@
         const S = PL.style(), r = S.ramp || [0.3, 0.6, 1, 1, 1, 0.1], rim = S.rim || [0, 0, 0, 0];
         const p = G.player, level = G.world.level;
         const hearth = PL.hearth;
-        ubo.updateFloat4('hearthPos', hearth?.x || 0, hearth?.z || 0, hearth ? hearth.light.intensity * 0.62 : 0, 0);
+        ubo.updateFloat4('hearthPos', hearth?.x || 0, hearth?.z || 0, hearth ? G.souls.fireKey.intensity * .68 : 0, level?.astral ? 0 : 1);
         ubo.updateFloat4('lantern', p.x || 0, p.z || 0, level && level.souls ? 1 : 0, level && level.camp ? 1 : 0);
         ubo.updateFloat4('toonA', r[0], r[1], r[5], PL.lightRef);
         ubo.updateFloat4('toonB', r[2], r[3], r[4], 0);
@@ -118,6 +123,24 @@ float nap(vec3 p) {
   color.rgb+=fuzz*mix(vec3(.36,.31,.47),warm,top);
   color.rgb+=vec3(.064,.029,.012)*max(0.,-normalW.x)*lantern.w;
   ` : ''}
+  ${this.keyed ? `
+  if (lantern.z*hearthPos.w > .5) {
+    // Cool edge from the moon and a tight orange fringe on grazing fibres.
+    float silhouette = 1.-clamp(dot(normalW,viewDirectionW),0.,1.);
+    float back = max(0.,dot(normalW,vec3(.42,.78,.46))+.14);
+    color.rgb += vec3(.24,.43,.74)*silhouette*silhouette*back;
+    vec3 rayFire = vec3(hearthPos.x,1.32,hearthPos.y)-vPositionW;
+    float distFire = dot(rayFire,rayFire);
+    float towards = max(0.,dot(normalW,rayFire*inversesqrt(.001+distFire)));
+    float fireGain = hearthPos.z*towards/(1.+.109*distFire);
+    float wrap = max(0.,dot(normalW,rayFire*inversesqrt(.001+distFire))+.5);
+    float amber = hearthPos.z*wrap/(1.+.076*distFire);
+    color.rgb *= vec3(1.,.95,.98)-vec3(0.,.24,.46)*amber;
+    color.rgb += vec3(1.,.38,.045)*fireGain*(.19+1.42*silhouette*silhouette);
+    color.rgb += vec3(.61,.142,.006)*amber*silhouette;
+    color.rgb *= .83+.17*smoothstep(.015,.26,vPositionW.y);
+  }
+  ` : ''}
   ${this.scenery ? `
   vec2 rel = vPositionW.xz - lantern.xy;
   float flame = exp(-0.15 * dot(rel, rel));
@@ -132,6 +155,24 @@ float nap(vec3 p) {
   moonlit += vec3(1.0,0.49,0.112)*(0.29*flame+0.92*hearth) * (0.4 + 0.6*talb);
   color.rgb = mix(color.rgb, moonlit, lantern.z);
   color.rgb *= mix(vec3(1.), vec3(0.54,0.74,0.84) + flame * vec3(0.45,0.22,0.06), lantern.w);
+  ` : ''}
+  ${this.abbey ? `
+  if (lantern.z*hearthPos.w > .5) {
+    // Coursed stone with recessed joints and a silvery moon-facing lip.
+    vec2 blockUV=vec2(abs(normalW.x)>.5 ? vPositionW.z : vPositionW.x,vPositionW.y)*vec2(.72,1.44);
+    blockUV.x += mod(floor(blockUV.y),2.)*.5;
+    float shade = fract(sin(dot(floor(blockUV),vec2(26.1,75.8)))*2913.);
+    vec2 lip = abs(fract(blockUV)-.5);
+    float course = max(lip.x,lip.y);
+    float brick = 1.-smoothstep(.43,.5,course);
+    color.rgb *= .67+.37*brick+.25*shade;
+    float side = max(0., dot(normalW,vec3(.55,.71,.44)));
+    float silver = pow(1.-min(1.,abs(dot(normalW,viewDirectionW))),2.);
+    color.rgb += vec3(.134,.19,.31)*(.24+side+silver*.53+.27*step(.44,fract(blockUV.y))*brick);
+    float valley = 1.-smoothstep(-4.,5.,vPositionW.y);
+    float haze = smoothstep(8.,57.,distance(vEyePosition.xyz,vPositionW));
+    color.rgb = mix(color.rgb,vec3(.39,.42,.63),haze*(.29+.6*valley));
+  }
   ` : ''}
   ${this.ground ? `
   // World-space flagstone joints, bevels and a broken band of moonlight.
@@ -149,6 +190,29 @@ float nap(vec3 p) {
   float stone = (0.8+0.22*slab) * (0.54+0.46*mortar) + edge*0.13;
   color.rgb *= (1.0 + cloud * 0.105 + 0.018 * fleck) * mix(1.0,stone,lantern.z);
   float wet = smoothstep(0.04,0.88,cloud+fleck*0.14+slab*0.22);
+  // The reflected fire is stretched toward the viewer on wet patches.
+  if (lantern.z*hearthPos.w > .5) {
+    vec2 v = hearthPos.xy-p;
+    float d2 = dot(v,v);
+    float dampStone = wet*.65 + .22*slab + .12;
+    vec3 bump = normalize(vec3(.068*fleck+.043*cloud,1.,.049*sin(p.x*31.+p.y*19.)+.044*edge));
+    vec3 halfWay = normalize(viewDirectionW + normalize(vec3(v.x,1.28,v.y)));
+    float reflection = pow(max(0.,dot(halfWay,bump)),mix(25.,105.,dampStone));
+    float hearthWet = hearthPos.z*mortar*dampStone*reflection*exp(-.052*d2);
+    // Local occlusion from Bubu stretches away from the point light.
+    vec2 axis=lantern.xy-hearthPos.xy;
+    float len=max(length(axis),.001);
+    axis/=len;
+    float behind=dot(axis,rel);
+    float width=.31+max(0.,behind)*.145;
+    float feather=.12+abs(behind)*.27;
+    float penumbra=(1.-smoothstep(width,width+feather,abs(dot(rel,vec2(axis.y,-axis.x)))))*
+      smoothstep(-.19,.16,behind)*(1.-smoothstep(.26,2.68,behind))*hearthPos.z;
+    color.rgb *= 1.-penumbra*vec3(.56,.46,.32);
+    color.rgb += vec3(1.,.53,.164)*hearthWet*1.07*(1.-penumbra);
+    color.rgb *= .79+.21*smoothstep(.0,.044+aa,joint);
+    color.rgb *= 1.-.72*hearthPos.z*(1.-smoothstep(.85,1.18,sqrt(d2)));
+  }
   color.rgb += vec3(0.10,0.16,0.22)*wet*mortar*lantern.z*pow(1.-clamp(viewDirectionW.y,0.,1.),2.);
   ` : ''}
 }
@@ -342,18 +406,27 @@ void main(void) {
       BABYLON.Matrix.ComposeToRef(tmpS, Q0, tmpP, tmpM); tmpM.copyToArray(PL.dynBuf, n * 16);
       PL.dynCol[n * 4] = PL.dynCol[n * 4 + 1] = PL.dynCol[n * 4 + 2] = 1; PL.dynCol[n * 4 + 3] = a; n++;
     };
+    const soles = (feet, radius) => {
+      for (const foot of feet || []) {
+        const p = foot.getAbsolutePosition();
+        const weight = G.clamp((.24-p.y)*7,0,1);
+        if (weight>.03) put(p.x,p.z,radius,.92*weight);
+      }
+    };
     const P = G.player, gs = G.game.state;
     if (P.root && P.root.isEnabled() && gs !== 'end') {
       const h = (P.body ? P.body.position.y : 0) + (P.dashT > 0 ? 0.15 : 0);
       const grounded=1-G.clamp(h,0,.55)*1.7;
       put(P.root.position.x,P.root.position.z,.86,.21*grounded);
-      put(P.root.position.x,P.root.position.z,.53,.49*grounded);
+      put(P.root.position.x,P.root.position.z,.48,.37*grounded);
+      if (P.dashT<=0) soles(P.feet,.237);
     }
     const B = G.buddy;
     if (B && B.root && B.root.isEnabled()) {
       const h = B.root.position.y;
       put(B.root.position.x,B.root.position.z,.73,.21*(1-h));
-      put(B.root.position.x,B.root.position.z,.45,.53*(1-h*2.1));
+      put(B.root.position.x,B.root.position.z,.42,.38*(1-h*2.1));
+      soles(B.feet,.205);
     }
     for (const e of G.enemies.list) {
       if (!e.alive || !e.root) continue;
@@ -364,7 +437,7 @@ void main(void) {
     if (G.souls.active) for (const foe of G.foes.list) {
       if (foe.alive && foe.state !== 'buried') put(foe.x,foe.z,foe.r*1.45,0.54 / (1+Math.max(0,foe.inst.root.position.y)));
     }
-    for (const it of G.game.interact) if (it.shadowR && it.x != null) put(it.x, it.z, it.shadowR, 0.36);
+    for (const it of G.game.interact) if (it.shadowR && it.x != null) put(it.x, it.z, it.shadowR*(it.kind==='bonfire'?1.27:1), it.kind==='bonfire' ? .92 : .36);
     d.thinInstanceCount = n;
     d.thinInstanceBufferUpdated('matrix'); d.thinInstanceBufferUpdated('color');
   }
@@ -381,15 +454,15 @@ void main(void) {
     const m = new BABYLON.StandardMaterial('softm', scene);
     m.disableLighting = true; m.diffuseColor = BABYLON.Color3.Black(); m.emissiveColor = BABYLON.Color3.White(); m.specularColor = BABYLON.Color3.Black();
     m.opacityTexture = blobTexture(scene); m.alpha = 0.999; m.disableDepthWrite = true; m.backFaceCulling = false; m.fogEnabled = false;
-    mesh.material = m; mesh.renderingGroupId = 1;
+    mesh.material = m; mesh.renderingGroupId = 0;
     PL.soft = { sps, mesh, p: [], cur: 0 };
     for (let i = 0; i < MAXS; i++) { PL.soft.p.push({ alive: false }); sps.particles[i].isVisible = false; }
     sps.setParticles();
   }
-  PL.puff = function (x, y, z, vx, vy, vz, life, s0, s1, col, a, drag, grav, flutter) {
+  PL.puff = function (x, y, z, vx, vy, vz, life, s0, s1, col, a, drag, grav, flutter, aspect) {
     const S = PL.soft; if (!S) return;
     const p = S.p[S.cur]; S.cur = (S.cur + 1) % MAXS;
-    Object.assign(p, { alive: true, x, y, z, vx, vy, vz, life, max: life, s0, s1, r: col.r, g: col.g, b: col.b, a, drag: drag || 0, grav: grav || 0, fl: flutter || 0, ph: Math.random() * 6 });
+    Object.assign(p, { alive: true, x, y, z, vx, vy, vz, life, max: life, s0, s1, r: col.r, g: col.g, b: col.b, a, drag: drag || 0, grav: grav || 0, fl: flutter || 0, aspect: aspect || 1, ph: Math.random() * 6 });
   };
   function updateSoft(dt) {
     const S = PL.soft; if (!S) return;
@@ -408,7 +481,7 @@ void main(void) {
       if (p.y < 0.06) { p.y = 0.06; p.vy = 0; p.vx *= 0.8; p.vz *= 0.8; }
       const t = p.life / p.max, s = p.s1 + (p.s0 - p.s1) * t;
       q.isVisible = true; q.position.set(p.x, p.y, p.z);
-      q.scaling.set(s, s * (p.fl ? 0.62 : 1), s);
+      q.scaling.set(s, s * p.aspect * (p.fl ? 0.62 : 1), s);
       q.color.set(p.r, p.g, p.b, p.a * Math.min(1, t * 2.2) * Math.min(1, (1 - t) * 8 + 0.2));
     }
     const previous = S.visibleCount || 0;
@@ -564,8 +637,18 @@ void main(void) {
     const running = P.alive && Math.hypot(P.vx,P.vz) > 0.8 && !(G.souls.active && P.act !== 'free');
     PL.walkFeet(P.feet, P.walkPhase, running, 0.07);
     PL.hearth = null;
-    if (G.world.level?.souls && G.souls.bonfires) {
-      PL.hearth = G.souls.bonfires.find(b => b.light && G.dist(b.x,b.z,P.x,P.z) < 13 && G.souls.data().lit.includes(b.room));
+    if (G.world.level?.souls && G.souls.fireKey) {
+      const lit = G.souls.data().lit;
+      let nearest = 13;
+      for (const bf of G.souls.bonfires) {
+        if (!bf.it || !lit.includes(bf.room)) continue;
+        const distance = G.dist(bf.x,bf.z,P.x,P.z);
+        if (distance >= nearest) continue;
+        nearest = distance;
+        PL.hearth = bf;
+        bf.fade = G.clamp((13-distance)*.25,0,1);
+      }
+      if (!PL.hearth) G.souls.fireKey.intensity=0;
     }
     PL.pushers[0] = P.root ? P.root.position.x : 1e4; PL.pushers[1] = P.root ? P.root.position.z : 1e4;
     PL.pushers[2] = B && B.root ? B.root.position.x : 1e4; PL.pushers[3] = B && B.root ? B.root.position.z : 1e4;
@@ -581,7 +664,13 @@ void main(void) {
     PL.lookX += (tx - PL.lookX) * k; PL.lookZ += (tz - PL.lookZ) * k;
   };
   PL.lookX = 0; PL.lookZ = 0;
-  PL.resetLevel = function () { PL.hearth = null; if (PL.rib) PL.rib.samples.length = 0; SQ.s = SQ.v = SQ.stepT = SQ.petalT = 0; SQ.moving = false; };
+  PL.resetLevel = function () {
+    PL.hearth = null;
+    if (PL.soft) for (const particle of PL.soft.p) particle.alive = false;
+    if (PL.rib) PL.rib.samples.length = 0;
+    SQ.s = SQ.v = SQ.stepT = SQ.petalT = 0;
+    SQ.moving = false;
+  };
 
   // game events
   if (G.on) {

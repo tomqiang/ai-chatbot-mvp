@@ -1064,12 +1064,22 @@
     stem.bakeTransformIntoVertices(BABYLON.Matrix.Translation(0, 0.16, 0));
     const mushCap = mk(BABYLON.MeshBuilder.CreateSphere('mushCaps', { diameter: 0.4, segments: 8, slice: 0.5 }, scene)); mushCap.material = decoMat; mushCap.isPickable = false; outline(mushCap, 0.02);
     const mushStem = mk(BABYLON.MeshBuilder.CreateCylinder('mushStems', { diameterTop: 0.1, diameterBottom: 0.15, height: 0.22, tessellation: 7 }, scene)); mushStem.material = decoMat; mushStem.isPickable = false;
+    if (L.souls) {
+      // Use the same root space for both halves so the cap follows its stem.
+      mushCap.bakeTransformIntoVertices(BABYLON.Matrix.Scaling(1,.8,1));
+      mushCap.bakeTransformIntoVertices(BABYLON.Matrix.Translation(0,.2,0));
+      mushStem.bakeTransformIntoVertices(BABYLON.Matrix.Translation(0,.11,0));
+      mushCap.material = mushStem.material = grassMat;
+    }
     const dotMat = new BABYLON.StandardMaterial('mushDotM', scene); dotMat.diffuseColor = BABYLON.Color3.White(); dotMat.emissiveColor = new BABYLON.Color3(0.3, 0.3, 0.3); W_.meshes.push(dotMat);
     const pebble = mk(BABYLON.MeshBuilder.CreateSphere('pebbles', { diameter: 0.3, segments: 5 }, scene)); pebble.material = decoMat; pebble.isPickable = false;
 
     const tM = [], tC = [], hM = [], hC = [], cM = [], sM = [], sC = [], mcM = [], mcC = [], msM = [], msC = [], pbM = [], pbC = [];
     const stemCol = G.hex(B.id === 'frost' ? '#7aa0b8' : B.id === 'void' ? '#6a5aa0' : '#5a9a48');
     const mushCol = G.hex(B.mush || '#ff6a5a'), white = G.hex('#fff6ea');
+    // Keep decorative placement independent of loot, collision and encounters.
+    const moss = G.makeRng(7513);
+    const purple = G.hex('#c099ef'), sage = G.hex('#72ab9b');
     const dens = (lowQ ? 0.5 : 1) * (L.camp ? 1.35 : 1);
     for (let y = 0; y < L.H; y++) for (let x = 0; x < L.W; x++) {
       const i = y * L.W + x;
@@ -1081,12 +1091,29 @@
       // a little more growth near walls and island edges
       let nearWall = false;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = W_.tile(L, x + dx, y + dy); if (t === WALL || t === VOID) nearWall = true; }
-      const nt = Math.floor((nearWall ? 2.6 : 0.9) * dens * (kitOn && !L.camp ? (nearWall ? 0.45 : 0.08) : 1) + rng());
+      if (L.souls && moss() < (nearWall ? .67 : .052)*dens) {
+        const cx=wx+moss.range(-.55,.55), cz=Math.round((wz+moss.range(-.4,.4))*1.21)/1.21;
+        const count=nearWall ? moss.int(4,8) : moss.int(2,4);
+        for (let k=0;k<count;k++) {
+          const x0=cx+moss.range(-.49,.49), z0=cz+moss.range(-.083,.083), s=moss.range(.42,nearWall ? 1.16 : .72);
+          pushM(tM,s,s,s,moss()*6.28,x0,0,z0);
+          pushC(tC,tinted(sage,moss.range(.53,1.14)));
+        }
+        if (moss() < (nearWall ? .35 : .21)) {
+          const caps=moss.int(2,4);
+          for (let k=0;k<caps;k++) {
+            const x0=cx+.21*k, z0=cz+.12*Math.sin(k*4.2), s=moss.range(.79,1.16)/(1+.31*k);
+            pushM(msM,s,s,s,0,x0,0,z0); pushC(msC,white);
+            pushM(mcM,s,s,s,0,x0,0,z0); pushC(mcC,tinted(purple,moss.range(.71,1.05)));
+          }
+        }
+      }
+      const nt = L.souls ? 0 : Math.floor((nearWall ? 2.6 : 0.9) * dens * (kitOn && !L.camp ? (nearWall ? 0.45 : 0.08) : 1) + rng());
       for (let k = 0; k < nt; k++) {
         const px = wx + rng.range(-0.9, 0.9), pz = wz + rng.range(-0.9, 0.9), s = rng.range(0.7, 1.3);
         pushM(tM, s, s * rng.range(0.8, 1.2), s, rng.range(0, 6.28), px, 0, pz); pushC(tC, tinted(rng.pick(tuftCols), rng.range(0.62, 0.93)));
       }
-      if (rng() < (nearWall ? 0.35 : 0.12) * dens) {
+      if (rng() < (nearWall ? 0.35 : L.souls ? 0.038 : 0.12) * dens) {
         const n = 1 + rng.int(0, 3), col = rng.pick(flowerCols);
         const bx = wx + rng.range(-0.6, 0.6), bz = wz + rng.range(-0.6, 0.6);
         for (let k = 0; k < n; k++) {
@@ -1097,7 +1124,7 @@
           W_.flowers.set(Math.round(px * 1.5) + ',' + Math.round(pz * 1.5), col);
         }
       }
-      if (rng() < (nearWall ? 0.07 : 0.015) * dens) {
+      if (!L.souls && rng() < (nearWall ? 0.07 : 0.015) * dens) {
         const n = 1 + rng.int(0, 2);
         for (let k = 0; k < n; k++) {
           const px = wx + rng.range(-0.7, 0.7), pz = wz + rng.range(-0.7, 0.7), s = rng.range(0.6, 1.3);

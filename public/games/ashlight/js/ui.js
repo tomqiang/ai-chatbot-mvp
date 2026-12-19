@@ -760,8 +760,12 @@
       if (G.fx.toScreen(it.x, it.h || 2.6, it.z, sp)) {
         U.promptEl.classList.remove('hidden');
         if (U.promptEl._for !== it || U.promptEl._label !== it.label) { U.promptEl._for = it; U.promptEl._label = it.label; U.promptEl.innerHTML = `<b>${G.input.pad?.active ? padLabel('A') : 'E'}</b>${esc(it.label)}`; }
+        // The HUD stays transparent to pointer events so aiming still works.
+        const cursor=G.input.mouse;
+        U.promptEl.classList.toggle('hovered',cursor.inside && !G.input.locked &&
+          Math.abs(cursor.x-sp.x)<88 && cursor.y<=sp.y && cursor.y>sp.y-46);
         U.promptEl.style.transform = `translate(${sp.x | 0}px,${sp.y | 0}px) translate(-50%,-100%)`;
-      }
+      } else U.promptEl.classList.add('hidden');
     } else U.promptEl.classList.add('hidden');
     // minimap (10 fps)
     miniT -= realDt;

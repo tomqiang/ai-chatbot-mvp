@@ -65,13 +65,61 @@
       gl_FragColor = vec4(c,1.);
     }`;
 
+  // A pointed silhouette keeps the glass and its glow in the same shape.
+  // The lead lines are analytic so there is no texture atlas or per-window draw.
+  function lancetMesh(scene) {
+    const mesh=new B.Mesh('abbey_glass',scene), vd=new B.VertexData();
+    vd.positions=[-.5,-.5,0,.5,-.5,0, .5,.17,0,.36,.34,0, 0,.5,0,-.36,.34,0,-.5,.17,0];
+    vd.indices=[0,1,2,0,2,6,6,2,3,6,3,5,5,3,4];
+    vd.normals=[];
+    B.VertexData.ComputeNormals(vd.positions,vd.indices,vd.normals);
+    vd.applyToMesh(mesh);
+    return mesh;
+  }
+  function stainedGlass(scene,mk) {
+    const glass=mk(new B.ShaderMaterial('glass_glow',scene,{
+      vertexSource:`
+        precision highp float;
+        attribute vec3 position;
+        attribute vec4 world0,world1,world2,world3;
+        uniform mat4 viewProjection;
+        varying vec2 pane;
+        varying vec2 tint;
+        void main() {
+          vec4 wp=mat4(world0,world1,world2,world3)*vec4(position,1.);
+          gl_Position=viewProjection*wp;
+          pane=position.xy+vec2(.5);
+          tint=vec2(fract(sin(dot(world3.xz,vec2(42.,11.)))*1354.),gl_Position.w);
+        }`,
+      fragmentSource:`
+        precision highp float;
+        varying vec2 pane,tint;
+        void main(){
+          float x=abs(pane.x-.5), y=pane.y;
+          float cell=abs(fract(3.*y)-.5);
+          float lead=min(x,.5-cell);
+          float diamond=x+cell*.88;
+          float inset=smoothstep(.048,.112,lead)*(1.-smoothstep(.378,.485,x));
+          vec3 jewel=mix(vec3(.91,.24,.12),vec3(1.,.73,.29),y);
+          jewel=mix(jewel,vec3(.31,.62,1.),smoothstep(.48,.72,y)*(.42+.57*tint.x));
+          jewel=mix(jewel,vec3(1.,.85,.51),1.-smoothstep(.15,.25,diamond));
+          vec3 c=mix(vec3(.12,.056,.11),jewel,inset);
+          float haze=smoothstep(32.,115.,tint.y);
+          gl_FragColor=vec4(mix(c*(.83+.17*tint.x),vec3(.20,.18,.32),haze),1.);
+        }`,
+    },{attributes:['position','world0','world1','world2','world3'],uniforms:['viewProjection']}));
+    glass.backFaceCulling=false;
+    glass.emissiveColor=G.hex('#ffab57').scale(.56);
+    return glass;
+  }
+
   function build(scene, L, biome, sky, mk, low) {
     const skyMat = mk(new B.ShaderMaterial('nightSky', scene, { vertexSource, fragmentSource }, {
       attributes: ['position'], uniforms: ['worldViewProjection','zenith','horizon','moon','eclipse','skyTime'],
     }));
     skyMat.backFaceCulling = false;
     skyMat.setColor3('zenith', G.hex(L.souls ? '#10152f' : L.camp ? '#251d51' : biome.skyTop));
-    skyMat.setColor3('horizon', G.hex(L.souls ? '#7790ae' : L.camp ? '#f4a78f' : biome.skyBottom));
+    skyMat.setColor3('horizon', G.hex(L.souls ? '#666a96' : L.camp ? '#f4a78f' : biome.skyBottom));
     skyMat.setVector3('moon', new V(L.souls ? 0.23 : 0.18, L.souls ? 0.118 : 0.2, 1));
     skyMat.setFloat('eclipse',L.astral ? 1 : 0);
     L.sky=skyMat;
@@ -103,8 +151,17 @@
     }
     const block = (...args) => piece('block', ...args);
     const lit = (x,y,z,w,h,d,yaw) => piece('light',x,y,z,w,h,d,B.Color3.White(),yaw);
+    const glass=L.souls && !L.astral ? stainedGlass(scene,mk) : null;
+    function lancet(x,y,z,w,h,sideway) {
+      if (!glass) { lit(x,y,z,sideway ? .06 : w,h,sideway ? w : .06);return; }
+      piece('glass',x,y,z,w*2.28,h*1.19,.087,B.Color3.White(),sideway ? Math.PI/2 : 0);
+    }
     function tower(x,z,w,h) {
       block(x,h/2-15,z,w,h+30,w,slate);
+      if (glass) {
+        block(x,-4.55,z,w*1.21,9.6,w*1.21,stone);
+        block(x,.17,z,w*1.32,.68,w*1.32,trim);
+      }
       for (const a of [0.26,0.62,0.88,1]) block(x,h*a,z,w*1.16,0.38,w*1.16,stone);
       for (const side of [-1,1]) {
         for (const edge of [-1,1]) {
@@ -115,8 +172,8 @@
         for (let k=-1;k<=1;k++) {
           const gap = k*w*0.23;
           for (const a of [0.47,0.755]) {
-            if (rng() > 0.3) lit(x+gap,a*h,z+side*w*0.501,w*0.052,h*0.14,0.06);
-            if (rng() > 0.3) lit(x+side*w*0.501,a*h,z+gap,0.06,h*0.14,w*0.052);
+            if (rng() > 0.3) lancet(x+gap,a*h,z+side*w*.505,w*.052,h*.14,false);
+            if (rng() > 0.3) lancet(x+side*w*.505,a*h,z+gap,w*.052,h*.14,true);
           }
         }
       }
@@ -310,10 +367,10 @@
     }
 
     for (const [kind,batch] of Object.entries(groups)) {
-      const mesh = mk(kind==='spire' ? MB.CreateCylinder('spire',{diameterTop:0,diameterBottom:1,height:1,tessellation:4},scene)
+      const mesh = mk(kind==='glass' ? lancetMesh(scene) : kind==='spire' ? MB.CreateCylinder('spire',{diameterTop:0,diameterBottom:1,height:1,tessellation:4},scene)
         : MB.CreateBox('abbey_'+kind,{size:1},scene));
       mesh.isPickable = false;
-      mesh.material = kind==='light' ? light : masonry;
+      mesh.material = kind==='light' ? light : kind==='glass' ? glass : masonry;
       mesh.thinInstanceSetBuffer('matrix',new Float32Array(batch.matrices),16,true);
       mesh.thinInstanceSetBuffer('color',new Float32Array(batch.colors),4,true);
       mesh.thinInstanceRefreshBoundingInfo();

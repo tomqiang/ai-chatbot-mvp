@@ -64,14 +64,22 @@
     neck.material = rimM; neck.parent = fl; neck.position.y = 0.15; neck.isPickable = false;
     parts.push(fl, neck);
     // a steel sword instead of the glowing one: the trail and sparks carry the flash
-    const steel = G.stdMat(scene, 'p_steel', { diffuse: G.hex('#c9d0e6').scale(0.55), emissive: G.hex('#9aa3c4').scale(0.62), specular: new BABYLON.Color3(0.9, 0.9, 1), specPower: 64 });
-    const edge = G.glowMat(scene, 'p_edge', G.hex('#ffd9a0'), 0.55);
+    const steel = G.stdMat(scene, 'p_steel', { diffuse: G.hex('#bbc9e1').scale(.58), emissive: G.hex('#8095bc').scale(.33), specular: new BABYLON.Color3(0.9, 0.9, 1), specPower: 64 });
+    const edge = G.stdMat(scene,'p_steelEdge',{diffuse:G.hex('#c9dcff'),emissive:G.hex('#526385'),specular:G.hex('#ffffff'),specPower:36});
     for (const m of parts) if (m.name === 'pblade' || m.name === 'pblade2' || m.name === 'pbladeTip' || m.name === 'phead2') {
       m.material = steel;
       if (m.name === 'pblade' && !G.TEST) {
-        const e = BABYLON.MeshBuilder.CreateBox('pedge', { width: 0.03, height: 0.03, depth: 1 }, scene);
-        e.material = edge; e.parent = m; e.position.y = m.getBoundingInfo().boundingBox.extendSize.y + 0.005; e.scaling.z = m.getBoundingInfo().boundingBox.extendSize.z * 1.96; e.isPickable = false; parts.push(e);
-        const h = G.inkHull(m, '#2a2030', 0.02); if (h) parts.push(h);
+        // A central ridge and opposing bevels catch the fire on one side
+        // and moonlight on the other. Keep the original pivot, reach and tip.
+        const half=m.getBoundingInfo().boundingBox.extendSize.z;
+        const blade=BABYLON.VertexData.CreateCylinder({height:2*half,diameterTop:.154,diameterBottom:.19,tessellation:4});
+        blade.transform(BABYLON.Matrix.RotationX(Math.PI/2));
+        blade.transform(BABYLON.Matrix.Scaling(.57,1,1));
+        blade.applyToMesh(m);
+        m.convertToFlatShadedMesh();
+        const e = BABYLON.MeshBuilder.CreateBox('pedge', { width: .015, height: .018, depth: 1 }, scene);
+        e.material = edge; e.parent = m; e.position.y = .084; e.rotation.x = .018/(2*half); e.scaling.z = half*1.97; e.isPickable = false; parts.push(e);
+        const h = G.inkHull(m, '#2a2030', .012,'scale'); if (h) parts.push(h);
       }
     }
     const guard = BABYLON.MeshBuilder.CreateBox('pguard', { width:0.11, height:0.47, depth:0.085 },scene);

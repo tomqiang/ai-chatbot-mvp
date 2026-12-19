@@ -58,7 +58,7 @@
     SO.level = L;
     SO.grade();
     if (owl) {
-      SO.bonfires=[]; SO.extraCasters=[]; SO.lastRoom=0;
+      SO.fireKey=null; SO.flameMats=null; SO.bonfires=[]; SO.extraCasters=[]; SO.lastRoom=0;
       G.scene.fogColor=G.hex('#ab7894'); G.scene.fogDensity=0.0075;
       P.lv=D.lv; P.soulsSpawn(L.start.x,L.start.z,0);
       P.flasks=P.flasksMax=D.flasksMax;
@@ -143,8 +143,9 @@
     const sc = G.scene, ip = sc.imageProcessingConfiguration;
     const hemi = sc.getLightByName('hemi'), sun = sc.getLightByName('sun');
     hemi.intensity *= 0.62; hemi.diffuse = new BABYLON.Color3(0.62, 0.66, 0.95); hemi.groundColor = new BABYLON.Color3(0.22, 0.16, 0.3);
-    sun.intensity *= 0.75; sun.diffuse = new BABYLON.Color3(1.0, 0.78, 0.6);
-    sc.fogColor = G.hex('#60779a'); sc.fogDensity = 0.015; sc.clearColor = new BABYLON.Color4(0.12, 0.1, 0.2, 1);
+    sun.intensity *= 0.75; sun.diffuse = G.hex(SO.level.astral ? '#ffc799' : '#acc6ff');
+    sc.fogMode = BABYLON.Scene.FOGMODE_EXP2;
+    sc.fogColor = G.hex('#484367'); sc.fogDensity = 0.022; sc.clearColor = new BABYLON.Color4(0.12, 0.1, 0.2, 1);
     for (const m of sc.materials) {
       if (!m.emissiveColor || /_glow$/.test(m.name) || (m.metadata && m.metadata.glow) || m.disableLighting || /^(p_|y_|e_skel|foe_|bf_|item_|drop_|gate_)/.test(m.name)) continue;
       if (m.metadata && m.metadata.duskFrom) continue;
@@ -165,6 +166,12 @@
   function buildInteractables(L) {
     const _ = g()._, D = SO.data(), sc = G.scene;
     SO.bonfires = []; SO.extraCasters = [];
+    // The fourth slot belongs to the hand lantern. Share the fifth light
+    // between all lit braziers and let the first interactable own its lifetime.
+    const key = SO.fireKey = new BABYLON.PointLight('bfLight', new V3(0,1.38,0), sc);
+    key.diffuse = G.hex('#ff923a'); key.specular = G.hex('#ffb44e').scale(.44);
+    key.range = 9; key.intensity = 0;
+    SO.flameMats=G.TEST ? [] : [fireMaterial(sc,false), fireMaterial(sc,true)];
     SO.bossRoom = L.rooms[8];
     for (const b of BONFIRES) {
       const r = L.rooms[b.room];
@@ -178,6 +185,37 @@
     makeGate(L);
     makeFog(L);
     if (D.drop) makeDrop(D.drop);
+  }
+  // Object-space heat gradient follows the animated tongues. Share the
+  // two programs and their glow colours across all fires in this level.
+  function fireMaterial(scene,outer) {
+    const mat=new BABYLON.ShaderMaterial('bfHeat_glow',scene,{
+      vertexSource:`
+        precision highp float;
+        attribute vec3 position, normal;
+        uniform mat4 worldViewProjection, worldView;
+        varying vec2 heat;
+        void main() {
+          vec3 n=normalize(mat3(worldView)*normal);
+          heat=vec2(position.y+.5,abs(n.z));
+          gl_Position=worldViewProjection*vec4(position,1.);
+        }`,
+      fragmentSource:`
+        precision highp float;
+        varying vec2 heat;
+        uniform float outer;
+        void main(){
+          float h=clamp(heat.x,0.,1.);
+          float core=(.51+.49*heat.y)*(1.-smoothstep(.1,1.12,h));
+          float t=clamp(core+.34-.53*outer,0.,1.);
+          vec3 c=mix(vec3(1.,.21,.047),vec3(1.,.64,.056),smoothstep(.0,.62,t));
+          c=mix(c,vec3(1.,.982,.69),smoothstep(.58,1.,t));
+          gl_FragColor=vec4(c*vec3(.97,.81,.66),1.);
+        }`,
+    },{attributes:['position','normal'],uniforms:['worldViewProjection','worldView','outer']});
+    mat.setFloat('outer',outer ? 1 : 0);
+    mat.emissiveColor=G.hex(outer ? '#e05312' : '#ffab37');
+    return mat;
   }
   function makeBonfire(bf) {
     const _ = g()._, sc = G.scene, D = SO.data();
@@ -202,8 +240,11 @@
     put(BABYLON.Mesh.MergeMeshes(blocks,true),stone,0,0,0);
     const bowl = put(MB.CreateCylinder('bfBowl',{diameterTop:1.25,diameterBottom:0.65,height:0.39,tessellation:10},sc),iron,0,0.49,0);
     put(MB.CreateTorus('bfCrown',{diameter:1.23,thickness:0.085,tessellation:32},sc),brass,0,0.69,0);
-    const hot = G.glowMat(sc,'bf_flame',G.hex('#ffac33'),1.55);
-    const red = G.glowMat(sc,'bf_coals',G.hex('#ff4c15'),1.04);
+    // A narrow cast shadow and brass bands break up the base silhouette.
+    put(MB.CreateTorus('bfBand',{diameter:.83,thickness:.042,tessellation:32},sc),brass,0,.4,0);
+    put(MB.CreateTorus('bfFoot',{diameter:1.47,thickness:.084,tessellation:32},sc),iron,0,.31,0);
+    const hot = SO.flameMats[0] || G.glowMat(sc,'bf_flame',G.hex('#ff9b30'),1.27);
+    const red = G.glowMat(sc,'bf_coals',G.hex('#ff551c'),.95);
     const flame = put(MB.CreateSphere('bfEmber',{diameter:1.12,segments:12},sc),red,0,0.66,0);
     flame.scaling.y=0.32;
     const tongues = [];
@@ -218,19 +259,23 @@
         const t=j/10;
         return (k===0 ? 0.33 : 0.206)*(1-t)*(0.94+0.42*Math.sin(t*6));
       }},sc),
-        k<4 ? hot : red,Math.sin(a)*r,1,Math.cos(a)*r);
+        k<4 ? hot : SO.flameMats[1] || red,Math.sin(a)*r,1,Math.cos(a)*r);
       m.rotation.y=a; tongues.push(m);
     }
-    const light = new BABYLON.PointLight('bfLight', new V3(bf.x, 1.5, bf.z), sc);
-    light.diffuse = G.hex('#ffa45a'); light.specular = G.hex('#ffa45a').scale(0.2); light.range = 13;
-    bf.light = light; bf.flame = flame;
+    bf.flame = flame;
+    const spark = G.hex('#ffb45c'), gold = G.hex('#ffdf94');
+    let emission = 0;
     const it = _.addInteract({
-      kind: 'bonfire', x: bf.x, z: bf.z, r: 2.6, h: 2.5, shadowR: 1.0, meshes, extra: [light], persistent: true,
+      kind: 'bonfire', x: bf.x, z: bf.z, r: 2.6, h: 2.5, shadowR: 1.0, meshes, extra: bf === SO.bonfires[0] ? [SO.fireKey,...SO.flameMats] : [], persistent: true,
       get label() { return SO.data().lit.includes(bf.room) ? '在篝火旁休息' : '点燃篝火'; },
       update: (it, dt) => {
         const lit = SO.data().lit.includes(bf.room);
         flame.setEnabled(lit);
-        light.intensity = lit ? 1.6 + Math.sin(it.t * 9) * 0.12 + Math.sin(it.t * 23) * 0.06 : 0.25;
+        if (G.polish.hearth === bf) {
+          const t = it.t, key = SO.fireKey;
+          key.position.set(bf.x+.09*Math.sin(5*t),1.32+.06*Math.cos(8*t),bf.z+.06*Math.cos(6*t));
+          key.intensity = (1.45+.12*Math.sin(7*t)+.08*Math.sin(13.1*t)+.045*Math.sin(22*t))*bf.fade;
+        }
         for (let k=0;k<tongues.length;k++) {
           const m = tongues[k], a=it.t*6.3+k*2.4;
           m.setEnabled(lit);
@@ -238,7 +283,16 @@
           m.position.y=0.64+m.scaling.y*0.5;
           m.rotation.z=0.28*Math.sin(a); m.rotation.x=0.23*Math.cos(a*0.74);
         }
-        if (lit && Math.random() < dt * 18) G.fx.spawn(bf.x + (Math.random() - 0.5) * 0.6, 1.28, bf.z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.5, 1.4 + Math.random(), (Math.random() - 0.5) * 0.5, 1.2, 0.16, 0, G.hex('#ffb35a'), 0.2, -0.3);
+        if (lit && G.dist2(bf.x,bf.z,H().x,H().z)<900) {
+          emission += dt * 27 * G.fx.quality;
+          while (emission >= 1) {
+            emission--;
+            const u = Math.random(), a = Math.random()*6.283;
+            G.fx.spawn(bf.x+.34*Math.cos(a),.84+u*.59,bf.z+.34*Math.sin(a),
+              .19+.32*Math.cos(a),1.1+u*1.56,.28*Math.sin(a),.78+u*1.28,.054+.088*u,0,
+              u>.76 ? gold : spark,.34,.36);
+          }
+        }
       },
       use: () => useBonfire(bf),
     });
@@ -672,11 +726,22 @@
       if (!D.seen.includes(rid)) { D.seen.push(rid); save(); SO.areaName(r.name); }
     }
   }
+  const mistTint=G.hex('#99a6d4'), silverMote=G.hex('#96c4ff').scale(.7), cinder=G.hex('#ffb070').scale(.5);
   function ambient(dt) {
-    const P = H(), n = dt * 14 * G.fx.quality, col = G.hex('#ffb070');
-    for (let k = 0; k < n + (Math.random() < n % 1 ? 1 : 0); k++) {
-      const x = P.x + (Math.random() - 0.5) * 40, z = P.z + (Math.random() - 0.5) * 40;
-      G.fx.spawn(x, -1 + Math.random() * 3, z, (Math.random() - 0.5) * 0.4, 0.7 + Math.random() * 0.5, (Math.random() - 0.5) * 0.4, 5, 0.13, 0.02, col.scale(0.5), 0, 0);
+    const P=H(), q=G.fx.quality, courtyard=!SO.level.astral;
+    // Stochastic rounding keeps the emission rate independent of refresh.
+    const count=Math.floor(dt*(courtyard ? 29 : 48)*q+Math.random());
+    for (let k=0; k<count; k++) {
+      const x=P.x+(Math.random()-.5)*32, z=P.z+(Math.random()-.5)*32;
+      G.fx.spawn(x,.22+Math.random()*4,z,.21,.1+Math.random()*.29,.05,5,.052+Math.random()*.086,0,
+        courtyard && Math.random()<.72 ? silverMote : cinder,0,0);
+    }
+    // Wisps use the existing depth-tested soft particle batch, never a
+    // full-screen pass. Keep the close combat area and telegraphs clear.
+    if (courtyard && !SO.inBoss && q>.5 && !G.TEST && Math.random()<dt*4) {
+      const a=Math.random()*6.283, d=4+Math.random()*12;
+      const x=P.x+d*Math.cos(a), z=P.z+d*Math.sin(a);
+      G.polish.puff(x,.15+Math.random()*.49,z,.34,.024,.11,7.4,4.1,9.3,mistTint,.21,.04,0,.074,.23);
     }
   }
 
@@ -694,6 +759,7 @@
     }, { onClose: () => G.heroCtl.swallowClick() });
   };
   SO.leave = function () {
+    SO.fireKey = null; SO.flameMats = null;
     SO.active = false; SO.inBoss = false; SO.trial = null;
     SO.ungrade(); G.camera.fov = 0.72;
     G.foes.clear();
@@ -738,18 +804,36 @@
   const CSS = `
   #shud{position:absolute;inset:0;pointer-events:none;font-family:inherit;color:#fff3e6}
   #shud.hidden{display:none}
-  #shud .bars{position:absolute;left:28px;top:24px;display:flex;gap:12px;align-items:center}
-  #shud .face{width:58px;height:58px;border-radius:50%;background:radial-gradient(circle at 50% 40%,#3a2e4a,#1c1626);border:3px solid #e8c89a;box-shadow:0 0 0 2px #2a1e1a,0 4px 14px #0008;overflow:hidden;display:flex;align-items:center;justify-content:center}
-  #shud .face svg{width:56px;height:56px}
+  #shud .bars{position:absolute;left:28px;top:24px;display:flex;gap:0;align-items:center;filter:drop-shadow(0 4px 6px #07051199);transform-origin:top left}
+  #shud .face{position:relative;z-index:1;width:62px;height:62px;border-radius:50%;background:radial-gradient(ellipse at bottom,#9e542c,#261e30 70%);border:2px solid #d8ad6f;overflow:visible;box-shadow:0 0 0 2px #21161b,0 0 0 3px #aa794b,inset 0 0 0 3px #161425,inset 0 0 0 4px #ffd49080;display:grid;place-items:center}
+  #shud .face:before,#shud .face:after{content:"";position:absolute;top:-6px;width:8px;height:8px;transform:rotate(45deg);border:1px solid #ffd994;background:#903627;box-shadow:inset 0 0 0 2px #462227}
+  #shud .face:after{top:auto;bottom:-6px;background:#457f7a}
+  #shud .face svg{position:static;width:49px;height:49px}
   #shud .bar{position:relative;height:13px;border-radius:7px;background:#16101ecc;border:2px solid #2a1e1a;box-shadow:0 2px 6px #0007;margin:5px 0;overflow:hidden}
   #shud .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:5px}
-  #shud .hp i.f{background:linear-gradient(#ff8a7a,#d8384a)} #shud .hp i.g{background:#ffd9b0}
-  #shud .st i.f{background:linear-gradient(#b9f28a,#4fa85a)} #shud .st i.g{background:#efffd0aa}
+  #shud .bars .bar{height:16px;border-radius:0;margin:7px 0 7px -4px;border:3px solid #181420;background:linear-gradient(#181421,#322738);box-shadow:0 0 0 1px #c79d63,0 0 0 3px #16131ee0;overflow:visible}
+  #shud .bars .st{height:12px}
+  #shud .bars i{width:100%;transform-origin:left;border-radius:0;box-shadow:inset 0 1px 0 #ffefc890,inset 0 -2px 2px #310d2459}
+  #shud .bars .bar:after{content:"";position:absolute;top:50%;right:-9px;width:10px;height:10px;background:linear-gradient(135deg,#ffe1a6,#8a5a3c);transform:translateY(-50%) rotate(45deg);box-shadow:0 0 0 2px #171321,inset 0 0 0 1px #ffe8b5,inset 0 0 0 3px #492f29}
+  #shud .bars .bar:before{content:"";position:absolute;inset:0;z-index:1;background:repeating-linear-gradient(90deg,transparent 0 39px,#15081e54 39px 40px)}
+  #shud .hp i.f{background:linear-gradient(#fb7968,#ce343e 52%,#a71c34)} #shud .hp i.g{background:#ffd9b0}
+  #shud .st i.f{background:linear-gradient(#b8eca1,#56b97e 50%,#259173)} #shud .st i.g{background:#efffd0aa}
   #shud .st.low i.f{background:linear-gradient(#ffd27a,#d8903a)}
-  #shud .flask{position:absolute;left:28px;bottom:26px;display:flex;align-items:center;gap:8px;font-weight:800;font-size:20px;text-shadow:0 2px 4px #000}
-  #shud .flask .ic{width:44px;height:44px;border-radius:12px;background:#1c1626cc;border:2px solid #e8c89a;display:flex;align-items:center;justify-content:center}
-  #shud .flask .ic b{width:20px;height:24px;border-radius:50% 50% 45% 45%;background:radial-gradient(circle at 40% 35%,#ffe0a0,#ff8a2a);box-shadow:0 0 12px #ff9a3c}
-  #shud .flask.empty .ic b{background:#554a50;box-shadow:none}
+  #shud .flask{position:absolute;left:30px;bottom:32px;display:flex;align-items:center;gap:13px;text-shadow:0 2px 4px #000;transform-origin:bottom left}
+  #shud .flask .ic{width:59px;height:62px;display:grid;place-items:center;position:relative;background:linear-gradient(125deg,#423240,#171627 55%,#322435);border:1px solid #ebc586;border-radius:5px;box-shadow:inset 0 0 0 3px #100f1d,inset 0 0 0 4px #976d47,0 3px 14px #080712b3}
+  #shud .flask .ic:after{content:"";position:absolute;bottom:-5px;width:8px;height:8px;transform:rotate(45deg);border:1px solid #ffdb8f;background:#966431}
+  #shud .flask svg{width:44px;height:50px;filter:drop-shadow(0 0 5px #ff9f348c);transition:filter .2s,transform .2s}
+  #shud .flask span{font:600 26px Georgia,serif;color:#ffe6b0}
+  #shud .flask.empty svg{filter:grayscale(1) brightness(.52)}
+  #shud .flask.drinking svg{transform:rotate(-14deg) translateY(-3px);filter:drop-shadow(0 0 10px #ffbf4d) brightness(1.38)}
+  #shud .bars,#shud .flask{transition:filter .23s}
+  #shud .hovered{filter:drop-shadow(0 0 7px #ffd38b99) brightness(1.14)}
+  @media(max-width:720px){
+    #shud .bars{left:14px;top:15px;transform:scale(.7)}
+    #shud .flask{left:15px;bottom:15px;transform:scale(.75)}
+    #shud .bars .bar{max-width:100vw}
+    #shud .hint{top:76px;white-space:nowrap}
+  }
   #shud .souls{position:absolute;right:30px;bottom:26px;text-align:right;font-weight:800;font-size:24px;text-shadow:0 2px 6px #000}
   #shud .souls small{display:block;font-size:12px;opacity:.75;font-weight:600}
   #shud .souls .add{position:absolute;right:0;bottom:44px;font-size:16px;color:#ffe3a0;opacity:0;transition:opacity .3s}
@@ -778,8 +862,12 @@
   #shud .boss.burning .bar i.f{background:linear-gradient(#ffb34d,#b52e19)}
   #shud .balance{height:4px;background:#100c1cb0;margin:3px 3px 0}
   #shud .balance i{display:block;height:100%;background:linear-gradient(90deg,#c98844,#ffe5a6)}
-  .graveyard #prompt{color:#ffeacc;background:#171728ed;border:1px solid #d1a367;border-radius:4px;box-shadow:0 4px 15px #0f0a20a1}
-  .graveyard #prompt b{border:1px solid #ffdb8c;border-radius:50%;background:#392535;color:#ffdb8c}
+  .graveyard #prompt{padding:7px 19px 7px 12px;color:#ffe9c4;background:linear-gradient(95deg,#151321f7,#342634f2,#151321f7);border:1px solid #d1a367;border-radius:3px;box-shadow:inset 0 0 0 3px #100e1c,inset 0 0 0 4px #d7a86547,0 6px 18px #0c091989;letter-spacing:1px;text-shadow:0 2px 3px #110d1f;animation:hearthFloat 3s ease-in-out infinite;transition:filter .18s}
+  .graveyard #prompt b{min-width:26px;line-height:24px;border:1px solid #ffdb8c;border-radius:50%;background:radial-gradient(#67402b,#1e1526);color:#ffe5a3;margin-right:11px;box-shadow:inset 0 0 0 2px #140e20}
+  .graveyard #prompt:after,.graveyard #prompt:before{content:"";position:absolute;top:calc(50% - 4px);width:8px;height:8px;transform:rotate(45deg);box-shadow:0 0 7px #ffbf4f77;background:#edbb64;border:2px solid #5a392e}
+  .graveyard #prompt:after{right:-5px} .graveyard #prompt:before{left:-5px}
+  .graveyard #prompt.hovered{filter:brightness(1.26) drop-shadow(0 0 8px #f49a46c4)}
+  @keyframes hearthFloat{0%,100%{translate:0 0}50%{translate:0 -4px}}
   .graveyard .panel{--choc:#ffe2ad;--mute:#d8ced0;--ink:#fff1d7;--dim:#baa58e;--gold:#ffcc75;background:linear-gradient(145deg,#242338fa,#121321fb);border:1px solid #d6af73;border-radius:10px;box-shadow:inset 0 0 0 5px #171526,inset 0 0 0 6px #b58a4b52,0 18px 48px #05041288}
   .graveyard .panel .btn{color:#ffeba9;background:#392b35;border:1px solid #b49060;border-radius:5px;box-shadow:none;-webkit-text-stroke:0}
   .graveyard .panel .btn:hover{border-color:#ffdf99;box-shadow:inset 0 0 0 28px #f6bc5924,0 0 12px #ffbc5824}
@@ -800,7 +888,15 @@
       const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
       const d = document.createElement('div'); d.id = 'shud'; d.className = 'hidden';
       d.innerHTML = `<div class="bars"><div class="face" data-mood="normal">${G.ui.svgBubu ? G.ui.svgBubu() : ''}</div><div><div class="bar hp"><i class="g"></i><i class="f"></i></div><div class="bar st"><i class="g"></i><i class="f"></i></div></div></div>
-        <div class="flask"><div class="ic"><b></b></div><span>3</span></div>
+        <div class="flask"><div class="ic">
+          <svg viewBox="0 0 44 50" aria-hidden="true">
+            <defs><linearGradient id="honey" x2="0%" y2="100%"><stop stop-color="#ffed93"/><stop offset=".36" stop-color="#ffb325"/><stop offset="1" stop-color="#b8390c"/></linearGradient></defs>
+            <path d="M17 9h10v8C45 29 40 46 22 46S-1 29 17 17Z" fill="#51312b" stroke="#ffe4a1" stroke-width="2"/>
+            <path d="M11 27Q16 24 22 27T34 26C41 48 2 49 11 27Z" fill="url(#honey)"/>
+            <path d="M15 9h14l1 4H14ZM17 18h10M18 8V4h8v4" fill="#a55c37" stroke="#f4c16c" stroke-width="2" stroke-linejoin="round"/>
+            <path d="M16 24q-5 5-4 10" fill="none" stroke="#fff7d6" stroke-width="2.4" stroke-linecap="round"/>
+            <path d="M23 27l2 5 4 2-4 1-2 6-2-6-4-1 4-2Z" fill="#fff3a5"/>
+          </svg></div><span>3</span></div>
         <div class="souls"><div class="add"></div><span>0</span><small>余烬</small></div>
         <div class="boss hidden"><div class="nm">守灯人<small>骨王</small><span class="intent"></span></div><div class="bar"><i class="g"></i><i class="f"></i></div><div class="balance"><i></i></div></div>
         <div class="lock hidden"></div><div class="fbars"></div>
@@ -846,10 +942,19 @@
     const hb = SO.q('.hp'), sb = SO.q('.st');
     hb.style.width = Math.round(180 + P.maxHp * 1.3) + 'px';
     sb.style.width = Math.round(150 + P.maxSt * 1.2) + 'px';
-    hb.children[1].style.width = hk * 100 + '%'; hb.children[0].style.width = gh.hp * 100 + '%';
-    sb.children[1].style.width = sk * 100 + '%'; sb.children[0].style.width = gh.st * 100 + '%';
+    // Transform the fills without recalculating the frame layout in combat.
+    const gauge = (bar,actual,ghost) => {
+      bar.children[1].style.transform = 'scaleX('+actual.toFixed(4)+')';
+      bar.children[0].style.transform = 'scaleX('+ghost.toFixed(4)+')';
+    };
+    gauge(hb,hk,gh.hp);
+    gauge(sb,sk,gh.st);
     sb.classList.toggle('low', sk < 0.25);
     const fl = SO.q('.flask'); G.ui.setText(fl.lastChild, P.flasks); fl.classList.toggle('empty', P.flasks <= 0);
+    fl.classList.toggle('drinking',P.act==='drink');
+    const mouse=G.input.mouse, hover=mouse.inside && !G.input.locked && !G.ui.blocking();
+    fl.classList.toggle('hovered',hover && mouse.x<126 && mouse.y>window.innerHeight-104);
+    hb.parentElement.parentElement.classList.toggle('hovered',hover && mouse.y<91 && mouse.x<280+P.maxHp*1.3);
     SO.gainT = (SO.gainT || 0) - dt;
     if (SO.gainT <= 0 && SO.gainAcc) { SO.gainAcc = 0; SO.q('.souls .add').classList.remove('on'); }
     SO.shownSouls = SO.shownSouls == null ? D.souls : SO.shownSouls + (D.souls - SO.shownSouls) * Math.min(1, dt * 6);
