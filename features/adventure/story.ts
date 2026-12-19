@@ -2,9 +2,15 @@ import { z } from 'zod'
 import { compressSummary, requestChapter } from '@/features/story/llm/openaiHelper'
 import type { Chapter, Day } from './journey'
 
+// Some model responses double-escape line breaks inside JSON. Decode just
+// those breaks, leaving quotes and other backslashes in the prose intact.
+export function normalizeChapter(text: string) {
+  return text.replace(/\\+r\\+n|\\+n|\r\n?/g, '\n').trim()
+}
+
 const result = z.object({
   title: z.string().trim().min(1).max(48),
-  chapter: z.string().trim().min(100).max(2500),
+  chapter: z.string().transform(normalizeChapter).pipe(z.string().min(100).max(2500)),
   next_story_state_summary: z.string().trim().min(1).max(600),
   victories: z.array(z.string()),
 })

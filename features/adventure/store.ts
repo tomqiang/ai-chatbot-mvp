@@ -3,7 +3,7 @@ import { ownerKey } from '@/features/workout/lib/auth'
 import { getGoals, getSettings, listUpTo, redis } from '@/features/workout/lib/storage'
 import { weekStart } from '@/features/workout/lib/dates'
 import { journey, localTime, type Chapter, type Day, type Diary, type Journey } from './journey'
-import { writeStory } from './story'
+import { normalizeChapter, writeStory } from './story'
 
 const key = (user: string) => 'adventure:' + ownerKey(user)
 type Profile = { zone: string; start: string }
@@ -32,7 +32,10 @@ async function read(user: string, profile: Profile, now: Date) {
   for (const day of trip.days) {
     if (!saved[day.date]) continue
     const chapter: Chapter = JSON.parse(saved[day.date])
-    if (chapter.fingerprint === fingerprint(day)) chapters.set(day.date, chapter)
+    if (chapter.fingerprint !== fingerprint(day)) continue
+    // Repair older entries for both reading and continuation without rewriting Redis.
+    chapter.chapter = normalizeChapter(chapter.chapter)
+    chapters.set(day.date, chapter)
   }
   const next = trip.days.find((d) => d.date >= profile.start && d.date <= due && !chapters.has(d.date))
   return { trip, chapters, today, due: next?.date ?? null }

@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { journey, localTime } from '../features/adventure/journey'
 import { Settings, type Goal, type Entry, type EntryBody } from '../features/workout/lib/schema'
-import { parseStory } from '../features/adventure/story'
+import { normalizeChapter, parseStory } from '../features/adventure/story'
 import { GET } from '../app/api/cron/adventure/route'
 
 const settings = Settings.parse({ weightUnit: 'kg', distanceUnit: 'm', exercises: [] })
@@ -100,6 +100,26 @@ test('cron refuses absent configuration, missing and incorrect credentials', asy
   } finally {
     if (original === undefined) delete process.env.CRON_SECRET
     else process.env.CRON_SECRET = original
+  }
+})
+
+test('saved chapters with mixed literal and real line breaks read as paragraphs', () => {
+  const saved = '地图的声音。\\n\\n“一二，你看！”\\r\\n布布举起灯。\r\n一二摊开地图。\\\\n走吧！'
+  const text = normalizeChapter(saved)
+  assert.deepEqual(text.split(/\n+/), ['地图的声音。', '“一二，你看！”', '布布举起灯。', '一二摊开地图。', '走吧！'])
+  assert.equal(normalizeChapter(text), text)
+})
+
+test('new chapters store actual paragraph breaks after JSON decoding', () => {
+  const paragraphs = ['布布提着星灯。'.repeat(10), '一二展开地图。'.repeat(10)]
+  for (const separator of ['\n\n', '\\n\\n']) {
+    const response = JSON.stringify({
+      title: '星星的光辉',
+      chapter: paragraphs.join(separator),
+      next_story_state_summary: '他们出发了。',
+      victories: [],
+    })
+    assert.equal(parseStory(response, []).chapter, paragraphs.join('\n\n'))
   }
 })
 
