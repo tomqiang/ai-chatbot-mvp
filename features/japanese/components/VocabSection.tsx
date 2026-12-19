@@ -30,6 +30,8 @@ import styles from './japanese.module.css'
 export type VocabCards = Record<string, Card>
 
 const BY_ID = new Map(WORDS.map((w) => [w.id, w]))
+const readings = new Map<string, number>()
+for (const w of WORDS) readings.set(w.kana, (readings.get(w.kana) ?? 0) + 1)
 const NEW_CHOICES = [10, 20, 30, 50]
 const RETRY_GAP = 4 // 没记住的词，隔几个词再出现
 const MAX_REVIEWS = 200
@@ -100,7 +102,7 @@ export function VocabSection({
   cards: VocabCards
   newPerDay: number
   setNewPerDay: (n: number) => void
-  onRate: (id: string, card: Card, rating: Rating) => void
+  onRate: (id: string, card: Card, rating: Rating, correction?: boolean) => void
   onMark: (id: string, card: Card | undefined, rating: 0 | 4) => void
   onFocusChange?: (focus: boolean) => void
   stars: Set<string>
@@ -146,6 +148,8 @@ export function VocabSection({
   const daily = useMemo(() => dailyNew(cards, newPerDay, goal, now), [cards, newPerDay, goal, now])
   const today = useMemo(() => plan(cards, daily.perDay, topic, now), [cards, daily.perDay, topic, now])
   const word = phase.kind === 'study' ? BY_ID.get(queue[0]) : undefined
+  // The memory panel also appears inside the focus-mode sheet. Keep the answer hidden in both.
+  const visibleWord = word && (rated || (!cards[word.id] && !introduced.has(word.id))) ? word : undefined
 
   const start = (extraNew = 0) => {
     const t = Date.now()
@@ -210,7 +214,7 @@ export function VocabSection({
       // 看详情时把词和例句连着读一遍
       void audio.run(
         [
-          { text: wordSay(word), clip: wordClip(word.id), gap: 700 },
+          { text: wordSay(word), clip: wordClip(word.id) },
           { text: exampleSay(word), clip: exampleClip(word.id) },
         ],
         'vocab-detail',
@@ -224,7 +228,7 @@ export function VocabSection({
     if (!word || rated !== 3) return
     const next = review(before, 1)
     setRated(1)
-    onRate(word.id, next, 1)
+    onRate(word.id, next, 1, true)
     setStats((s) => ({ ...s, again: s.again + 1 }))
   }, [word, rated, before, onRate])
 
@@ -264,11 +268,11 @@ export function VocabSection({
     void audio.speak(exampleSay(word), undefined, exampleClip(word.id))
   }, [word, rated, audio])
 
-  // 熟知：这个词已经会了，以后不再出现。打分前后都能点，按打分前的状态记。
+  // 熟知：这个词已经会了，以后不再出现。保留已经打过的分数和复习次数。
   const known = useCallback(() => {
     if (!word) return
     audio.stop()
-    const prev = rated ? before : cards[word.id]
+    const prev = cards[word.id]
     onMark(word.id, markKnown(prev), 4)
     setUndo({ id: word.id, prev })
     const rest = queue.filter((id) => id !== word.id)
@@ -281,7 +285,7 @@ export function VocabSection({
       setNow(Date.now())
       setPhase({ kind: 'done' })
     } else setQueue(rest)
-  }, [word, rated, before, cards, queue, onMark, audio])
+  }, [word, cards, queue, onMark, audio])
 
   // 撤销熟知：写回原来的状态，这个词放回下一个
   const undoKnown = useCallback(() => {
@@ -368,6 +372,7 @@ export function VocabSection({
             </button>
           </div>
         )}
+        {focus && audio.error && <p className={styles.error} role="alert">{audio.error}</p>}
         {undo && phase.kind !== 'idle' && (
           <div className={styles.vocabUndo} role="status">
             <span>
@@ -435,7 +440,7 @@ export function VocabSection({
 
       {!focus && (
         <aside className={styles.vocabRight}>
-          <CurvePanel word={phase.kind === 'study' ? word : undefined} card={word ? cards[word.id] : undefined} />
+          <CurvePanel word={visibleWord} card={visibleWord ? cards[visibleWord.id] : undefined} />
           <PlanPanel cards={cards} now={now} />
         </aside>
       )}
@@ -450,7 +455,7 @@ export function VocabSection({
               <TopicPanel cards={cards} topic={topic} pickTopic={pickTopic} />
             ) : (
               <>
-                <CurvePanel word={phase.kind === 'study' ? word : undefined} card={word ? cards[word.id] : undefined} />
+                <CurvePanel word={visibleWord} card={visibleWord ? cards[visibleWord.id] : undefined} />
                 <PlanPanel cards={cards} now={now} />
               </>
             )}
@@ -499,6 +504,7 @@ function Start({
   const total = today.due.length + fresh
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      if (e.repeat || e.target instanceof HTMLButtonElement || document.querySelector('[role="dialog"]')) return
       if (e.key === 'Enter' && total > 0 && !(e.target instanceof HTMLSelectElement) && !(e.target instanceof HTMLInputElement)) onStart()
     }
     window.addEventListener('keydown', key)
@@ -567,8 +573,8 @@ function Start({
       {!loaded && <p className={styles.vocabNote}>进度没连上，这次学的不会保存。</p>}
       <p className={styles.vocabPanelNote}>
         {VOCAB_AUDIO.size > 0
-          ? `听词的发音是 ${VOCAB_AUDIO_VOICE}，上面选的声音不影响这里，速度可以调。`
-          : '听词暂时用浏览器自带的日语声音，上面选的声音不影响这里，速度可以调。'}
+          ? `听词的发音是 ${VOCAB_AUDIO_VOICE}，可在面板里调整语速。`
+          : '听词暂时用浏览器自带的日语声音，可在面板里调整语速。'}
       </p>
       <p className={styles.keyHint}>回车 开始 · 学的时候 1 认识 · 2 模糊 · 3 忘记 · 空格 再听 · K 熟知</p>
     </div>
@@ -621,7 +627,8 @@ function StudyCard({
   const say = wordSay(word)
   // 新词第一次出现：连着读词和例句；其他时候只读词，听完才能打分
   const listening = useListening(audio, learn ? undefined : say, turn, wordClip(word.id))
-  const canRate = listening.ready || !!audio.error
+  const canRate = listening.ready
+  const ambiguous = (readings.get(word.kana) ?? 0) > 1
   const replay = useCallback(
     () => (learn ? audio.speak(say, undefined, wordClip(word.id)) : listening.replay()),
     [learn, audio, say, word, listening],
@@ -630,7 +637,7 @@ function StudyCard({
     if (!learn) return
     void audio.run(
       [
-        { text: say, clip: wordClip(word.id), gap: 700 },
+        { text: say, clip: wordClip(word.id) },
         { text: exampleSay(word), clip: exampleClip(word.id) },
       ],
       'vocab-learn',
@@ -647,7 +654,7 @@ function StudyCard({
     const key = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement | null
       if (el && (el.tagName === 'INPUT' || el.tagName === 'SELECT' || el.tagName === 'TEXTAREA')) return
-      if (e.metaKey || e.ctrlKey || e.altKey) return
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat || document.querySelector('[role="dialog"]')) return
       if (e.key === ' ') {
         e.preventDefault()
         void replay()
@@ -688,6 +695,13 @@ function StudyCard({
 
       <button type="button" className={styles.bigPlay} onClick={() => void replay()} aria-label="再听一遍">
         <PlayIcon size={40} />
+      </button>
+      <button
+        type="button"
+        className={styles.vocabSlow}
+        onClick={() => void (learn ? audio.speak(say, 0.65, wordClip(word.id)) : listening.replay(0.65))}
+      >
+        慢听 0.65×
       </button>
       {learn && (
         <div className={styles.vocabDetail}>
@@ -752,9 +766,11 @@ function StudyCard({
       )}
       {!learn && !rated && !hint && (
         <>
-          <p className={styles.cardHint}>{canRate ? '听到这个词，想起它的意思了吗？' : audio.position ? '正在播放…' : '点上面的按钮听发音'}</p>
+          <p className={styles.cardHint}>{canRate
+              ? ambiguous ? '有几个词读法相同，听例句再判断意思。' : '听到这个词，想起它的意思了吗？'
+              : audio.position ? '正在播放…' : '点上面的按钮听发音'}</p>
           <button type="button" className={styles.tool} onClick={playExample}>
-            想不起来？听例句 <span className={styles.vocabKey}>E</span>
+            {ambiguous ? '听例句辨义' : '想不起来？听例句'} <span className={styles.vocabKey}>E</span>
           </button>
           <div className={styles.vocabRates}>
             <button type="button" className={`${styles.answer} ${styles.answerGood}`} disabled={!canRate} onClick={() => onRate(3)}>
@@ -860,7 +876,7 @@ function Done({
           <span>次没记住</span>
         </div>
       </div>
-      <p className={styles.sub}>没记住的词今天已经重复到记住了，明天会再出现一次。</p>
+      <p className={styles.sub}>{left > 0 ? '还有词没练完，回来后可以继续。' : '下次复习时间已经按你的回答更新。'}</p>
       <div className={styles.vocabNextRow}>
         {left > 0 ? (
           <button type="button" className={styles.vocabNext} onClick={onContinue}>
@@ -927,7 +943,7 @@ function TopicPanel({ cards, topic, pickTopic }: { cards: VocabCards; topic: str
           </span>
         </button>
       ))}
-      <p className={styles.vocabPanelNote}>浅色：学过 · 深色：记牢了（三周以上不会忘）</p>
+      <p className={styles.vocabPanelNote}>浅色表示学过，深色表示熟知或预计复习间隔至少三周。</p>
     </div>
   )
 }

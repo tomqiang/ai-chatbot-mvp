@@ -97,7 +97,7 @@ export function useSpeech() {
       active.current = task
       const signal = task.signal
       for (let index = start; index < steps.length; index++) {
-        const { text, clip, rate: speed = rate, label = '', gap = 350, gapLabel } = steps[index]
+        const { text, clip, rate: speed = rate, label = '', gap = 0, gapLabel } = steps[index]
         const blob = text.startsWith('blob:')
         const id = clips.get(text)
         const url = blob ? text : clip ? clip : id ? clipUrl(voice, id) : null
@@ -114,7 +114,8 @@ export function useSpeech() {
           active.current = null
           return false
         }
-        if (index + 1 < steps.length) {
+        // Generated clips already have leading and trailing silence. Only pause for an explicit cue.
+        if (gap > 0 && index + 1 < steps.length) {
           if (gapLabel) setPosition({ ...pos, label: gapLabel })
           await delay(gap, signal)
           if (signal.aborted) return false

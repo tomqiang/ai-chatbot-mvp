@@ -65,7 +65,11 @@ test('listening vocabulary: ids are unique, every word has a topic, meaning and 
   assert.equal(new Set(WORDS.map((w) => w.id)).size, WORDS.length)
   assert.ok(WORDS.length >= 500)
   // 进度按 id 存：这些 id 上线后不能改，服务器也只收这种格式的 id
-  for (const id of ['v-mizu', 'v-taberu', 'v-ninja', 'v-yoru', 'v-hana', 'v-hana-2']) assert.ok(WORDS.some((w) => w.id === id), id)
+  for (const id of ['v-mizu', 'v-taberu', 'v-ninja', 'v-yoru', 'v-hana', 'v-hana-2'])
+    assert.ok(
+      WORDS.some((w) => w.id === id),
+      id,
+    )
   for (const w of WORDS) assert.match(w.id, /^v-[a-z0-9-]{1,60}$/)
   const { NEW_ORDER, wordLevel } = await import('../features/japanese/lib/vocab')
   assert.equal(NEW_ORDER.length, WORDS.length)
@@ -98,6 +102,7 @@ test('listening vocabulary audio: every word listed as having audio has both cli
   const { VOCAB_AUDIO, wordClip, exampleClip } = await import('../features/japanese/lib/vocabAudio')
   const { WORDS } = await import('../features/japanese/lib/vocab')
   const ids = new Set(WORDS.map((w) => w.id))
+  assert.equal(VOCAB_AUDIO.size, ids.size)
   for (const id of VOCAB_AUDIO) {
     assert.ok(ids.has(id), id)
     for (const url of [wordClip(id), exampleClip(id)]) {
@@ -130,4 +135,53 @@ test('listening vocabulary: known words leave the schedule, target date spreads 
   // 今天已经学了 10 个，剩 90 个，每天 10 个：今天学完，再 9 天
   const end = finishDay(90, 10, 10, now)
   assert.equal(Math.round((end - new Date(2026, 11, 18).getTime()) / DAY), 9)
+})
+
+test('guided kana lesson resumes, retries a mistake only once and schedules spaced review', async () => {
+  const { buildSession, advance, dueKeys, mark, extraReview, course } = await import('../features/japanese/lib/journey')
+  const now = new Date(2026, 11, 18, 9).getTime()
+  const s = buildSession({ kana: {} }, now)
+  assert.equal(s.steps.length, 30)
+  for (const kind of ['learn', 'read', 'listen']) assert.equal(s.steps.filter((x) => x.kind === kind).length, 10)
+  assert.equal(course.length, ALL_KANA.length * 2)
+  assert.equal(new Set(course.map((c) => c.key)).size, course.length)
+  const state: import('../features/japanese/lib/journey').Study = { kana: {}, journey: s }
+  let p = state
+  for (let i = 0; i < 5; i++) p = advance(p, p.journey!, true, now)
+  assert.equal(p.rewards, undefined)
+  assert.equal(buildSession(p, now), p.journey)
+  const wrong = s.steps[5].key
+  while (p.journey!.cursor < p.journey!.steps.length) {
+    p = advance(p, p.journey!, p.journey!.steps[p.journey!.cursor].key !== wrong, now)
+  }
+  assert.equal(p.journey!.steps.length, 31)
+  assert.equal(p.journey!.steps[30]?.kind, 'retry')
+  assert.equal(p.journey!.right, 18)
+  assert.equal(dueKeys(p.kana, now + 599999).length, 0)
+  assert.equal(extraReview(p.journey!, p.kana, now + 600000).steps.length, 41)
+  assert.equal(buildSession(p, now + 86400000).number, 2)
+  const first = mark(undefined, true, now)
+  assert.equal(mark(first, true, now + 1).due, first.due)
+  const second = mark(first, true, first.due!)
+  assert.equal(new Date(second.due!).getHours(), 19)
+  assert.equal(mark(second, false, now).due, now + 600000)
+  assert.equal(buildSession({ kana: { 'h:a': { score: 3, at: 1 } } }, now).steps[0].kind, 'review')
+})
+
+test('guided words unlock with the right script, and choices never repeat a sound', async () => {
+  const { available, course, optionsFor, buildSession, spell } = await import('../features/japanese/lib/journey')
+  const { words } = await import('../features/japanese/lib/words')
+  const { sameSound } = await import('../features/japanese/lib/kana')
+  const s = buildSession({ kana: {} }, Date.now())
+  const deck = Object.fromEntries(course.map((c) => [c.key, { score: 1, at: 0 }]))
+  assert.equal(available(deck).length, words.length)
+  assert.deepEqual(spell('かお'), ['h:ka', 'h:o'])
+  assert.equal(spell('にんじゅつ').length, 4)
+  assert.ok(spell('サイタマ').every((k) => k.startsWith('k:')))
+  for (const { key } of course) {
+    const options = optionsFor({ key, kind: 'listen' }, deck, s)
+    assert.equal(options.length, 4)
+    options.forEach((o, i) => assert.ok(!options.slice(0, i).some((x) => sameSound(o, x))))
+  }
+  for (const [id] of words) for (const v of VOICES) assert.ok(statSync('public' + clipUrl(v.id, 'word-' + id)).size > 2000)
 })

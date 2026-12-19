@@ -2403,3 +2403,52 @@
 .dpColFresh {
   margin-top: 1px;
 }
+
+
+.vocabSlow {
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  color: #e5e1f4;
+  border-radius: 24px;
+  padding: 8px 16px;
+  background: rgba(255, 255, 255, 0.06);
+  margin: 12px auto;
+  font-size: 14px;
+  cursor: pointer;
+}
+.vocabSlow:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+@media (max-width: 600px) {
+  .tab, .tabOn {
+    font-size: clamp(11px, 3.45vw, 14px);
+  }
+  .vocabBar, .vocabTop {
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  .vocabBar button, .vocabFocus .vocabQuit, .vocabFocus .vocabTagNew, .vocabFocus .vocabTagReview {
+    font-size: 13px;
+    padding: 9px 6px;
+  }
+  .vocabFocus .vocabCard {
+    padding: 14px 12px calc(16px + env(safe-area-inset-bottom));
+  }
+  .vocabFocus .bigPlay {
+    width: 86px;
+    height: 86px;
+    margin: 0 auto 12px;
+  }
+  .vocabFocus .vocabSlow { margin-top: 0; }
+  .vocabFocus .vocabStart { width: 100%; }
+  .vocabFocus .vocabWord { font-size: 36px; overflow-wrap: anywhere; }
+  .vocabFocus .vocabZh { font-size: 20px; }
+  .vocabFocus .vocabExample { padding: 12px; }
+  .vocabFocus .vocabExJp { font-size: 17px; }
+  .vocabFocus .vocabNextRow, .vocabFocus .vocabRates { gap: 8px; padding-top: 10px; }
+  .vocabFocus .vocabNextRow .vocabNext, .vocabFocus .vocabRates .answer,
+  .vocabFocus .vocabNextRow .answer, .vocabFocus .vocabStart {
+    min-height: 52px;
+    font-size: 17px;
+    padding: 12px 6px;
+  }
+}

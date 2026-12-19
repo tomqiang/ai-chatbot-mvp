@@ -110,11 +110,11 @@ function Chart({ scores, audio, onQuiz }: Props & { onQuiz: () => void }) {
   }
   function playOne(kana: Kana) {
     setPaused(null)
-    void audio.run(Array.from({ length: repeat }, () => ({ text: kana.hira, gap: 480 })))
+    void audio.run(Array.from({ length: repeat }, () => ({ text: kana.hira })))
   }
   function playRow(row: KanaRow, start = 0) {
     setPaused(null)
-    const steps = row.cells.filter((c): c is Kana => !!c).map((c) => ({ text: c.hira, gap: 360 }))
+    const steps = row.cells.filter((c): c is Kana => !!c).map((c) => ({ text: c.hira }))
     void audio.run(Array.from({ length: repeat }, () => steps).flat(), 'row:' + row.id, start)
   }
   const length = current ? current.cells.filter(Boolean).length * repeat : 0
@@ -195,7 +195,7 @@ function Chart({ scores, audio, onQuiz }: Props & { onQuiz: () => void }) {
                           aria-label={'对比 ' + pair.join(' 和 ')}
                           onClick={() => {
                             halt()
-                            void audio.run(Array.from({ length: repeat }, () => pair.map((t) => ({ text: t, gap: 500 }))).flat(), 'pair')
+                            void audio.run(Array.from({ length: repeat }, () => pair.map((t) => ({ text: t }))).flat(), 'pair')
                           }}
                         >
                           ↔
@@ -616,7 +616,7 @@ function Quiz({
               className={styles.tool}
               onClick={() =>
                 audio.run(
-                  [{ text: question.options.find((o) => o.id === picked)!.hira, gap: 600 }, { text: question.target.hira }],
+                  [{ text: question.options.find((o) => o.id === picked)!.hira }, { text: question.target.hira }],
                   'correction',
                 )
               }

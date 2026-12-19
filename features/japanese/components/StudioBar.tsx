@@ -6,7 +6,19 @@ import { dayKey, today, type Rewards } from '../lib/rewards'
 import type { Speech } from './useSpeech'
 import styles from './japanese.module.css'
 
-export function StudioBar({ audio, rewards, known, learned }: { audio: Speech; rewards: Rewards; known: number; learned: number }) {
+export function StudioBar({
+  audio,
+  rewards,
+  known,
+  learned,
+  vocab,
+}: {
+  vocab?: boolean
+  audio: Speech
+  rewards: Rewards
+  known: number
+  learned: number
+}) {
   const [expanded, setExpanded] = useState(false)
   const [now, setNow] = useState(new Date())
   useEffect(() => {
@@ -33,13 +45,17 @@ export function StudioBar({ audio, rewards, known, learned }: { audio: Speech; r
             <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M2 8v4m4-8v12m4-14v16m4-12v8m4-6v4" />
             </svg>
-            <select aria-label="日语声音" value={audio.voice} onChange={(e) => audio.chooseVoice(e.target.value as Voice)}>
-              {VOICES.map((v) => (
-                <option key={v.id} value={v.id}>
-                  {v.label} · {v.name}
-                </option>
-              ))}
-            </select>
+            {vocab ? (
+              <span>听词 · 玄野武宏</span>
+            ) : (
+              <select aria-label="日语声音" value={audio.voice} onChange={(e) => audio.chooseVoice(e.target.value as Voice)}>
+                {VOICES.map((v) => (
+                  <option key={v.id} value={v.id}>
+                    {v.label} · {v.name}
+                  </option>
+                ))}
+              </select>
+            )}
           </label>
           <select aria-label="播放速度" value={audio.rate} onChange={(e) => audio.chooseRate(Number(e.target.value))}>
             {RATES.map((v) => (

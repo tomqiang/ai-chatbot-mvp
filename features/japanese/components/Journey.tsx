@@ -20,6 +20,7 @@ import {
   type Session,
   type Study,
 } from '../lib/journey'
+import { isDue, type Card } from '../lib/srs'
 import { words } from '../lib/words'
 import { ROWS, kanaText, type Kana, type Script } from '../lib/kana'
 import { useListening, type Speech } from './useSpeech'
@@ -239,8 +240,15 @@ function dateText(t: number) {
   return new Date(t).toLocaleString('zh-CN', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 }
 
-type Props = ListeningProps & { audio: Speech; progress: Study; save: (p: Study) => void; onPractice: () => void }
-export function Journey({ audio, progress, save, onPractice, ...listen }: Props) {
+type Props = ListeningProps & {
+  audio: Speech
+  progress: Study
+  save: (p: Study) => void
+  onPractice: () => void
+  onVocab: () => void
+  vocab?: Record<string, Card>
+}
+export function Journey({ audio, progress, save, onPractice, onVocab, vocab, ...listen }: Props) {
   const [listenOnly, setListenOnly] = useState(false)
   const [now, setNow] = useState(() => Date.now())
   const [active, setActive] = useState(false)
@@ -256,6 +264,7 @@ export function Journey({ audio, progress, save, onPractice, ...listen }: Props)
       stop()
     }
   }, [stop])
+  const reviewCount = Object.values(vocab ?? {}).filter((card) => !card.known && isDue(card, now)).length
   const deck = progress.kana
   const session = active && progress.journey ? progress.journey : buildSession(progress, now)
   const { steps, cursor, previous } = session
@@ -391,6 +400,13 @@ export function Journey({ audio, progress, save, onPractice, ...listen }: Props)
         </span>
         <span>›</span>
       </button>
+      <button type="button" className={s.listenOnly} onClick={onVocab}>
+        <b aria-hidden="true">あ</b>
+        <span>
+          听词练习<small>{reviewCount ? '有 ' + reviewCount + ' 个词等你复习' : '听单词和例句 · 可选动漫话题'}</small>
+        </span>
+        <span>›</span>
+      </button>
       <Guide audio={audio} />
       {firstTask && (
         <section className={s.road}>
@@ -520,7 +536,7 @@ function ExerciseCard({
             听正确发音
           </button>
           {!correct && (
-            <button className={ui.tool} onClick={() => audio.run([{ text: answer.hira, gap: 600 }, { text: k.hira }])}>
+            <button className={ui.tool} onClick={() => audio.run([{ text: answer.hira }, { text: k.hira }])}>
               对比 {answer.romaji} → {k.romaji}
             </button>
           )}

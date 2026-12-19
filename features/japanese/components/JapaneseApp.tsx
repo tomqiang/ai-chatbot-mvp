@@ -62,11 +62,11 @@ async function loadVocab(): Promise<VocabCards> {
 
 // 听词打分时只存这一个词，词库再大也不用整份重写。
 // rating 4 是标熟知，0 是撤销熟知（写回原来的状态）；card 是 undefined 时删掉这个词的记录。
-async function storeWord(id: string, card: Card | undefined, rating: Rating | 0 | 4): Promise<void> {
+async function storeWord(id: string, card: Card | undefined, rating: Rating | 0 | 4, at: number, correction: boolean): Promise<void> {
   const res = await fetch('/api/japanese/vocab', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(card ? { id, card, rating, at: Date.now() } : { id, remove: true, at: Date.now() }),
+    body: JSON.stringify(card ? { id, card, rating, at, correction } : { id, remove: true, at }),
   })
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
@@ -128,6 +128,7 @@ export function JapaneseApp() {
   const [vocabLoaded, setVocabLoaded] = useState(false)
   const [vocabFocus, setVocabFocus] = useState(false) // 听词的专注模式：只显示背词
   const vocabSaving = useRef(Promise.resolve())
+  const unsavedWords = useRef(new Set<string>())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -163,7 +164,7 @@ export function JapaneseApp() {
   }, [])
 
   // 换设备：在笔记本上背了词，切到 iPad 上这个页面时，先等本机没存完的写完，再从服务器拉最新进度。
-  // 听词每个词取较新的那条，其他进度用服务器上的。
+  // 以服务器快照为准，保留刷新期间本地变动和未保存的词。
   useEffect(() => {
     if (!loaded || !vocabLoaded) return
     let busy = false
@@ -171,6 +172,7 @@ export function JapaneseApp() {
       if (document.visibilityState !== 'visible' || busy) return
       busy = true
       const before = progressRef.current
+      const saving = vocabSaving.current
       Promise.all([pending.current, vocabSaving.current])
         .then(() => Promise.all([loadProgress(), loadVocab()]))
         .then(([p, cards]) => {
@@ -179,13 +181,17 @@ export function JapaneseApp() {
             progressRef.current = p
             setProgress(p)
           }
-          setVocab((local) => {
-            const merged: VocabCards = { ...local }
-            for (const [id, card] of Object.entries(cards)) {
-              if (!merged[id] || card.last >= merged[id].last) merged[id] = card
-            }
-            return merged
-          })
+          // A full snapshot also reflects cards removed or restored by undo on another device.
+          if (saving === vocabSaving.current) {
+            setVocab((local) => {
+              const next = { ...cards }
+              for (const id of unsavedWords.current) {
+                if (local[id]) next[id] = local[id]
+                else delete next[id]
+              }
+              return next
+            })
+          }
         })
         .catch(() => {})
         .finally(() => {
@@ -231,23 +237,14 @@ export function JapaneseApp() {
   const switchTab = (next: Tab) => {
     speech.stop()
     setTab(next)
+    window.localStorage.setItem('jp-tab', next)
     setView({ kind: 'home' })
     window.scrollTo({ top: 0 })
   }
 
   const scoreKana = (key: string, correct: boolean) => update((p) => scoreAnswer(p, key, correct, Date.now()))
 
-  const rateWord = (id: string, card: Card, rating: Rating) => {
-    if (!vocabLoaded) return
-    setVocab((v) => ({ ...v, [id]: card }))
-    vocabSaving.current = vocabSaving.current
-      .then(() => storeWord(id, card, rating))
-      .catch((e: Error) => setError('这个词的进度没存上：' + e.message))
-    update((p) => ({ ...p, rewards: reward(p.rewards ?? emptyRewards, rating === 3 ? 'correct' : 'attempt') }))
-  }
-
-  // 熟知和撤销熟知
-  const markWord = (id: string, card: Card | undefined, rating: 0 | 4) => {
+  const markWord = (id: string, card: Card | undefined, rating: Rating | 0 | 4, correction = false) => {
     if (!vocabLoaded) return
     setVocab((v) => {
       const next = { ...v }
@@ -255,9 +252,26 @@ export function JapaneseApp() {
       else delete next[id]
       return next
     })
+    const at = Date.now()
     vocabSaving.current = vocabSaving.current
-      .then(() => storeWord(id, card, rating))
-      .catch((e: Error) => setError('这个词的进度没存上：' + e.message))
+      .then(() => storeWord(id, card, rating, at, correction))
+      .then(() => {
+        unsavedWords.current.delete(id)
+      })
+      .catch((e: Error) => {
+        unsavedWords.current.add(id)
+        setError('这个词的进度没存上：' + e.message)
+      })
+  }
+
+  const rateWord = (id: string, card: Card, rating: Rating, correction = false) => {
+    if (!vocabLoaded) return
+    markWord(id, card, rating, correction)
+    update((p) => {
+      const r = p.rewards ?? emptyRewards
+      // A correction changes the prior +3 to +1 without counting a second answer.
+      return { ...p, rewards: correction ? { ...r, xp: Math.max(0, r.xp - 2) } : reward(r, rating === 3 ? 'correct' : 'attempt') }
+    })
   }
 
   const stars = useMemo(() => new Set(progress.vocabStar ?? []), [progress.vocabStar])
@@ -276,12 +290,13 @@ export function JapaneseApp() {
   return (
     <div className={`${styles.page} ${tab !== 'phrases' ? styles.pageWide : ''}`}>
       {!(tab === 'vocab' && vocabFocus) && (
-      <StudioBar
-        audio={speech}
-        rewards={progress.rewards ?? emptyRewards}
-        known={Object.values(progress.kana).filter((x) => x.score >= 3).length}
-        learned={learned.size}
-      />
+        <StudioBar
+          vocab={tab === 'vocab'}
+          audio={speech}
+          rewards={progress.rewards ?? emptyRewards}
+          known={Object.values(progress.kana).filter((x) => x.score >= 3).length}
+          learned={learned.size}
+        />
       )}
       {error && (
         <div className={styles.error} role="alert">
@@ -352,6 +367,8 @@ export function JapaneseApp() {
             progress={progress}
             save={(study) => update((p) => ({ ...p, ...study }))}
             onPractice={() => switchTab('kana')}
+            onVocab={() => switchTab('vocab')}
+            vocab={vocabLoaded ? vocab : undefined}
           />
         ) : (
           <button className={styles.tool} onClick={() => window.location.reload()}>
@@ -580,7 +597,7 @@ function SceneList({
             className={styles.tool}
             disabled={phrases.length === 0}
             onClick={() => {
-              void audio.run(Array.from({ length: repeat }, () => phrases.map((p) => ({ text: p.jp, gap: 750 }))).flat(), 'scene')
+              void audio.run(Array.from({ length: repeat }, () => phrases.map((p) => ({ text: p.jp }))).flat(), 'scene')
             }}
           >
             <PlayIcon size={14} /> 全部连播
@@ -622,7 +639,7 @@ function SceneList({
                 audio.position?.group === 'tone'
                   ? audio.stop()
                   : audio.run(
-                      REGISTER.map(([, text]) => ({ text, gap: 700 })),
+                      REGISTER.map(([, text]) => ({ text })),
                       'tone',
                     )
               }

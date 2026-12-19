@@ -44,7 +44,7 @@ export function dueTime(m: Memory) {
 export function mark(old: Memory | undefined, correct: boolean, now: number): Memory {
   const score = correct ? Math.min(5, (old?.score ?? 0) + 1) : Math.max(0, (old?.score ?? 0) - 2)
   const prior = old?.stage ?? (old && old.score >= 3 ? 3 : 0)
-  if (correct && old && prior > 0 && now < dueTime(old)) return { ...old, score, at: now, due: dueTime(old) }
+  if (correct && old && prior > 0 && now < dueTime(old)) return { ...old, seen: true, score, at: now, due: dueTime(old) }
   let stage = correct ? Math.min(7, prior + 1) : 1
   let due = now + 600000
   if (stage > 1) {

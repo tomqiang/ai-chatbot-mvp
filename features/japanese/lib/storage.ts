@@ -144,6 +144,7 @@ export const WordId = z.string().regex(/^v-[a-z0-9-]{1,60}$/)
 export const VocabUpdate = z.object({
   id: WordId,
   card: VocabCard,
+  correction: z.boolean().optional(),
   // 1 忘记，2 模糊，3 认识；4 标为熟知，0 取消熟知
   rating: z.union([z.literal(0), z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   at: z.number().int().nonnegative(),
@@ -202,14 +203,14 @@ export async function saveVocabCard(user: string, update: VocabUpdate): Promise<
   if (prevRaw) {
     try {
       const prev = VocabCard.safeParse(JSON.parse(prevRaw))
-      // rating 0 是撤销「熟知」：故意写回旧状态，所以不比时间
-      if (update.rating !== 0 && prev.success && prev.data.last > update.card.last) return prev.data
+      // 撤销会写回旧状态，按操作时间比较。
+      if (prev.success && prev.data.last > (update.rating === 0 ? update.at : update.card.last)) return prev.data
     } catch {
       // 旧值坏了，直接覆盖
     }
   }
   await r.hSet(vocabKey(user), update.id, JSON.stringify(update.card))
-  await r.lPush(logKey(user), JSON.stringify({ id: update.id, r: update.rating, at: update.at }))
+  await r.lPush(logKey(user), JSON.stringify({ id: update.id, r: update.rating, at: update.at, correction: update.correction || undefined }))
   await r.lTrim(logKey(user), 0, LOG_MAX - 1)
   return update.card
 }
@@ -217,6 +218,10 @@ export async function saveVocabCard(user: string, update: VocabUpdate): Promise<
 // 取消熟知、而且这个词以前没学过：删掉它的记录，当回没学过的新词。
 export async function removeVocabCard(user: string, id: string, at: number): Promise<void> {
   const r = await redis()
+  const prev = await r.hGet(vocabKey(user), id)
+  if (!prev) return
+  const card = VocabCard.parse(JSON.parse(prev))
+  if (!card.known || card.reps > 0 || card.last > at) return
   await r.hDel(vocabKey(user), id)
   await r.lPush(logKey(user), JSON.stringify({ id, r: -1, at }))
   await r.lTrim(logKey(user), 0, LOG_MAX - 1)
@@ -237,7 +242,7 @@ export async function getVocabStats(user: string, tz: number): Promise<VocabDay[
   const days = new Map<string, VocabDay>()
   // 列表里最新的在前面，倒过来按时间顺序走，才知道哪一次是第一次学
   for (let i = raw.length - 1; i >= 0; i--) {
-    let e: { id?: unknown; r?: unknown; at?: unknown }
+    let e: { id?: unknown; r?: unknown; at?: unknown; correction?: boolean }
     try {
       e = JSON.parse(raw[i])
     } catch {
@@ -248,8 +253,10 @@ export async function getVocabStats(user: string, tz: number): Promise<VocabDay[
     const row = days.get(day) ?? { day, fresh: 0, reviews: 0, again: 0, known: 0 }
     if (e.r === 4) row.known++
     else if (e.r >= 1 && e.r <= 3) {
-      if (seen.has(e.id)) row.reviews++
-      else row.fresh++
+      if (!e.correction) {
+        if (seen.has(e.id)) row.reviews++
+        else row.fresh++
+      }
       if (e.r < 3) row.again++
       seen.add(e.id)
     } else if (e.r === -1) seen.delete(e.id) // 删掉了（没学过就标熟知又取消），以后再学算新词
