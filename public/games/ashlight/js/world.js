@@ -341,6 +341,20 @@
     [8, 138, 30, 27, 27, 'round', '守灯人之庭'],
     [9, 110, 54, 9, 9, 'oct', '秘密小室'],
   ];
+  W_.generateAstral = function () {
+    const L = newLevel(45,45);
+    L.souls = L.astral = true;
+    L.floor = 1; L.biome = G.SOULS_BIOME || G.BIOMES[0];
+    const room = {id:0, cx:22, cy:22, w:37, h:37, shape:'round', name:'星陨天坛',
+      type:'boss', links:[], cleared:true, visited:true, seen:true, doors:[], cell:{x:0,y:0}};
+    L.rooms.push(room);
+    carveRoom(L,room,G.makeRng(55));
+    L.center = W_.toWorld(room.cx);
+    L.radius = room.w*T/2;
+    L.start = {x:L.center,z:L.center-10};
+    return L;
+  };
+
   W_.generateSouls = function () {
     const rng = G.makeRng(4242);
     const L = newLevel(160, 100);
@@ -450,6 +464,13 @@
     return blocked;
   };
   function resolve(L, e) {
+    if (L.astral) {
+      const x=e.x-L.center, z=e.z-L.center, d=Math.hypot(x,z);
+      if (d <= L.radius-e.r) return false;
+      const k=(L.radius-e.r)/d;
+      e.x=L.center+x*k; e.z=L.center+z*k;
+      return true;
+    }
     const r = e.r;
     let hit = false;
     for (let iter = 0; iter < 2; iter++) {
@@ -610,6 +631,12 @@
     const kitOn = !!(G.kit && G.kit.ready);
     const B = kitOn ? G.lookBiome(L.biome) : L.biome, rng = G.makeRng(L.floor * 977 + 13);
     const mk = (m) => { W_.meshes.push(m); return m; };
+    if (L.astral) {
+      W_.barrierMat = W_.runeMat = null;
+      W_.shadowCasters = [];
+      if (!G.TEST) G.astral.build(scene,L,mk,opts?.low);
+      return L;
+    }
     const kitSide = kitOn && !L.camp;
     const cFloor = kitSide ? tinted(G.hex(B.wall), 0.92) : G.hex(B.floor), cFloor2 = kitSide ? tinted(G.hex(B.wall), 0.82) : G.hex(B.floor2), cBridge = G.hex(B.bridge), cWall = G.hex(B.wall), cWallTop = G.hex(B.wallTop);
     const cRock = G.hex(B.rock), cAccent = G.hex(B.accent), cCrystal = G.hex(B.crystal);
@@ -705,7 +732,7 @@
     const patch = mk(BABYLON.MeshBuilder.CreateCylinder('patches', { diameter: 1, height: 0.05, tessellation: 12 }, scene));
     patch.material = capMat; patch.isPickable = false; patch.receiveShadows = true;
     const paM = [], paC = [], s1 = L.floor * 1.7, s2 = L.floor * 2.9;
-    if (!L.camp) for (let y = 0; y < L.H; y++) for (let x = 0; x < L.W; x++) {
+    if (!L.camp && !L.souls) for (let y = 0; y < L.H; y++) for (let x = 0; x < L.W; x++) {
       const i = y * L.W + x;
       if (L.tiles[i] !== FLOOR) continue;
       const f = Math.sin(x * 0.33 + s1) * Math.cos(y * 0.29 + s2) + 0.6 * Math.sin((x - y) * 0.21 + s2) + 0.35 * Math.sin(x * 0.9 + y * 0.7);
@@ -834,6 +861,8 @@
     sky.material = skyMat; sky.infiniteDistance = true; sky.isPickable = false; sky.applyFog = false;
     W_.meshes.push(skyMat);
 
+    if (!G.TEST && G.vista) G.vista.build(scene, L, B, sky, mk, lowQ);
+
     // distant floating islands: rocky cones with grassy/snowy tops, some with trees
     const far = mk(BABYLON.MeshBuilder.CreateCylinder('farRocks', { diameterTop: 2, diameterBottom: 0.3, height: 1, tessellation: 7 }, scene));
     far.material = rockMat; far.isPickable = false;
@@ -842,7 +871,7 @@
     const faM = [], faC = [], ftM = [], ftC = [];
     const cx = L.W * T / 2, cz = L.H * T / 2, R0 = Math.max(L.W, L.H) * T * 0.62;
     W_.farIslands = [];
-    for (let k = 0; k < (lowQ ? 22 : 44); k++) {
+    for (let k = 0; k < (L.souls ? 0 : lowQ ? 22 : 44); k++) {
       const a = rng.range(0, Math.PI * 2), d = R0 + rng.range(12, 140);
       const s = rng.range(3, 13), y = rng.range(-50, 6);
       const x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
@@ -1032,6 +1061,7 @@
       const i = y * L.W + x;
       if (L.tiles[i] !== FLOOR) continue;
       const wx = W_.toWorld(x), wz = W_.toWorld(y);
+      if (L.souls && L.roomId[i] === 8 && Math.hypot(x-L.rooms[8].cx,y-L.rooms[8].cy)<11) continue;
       // a little more growth near walls and island edges
       let nearWall = false;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = W_.tile(L, x + dx, y + dy); if (t === WALL || t === VOID) nearWall = true; }
@@ -1092,6 +1122,7 @@
     const trunkCol = G.hex(T_.trunk);
     for (const sp of treeSpots) {
       const r = rng();
+      if (G.game.state === 'title' && L.camp) continue;
       if (sp.h > 3.2 || r > (lowQ ? 0.25 : 0.42)) continue;
       const base = sp.h + 0.18;
       if (r < 0.22) { // tree

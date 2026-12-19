@@ -12,12 +12,12 @@
     Escape: 'pause', KeyP: 'pause', Tab: 'relics', Digit1: 'n1', Digit2: 'n2', Digit3: 'n3', Digit4: 'n4', Digit5: 'n5',
     Enter: 'confirm', KeyJ: 'attack', KeyK: 'bolt',
   };
-  I.down = (a) => !!I.keys[a];
-  I.hit = (a) => !!I.pressed[a];
+  I.down = (a) => !!I.keys[a] || !!I.pad?.held[a];
+  I.hit = (a) => !!I.pressed[a] || !!I.pad?.hits[a];
   I.endFrame = () => { I.pressed = {}; I.codeHits = {}; I.mouse.leftPressed = I.mouse.rightPressed = I.mouse.middlePressed = false; I.mouse.dx = I.mouse.dy = 0; I.wheel = 0; };
   // raw key codes, for the souls mode's own layout
-  I.code = (c) => !!I.codes[c];
-  I.codeHit = (c) => !!I.codeHits[c];
+  I.code = (c) => !!I.codes[c] || !!I.pad?.held[c];
+  I.codeHit = (c) => !!I.codeHits[c] || !!I.pad?.hits[c];
   I.clear = () => { I.keys = {}; I.pressed = {}; I.codes = {}; I.codeHits = {}; I.mouse.left = I.mouse.right = I.mouse.middle = false; };
   // pointer lock: the souls camera turns with the mouse
   I.lock = function () { const c = I.canvas; if (c && c.requestPointerLock && !I.locked) { try { const p = c.requestPointerLock(); if (p && p.catch) p.catch(() => {}); } catch (e) {} } };
@@ -25,6 +25,7 @@
 
   I.attach = function (canvas) {
     I.canvas = canvas;
+    I.pad?.attach();
     document.addEventListener('pointerlockchange', () => { const was = I.locked; I.locked = document.pointerLockElement === canvas; if (was && !I.locked) G.emit('unlock'); });
     window.addEventListener('keydown', (e) => {
       if (!(e.target && /INPUT|SELECT|TEXTAREA/.test(e.target.tagName))) { if (!I.codes[e.code]) I.codeHits[e.code] = true; I.codes[e.code] = true; }

@@ -26,7 +26,7 @@
   .hud-tl { position:absolute; left:14px; top:12px; display:flex; gap:10px; align-items:flex-start; }
   .face { position:relative; flex:none; width:78px; height:78px; border-radius:50%; background:radial-gradient(circle at 40% 35%,#fff8ee,#ffe4c4); border:3px solid var(--choc); box-shadow:0 4px 0 rgba(90,53,36,.45); overflow:hidden; }
   .face svg { position:absolute; inset:0; width:100%; height:100%; }
-  .face .m { display:none; } .face[data-mood=normal] .m-normal, .face[data-mood=hurt] .m-hurt, .face[data-mood=low] .m-low, .face[data-mood=happy] .m-happy { display:inline; }
+  .m:not(.m-normal), .face .m { display:none; } .face[data-mood=normal] .m-normal, .face[data-mood=hurt] .m-hurt, .face[data-mood=low] .m-low, .face[data-mood=happy] .m-happy { display:inline; }
   .face.shake { animation: fshake .3s; }
   @keyframes fshake { 20% { transform:translateX(-4px) rotate(-6deg); } 50% { transform:translateX(4px) rotate(5deg); } 80% { transform:translateX(-2px); } }
   .stack { display:flex; flex-direction:column; gap:5px; width:270px; padding-top:4px; }
@@ -163,19 +163,29 @@
   .row-btns .btn { width:auto; min-width:180px; }
   .menu { margin-top:16px; }
 
-  .ov-title { align-items:center; justify-content:flex-start; padding-left:7vw; background:linear-gradient(90deg, rgba(60,35,50,.45), transparent 60%); }
-  .ov-title .panel { min-width:340px; width:380px; padding:26px 28px 20px; transform:rotate(-1deg); }
-  .logo { text-align:center; }
-  .logo .cn { font-family:var(--fun); font-size:84px; line-height:1; letter-spacing:10px; color:#ffd36b; -webkit-text-stroke:10px var(--choc); paint-order:stroke fill; text-shadow:0 7px 0 rgba(90,53,36,.4); }
-  .logo .en { font-family:var(--fun); font-size:14px; letter-spacing:8px; color:var(--mute); margin-top:6px; }
-  .logo .pair { display:flex; justify-content:center; gap:4px; margin:10px 0 0; }
-  .logo .pair div { width:56px; height:56px; border-radius:50%; border:3px solid var(--choc); overflow:hidden; background:#fff; box-shadow:0 3px 0 rgba(90,53,36,.4); }
-  .logo .pair svg { width:100%; height:100%; }
-  .logo .pair .hrt { width:22px; height:22px; border:0; box-shadow:none; background:none; align-self:center; animation: beat 1s infinite; }
-  @keyframes beat { 50% { transform:scale(1.25); } }
-  .tagline { text-align:center; color:var(--mute); margin:12px 0 4px; font-size:15px; }
-  .titlestats, .foot { text-align:center; color:var(--dim); font-size:12px; margin-top:10px; }
-  .ov-title .menu { width:100%; }
+  .ov-title.nodim { justify-content:flex-start; padding-left:5vw; background:linear-gradient(90deg,#0d0d20f7 0%,#141226ce 21%,transparent 48%); }
+  .ov-title .panel { min-width:0; width:min(34vw,390px); padding:16px; background:none; border:none; box-shadow:none; color:#ffeac1; }
+  .logo .cn { font-family:"STKaiti","KaiTi","SimSun",serif; font-size:clamp(64px,7vw,106px); line-height:1.15; letter-spacing:.16em; padding-left:.16em; color:#fff0cf; text-shadow:0 0 28px #ffb85377,0 2px 3px #211126; }
+  .logo .en { display:flex; align-items:center; gap:14px; font:15px Georgia,serif; letter-spacing:.42em; color:#ffce86; margin:10px auto; }
+  .logo .en::before,.logo .en::after { content:""; height:1px; flex:1; background:linear-gradient(90deg,transparent,#eaab57); }
+  .logo .en::after { transform:scaleX(-1); }
+  .tagline { color:#ffe6be; font-size:15px; letter-spacing:.26em; margin:16px 0 32px; }
+  .titlestats,.foot { color:#ddd0c2; font-size:12px; margin-top:9px; text-shadow:0 1px 2px #111; }
+  .titlestats { margin-top:26px; }
+  .ov-title .btn { background:linear-gradient(90deg,#261f35af,#362f43cb,#261f35af); color:#fff1d3; font:17px "Noto Sans SC",sans-serif; border:1px solid #d6b68266; border-radius:4px; box-shadow:none; -webkit-text-stroke:0; padding:12px 6px; }
+  .ov-title .btn small { color:#ebc27d; }
+  .ov-title .btn.primary,.ov-title .btn:hover { background:linear-gradient(100deg,#d29653,#ffe2a4 47%,#d9a66b); box-shadow:0 3px 16px #f5a54a29,inset 0 0 0 3px #62381045; color:#352027; border-color:#ffe9b4; }
+  .ov-title .btn.primary small,.ov-title .btn:hover small,.ov-title .btn.pad-focus small { color:#6a4228; }
+  .ov-title .btn.armed { background:#8b323c; color:white; }
+  .ov-title .btn:hover { transform:translateY(-1px); }
+  @media(max-aspect-ratio:1/1) {
+    .ov-title.nodim { align-items:flex-end; justify-content:center; padding:0 0 3vh; background:linear-gradient(0deg,#100f21 8%,#16142aea 36%,transparent 60%); }
+    .ov-title .panel { max-height:49vh; min-width:min(94vw,370px); }
+    .ov-title .logo .cn { font-size:44px; }
+    .ov-title .tagline { display:none; }
+    .ov-title .btn { margin:5px 0; padding:7px; }
+    .using-pad .ov-title .panel { max-height:43vh; margin-bottom:24px; }
+  }
 
   .keys { display:grid; grid-template-columns:1fr 1fr; gap:6px 18px; text-align:left; margin:12px 0; }
   .keys div { display:flex; justify-content:space-between; align-items:center; gap:10px; font-size:14px; border-bottom:2px dashed rgba(90,53,36,.15); padding:5px 0; }
@@ -264,8 +274,31 @@
   #loading .cn { font-family:var(--fun); font-size:64px; letter-spacing:10px; color:#ffd36b; -webkit-text-stroke:9px #5a3524; paint-order:stroke fill; animation: beat 1.2s infinite; }
   #loading .msg { margin-top:16px; color:#8a6a55; font-size:15px; }
   #loading.done { opacity:0; pointer-events:none; }
-  @media (max-width: 760px) { .logo .cn { font-size:60px; } .stack { width:180px; } .minimap { width:140px; height:100px; } .ov-title { padding-left:4vw; } .ov-title .panel { width:320px; } .face { width:60px; height:60px; } }
+  @media (max-width: 760px) { .logo .cn { font-size:60px; } .stack { width:180px; } .minimap { width:140px; height:100px; } .ov-title { padding-left:4vw; } .ov-title .panel { width:36vw; padding:8px; } .face { width:60px; height:60px; } }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+  .panel .pad-focus { outline:3px solid #ffbf42; outline-offset:3px; box-shadow:0 0 0 6px #65331b, 0 0 24px #ffc05296; scroll-margin:12px; }
+  .pad-nav { display:none; position:absolute; bottom:8px; left:50%; transform:translateX(-50%); border:1px solid #ffe4ad66; background:#1a1122e6; padding:6px 18px; border-radius:15px; font-size:13px; white-space:nowrap; color:#ffe6b7; }
+  .using-pad .overlay:last-child .pad-nav { display:block; }
+  @media (max-height:780px) {
+    .ov-title .logo .cn { font-size:60px; }
+    .ov-title .tagline { margin:10px 0 16px; }
+    .ov-title .btn { padding:9px 4px; margin:8px 0; }
+    .ov-title .titlestats { margin-top:16px; }
+  }
+  .using-pad .panel:not(.title) { max-height:calc(100vh - 100px); }
+  .using-pad .keyboard-keys, .using-pad .keyboard-tip { display:none; }
+  .keys.pad-keys { display:none; }
+  .using-pad .keys.pad-keys { display:grid; }
+  .using-pad .ov-title .panel .pad-focus { background:#ffd488; color:#462320; text-shadow:none; }
+  .using-pad .ov-title .btn.primary:not(.pad-focus) { color:#ffebce; background:#231c31df; border-color:#bb935f; }
+  .using-pad .ov-title .btn.primary:not(.pad-focus) small { color:#ffce88; }
+  .using-pad .ov-title .btn.armed.pad-focus { color:#fff; background:#822637; }
+  @media(max-height:620px) and (min-aspect-ratio:1/1) {
+    .ov-title .logo .cn { font-size:46px; }
+    .ov-title .tagline,.ov-title .foot {display:none}
+    .ov-title .btn { padding:6px 4px; margin:6px 0; }
+    .ov-title .titlestats { margin-top:12px; }
+  }
 </style>
 </head>
 <body>
@@ -278,17 +311,20 @@
 <script src="js/data.js"></script>
 <script src="js/save.js"></script>
 <script src="js/input.js"></script>
+<script src="js/gamepad.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/textures.js"></script>
 <script src="js/fx.js"></script>
 <script src="js/polish.js"></script>
 <script src="js/assets.js"></script>
 <script src="js/rig.js"></script>
+<script src="js/vista.js"></script>
 <script src="js/world.js"></script>
 <script src="js/player.js"></script>
 <script src="js/combat.js"></script>
 <script src="js/enemies.js"></script>
 <script src="js/buddy.js"></script>
+<script src="js/astral.js"></script>
 <script src="js/foes.js"></script>
 <script src="js/hero.js"></script>
 <script src="js/souls.js"></script>

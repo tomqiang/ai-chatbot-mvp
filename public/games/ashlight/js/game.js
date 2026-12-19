@@ -115,7 +115,7 @@
       } catch (e) { pipeline = null; }
     }
     G.renderer.pipeline = pipeline;
-    refreshShadowCasters();
+    if (G.souls.active) G.souls.refreshShadows(); else refreshShadowCasters();
   };
   // souls mode (souls.js) builds its level with the same pieces
   g._ = {
@@ -174,7 +174,7 @@
       if (r.type === 'shop') addShop(cx, cz, r);
       if (r.type === 'shrine') addShrine(cx, cz);
     }
-    if (L.camp) buildCamp(L);
+    if (L.camp && g.state !== 'title') buildCamp(L);
     // 一二: by the campfire in camp, beside Bubu on a run
     if (L.camp) { const c = G.world.toWorld(15); G.buddy.campSpot = { x: c + 2.2, z: c - 1.6 }; G.buddy.place(c + 2.2, c - 1.6); }
     else { G.buddy.campSpot = null; const bs = G.world.freeSpot(L, L.start.x - 1.5, L.start.z - 1.2, -1); G.buddy.place(bs.x, bs.z); }
@@ -722,6 +722,7 @@
   // ================================================================ per-frame
   g.step = function (realDt) {
     const I = G.input;
+    I.pad?.poll(realDt);
     // menu keys
     const wasBlocking = G.ui.blocking();
     if (wasBlocking) G.ui.handleKeys(I);
@@ -747,9 +748,14 @@
     if (g.state === 'title') {
       g.titleT = (g.titleT || 0) + realDt;
       const cx = G.world.toWorld(15), cz = G.world.toWorld(15);
-      const a = g.titleT * 0.08;
-      camera.position.set(cx + Math.sin(a) * 18, 9 + Math.sin(g.titleT * 0.2), cz - Math.cos(a) * 18);
-      camera.setTarget(new V3(cx, 1.5, cz));
+      // Frame both faces beside the menu. Keep the lantern in the foreground.
+      const aspect = engine.getAspectRatio(camera);
+      const portrait = aspect <= 1;
+      const distance = portrait ? Math.max(6.8, 4.9 / aspect) : Math.max(4.92, 6.55 / aspect);
+      const x = cx - 2.25 - (portrait ? 0 : 0.145 * distance * aspect);
+      camera.position.set(x + 0.11 * Math.sin(g.titleT * 0.34), 1.56, cz - 3 - distance);
+      camera.setTarget(new V3(x, portrait ? 1.02 - distance * 0.17 : 1.02, cz - 3));
+      sun.position.set(cx + 24, 50, cz - 18);
       for (const it of g.interact) { it.t += realDt; it.update && it.update(it, realDt); }
       animateIdlePlayer(realDt);
       G.buddy.update(realDt, L);
@@ -774,8 +780,24 @@
   function animateIdlePlayer(dt) {
     const P = G.player;
     if (!P.root) return;
-    P.root.position.set(G.world.toWorld(15) - 2.4, 0, G.world.toWorld(15) - 1.2);
-    P.root.rotation.y = 0.9;
+    const c = G.world.toWorld(15), t = g.titleT;
+    P.x = c - 3.03; P.z = c - 3.15;
+    P.root.position.set(P.x, 0, P.z);
+    P.root.rotation.y = Math.PI + 0.1 + 0.055 * Math.sin(t * 0.84);
+    P.body.position.y = 0.016 + Math.sin(t * 2.6) * 0.016;
+    P.body.rotation.z = 0.018 * Math.sin(t * 1.3);
+    const glance = Math.pow(Math.max(0, Math.cos(t * 0.85 - 3.8)), 6);
+    P.neck.rotation.z = 0.036 * Math.sin(t * 1.35) - glance * 0.075;
+    P.neck.rotation.y = -0.35 * glance;
+    P.lampArm.position.y = 0.55 + 0.065 * glance;
+    P.lampArm.position.x = -0.48 - 0.08 * glance;
+    P.wpn.setEnabled(false);
+    if (P.offhand) P.offhand.setEnabled(false);
+    P.lampArm.rotation.z = -0.28 + 0.14 * Math.sin(t * 1.8);
+    P.light.position.set(P.x + 0.6, 0.48, P.z - 0.4);
+    P.light.intensity = 1.7 + 0.12 * Math.sin(t * 7);
+    if (Math.random() < dt * 12) G.fx.spawn(P.x + Math.random() * 6 - 2, 0.06, P.z + Math.random() * 3,
+      0.1, 0.3 + Math.random() * 0.5, 0, 3, 0.065, 0, G.hex('#ffce69'), 0, 0);
   }
 
   function simulate(dt, realDt, L) {

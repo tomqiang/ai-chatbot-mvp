@@ -55,7 +55,7 @@
       if (!m) continue;
       m.parent = H.body;
       if (n === 'pstick') m.setEnabled(false);
-      else { m.position.set(-0.36, 0.3, 0.2); m.scaling.setAll(0.75); }
+      else { m.position.set(-0.36, 0.33, -0.29); m.scaling.setAll(0.75); }
     }
     // the flask: a small glowing bottle that shows while drinking
     const fl = BABYLON.MeshBuilder.CreateSphere('pflask', { diameter: 0.24, segments: 8 }, scene);
@@ -66,7 +66,7 @@
     // a steel sword instead of the glowing one: the trail and sparks carry the flash
     const steel = G.stdMat(scene, 'p_steel', { diffuse: G.hex('#c9d0e6').scale(0.55), emissive: G.hex('#9aa3c4').scale(0.62), specular: new BABYLON.Color3(0.9, 0.9, 1), specPower: 64 });
     const edge = G.glowMat(scene, 'p_edge', G.hex('#ffd9a0'), 0.55);
-    for (const m of parts) if (m.name === 'pblade' || m.name === 'pblade2' || m.name === 'phead2') {
+    for (const m of parts) if (m.name === 'pblade' || m.name === 'pblade2' || m.name === 'pbladeTip' || m.name === 'phead2') {
       m.material = steel;
       if (m.name === 'pblade' && !G.TEST) {
         const e = BABYLON.MeshBuilder.CreateBox('pedge', { width: 0.03, height: 0.03, depth: 1 }, scene);
@@ -74,6 +74,10 @@
         const h = G.inkHull(m, '#2a2030', 0.02); if (h) parts.push(h);
       }
     }
+    const guard = BABYLON.MeshBuilder.CreateBox('pguard', { width:0.11, height:0.47, depth:0.085 },scene);
+    guard.parent = H.wpn; guard.position.z = 0.43; guard.material = rimM; guard.isPickable = false; parts.push(guard);
+    const pommel = BABYLON.MeshBuilder.CreateSphere('ppommel',{diameter:0.14,segments:8},scene);
+    pommel.parent = H.wpn; pommel.position.z = 0.05; pommel.material = rimM; pommel.isPickable = false; parts.push(pommel);
     H.shield = sh; H.flaskMesh = fl;
     if (H.arcMesh) H.arcMesh.setEnabled(false);
   };
@@ -96,14 +100,14 @@
   const I = () => G.input;
   function moveInput(camYaw) {
     const i = I();
-    let ix = 0, iz = 0;
+    let ix = i.pad?.x || 0, iz = i.pad?.z || 0;
     if (i.code('KeyW')) iz += 1;
     if (i.code('KeyS')) iz -= 1;
     if (i.code('KeyD')) ix += 1;
     if (i.code('KeyA')) ix -= 1;
     const l = Math.hypot(ix, iz);
     if (l < 0.01) return null;
-    ix /= l; iz /= l;
+    if (l > 1) { ix /= l; iz /= l; }
     const fx = Math.sin(camYaw), fz = Math.cos(camYaw), rx = Math.cos(camYaw), rz = -Math.sin(camYaw);
     const x = fx * iz + rx * ix, z = fz * iz + rz * ix;
     return { x, z, ang: Math.atan2(x, z) };

@@ -62,10 +62,10 @@
     const torso = add(G.blob(sc, 'ytorso', 0.74, 0.62, 0.6, 2.4, 3.0, 18), fur, 0.035);
     torso.position.set(0, 0.41, 0);
     for (const s of [-1, 1]) {
-      const ear = add(S('year', 0.36, 12), ink, 0.03); ear.position.set(0.47 * s, 1.62, 0.0); ear.scaling.set(1, 1, 0.62);
-      const eye = add(S('yeye', 0.115, 12), ink, false); G.stick(eye, head, 0.25 * s, -0.06, 0.004); eye.scaling.set(1, 1.06, 0.35);
-      const ch = add(S('ycheek', 0.26, 14), cheek, false); G.stick(ch, head, 0.45 * s, -0.2, -0.006); ch.scaling.set(1, 0.82, 0.14);
-      const foot = add(G.blob(sc, 'yfoot', 0.26, 0.18, 0.32, 2.4, 3, 12), fur, 0.028); foot.position.set(0.17 * s, 0.09, 0.06);
+      const ear = add(S('year', 0.36, 12), ink, 0.03); ear.position.set(0.44 * s, 1.56, 0.0); ear.scaling.set(1, 1, 0.62);
+      const eye = add(S('yeye', 0.115, 12), ink, false); G.stick(eye, head, 0.25 * s, -0.109, 0.004); eye.scaling.set(1, 1.06, 0.35);
+      const ch = add(S('ycheek', 0.26, 14), cheek, false); G.stick(ch, head, 0.442 * s, -0.262, -0.002); ch.scaling.set(1, 0.96, 0.15);
+      const foot = add(G.blob(sc, 'yfoot', 0.26, 0.18, 0.32, 2.4, 3, 12), ink, 0.028); foot.position.set(0.17 * s, 0.09, 0.06);
       const arm = add(S('yarm', 0.2, 10), fur, 0.028); arm.position.set(0.38 * s, 0.48, 0.1); arm.scaling.set(1, 1.15, 1);
       if (s < 0) B.armL = arm; else B.armR = arm;
       // bow tie wings
@@ -81,6 +81,8 @@
     const bun = add(S('ybun', 0.16, 8), fur, 0.022); bun.position.set(0, 0.28, -0.31);
     for (const [m, w] of inked) { const h = G.inkHull(m, '#2e2424', w); if (h) parts.push(h); }
     root.scaling.set(0.92, 0.92, 0.92);
+    B.eyes = parts.filter(m => m.name === 'yeye');
+    B.feet = parts.filter(m => m.name === 'yfoot');
     B.root = root; B.body = body; B.parts = parts; B.mats = [fur, ink, cheek, shine, mouthMat, tongueMat];
     B.x = 0; B.z = 0; B.facing = 0; B.phase = 0; B.squash = 0;
     B.trail = []; B.trailT = 0; B.throwCd = 2; B.hugCd = 6; B.throwT = 0; B.hugT = 0; B.hopT = 0;
@@ -198,7 +200,7 @@
       if (B.sayCd <= 0) { if (G.dist(B.x, B.z, P.x, P.z) < 9) B.say('camp'); else B.sayCd = 4; }
     } else if (gs === 'title') {
       const cx = G.world.toWorld(15), cz = G.world.toWorld(15);
-      tx = cx - 0.9; tz = cz - 2.4; B.x = tx; B.z = tz; B.facing = 0.4;
+      tx = cx - 1.48; tz = cz - 2.8; B.x = tx; B.z = tz; B.facing = Math.PI + 0.63 + 0.065 * Math.sin(B.phase);
       B.sayCd = 99;
     } else {
       const dP = G.dist(B.x, B.z, P.x, P.z);
@@ -261,6 +263,7 @@
     B.root.rotation.y = B.facing;
     const sq = (moving ? Math.cos(B.phase * 2) * 0.05 : breathe) + B.squash;
     B.body.scaling.set(1 + sq * 0.6, 1 - sq, 1 + sq * 0.6);
+    G.polish.walkFeet(B.feet, B.phase, moving, 0.06);
     B.body.rotation.x = B.state === 'hug' ? 0.25 : moving ? 0.12 : 0;
     if (B.armL) {
       const up = B.throwT > 0 ? 0.35 : B.state === 'hug' ? 0.2 : 0;

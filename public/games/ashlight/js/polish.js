@@ -10,7 +10,7 @@
   G.STYLES = {
     flat: { name: '旧版平涂', ramp: null, rim: null, ink: 0 },
     A: { name: '柔和三阶', ramp: [0.3, 0.62, 0.74, 0.88, 1.0, 0.07], rim: [1.0, 0.94, 0.86, 0.22], ink: 2.2 },
-    B: { name: '清晰三阶', ramp: [0.34, 0.66, 0.62, 0.83, 1.0, 0.018], rim: [1.0, 0.86, 0.62, 0.42], ink: 3.0 },
+    B: { name: '清晰三阶', ramp: [0.34, 0.66, 0.61, 0.84, 1.0, 0.085], rim: [1.0, 0.82, 0.56, 0.33], ink: 1.65 },
     C: { name: '两阶硬朗', ramp: [0.48, 9.0, 0.68, 1.0, 1.0, 0.012], rim: [1.0, 1.0, 1.0, 0.55], ink: 4.0 },
   };
   PL.style = () => G.STYLES[PL.styleId] || G.STYLES.B;
@@ -29,6 +29,9 @@
       constructor(material) {
         super(material, 'Toon', 210, { TOON: false });
         this._isEnabled = false; this.rim = 1;
+        this.face = /^(p_fur|y_fur|p_cheek|y_cheek)$/.test(material.name);
+        this.ground = /^(floorM|bridgeM|kit_.*_floor)$/.test(material.name);
+        this.scenery = /^(kit_|floorM|wallM|rockM|capM|leafM|decoM|bridgeM|ruin|tuft|flower|mush)/.test(material.name);
       }
       get isEnabled() { return this._isEnabled; }
       set isEnabled(v) { if (this._isEnabled === v) return; this._isEnabled = v; this.markAllDefinesAsDirty(); this._enable(v); }
@@ -36,13 +39,17 @@
       getClassName() { return 'ToonPlugin'; }
       getUniforms() {
         return {
-          ubo: [{ name: 'toonA', size: 4, type: 'vec4' }, { name: 'toonB', size: 4, type: 'vec4' }, { name: 'toonRim', size: 4, type: 'vec4' }],
-          fragment: '#ifdef TOON\nuniform vec4 toonA;\nuniform vec4 toonB;\nuniform vec4 toonRim;\n#endif\n',
+          ubo: [{ name: 'hearthPos', size: 4, type: 'vec4' }, { name: 'lantern', size: 4, type: 'vec4' }, { name: 'toonA', size: 4, type: 'vec4' }, { name: 'toonB', size: 4, type: 'vec4' }, { name: 'toonRim', size: 4, type: 'vec4' }],
+          fragment: '#ifdef TOON\nuniform vec4 hearthPos;\nuniform vec4 lantern;\nuniform vec4 toonA;\nuniform vec4 toonB;\nuniform vec4 toonRim;\n#endif\n',
         };
       }
       bindForSubMesh(ubo) {
         if (!this._isEnabled) return;
         const S = PL.style(), r = S.ramp || [0.3, 0.6, 1, 1, 1, 0.1], rim = S.rim || [0, 0, 0, 0];
+        const p = G.player, level = G.world.level;
+        const hearth = PL.hearth;
+        ubo.updateFloat4('hearthPos', hearth?.x || 0, hearth?.z || 0, hearth ? hearth.light.intensity * 0.62 : 0, 0);
+        ubo.updateFloat4('lantern', p.x || 0, p.z || 0, level && level.souls ? 1 : 0, level && level.camp ? 1 : 0);
         ubo.updateFloat4('toonA', r[0], r[1], r[5], PL.lightRef);
         ubo.updateFloat4('toonB', r[2], r[3], r[4], 0);
         ubo.updateFloat4('toonRim', rim[0], rim[1], rim[2], rim[3] * this.rim);
@@ -60,7 +67,46 @@
   vec3 thue = mix(vec3(1.0), diffuseBase / max(dot(diffuseBase, vec3(0.3333)), 0.001), 0.3);
   vec3 talb = clamp(diffuseColor + emissiveColor, 0.0, 1.0) * baseColor.rgb;
   float trim = pow(1.0 - clamp(dot(normalW, viewDirectionW), 0.0, 1.0), 3.0) * toonRim.w * (0.35 + 0.65 * b1);
-  color.rgb = talb * tq * thue + toonRim.rgb * trim + finalSpecular * 0.35;
+  float softLight = mix(tq, 0.52 + 0.5 * clamp(tl, 0.0, 1.0), 0.48);
+  color.rgb = talb * softLight * thue + toonRim.rgb * trim + finalSpecular * 0.35;
+  ${this.face ? `
+  // A soft front fill keeps the faces readable against the cold skyline.
+  color.rgb = mix(color.rgb,talb,0.24+0.17*lantern.w);
+  color.rgb += vec3(0.12,0.065,0.018)*max(0.,normalW.y)*lantern.w;
+  ` : ''}
+  ${this.scenery ? `
+  vec2 rel = vPositionW.xz - lantern.xy;
+  float flame = exp(-0.15 * dot(rel, rel));
+  // Pool light on the paving beneath the active brazier.
+  float hearth = 0.;
+  if (lantern.z > 0.5) {
+    vec2 delta = vPositionW.xz - hearthPos.xy;
+    hearth = hearthPos.z * exp(-0.215 * dot(delta, delta));
+  }
+  vec3 moonlit = mix(talb, vec3(dot(talb, vec3(0.30,0.55,0.15))), 0.78);
+  moonlit *= vec3(0.43, 0.55, 0.76) * (0.36 + 0.62 * clamp(tl,0.0,1.25));
+  moonlit += vec3(1.0,0.49,0.112)*(0.29*flame+0.92*hearth) * (0.4 + 0.6*talb);
+  color.rgb = mix(color.rgb, moonlit, lantern.z);
+  color.rgb *= mix(vec3(1.), vec3(0.54,0.74,0.84) + flame * vec3(0.45,0.22,0.06), lantern.w);
+  ` : ''}
+  ${this.ground ? `
+  // World-space flagstone joints, bevels and a broken band of moonlight.
+  vec2 p = vPositionW.xz;
+  float cloud = sin(p.x*0.64 + sin(p.y*0.4))*cos(p.y*0.86 + p.x*0.35);
+  float fleck = sin(p.y*22.0 + sin(p.x*9.0+cos(p.y*7.3))*2.8) * sin(p.x*28.0 + p.y*13.0 + sin(12.0*p.x));
+  vec2 tile = p * vec2(0.68,1.21);
+  tile.x += 0.5 * mod(floor(tile.y),2.0);
+  vec2 seam = min(fract(tile),1.0-fract(tile)) * vec2(1.47,0.83);
+  float joint = min(seam.x,seam.y);
+  float aa = max(0.007, fwidth(joint));
+  float slab = fract(sin(dot(floor(tile),vec2(12.9,43.5))) * 1382.4);
+  float mortar = smoothstep(0.0,0.017+aa,joint+fleck*0.004);
+  float edge = smoothstep(0.01,0.035+aa,joint) - smoothstep(0.035,0.065+aa,joint);
+  float stone = (0.8+0.22*slab) * (0.54+0.46*mortar) + edge*0.13;
+  color.rgb *= (1.0 + cloud * 0.105 + 0.018 * fleck) * mix(1.0,stone,lantern.z);
+  float wet = smoothstep(0.04,0.88,cloud+fleck*0.14+slab*0.22);
+  color.rgb += vec3(0.10,0.16,0.22)*wet*mortar*lantern.z*pow(1.-clamp(viewDirectionW.y,0.,1.),2.);
+  ` : ''}
 }
 #endif
 `,
@@ -142,6 +188,10 @@
   PL.setupPost = function (scene, camera, quality) {
     if (PL.inkPP) { PL.inkPP.dispose(); PL.inkPP = null; }
     PL.screenInk = false;
+    if (PL.depth && (quality === 'low' || !PL.style().ink)) {
+      scene.disableDepthRenderer(camera);
+      PL.depth = null;
+    }
     const S = PL.style();
     if (G.TEST || quality === 'low' || !S.ink) { PL.applyInkHulls(); return; }
     const caps = scene.getEngine().getCaps();
@@ -158,8 +208,8 @@
         const st = PL.style(), w = st.ink * (scene.getEngine().getHardwareScalingLevel() < 0.75 ? 1.5 : 1);
         fx.setTexture('depthSampler', PL.depth.getDepthMap());
         fx.setFloat2('texel', w / pp.width, w / pp.height);
-        fx.setFloat4('inkCol', 0.21, 0.14, 0.16, 0.88);
-        fx.setFloat3('edgeP', 0.022, 46, 78);
+        fx.setFloat4('inkCol', 0.18, 0.105, 0.13, 0.8);
+        fx.setFloat3('edgeP', 0.028, 14, 35);
       };
       PL.inkPP = pp; PL.screenInk = true;
     } catch (e) { console.warn('ink pass off', e); PL.inkPP = null; PL.screenInk = false; }
@@ -263,6 +313,9 @@ void main(void) {
       const h = Math.max(0, e.root.position.y);
       const r = (e.r || 0.6) * (e.boss ? 1.05 : 1.15) * (1 - Math.min(0.5, h * 0.35));
       put(e.x, e.z, r, 0.44 * (1 - Math.min(0.6, h * 0.4)));
+    }
+    if (G.souls.active) for (const foe of G.foes.list) {
+      if (foe.alive && foe.state !== 'buried') put(foe.x,foe.z,foe.r*1.45,0.54 / (1+Math.max(0,foe.inst.root.position.y)));
     }
     for (const it of G.game.interact) if (it.shadowR && it.x != null) put(it.x, it.z, it.shadowR, 0.36);
     d.thinInstanceCount = n;
@@ -412,11 +465,34 @@ void main(void) {
   }
 
   // ---------------------------------------------------------------- per frame
+  PL.walkFeet = function (feet, phase, walk, rest) {
+    if (!feet) return;
+    feet.forEach((foot,i) => {
+      const stride = walk ? (i ? 1 : -1) : 0;
+      foot.position.z = rest + 0.15 * stride * Math.cos(phase);
+      foot.position.y = 0.1 + 0.09 * stride * Math.sin(phase);
+      foot.rotation.x = -0.34 * stride * Math.cos(phase);
+    });
+  };
+  function blink(eyes, cycle, offset) {
+    if (!eyes) return;
+    const t = (PL.t + offset) % cycle;
+    const scale = Math.min(1,0.09 + Math.abs(t-0.088) * 11);
+    for (const eye of eyes) eye.scaling.y = scale;
+  }
+
   PL.update = function (dt) {
     PL.t += dt;
     if (G.TEST) return;
     while (pending.length) PL.toonify(pending.shift());
     const P = G.player, B = G.buddy;
+    blink(P.eyes,4.65,0.65); blink(B.eyes,3.8,1.83);
+    const running = P.alive && Math.hypot(P.vx,P.vz) > 0.8 && !(G.souls.active && P.act !== 'free');
+    PL.walkFeet(P.feet, P.walkPhase, running, 0.07);
+    PL.hearth = null;
+    if (G.world.level?.souls && G.souls.bonfires) {
+      PL.hearth = G.souls.bonfires.find(b => b.light && G.dist(b.x,b.z,P.x,P.z) < 13 && G.souls.data().lit.includes(b.room));
+    }
     PL.pushers[0] = P.root ? P.root.position.x : 1e4; PL.pushers[1] = P.root ? P.root.position.z : 1e4;
     PL.pushers[2] = B && B.root ? B.root.position.x : 1e4; PL.pushers[3] = B && B.root ? B.root.position.z : 1e4;
     PL.windAmp = 0.07 + 0.03 * Math.sin(PL.t * 0.37);
@@ -431,7 +507,7 @@ void main(void) {
     PL.lookX += (tx - PL.lookX) * k; PL.lookZ += (tz - PL.lookZ) * k;
   };
   PL.lookX = 0; PL.lookZ = 0;
-  PL.resetLevel = function () { if (PL.rib) PL.rib.samples.length = 0; SQ.s = SQ.v = 0; };
+  PL.resetLevel = function () { PL.hearth = null; if (PL.rib) PL.rib.samples.length = 0; SQ.s = SQ.v = 0; };
 
   // game events
   if (G.on) {

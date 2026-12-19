@@ -12,7 +12,7 @@
     const body = new BABYLON.TransformNode('pbody', scene); body.parent = root;
     // 布布: huge rounded-square head, tiny body, thick dark-brown outline (procedural, toon)
     const WR = (G.save.meta && G.save.meta.wardrobe) || { hat: 'none', scarf: 'none' };
-    const fur = G.hex('#caa38b');
+    const fur = G.hex('#cda68e');
     const furEm = fur.scale(0.84);
     const furMat = G.stdMat(scene, 'p_fur', { diffuse: fur.scale(0.2), emissive: furEm.clone(), specular: new BABYLON.Color3(0, 0, 0) });
     const cloakMat = furMat;
@@ -20,7 +20,7 @@
     const eyeMat = G.stdMat(scene, 'p_eye', { diffuse: G.hex('#3a2019').scale(0.15), emissive: G.hex('#3a2019').scale(0.9), specular: new BABYLON.Color3(0, 0, 0) });
     const mouthMat = G.stdMat(scene, 'p_mouth', { diffuse: G.hex('#4a2a22').scale(0.2), emissive: G.hex('#4a2a22').scale(0.85), specular: new BABYLON.Color3(0, 0, 0) });
     const tongueMat = G.stdMat(scene, 'p_tongue', { diffuse: G.hex('#ee7b7e').scale(0.2), emissive: G.hex('#ee7b7e').scale(0.85), specular: new BABYLON.Color3(0, 0, 0) });
-    const cheekMat = G.stdMat(scene, 'p_cheek', { diffuse: G.hex('#e8bf89').scale(0.2), emissive: G.hex('#e8bf89').scale(0.86), specular: new BABYLON.Color3(0, 0, 0) });
+    const cheekMat = G.stdMat(scene, 'p_cheek', { diffuse: G.hex('#ffd18e').scale(0.2), emissive: G.hex('#ffd18e').scale(0.86), specular: new BABYLON.Color3(0, 0, 0) });
     const scol = /^#[0-9a-f]{6}$/i.test(WR.scarf || '') ? WR.scarf : null;
     const scarfMat = G.stdMat(scene, 'p_scarf_' + (scol || 'none'), { diffuse: G.hex(scol || '#ff6f7d'), emissive: G.hex(scol || '#ff6f7d').scale(0.15) });
     const metalMat = G.stdMat(scene, 'p_metal', { diffuse: G.hex('#c9a46a'), specular: new BABYLON.Color3(0.8, 0.7, 0.5), specPower: 64 });
@@ -36,7 +36,7 @@
     const S = (name, d, seg) => BABYLON.MeshBuilder.CreateSphere(name, { diameter: d, segments: seg || 14 }, scene);
     const cloth = (k, c) => G.stdMat(scene, 'p_cloth_' + k, { diffuse: G.hex(c).scale(0.35), emissive: G.hex(c).scale(0.68), specular: new BABYLON.Color3(0, 0, 0) });
     // head, measured off the drawing: an elliptical dome on top, nearly square underneath, about 0.8 as tall as wide
-    const head = add(G.bun(scene, 'phead', { w: 1.5, h: 1.21, d: 1.08, eb: 6, et: 2, q: 2.4, t0: 0.3, tw: 0.45 }), furMat, 0.055);
+    const head = add(G.bun(scene, 'phead', { w: 1.55, h: 1.26, d: 1.15, eb: 3.5, et: 2.12, q: 2.45, taper: 0.065, t0: 0.52, tw: 0.52 }), furMat, 0.055);
     head.position.set(0, 1.25, 0.02);
     // small bean body + feet
     const torso = add(G.blob(scene, 'ptorso', 0.9, 0.66, 0.66, 2.6, 3.4, 18), furMat, 0.04);
@@ -45,22 +45,22 @@
       const foot = add(G.blob(scene, 'pfoot', 0.3, 0.2, 0.36, 2.4, 3, 12), furMat, 0.03);
       foot.position.set(0.2 * s, 0.1, 0.07);
       // ears: small half-circles on the dome's shoulders, dark inside
-      const ear = add(G.blob(scene, 'pear', 0.28, 0.28, 0.16, 2, 2, 16), furMat, 0.045);
-      ear.position.set(0.57 * s, 1.77, -0.02); ear.rotation.z = -0.62 * s;
-      const inner = add(G.blob(scene, 'pearIn', 0.16, 0.16, 0.05, 2, 2, 12), earMat, false);
-      inner.parent = ear; inner.position.set(0.0, -0.005, 0.065);
+      const ear = add(G.blob(scene, 'pear', 0.37, 0.37, 0.21, 2, 2, 22), furMat, 0.045);
+      ear.position.set(0.51 * s, 1.715, 0.025); ear.rotation.z = -0.62 * s;
+      const inner = add(G.blob(scene, 'pearIn', 0.239, 0.239, 0.076, 2, 2, 18), earMat, false);
+      inner.parent = ear; inner.position.set(0, -0.005, 0.088);
       // eyes: plain dark dots, no shine, a bit below the middle of the face
-      const eye = add(S('peye', 0.135, 14), eyeMat, false);
-      G.stick(eye, head, 0.3 * s, -0.11, 0.004); eye.scaling.set(1, 1.06, 0.35);
+      const eye = add(S('peye', 0.142, 18), eyeMat, false);
+      G.stick(eye, head, 0.29 * s, -0.13, 0.006); eye.scaling.set(1, 1, 0.26);
       // blush: big pale-yellow ovals low on the face, near the edge
-      const ch = add(S('pcheek', 0.33, 16), cheekMat, false);
-      G.stick(ch, head, 0.54 * s, -0.31, -0.008); ch.scaling.set(1, 0.84, 0.14);
+      const ch = add(S('pcheek', 0.33, 22), cheekMat, false);
+      G.stick(ch, head, 0.505 * s, -0.306, -0.003); ch.scaling.set(1, 0.93, 0.14);
     }
-    // mouth: a cat-like "ω" upper lip with a small open mouth and pink tongue hanging under it
-    const lipPath = (cx) => { const pts = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; pts.push(new BABYLON.Vector3(cx - 0.042 * Math.cos(a), -0.036 * Math.sin(a), 0)); } return pts; };
-    const lipY = -0.17;
+    // A small double curve at rest. Open the mouth during a dash.
+    const lipPath = (cx) => { const pts = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; pts.push(new BABYLON.Vector3(cx - 0.039 * Math.cos(a), -0.028 * Math.sin(a), 0)); } return pts; };
+    const lipY = -0.141;
     for (const s of [-1, 1]) {
-      const lip = add(BABYLON.MeshBuilder.CreateTube('plip', { path: lipPath(0.042 * s), radius: 0.013, tessellation: 8, cap: BABYLON.Mesh.CAP_ALL }, scene), mouthMat, false);
+      const lip = add(BABYLON.MeshBuilder.CreateTube('plip', { path: lipPath(0.039 * s), radius: 0.014, tessellation: 8, cap: BABYLON.Mesh.CAP_ALL }, scene), mouthMat, false);
       G.stick(lip, head, 0, lipY, 0.006);
     }
     const mouth = add(G.blob(scene, 'pmouth', 0.15, 0.17, 0.05, 2.2, 2.2, 14), mouthMat, false);
@@ -68,6 +68,7 @@
     const tongue = add(G.blob(scene, 'ptongue', 0.115, 0.11, 0.04, 2.2, 2.2, 12), tongueMat, false);
     G.stick(tongue, head, 0, -0.28, 0.012);
     P.mouthParts = [mouth, tongue];
+    mouth.isVisible = tongue.isVisible = false;
     // ---- outfit (一二's wardrobe) ----
     const outfit = WR.outfit || (G.ui && G.ui.DEFAULT_OUTFIT) || 'overalls';
     if (outfit === 'tee') {
@@ -144,13 +145,36 @@
       const gem = add(S('pgem', 0.09, 6), G.glowMat(scene, 'p_gem', G.hex('#ff6f91'), 1.4), false); gem.position.set(0, 1.86, 0.25);
     }
     for (let k = hatFrom; k < parts.length; k++) parts[k].position.y += 0.1; // head top sits a little above the old one
+    // Keep all facial features and any equipped hat on the same pivot.
+    P.neck = new BABYLON.TransformNode('neck', scene);
+    P.neck.parent = body; P.neck.position.y = 0.84;
+    parts.forEach((part,k) => {
+      if (part.parent === body && (k >= hatFrom || /^p(head|ear|eye|cheek|lip|mouth|tongue)$/.test(part.name))) {
+        part.parent = P.neck; part.position.y -= P.neck.position.y;
+      }
+    });
+    P.eyes = parts.filter(m => m.name === 'peye');
+    P.feet = parts.filter(m => m.name === 'pfoot');
     // lantern on the left
     const lampArm = new BABYLON.TransformNode('plamparm', scene); lampArm.parent = body; lampArm.position.set(-0.47, 0.52, 0.14);
     const lpaw = add(S('plpaw', 0.24, 10), furMat, 0.03); lpaw.parent = lampArm; lpaw.position.set(0, 0, 0);
     const stick = BABYLON.MeshBuilder.CreateCylinder('pstick', { diameter: 0.045, height: 0.3, tessellation: 5 }, scene);
     stick.material = metalMat; stick.parent = lampArm; stick.position.y = -0.1; stick.isPickable = false; parts.push(stick);
-    const cage = BABYLON.MeshBuilder.CreateCylinder('pcage', { diameter: 0.26, height: 0.28, tessellation: 6 }, scene);
-    cage.material = metalMat; cage.parent = lampArm; cage.position.y = -0.3; cage.visibility = 0.5; cage.isPickable = false; parts.push(cage);
+    // Brass rails around a honey-glass core. The whole frame moves to the belt in the graveyard.
+    const cage = BABYLON.MeshBuilder.CreateCylinder('pcage', { diameter: 0.205, height: 0.225, tessellation: 10 }, scene);
+    cage.material = lampMat; cage.parent = lampArm; cage.position.y = -0.3; cage.isPickable = false; parts.push(cage);
+    const brass = cloth('lanternBrass', '#9c572c');
+    for (const s of [-1, 1]) {
+      const rim = BABYLON.MeshBuilder.CreateCylinder('lampRim', { diameterTop: s > 0 ? 0.12 : 0.29, diameterBottom: s > 0 ? 0.29 : 0.21, height: 0.064, tessellation: 10 }, scene);
+      rim.parent = cage; rim.position.y = s * 0.125; rim.material = brass; rim.isPickable = false; parts.push(rim);
+    }
+    for (let k = 0; k < 5; k++) {
+      const bar = BABYLON.MeshBuilder.CreateCylinder('lampRail', { diameter: 0.021, height: 0.22, tessellation: 5 }, scene);
+      bar.parent = cage; bar.position.set(Math.cos(k * 1.257) * 0.109, 0, Math.sin(k * 1.257) * 0.109);
+      bar.material = brass; bar.isPickable = false; parts.push(bar);
+    }
+    const loop = BABYLON.MeshBuilder.CreateTorus('lampLoop',{ diameter:0.127, thickness:0.02, tessellation:18 },scene);
+    loop.material = brass; loop.parent = cage; loop.rotation.x = Math.PI/2; loop.position.y = 0.2; loop.isPickable = false; parts.push(loop);
     const flame = BABYLON.MeshBuilder.CreateSphere('pflame', { diameter: 0.18, segments: 6 }, scene);
     flame.material = lampMat; flame.parent = lampArm; flame.position.y = -0.3; flame.isPickable = false; parts.push(flame);
     // weapon on a pivot at the right shoulder
@@ -168,6 +192,12 @@
       } else {
         const blade = BABYLON.MeshBuilder.CreateBox('pblade', { width: 0.07, height: W.id === 'hooks' ? 0.1 : 0.16, depth: W.len }, scene);
         blade.material = bladeMat; blade.parent = wpn; blade.position.set(ox, 0, 0.42 + W.len / 2); blade.isPickable = false; parts.push(blade);
+        if (W.id === 'blade') {
+          // Taper the last span of the sword with a four-sided steel point.
+          const tip = BABYLON.MeshBuilder.CreateCylinder('pbladeTip',{diameterTop:0,diameterBottom:0.225,height:0.26,tessellation:4},scene);
+          tip.parent = blade; tip.position.z = W.len/2+0.12; tip.rotation.set(Math.PI/2,0,Math.PI/4);
+          tip.scaling.x = 0.44; tip.material = bladeMat; tip.isPickable = false; parts.push(tip);
+        }
         if (W.id === 'hooks') {
           const hook = BABYLON.MeshBuilder.CreateBox('phook', { width: 0.07, height: 0.1, depth: 0.4 }, scene);
           hook.material = bladeMat; hook.parent = wpn; hook.position.set(ox + 0.12, 0, 0.42 + W.len); hook.rotation.y = 0.9; hook.isPickable = false; parts.push(hook);
@@ -282,6 +312,7 @@
 
   // ---------------- spawn / per-floor reset ----------------
   P.spawn = function (x, z) {
+    P.padAim = null;
     P.alive = true;
     P.x = x; P.z = z; P.r = 0.55; P.vx = 0; P.vz = 0; P.kx = 0; P.kz = 0;
     P.facing = 0; P.aimX = x; P.aimZ = z + 5;
@@ -297,7 +328,14 @@
     if (!P.alive) return;
     const S = P.stats;
     // aim on the ground plane
-    if (cam && I.mouse.inside) {
+    const pad = I.pad;
+    if (pad?.active) {
+      const aim = Math.hypot(pad.rx, pad.ry) > 0.01;
+      const yaw = aim ? Math.atan2(pad.rx, -pad.ry)
+        : pad.x || pad.z ? Math.atan2(pad.x, pad.z) : P.padAim ?? P.facing;
+      P.padAim = yaw;
+      P.aimX = P.x + Math.sin(yaw) * 7; P.aimZ = P.z + Math.cos(yaw) * 7;
+    } else if (cam && I.mouse.inside) {
       const sc = G.scene;
       const ray = sc.createPickingRay(I.mouse.x * (sc.getEngine().getHardwareScalingLevel() ? 1 : 1), I.mouse.y, BABYLON.Matrix.Identity(), cam, false);
       if (Math.abs(ray.direction.y) > 1e-4) {
@@ -307,8 +345,8 @@
     }
     const aimYaw = G.angTo(P.x, P.z, P.aimX, P.aimZ);
     // movement input (camera looks along +z)
-    let mx = (I.down('right') ? 1 : 0) - (I.down('left') ? 1 : 0);
-    let mz = (I.down('up') ? 1 : 0) - (I.down('down') ? 1 : 0);
+    let mx = (pad?.x || 0) + (I.down('right') ? 1 : 0) - (I.down('left') ? 1 : 0);
+    let mz = (pad?.z || 0) + (I.down('up') ? 1 : 0) - (I.down('down') ? 1 : 0);
     const ml = Math.hypot(mx, mz); if (ml > 0) { mx /= ml; mz /= ml; }
 
     // timers
@@ -339,7 +377,7 @@
       G.fx.burst(P.x, 0.4, P.z, G.hex('#ffcf8a'), { n: 10, speed: 5, up: 0.2, life: 0.35, size: 0.35, grav: 0 });
       G.emit('dash');
     }
-    let speed = 7.6 * S.moveSpeed;
+    let speed = 7.6 * S.moveSpeed * Math.min(1, ml);
     let vx = 0, vz = 0;
     if (P.dashT > 0) {
       P.dashT -= dt;
@@ -358,7 +396,7 @@
       // smooth acceleration
       P.vx = G.damp(P.vx, vx, 18, dt); P.vz = G.damp(P.vz, vz, 18, dt);
       vx = P.vx; vz = P.vz;
-      const wantFace = attacking || I.mouse.left || I.mouse.right ? aimYaw : ml > 0 ? Math.atan2(mx, mz) : aimYaw;
+      const wantFace = attacking || I.mouse.left || I.mouse.right || I.down('bolt') || pad?.rx || pad?.ry ? aimYaw : ml > 0 ? Math.atan2(mx, mz) : aimYaw;
       P.facing += G.angDiff(P.facing, wantFace) * Math.min(1, dt * (attacking ? 30 : 16));
     }
     // knockback velocity
@@ -411,6 +449,7 @@
     const moving = Math.hypot(vx, vz) > 0.5;
     P.walkPhase += dt * (moving ? 11 : 2.5);
     P.body.position.y = moving ? Math.abs(Math.sin(P.walkPhase)) * 0.09 : Math.sin(P.walkPhase) * 0.025;
+    for (const part of P.mouthParts) part.isVisible = P.dashT > 0;
     P.body.rotation.x = P.dashT > 0 ? 0.35 : moving ? 0.1 : 0;
     P.tail.rotation.x = -0.2 + Math.sin(P.walkPhase * 0.8) * (moving ? 0.25 : 0.08) + (moving ? -0.3 : 0);
     P.lampArm.rotation.x = Math.sin(P.walkPhase * 0.9) * (moving ? 0.25 : 0.06);

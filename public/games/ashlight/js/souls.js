@@ -31,15 +31,18 @@
 
   // ---------------------------------------------------------------- save
   function fresh() { return { v: 1, bonfire: 0, lit: [0], gate: false, items: [], bossDead: false, souls: 0, lv: { vit: 0, end: 0, str: 0 }, drop: null, flasksMax: 3, deaths: 0, kills: 0, time: 0, seen: [0] }; }
-  SO.data = function () { const d = G.save.data; if (!d.souls || d.souls.v !== 1) d.souls = fresh(); return d.souls; };
+  SO.data = function () { if (SO.trial) return SO.trial; const d = G.save.data; if (!d.souls || d.souls.v !== 1) d.souls = fresh(); return d.souls; };
   SO.hasSave = function () { const d = G.save.data.souls; return !!(d && d.v === 1 && (d.time > 5 || d.lit.length > 1)); };
-  function save() { G.save.write(); }
+  function save() { if (!SO.trial) G.save.write(); }
 
   // ---------------------------------------------------------------- start
-  SO.start = function (newGame) {
+  SO.start = function (newGame, trialPhase, owl = false) {
+    // A trial has its own ephemeral progression, including the death/drop state.
+    SO.trial = trialPhase ? Object.assign(fresh(), {trialPhase,owl}) : null;
+    SO.dropIt = null; SO.inBoss = false;
     const gm = g(), _ = gm._;
     G.ui.closeAll();
-    if (newGame) G.save.data.souls = fresh();
+    if (newGame && !SO.trial) G.save.data.souls = fresh();
     const D = SO.data();
     gm.state = 'souls'; gm.inCamp = false; SO.active = true;
     gm.applyDifficulty();
@@ -49,18 +52,41 @@
     P.newRun('blade');
     P.disposeModel(); P.buildModel(_.scene, 'blade');
     P.shield = null;
-    const L = G.world.generateSouls();
+    const L = owl ? G.world.generateAstral() : G.world.generateSouls();
     _.setupLevel(L);
     G.heroCtl.dress(_.scene);
     SO.level = L;
     SO.grade();
-    buildInteractables(L);
-    respawn(true);
+    if (owl) {
+      SO.bonfires=[]; SO.extraCasters=[]; SO.lastRoom=0;
+      G.scene.fogColor=G.hex('#ab7894'); G.scene.fogDensity=0.0075;
+      P.lv=D.lv; P.soulsSpawn(L.start.x,L.start.z,0);
+      P.flasks=P.flasksMax=D.flasksMax;
+      G.buddy.root.setEnabled(false);
+    } else {
+      buildInteractables(L);
+      respawn(true);
+    }
     G.ui.showHud(false);
     SO.hud(true);
     G.ui.setBoss(null);
     gm.updateMusic && (G.audio.ready && G.audio.setMusic(L.biome, 'explore'));
-    if (!D.time) { if (G.TEST) SO.showControls(true); else setTimeout(() => SO.showControls(true), 600); }
+    if (SO.trial) {
+      if (owl) {
+        SO.inBoss=true; gm.transitioning=false;
+        SO.cam.yaw=0; SO.cam.pitch=0.17; SO.cam.snap=true;
+        const b=G.foes.spawn({type:'owl',x:L.center,z:L.center+5,room:0,facing:Math.PI});
+        b.aggro=true; b.state='intro';
+        b.hp=b.maxHp=Math.round(b.maxHp*(gm.difficultyHp || 1));
+        if (trialPhase===2) { b.hp=Math.floor(b.maxHp*0.5); b.phase=2; }
+        P.lock=b;
+        SO.refreshShadows(); G.ui.setBoss(b);
+        if (G.audio.ready) G.audio.setMusic(L.biome,'boss');
+        G.audio.play('roar',1.2);
+      } else enterBoss();
+      return;
+    }
+    if (!D.time) { if (G.TEST) SO.showControls(true); else setTimeout(() => { if (SO.active && SO.level === L && !G.ui.blocking()) SO.showControls(true); }, 600); }
     else G.ui.banner(L.rooms[D.bonfire].name, '篝火', 1.8);
   };
   // put Bubu at the last bonfire, refill him, and bring every foe back
@@ -68,12 +94,12 @@
     const L = SO.level, D = SO.data(), P = H();
     const bf = SO.bonfires.find((b) => b.room === D.bonfire) || SO.bonfires[0];
     const a = bf.room === 0 ? 0 : G.angTo(bf.x, bf.z, tw(L.rooms[bf.room].cx), tw(L.rooms[bf.room].cy));
-    const sp = W().freeSpot(L, bf.x + 0.2, bf.z - 2.2, bf.room);
+    const sp = W().freeSpot(L, bf.x, bf.z - 2.2, bf.room);
     P.lv = D.lv;
-    P.soulsSpawn(sp.x, sp.z, 0);
+    P.soulsSpawn(sp.x + (bf.room === 0 ? 1.35 : 0), sp.z, 0);
     P.flasks = P.flasksMax = D.flasksMax;
     P.dmgMul *= D.items.includes('ring') ? 1.15 : 1;
-    SO.cam.yaw = 0; SO.cam.pitch = 0.38; SO.cam.snap = true;
+    SO.cam.yaw = 0; SO.cam.pitch = 0.155; SO.cam.snap = true;
     resetFoes();
     placeBuddy(bf);
     SO.lastRoom = -1;
@@ -82,7 +108,7 @@
   function placeBuddy(bf) {
     const B = G.buddy;
     if (!B || !B.root) return;
-    B.campSpot = { x: bf.x + 1.7, z: bf.z + 0.9 };
+    B.campSpot = { x: bf.x + 4.12, z: bf.z + 0.25 };
     B.place(B.campSpot.x, B.campSpot.z);
   }
   function resetFoes() {
@@ -107,7 +133,7 @@
     for (const m of SO.extraCasters || []) if (!m.isDisposed()) list.push(m);
   };
   SO.safeAt = function (x, z) {
-    const L = SO.level; if (!L) return false;
+    const L = SO.level; if (!L || L.astral) return false;
     const rid = W().roomAt(L, x, z);
     return rid === 0 || rid === 4 || (rid === 8 && SO.data().bossDead);
   };
@@ -118,14 +144,14 @@
     const hemi = sc.getLightByName('hemi'), sun = sc.getLightByName('sun');
     hemi.intensity *= 0.62; hemi.diffuse = new BABYLON.Color3(0.62, 0.66, 0.95); hemi.groundColor = new BABYLON.Color3(0.22, 0.16, 0.3);
     sun.intensity *= 0.75; sun.diffuse = new BABYLON.Color3(1.0, 0.78, 0.6);
-    sc.fogColor = new BABYLON.Color3(0.2, 0.17, 0.3); sc.fogDensity *= 1.6; sc.clearColor = new BABYLON.Color4(0.12, 0.1, 0.2, 1);
+    sc.fogColor = G.hex('#60779a'); sc.fogDensity = 0.015; sc.clearColor = new BABYLON.Color4(0.12, 0.1, 0.2, 1);
     for (const m of sc.materials) {
       if (!m.emissiveColor || /_glow$/.test(m.name) || (m.metadata && m.metadata.glow) || m.disableLighting || /^(p_|y_|e_skel|foe_|bf_|item_|drop_|gate_)/.test(m.name)) continue;
       if (m.metadata && m.metadata.duskFrom) continue;
       m.metadata = Object.assign(m.metadata || {}, { duskFrom: m.emissiveColor.clone() });
       m.emissiveColor = m.emissiveColor.scale(0.6);
     }
-    ip.exposure = 1.0; ip.contrast = 1.3; ip.vignetteEnabled = true; ip.vignetteWeight = 3; ip.vignetteColor = new BABYLON.Color4(0.08, 0.02, 0.12, 0.7);
+    ip.exposure = 1.04; ip.contrast = 1.09; ip.vignetteEnabled = true; ip.vignetteWeight = 2.15; ip.vignetteColor = new BABYLON.Color4(0.08, 0.02, 0.12, 0.7);
     if (W().barrierMat) { W().barrierMat.emissiveColor = G.hex('#ffe6b8'); W().barrierMat.alpha = 0.42; }
     G.polish.lightRef = Math.max(0.35, hemi.intensity * 0.6 + sun.intensity * 0.6);
   };
@@ -155,41 +181,69 @@
   }
   function makeBonfire(bf) {
     const _ = g()._, sc = G.scene, D = SO.data();
-    const stone = M('bf_stone', { diffuse: G.hex('#8a8498'), emissive: G.hex('#3a3448'), specular: new BABYLON.Color3(0.05, 0.05, 0.05) });
+    const stone = M('bf_stone', { diffuse: G.hex('#5a5360'), emissive: G.hex('#201728'), specular: new BABYLON.Color3(0.05, 0.05, 0.05) });
     const iron = M('bf_iron', { diffuse: G.hex('#3a3236'), emissive: G.hex('#2a2024'), specular: new BABYLON.Color3(0.3, 0.25, 0.2) });
     const meshes = [];
-    const base = BABYLON.MeshBuilder.CreateCylinder('bfBase', { diameterTop: 1.5, diameterBottom: 1.8, height: 0.4, tessellation: 10 }, sc);
-    base.position.set(bf.x, 0.2, bf.z); base.material = stone; meshes.push(base);
-    const step = BABYLON.MeshBuilder.CreateCylinder('bfStep', { diameter: 1.0, height: 0.25, tessellation: 10 }, sc);
-    step.position.set(bf.x, 0.52, bf.z); step.material = stone; meshes.push(step);
-    const pole = BABYLON.MeshBuilder.CreateCylinder('bfPole', { diameter: 0.12, height: 1.6, tessellation: 6 }, sc);
-    pole.position.set(bf.x, 1.4, bf.z); pole.material = iron; meshes.push(pole);
-    const cage = BABYLON.MeshBuilder.CreateCylinder('bfCage', { diameterTop: 0.5, diameterBottom: 0.62, height: 0.7, tessellation: 6 }, sc);
-    cage.position.set(bf.x, 2.5, bf.z); cage.material = iron; cage.visibility = 0.55; meshes.push(cage);
-    const cap = BABYLON.MeshBuilder.CreateCylinder('bfCap', { diameterTop: 0.05, diameterBottom: 0.8, height: 0.35, tessellation: 6 }, sc);
-    cap.position.set(bf.x, 3.03, bf.z); cap.material = iron; meshes.push(cap);
-    const flame = BABYLON.MeshBuilder.CreateSphere('bfFlame', { diameter: 0.42, segments: 8 }, sc);
-    flame.position.set(bf.x, 2.48, bf.z); flame.material = G.glowMat(sc, 'bf_flame', G.hex('#ffb040'), 2.2); flame.scaling.y = 1.4; meshes.push(flame);
-    const ember = BABYLON.MeshBuilder.CreateSphere('bfEmber', { diameter: 0.18, segments: 6 }, sc);
-    ember.position.set(bf.x, 2.32, bf.z); ember.material = G.glowMat(sc, 'bf_ember', G.hex('#ff5a2a'), 1.2); meshes.push(ember);
-    for (const m of meshes) m.isPickable = false;
-    const light = new BABYLON.PointLight('bfLight', new V3(bf.x, 2.6, bf.z), sc);
+    const MB = BABYLON.MeshBuilder;
+    const put = (m, mat, x,y,z) => {
+      m.position.set(bf.x+x,y,bf.z+z); m.material = mat; m.isPickable = false;
+      meshes.push(m); return m;
+    };
+    const brass = M('bf_brass', { diffuse: G.hex('#c08344'), specular: G.hex('#f1b97a') });
+    const base = put(MB.CreateCylinder('bfBase',{ diameterTop:1.58,diameterBottom:1.92,height:0.26,tessellation:12 },sc),iron,0,0.14,0);
+    const rim = put(MB.CreateTorus('bfRim',{diameter:1.55,thickness:0.065,tessellation:36},sc),brass,0,0.29,0);
+    const blocks = [];
+    for (let k=0;k<12;k++) {
+      const a=k*Math.PI/6;
+      const rock=MB.CreateBox('bfStone',{width:0.42,height:0.24+(k%3)*0.045,depth:0.28},sc);
+      rock.position.set(Math.sin(a)*0.85,0.23,Math.cos(a)*0.85); rock.rotation.y=a;
+      blocks.push(rock);
+    }
+    put(BABYLON.Mesh.MergeMeshes(blocks,true),stone,0,0,0);
+    const bowl = put(MB.CreateCylinder('bfBowl',{diameterTop:1.25,diameterBottom:0.65,height:0.39,tessellation:10},sc),iron,0,0.49,0);
+    put(MB.CreateTorus('bfCrown',{diameter:1.23,thickness:0.085,tessellation:32},sc),brass,0,0.69,0);
+    const hot = G.glowMat(sc,'bf_flame',G.hex('#ffac33'),1.55);
+    const red = G.glowMat(sc,'bf_coals',G.hex('#ff4c15'),1.04);
+    const flame = put(MB.CreateSphere('bfEmber',{diameter:1.12,segments:12},sc),red,0,0.66,0);
+    flame.scaling.y=0.32;
+    const tongues = [];
+    for (let k=0;k<9;k++) {
+      const a=k*2.4, r=k===0 ? 0 : k<4 ? 0.2 : 0.396;
+      // The cross-section swells above the coals and curls at the tip.
+      const path = Array.from({length:11},(_,j) => {
+        const t=j/10;
+        return new V3((0.12*Math.sin(t*6+k)+0.1)*t*t,t-0.5,0.08*t*t*Math.cos(t*5));
+      });
+      const m=put(MB.CreateTube('bfFlame',{path, tessellation:9, radiusFunction: j => {
+        const t=j/10;
+        return (k===0 ? 0.33 : 0.206)*(1-t)*(0.94+0.42*Math.sin(t*6));
+      }},sc),
+        k<4 ? hot : red,Math.sin(a)*r,1,Math.cos(a)*r);
+      m.rotation.y=a; tongues.push(m);
+    }
+    const light = new BABYLON.PointLight('bfLight', new V3(bf.x, 1.5, bf.z), sc);
     light.diffuse = G.hex('#ffa45a'); light.specular = G.hex('#ffa45a').scale(0.2); light.range = 13;
     bf.light = light; bf.flame = flame;
     const it = _.addInteract({
-      kind: 'bonfire', x: bf.x, z: bf.z, r: 2.6, h: 3.4, shadowR: 1.0, meshes, extra: [light], persistent: true,
+      kind: 'bonfire', x: bf.x, z: bf.z, r: 2.6, h: 2.5, shadowR: 1.0, meshes, extra: [light], persistent: true,
       get label() { return SO.data().lit.includes(bf.room) ? '在篝火旁休息' : '点燃篝火'; },
       update: (it, dt) => {
         const lit = SO.data().lit.includes(bf.room);
         flame.setEnabled(lit);
         light.intensity = lit ? 1.6 + Math.sin(it.t * 9) * 0.12 + Math.sin(it.t * 23) * 0.06 : 0.25;
-        flame.scaling.set(1 + Math.sin(it.t * 11) * 0.06, 1.4 + Math.sin(it.t * 7) * 0.15, 1);
-        if (lit && Math.random() < dt * 18) G.fx.spawn(bf.x + (Math.random() - 0.5) * 0.3, 2.7, bf.z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.5, 1.4 + Math.random(), (Math.random() - 0.5) * 0.5, 1.2, 0.16, 0, G.hex('#ffb35a'), 0.2, -0.3);
+        for (let k=0;k<tongues.length;k++) {
+          const m = tongues[k], a=it.t*6.3+k*2.4;
+          m.setEnabled(lit);
+          m.scaling.y=(k===0 ? 1.25 : k<4 ? 0.94 : 0.58) + 0.19*Math.sin(a) + 0.13*Math.sin(2.2*a);
+          m.position.y=0.64+m.scaling.y*0.5;
+          m.rotation.z=0.28*Math.sin(a); m.rotation.x=0.23*Math.cos(a*0.74);
+        }
+        if (lit && Math.random() < dt * 18) G.fx.spawn(bf.x + (Math.random() - 0.5) * 0.6, 1.28, bf.z + (Math.random() - 0.5) * 0.3, (Math.random() - 0.5) * 0.5, 1.4 + Math.random(), (Math.random() - 0.5) * 0.5, 1.2, 0.16, 0, G.hex('#ffb35a'), 0.2, -0.3);
       },
       use: () => useBonfire(bf),
     });
     bf.it = it;
-    SO.extraCasters.push(base, pole, cage, cap);
+    SO.extraCasters.push(base, rim, bowl);
   }
   function useBonfire(bf) {
     const D = SO.data();
@@ -365,12 +419,21 @@
     const b = G.foes.spawn({ type: 'boss', x: bx, z: bz, facing: SO.fog.inA + Math.PI, room: 8 });
     b.hp = b.maxHp = Math.round(b.maxHp * (gm.difficultyHp || 1));
     b.aggro = true; b.state = 'roar'; b.t = 0; b.fired = true;
+    if (SO.trial) {
+      P.x=bx-Math.sin(P.facing)*10; P.z=bz-Math.cos(P.facing)*10;
+      P.root.position.set(P.x,0,P.z); P.root.rotation.y=P.facing;
+      P.lock=b;
+      if (SO.trial.trialPhase===2) {
+        b.hp=Math.floor(b.maxHp*0.55); b.phase=2; b.cd.vigil=0;
+      }
+    }
     b.inst.play('Taunt', { speed: 0.7 });
     SO.refreshShadows();
     G.ui.setBoss(b);
     if (G.audio.ready) G.audio.setMusic(L.biome, 'boss');
     G.audio.play('roar', 1.4); G.fx.shake(0.6);
-    G.ui.banner('守灯人', '骨王', 2.2);
+    SO.lastRoom = r.id; r.visited = r.seen = true;
+    if (!SO.data().seen.includes(r.id)) SO.data().seen.push(r.id);
   }
   function makeDrop(d) {
     const sc = G.scene;
@@ -404,10 +467,12 @@
   function bossDown(f) {
     const D = SO.data(), L = SO.level;
     D.bossDead = true; save();
+    if (SO.trial) { SO.inBoss=false; trialResult(true); return; }
     SO.inBoss = false;
     G.ui.setBoss(null);
     for (const q of G.foes.list) if (q.alive && q.summoned) G.foes.damage(q, 9999, {});
     setTimeout(() => {
+      if (!SO.active || SO.level !== L) return;
       SO.bigText('灯火重燃', 'win');
       W().setLocked(L, L.rooms[8], false);
       const bf = SO.bonfires.find((b) => b.room === 8);
@@ -420,6 +485,7 @@
     const gm = g(), D = SO.data(), P = H();
     gm.state = 'soulsDead'; SO.deadT = 0;
     D.deaths++;
+    if (SO.trial) { G.audio.play('die',1.4); trialResult(false); return; }
     // the embers stay where Bubu fell; an older pile is lost
     if (SO.dropIt) { g()._.disposeInteract(SO.dropIt); SO.dropIt = null; }
     D.drop = D.souls > 0 ? { x: P.x, z: P.z, n: D.souls } : null;
@@ -429,6 +495,38 @@
     if (G.audio.ready) G.audio.setMusic(SO.level.biome, 'explore');
     setTimeout(() => SO.bigText('灯火熄灭', 'dead'), G.TEST ? 0 : 900);
   });
+  function trialResult(won) {
+    const trial=SO.trial;
+    const boss=G.foes.boss, remaining=Math.ceil(100*boss.hp/boss.maxHp);
+    setTimeout(() => {
+      if (SO.trial!==trial) return;
+      G.ui.closeAll();
+      showTrial(won ? (trial.owl ? '长夜破晓' : '灯火重燃') : '灯火熄灭', '用时 ' + G.fmtTime(trial.time) + ' · ' + boss.def.name + '剩余生命 ' + remaining + '%');
+    }, 1050);
+  }
+  SO.trials = () => showTrial('守灯人试炼','练习不消耗余烬，也不会改变冒险进度。');
+  SO.owlTrials = () => showTrial('蚀月天鸮','星陨天坛 · 独立试炼，不影响冒险进度。',true);
+  function showTrial(title, sub, owl = !!SO.trial?.owl) {
+    const U=G.ui, h=U.h, phase=SO.trial?.trialPhase;
+    G.input.unlock();
+    U.open('trial',(p,o)=>{
+      p.innerHTML='<h2>'+title+'</h2><div class="sub">'+sub+'</div>'
+        +(owl ? '<p>天鸮抬翼时准备弹反，俯冲时滚出落点。半血后迎着月蚀波翻滚，趁它收翼时反击。</p>'
+        : '<p>留意斧刃的闪光，翻滚避开重劈。第二阶段连续躲开三盏魂灯，趁灯灭时反击。</p>');
+      const begin = n => {
+        U.closeAll();
+        if (SO.active) SO.leave();
+        SO.start(false,n,owl);
+      };
+      if (phase) p.appendChild(h.btn('再试一次','primary',()=>begin(phase)));
+      if (phase!==1) p.appendChild(h.btn('完整挑战',phase ? '' : 'primary',()=>begin(1)));
+      if (phase!==2) p.appendChild(h.btn('只练第二阶段','',()=>begin(2)));
+      p.appendChild(h.btn('回到标题','',()=>{
+        if (!phase) { U.close(o); return; }
+        U.closeAll(); SO.leave(); g().toTitle();
+      }));
+    },{closable:!phase});
+  }
   async function afterDeath() {
     const gm = g(), D = SO.data(), L = SO.level;
     gm.transitioning = true;
@@ -451,12 +549,17 @@
   });
 
   // ---------------------------------------------------------------- the camera
-  SO.cam = { yaw: 0, pitch: 0.38, dist: 6.4, fx: 0, fy: 1.5, fz: 0, snap: true, lockedT: 0 };
+  SO.cam = { yaw: 0, pitch: 0.38, dist: 7.25, fx: 0, fy: 1.5, fz: 0, snap: true, lockedT: 0 };
   const camPos = new V3(), camTgt = new V3();
   function updateCamera(dt) {
     const C = SO.cam, P = H(), I = G.input, cam = G.camera, L = SO.level;
     const sens = G.save.settings.mouseSens || 1;
     const look = I.locked || I.mouse.drag;
+    const pad = I.pad;
+    if (pad?.active && !P.lock && !G.ui.blocking()) {
+      C.yaw += pad.rx * dt * 3.1 * sens;
+      C.pitch = G.clamp(C.pitch + pad.ry * dt * 1.95 * sens, -0.15, 1.05);
+    }
     if (look) { C.yaw += I.mouse.dx * 0.0024 * sens; C.pitch = G.clamp(C.pitch + I.mouse.dy * 0.0019 * sens, -0.15, 1.05); }
     if (I.code('ArrowLeft')) C.yaw -= 2.2 * dt;
     if (I.code('ArrowRight')) C.yaw += 2.2 * dt;
@@ -468,24 +571,24 @@
       const a = G.angTo(P.x, P.z, T.x, T.z);
       C.yaw = G.lerpAngle(C.yaw, a, 1 - Math.exp(-7 * dt));
       const d = Math.hypot(T.x - P.x, T.z - P.z);
-      const wantP = G.clamp(0.42 - d * 0.012 + (T.def.boss ? 0.08 : 0), 0.22, 0.5);
+      const wantP = L.astral ? G.clamp(0.39-d*0.015,0.16,0.34) : G.clamp(0.42 - d * 0.012 + (T.def.boss ? 0.08 : 0), 0.22, 0.5);
       C.pitch = G.damp(C.pitch, wantP, 4, dt);
       // flick the mouse sideways to switch target
       if (I.locked) { C.flick = (C.flick || 0) * Math.exp(-8 * dt) + I.mouse.dx; if (Math.abs(C.flick) > 90) { G.heroCtl.lockSwitch(C.yaw, Math.sign(C.flick)); C.flick = 0; } }
-    } else if (!look && P.alive && Math.hypot(P.vx, P.vz) > 2 && G.save.settings.autoCam !== false) {
+    } else if (!look && !pad?.active && P.alive && Math.hypot(P.vx, P.vz) > 2 && G.save.settings.autoCam !== false) {
       // without mouse look, the camera slowly swings behind Bubu as he runs
       const a = Math.atan2(P.vx, P.vz), off = Math.abs(G.angDiff(C.yaw, a));
       if (off < 2.4) C.yaw = G.lerpAngle(C.yaw, a, 1 - Math.exp(-0.9 * dt));
     }
     const boss = T && T.def.boss;
-    const dist = C.dist * (boss ? 1.3 : 1) * (g().zoom || 1);
+    const dist = C.dist * (boss ? (L.astral ? 1.72 : 1.46) : 1) * (g().zoom || 1);
     const k = C.snap ? 1 : 1 - Math.exp(-12 * dt);
     C.fx += (P.x - C.fx) * k; C.fz += (P.z - C.fz) * k; C.fy = 1.55;
     // look a little toward the target
     // aim a little past Bubu so he sits low in the frame, over-the-shoulder
     const ahead = 3.2;
     let lx = C.fx + Math.sin(C.yaw) * ahead, lz = C.fz + Math.cos(C.yaw) * ahead, ly = 1.05;
-    if (T && T.alive) { lx = G.lerp(C.fx, T.x, 0.45); lz = G.lerp(C.fz, T.z, 0.45); ly = G.lerp(1.05, 1.1 * T.def.scale, 0.35); }
+    if (T && T.alive) { lx = G.lerp(C.fx, T.x, 0.45); lz = G.lerp(C.fz, T.z, 0.45); ly = boss ? (L.astral ? 3.08 : 2.02) : G.lerp(1.05, 1.1 * T.def.scale, 0.35); }
     const cp = Math.cos(C.pitch), spch = Math.sin(C.pitch);
     let d = dist;
     // pull in when a wall is behind
@@ -517,8 +620,8 @@
   SO.step = function (realDt) {
     const gm = g(), I = G.input, F = G.fx, L = SO.level;
     if (!L) return;
+    if (!G.ui.blocking() && gm.state === 'souls' && I.hit('pause')) SO.pause();
     const paused = G.ui.blocking() || gm.transitioning;
-    if (!G.ui.blocking() && gm.state === 'souls' && I.hit('pause')) { SO.pause(); }
     I.mouse.drag = !I.locked && I.mouse.inside && G.save.settings.mouseLook !== false && !paused && !G.TEST && SO.hoverLook;
     const ts = G.heroCtl.updateTime(realDt);
     let dt = realDt * ts;
@@ -534,7 +637,7 @@
       }
       G.heroCtl.update(dt, L, SO.cam);
       G.foes.update(dt, L);
-      G.buddy.update(dt, L);
+      if (!L.astral) G.buddy.update(dt, L);
       G.polish.update(dt);
       interactables(dt);
       rooms();
@@ -597,7 +700,7 @@
     }, { onClose: () => G.heroCtl.swallowClick() });
   };
   SO.leave = function () {
-    SO.active = false; SO.inBoss = false;
+    SO.active = false; SO.inBoss = false; SO.trial = null;
     SO.ungrade(); G.camera.fov = 0.72;
     G.foes.clear();
     SO.hud(false);
@@ -611,7 +714,8 @@
     U.open('help', (p, o) => {
       p.innerHTML = `<h2>${first ? '灯火墓园' : '操作说明'}</h2>
         ${first ? '<p class="intro">太阳睡着了，骷髅们占领了墓园。布布要一路点亮篝火，打倒守灯人，把灯火找回来。<br>这里的敌人很强：看准它们武器闪光的时机，翻滚或者弹反。</p>' : ''}
-        <div class="keys">
+        ${U.padHelp(true)}
+        <div class="keys keyboard-keys">
           <div><b>W A S D</b><span>移动（按住 Shift 奔跑）</span></div>
           <div><b>鼠标</b><span>转动镜头（点一下画面锁定鼠标，Esc 解锁）</span></div>
           <div><b>左键 / J</b><span>轻攻击，连按三连击</span></div>
@@ -656,7 +760,7 @@
   #shud .souls small{display:block;font-size:12px;opacity:.75;font-weight:600}
   #shud .souls .add{position:absolute;right:0;bottom:44px;font-size:16px;color:#ffe3a0;opacity:0;transition:opacity .3s}
   #shud .souls .add.on{opacity:1}
-  #shud .boss{position:absolute;left:50%;bottom:64px;width:min(640px,70vw);transform:translateX(-50%)}
+  #shud .boss{position:absolute;left:50%;bottom:42px;width:min(640px,70vw);transform:translateX(-50%)}
   #shud .boss .nm{font-size:18px;font-weight:800;text-shadow:0 2px 4px #000;margin-bottom:4px}
   #shud .boss .nm small{font-size:13px;opacity:.75;margin-left:8px}
   #shud .boss .bar{height:12px}
@@ -675,6 +779,19 @@
   #shud .area small{display:block;width:280px;height:2px;margin:10px auto 0;background:linear-gradient(90deg,transparent,#ffe3a0,transparent)}
   #shud .hint{position:absolute;left:50%;top:16px;transform:translateX(-50%);font-size:13px;opacity:.8;background:#0006;padding:4px 12px;border-radius:10px}
   #shud .hint.hidden{display:none}
+  #shud .boss .intent{float:right;font-size:14px;font-weight:500;letter-spacing:2px;color:#ffdfa3}
+  #shud .boss.burning .intent{color:#ffb66b}
+  #shud .boss.burning .bar i.f{background:linear-gradient(#ffb34d,#b52e19)}
+  #shud .balance{height:4px;background:#100c1cb0;margin:3px 3px 0}
+  #shud .balance i{display:block;height:100%;background:linear-gradient(90deg,#c98844,#ffe5a6)}
+  .graveyard #prompt{color:#ffeacc;background:#171728ed;border:1px solid #d1a367;border-radius:4px;box-shadow:0 4px 15px #0f0a20a1}
+  .graveyard #prompt b{border:1px solid #ffdb8c;border-radius:50%;background:#392535;color:#ffdb8c}
+  .graveyard .panel{--choc:#ffe2ad;--mute:#d8ced0;--ink:#fff1d7;--dim:#baa58e;--gold:#ffcc75;background:linear-gradient(145deg,#242338fa,#121321fb);border:1px solid #d6af73;border-radius:10px;box-shadow:inset 0 0 0 5px #171526,inset 0 0 0 6px #b58a4b52,0 18px 48px #05041288}
+  .graveyard .panel .btn{color:#ffeba9;background:#392b35;border:1px solid #b49060;border-radius:5px;box-shadow:none;-webkit-text-stroke:0}
+  .graveyard .panel .btn.primary,.graveyard .panel .btn:hover{background:linear-gradient(100deg,#e4a960,#ffdf99,#d7a66b);color:#291727}
+  .graveyard .panel .keys b{white-space:nowrap;color:#ffc575;background:#341f29;border:1px solid #c48748}
+  .graveyard .panel .keys>div{border-color:#ffdfa325}
+  .graveyard .panel .form select{background:#292139;color:#fff0bc}
   .ov-bonfire .panel{min-width:420px} .bfinfo{opacity:.85;margin:6px 0 12px;line-height:1.6}
   .bfstats{display:flex;gap:18px;margin:8px 0 12px} .bfstats div{display:flex;flex-direction:column} .bfstats span{font-size:12px;opacity:.7} .bfstats b{font-size:22px}
   .bfstats b.no{color:#ff8a7a} .bfstats b.ok{color:#a8f08a}
@@ -687,10 +804,10 @@
     if (!SO.el) {
       const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
       const d = document.createElement('div'); d.id = 'shud'; d.className = 'hidden';
-      d.innerHTML = `<div class="bars"><div class="face">${G.ui.svgBubu ? G.ui.svgBubu() : ''}</div><div><div class="bar hp"><i class="g"></i><i class="f"></i></div><div class="bar st"><i class="g"></i><i class="f"></i></div></div></div>
+      d.innerHTML = `<div class="bars"><div class="face" data-mood="normal">${G.ui.svgBubu ? G.ui.svgBubu() : ''}</div><div><div class="bar hp"><i class="g"></i><i class="f"></i></div><div class="bar st"><i class="g"></i><i class="f"></i></div></div></div>
         <div class="flask"><div class="ic"><b></b></div><span>3</span></div>
         <div class="souls"><div class="add"></div><span>0</span><small>余烬</small></div>
-        <div class="boss hidden"><div class="nm">守灯人<small>骨王</small></div><div class="bar"><i class="g"></i><i class="f"></i></div></div>
+        <div class="boss hidden"><div class="nm">守灯人<small>骨王</small><span class="intent"></span></div><div class="bar"><i class="g"></i><i class="f"></i></div><div class="balance"><i></i></div></div>
         <div class="lock hidden"></div><div class="fbars"></div>
         <div class="area"></div><div class="big"></div><div class="hint hidden">点一下画面，用鼠标转动镜头</div>`;
       (document.getElementById('ui') || document.body).appendChild(d);
@@ -700,6 +817,7 @@
       for (let k = 0; k < 8; k++) { const b = document.createElement('div'); b.className = 'fbar'; b.innerHTML = '<i></i>'; b.style.display = 'none'; SO.q('.fbars').appendChild(b); SO.fbars.push(b); }
     }
     SO.el.classList.toggle('hidden', !on);
+    G.ui.root.classList.toggle('graveyard',on);
     SO.hudOn = on;
     SO.ghost = { hp: 1, st: 1, boss: 1 };
   };
@@ -747,6 +865,18 @@
     if (B && B.alive && SO.inBoss) {
       bb.classList.remove('hidden');
       const k = B.hp / B.maxHp;
+      const nm=bb.querySelector('.nm');
+      if (nm.firstChild.textContent!==B.def.name) {
+        nm.firstChild.textContent=B.def.name;
+        nm.querySelector('small').textContent=B.def.title;
+      }
+      const intent = B.type==='owl' ? G.owl.intent(B) : B.state==='vigil' ? '三灯落烬  ' + (B.marks?.length || 0) + ' / 3'
+        : G.foes.canRiposte(B) ? '破防 · 靠近处决' : B.state==='stagger' ? '灯灭 · 反击'
+        : B.state==='attack' && B.atk.leap ? '陨星重劈' : B.phase===2 ? '第二阶段 · 燃魂' : '第一阶段 · 守夜';
+      const label=bb.querySelector('.intent');
+      if (label.textContent!==intent) label.textContent=intent;
+      bb.querySelector('.balance i').style.width=G.clamp(B.poise/B.def.poise,0,1)*100+'%';
+      bb.classList.toggle('burning', B.phase===2);
       gh.boss = k > gh.boss ? k : G.damp(gh.boss, k, 2, dt);
       bb.querySelector('i.f').style.width = k * 100 + '%'; bb.querySelector('i.g').style.width = gh.boss * 100 + '%';
     } else bb.classList.add('hidden');
@@ -767,6 +897,9 @@
       b.firstChild.style.width = (f.hp / f.maxHp) * 100 + '%';
     }
     for (; bi < SO.fbars.length; bi++) if (SO.fbars[bi].style.display !== 'none') SO.fbars[bi].style.display = 'none';
-    SO.q('.hint').classList.toggle('hidden', G.input.locked || G.ui.blocking() || D.time > 90);
+    const hint = SO.q('.hint');
+    const tip = G.input.pad?.active ? '右摇杆转动视角 · 按下锁定敌人 · 菜单键暂停' : '点一下画面，用鼠标转动镜头';
+    if (hint.textContent !== tip) hint.textContent = tip;
+    hint.classList.toggle('hidden', SO.inBoss || G.input.locked || G.ui.blocking() || D.time > 90);
   };
 })();

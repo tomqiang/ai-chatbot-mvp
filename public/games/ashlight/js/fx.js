@@ -18,11 +18,14 @@
     mesh.alwaysSelectAsActiveMesh = true; mesh.isPickable = false;
     const m = new BABYLON.StandardMaterial('fxmat', scene);
     m.disableLighting = true; m.diffuseColor = BABYLON.Color3.White(); m.specularColor = BABYLON.Color3.Black();
+    m.emissiveColor = BABYLON.Color3.White();
     m.diffuseTexture = G.radialTexture(scene, 64);
+    m.backFaceCulling = false;
     m.alphaMode = BABYLON.Engine.ALPHA_ADD; m.transparencyMode = BABYLON.Material.MATERIAL_ALPHABLEND; m.alpha = 0.999;
     m.disableDepthWrite = true; m.fogEnabled = false;
     mesh.material = m;
-    mesh.renderingGroupId = 1;
+    // Keep sparks depth-tested against the characters and architecture.
+    mesh.renderingGroupId = 0;
     F.sps = sps; F.spsMesh = mesh;
     for (let i = 0; i < MAXP; i++) {
       F.parts.push({ alive: false, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, life: 0, max: 1, s0: 1, s1: 0, r: 1, g: 1, b: 1, drag: 0, grav: 0 });

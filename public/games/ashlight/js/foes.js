@@ -42,6 +42,10 @@
       summon: { clip: 'Spellcast_Summon', every: 16, n: 2 },
       attacks: [A({ clip: '1H_Melee_Attack_Chop', spd: 1.0, dmg: 14, hit: [0.42, 0.55], reach: 2.2, arc: 70, weight: 1 })],
     },
+    owl: {
+      name:'蚀月天鸮', title:'星穹之主', scale:3.1, hp:1680, poise:118, souls:3800, r:2.28,
+      armor:true, boss:true, attacks:[],
+    },
     boss: {
       name: '守灯人', title: '骨王', body: 'Skeleton_Warrior', right: 'Skeleton_Axe', scale: 2.35, hp: 2200, poise: 150, souls: 3000, r: 1.5,
       walk: 2.3, run: 5.2, sight: 40, armor: true, boss: true,
@@ -63,14 +67,14 @@
     F.orbMat = G.glowMat(scene, 'foe_orb_glow', G.hex('#b77dff'), 1.8);
   };
   F.clear = function () {
-    for (const f of F.list) f.inst.dispose();
+    for (const f of F.list) { if (f.marks) endVigil(f); f.inst.dispose(); }
     for (const s of F.shots) s.mesh.dispose();
     F.list = []; F.shots = []; F.boss = null;
   };
   // o: { type, x, z, facing, room, ambush, summoned }
   F.spawn = function (o) {
     const def = F.DEFS[o.type];
-    const inst = G.rig.make({ body: def.body, scale: def.scale, right: def.right, left: def.left });
+    const inst = o.type === 'owl' ? G.owl.make(F.scene) : G.rig.make({ body: def.body, scale: def.scale, right: def.right, left: def.left });
     const f = {
       type: o.type, def, inst, x: o.x, z: o.z, r: def.r, facing: o.facing || 0, homeX: o.x, homeZ: o.z, homeF: o.facing || 0, room: o.room,
       hp: def.hp, maxHp: def.hp, poise: def.poise, poiseT: 0, alive: true, state: o.ambush ? 'buried' : 'idle', t: 0, aggro: false,
@@ -82,9 +86,113 @@
     else if (o.summoned) { f.state = 'rise'; f.t = 0; f.inst.play('Skeletons_Awaken_Floor', { speed: 1.3, blend: 0 }); f.aggro = true; }
     else setLoco(f, 'Idle');
     F.list.push(f);
-    if (def.boss) F.boss = f;
+    if (def.boss) {
+      F.boss = f;
+      if (!G.TEST && o.type === 'boss') f.crown = makeCrown(f);
+    }
     return f;
   };
+
+  // Sun wheel behind the keeper. The lights are also the ammunition for the second phase.
+  function makeCrown(f) {
+    const scene = F.scene, M = BABYLON.MeshBuilder;
+    const wheel = new BABYLON.TransformNode('sunWheel',scene);
+    wheel.parent=f.inst.root; wheel.position.set(0,2.95,-0.89);
+    const bronze = G.stdMat(scene,'foe_crown',{diffuse:G.hex('#b8773b'),emissive:G.hex('#4b2712'),specular:G.hex('#ffd376')});
+    const sun = G.glowMat(scene,'keeperSun',G.hex('#ffab39'),1.15);
+    const ember = G.glowMat(scene,'keeperCoal',G.hex('#ff4914'),1.32);
+    const set = (m,parent,mat) => {
+      m.parent=parent; m.material=mat; m.isPickable=false; return m;
+    };
+    const rim = (radius,width,mat) => {
+      const m = set(M.CreateTorus('halo',{diameter:radius*2,thickness:width,tessellation:72},scene),wheel,mat);
+      m.rotation.x=Math.PI/2; return m;
+    };
+    rim(1.97,0.12,bronze);
+    const inner=rim(1.82,0.035,sun), outer=rim(2.08,0.028,sun);
+    const pieces = [];
+    for (let i=0;i<24;i++) {
+      const a=i*Math.PI/12, h=i%3===0 ? 0.81 : 0.34;
+      const spike=M.CreateCylinder('ray',{height:h,diameterTop:0,diameterBottom:i%3===0?0.3:0.15,tessellation:4},scene);
+      spike.rotation.z=-a; spike.position.set(Math.sin(a)*(1.96+h/2),Math.cos(a)*(1.96+h/2),0);
+      pieces.push(spike);
+    }
+    set(BABYLON.Mesh.MergeMeshes(pieces,true),wheel,bronze);
+    const sparks = [];
+    for (let i=0;i<8;i++) {
+      const a=i*Math.PI/4;
+      const jewel=set(M.CreatePolyhedron('sunGem',{type:1,size:0.11},scene),wheel,sun);
+      jewel.position.set(Math.sin(a)*1.97,Math.cos(a)*1.97,0.098);
+      sparks.push(jewel);
+    }
+    const lamps = Array.from({length:3}, () => {
+      const lamp=set(M.CreateSphere('soulLamp',{diameter:0.48,segments:12},scene),f.inst.root,sun);
+      lamp.scaling.y=1.38;
+      for (const s of [-1,1]) {
+        const cap=set(M.CreateCylinder('cap',{diameterTop:s>0?0.11:0.54,diameterBottom:s>0?0.54:0.11,height:0.16,tessellation:8},scene),lamp,bronze);
+        cap.position.y=s*0.21;
+      }
+      return lamp;
+    });
+    if (f.inst.weaponR) f.inst.weaponR.scaling.setAll(1.26);
+    let clock=0;
+    return dt => {
+      clock+=dt;
+      const burning=f.phase===2, casting=f.state==='vigil';
+      const color=burning ? ember : sun;
+      wheel.rotation.z += dt*(casting ? 1.55 : burning ? 0.47 : 0.16);
+      wheel.position.y=2.95+0.075*Math.sin(clock*1.9);
+      const pulse = 1 + 0.025*Math.sin(clock*3);
+      wheel.scaling.setAll(f.alive ? pulse : Math.max(0,1-f.deadT*1.7));
+      inner.material=outer.material=color;
+      for (const jewel of sparks) jewel.material=color;
+      lamps.forEach((lamp,i)=>{
+        const a=clock*0.81 + i*Math.PI*2/3;
+        const mark=f.marks?.[i];
+        lamp.setEnabled(f.alive && burning && !mark?.spent);
+        if (mark) {
+          // Rotate the target into the boss's local space so the drop stays over its warning.
+          const dx=mark.x-f.x, dz=mark.z-f.z, sn=Math.sin(f.facing), cs=Math.cos(f.facing);
+          const t=G.clamp((f.t-mark.start)/mark.duration,0,1);
+          lamp.position.set(dx*cs-dz*sn,0.38+4.4*(1-t*t*t),dx*sn+dz*cs);
+        } else lamp.position.set(Math.cos(a)*2.65,2.25+0.42*Math.sin(a*2),Math.sin(a)*1.7);
+      });
+    };
+  }
+
+  function endVigil(f) {
+    for (const m of f.marks || []) {
+      if (m.cue && m.cue.alive && !m.spent) { m.cue.alive=false; m.cue.root.setEnabled(false); }
+    }
+    f.marks=null;
+  }
+  function vigil(f,H) {
+    // Snapshot once per lamp. A moving player can escape on foot, even without stamina.
+    const i=f.marks.length;
+    if (i<3 && f.t>=i*0.86) {
+      const duration=i===2 ? 1.05 : 0.82, r=i===2 ? 2.65 : 1.95;
+      const {x,z}=H;
+      const cue=G.fx.telegraph({x,z,r,time:duration,linger:0.12,color:G.hex('#ff6227').scale(1.45)});
+      if (cue) cue.root.position.y=0.135;
+      f.marks.push({x,z,r,start:f.t,duration,cue});
+      G.audio.play('telegraph',0.7);
+    }
+    for (const m of f.marks) {
+      if (m.spent || f.t<m.start+m.duration) continue;
+      m.spent=true;
+      G.fx.ring(m.x,m.z,0.1,m.r,0.32,G.hex('#ff8433'),1);
+      G.fx.burst(m.x,0.22,m.z,G.hex('#ff9a38'),{n:38,speed:6,up:1.6,life:0.48,size:0.34,grav:9});
+      G.fx.shake(0.25); G.audio.play('boom',0.64);
+      if ((m.cue || G.TEST) && H.alive && Math.hypot(H.x-m.x,H.z-m.z)<m.r)
+        H.takeHit({dmg:22,x:m.x,z:m.z,knock:4,parryable:false,src:f});
+    }
+    if (f.marks.length===3 && f.marks[2].spent) {
+      endVigil(f);
+      f.state='stagger'; f.stunDur=2.25; f.t=0; f.thinkT=0.4;
+      playOnce(f,'Hit_B',0.44,0.18);
+      G.audio.play('crit',0.65);
+    }
+  }
 
   // ---------------------------------------------------------------- helpers
   function setLoco(f, name, speed) {
@@ -125,11 +233,18 @@
     const spd = a.spd * (f.phase === 2 ? 1.15 : 1);
     f.state = 'attack'; f.t = 0; f.atk = a; f.hitDone = 0; f.glint = false; f.atkSpd = spd;
     f.atkDur = C()[a.clip] / spd;
+    f.shockDone = false;
     f.leapFrom = { x: f.x, z: f.z };
     if (a.leap) {
       const H = G.hero, ang = G.angTo(f.x, f.z, H.x, H.z), d = Math.max(0, distP(f) - 2.2);
       f.leapTo = { x: f.x + Math.sin(ang) * d, z: f.z + Math.cos(ang) * d };
     }
+    if (f.def.boss && a.leap) {
+      const reach = a.reach * 0.75;
+      const mark = f.slam = {x:f.leapTo.x + Math.sin(f.facing)*reach, z:f.leapTo.z + Math.cos(f.facing)*reach};
+      const cue = G.fx.telegraph({ ...mark,r:a.shock.r*(f.phase===2 ? 1.3 : 1),time:a.hit[0]*f.atkDur,color:G.hex('#ff712d') });
+      if (cue) cue.root.position.y=0.095;
+    } else f.slam = null;
     if (a.cd) f.cd[a.clip] = a.cd;
     playOnce(f, a.clip, spd, 0.22);
   }
@@ -278,8 +393,14 @@
     const def = f.def;
     f.t += dt;
     f.inst.update(dt);
+    if (f.marks && (f.state !== 'vigil' || !H.alive)) {
+      endVigil(f);
+      if (f.alive && f.state === 'vigil') f.state='chase';
+    }
+    if (f.crown) f.crown(dt);
     for (const k in f.cd) f.cd[k] -= dt;
     f.poiseT += dt; if (f.poiseT > 4) f.poise = Math.min(def.poise, f.poise + def.poise * dt * 0.5);
+    if (f.type === 'owl') return G.owl.update(f,dt,L,H);
     if (f.state === 'dead') {
       f.deadT += dt;
       const sink = Math.max(0, f.deadT - (def.boss ? 5 : 2.6));
@@ -317,6 +438,11 @@
         if (!sees && f.t > 6 && !def.boss) { f.state = 'home'; break; }
         turnTo(f, toH, def.boss ? 3.2 : 5, dt);
         f.thinkT -= dt;
+        if (def.boss && f.phase===2 && !(f.cd.vigil>0) && d<18 && sees) {
+          f.state='vigil'; f.marks=[]; f.t=0; f.cd.vigil=16;
+          playOnce(f,'Spellcast_Summon',1.45,0.18);
+          break;
+        }
         // ranged foes keep their distance and shoot
         if (def.ranged) {
           const R = def.ranged;
@@ -416,18 +542,16 @@
         }
         break;
       }
+      case 'vigil':
+        vigil(f,H);
+        break;
       case 'roar': {
         if (!f.fired && f.t > 0.45) {
           f.fired = true;
           G.fx.shake(0.9); G.fx.aberrate(0.6); G.audio.play('roar', 1.3);
           G.fx.ring(f.x, f.z, 1, 12, 0.9, G.hex('#ffb35a'), 0.9);
           if (d < 8) H.push(G.angTo(f.x, f.z, H.x, H.z), 16);
-          for (let k = 0; k < 3; k++) {
-            const a = (k / 3) * Math.PI * 2 + 0.5, sp = G.world.freeSpot(L, f.x + Math.sin(a) * 6, f.z + Math.cos(a) * 6, null);
-            const q = F.spawn({ type: k === 2 ? 'rogue' : 'minion', x: sp.x, z: sp.z, facing: a + Math.PI, room: f.room, summoned: true });
-            q.homeX = sp.x; q.homeZ = sp.z;
-          }
-          G.souls.refreshShadows();
+          f.cd.vigil = 0;
         }
         if (f.t >= C().Taunt / 0.7) { f.state = 'chase'; f.t = 0; }
         break;
@@ -450,7 +574,7 @@
     if (def.boss && f.phase === 1 && f.hp < f.maxHp * 0.55 && (f.state === 'chase' || f.state === 'strafe')) {
       f.phase = 2; f.state = 'roar'; f.t = 0; f.fired = false;
       playOnce(f, 'Taunt', 0.7, 0.25);
-      G.ui.banner('守灯人', '灯芯烧得更旺了', 2.0);
+      G.ui.toast('三灯落烬 · 离开光圈，等第三盏灯落下再反击');
       if (f.inst.weaponR) f.inst.flash(1, G.hex('#ffb35a'));
     }
     moveFoe(f, vx, vz, dt);
@@ -473,8 +597,9 @@
     return r !== 'dodged';
   }
   function shockwave(f, s) {
-    const H = G.hero, h = handPos(f);
-    const x = f.x + Math.sin(f.facing) * f.atk.reach * 0.75, z = f.z + Math.cos(f.facing) * f.atk.reach * 0.75;
+    const H = G.hero;
+    const x = f.slam?.x ?? f.x + Math.sin(f.facing) * f.atk.reach * 0.75;
+    const z = f.slam?.z ?? f.z + Math.cos(f.facing) * f.atk.reach * 0.75;
     G.fx.ring(x, z, 0.5, s.r * (f.phase === 2 ? 1.3 : 1), 0.45, G.hex(f.phase === 2 ? '#ff7a3a' : '#ffd08a'), 1);
     G.fx.burst(x, 0.3, z, G.hex('#d9c8b0'), { n: 30, speed: 9, up: 0.6, life: 0.6, size: 0.4, grav: 14 });
     G.fx.shake(f.def.boss ? 0.6 : 0.3);

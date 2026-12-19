@@ -10,11 +10,11 @@
   const OL = '#3a2016';
   U.svgBubu = function () {
     return `<svg viewBox="0 0 100 100"><g stroke="${OL}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
-      <circle cx="20" cy="30" r="14" fill="#5a3524"/><circle cx="80" cy="30" r="14" fill="#5a3524"/>
-      <circle cx="20" cy="31" r="6" fill="#c98f63" stroke="none"/><circle cx="80" cy="31" r="6" fill="#c98f63" stroke="none"/>
-      <ellipse cx="50" cy="62" rx="44" ry="37" fill="#c98f63"/></g>
-      <ellipse cx="22" cy="72" rx="9" ry="6" fill="#ffb25e"/><ellipse cx="78" cy="72" rx="9" ry="6" fill="#ffb25e"/>
-      <g class="m m-normal" fill="${OL}" stroke="${OL}" stroke-width="2.6" stroke-linecap="round"><circle cx="35" cy="60" r="5" stroke="none"/><circle cx="65" cy="60" r="5" stroke="none"/><circle cx="36.5" cy="58" r="1.6" fill="#fff" stroke="none"/><circle cx="66.5" cy="58" r="1.6" fill="#fff" stroke="none"/><path d="M43 70 q3.5 4 7 0 q3.5 4 7 0" fill="none"/></g>
+      <circle cx="20" cy="25" r="12" fill="#cda68e"/><circle cx="80" cy="25" r="12" fill="#cda68e"/>
+      <circle cx="20" cy="25" r="7" fill="#482821" stroke="none"/><circle cx="80" cy="25" r="7" fill="#482821" stroke="none"/>
+      <path d="M6 61 C6 31 21 14 50 14 S94 31 94 61 Q96 90 67 90 H33 Q4 90 6 61Z" fill="#cda68e"/></g>
+      <circle cx="20" cy="72" r="8.5" fill="#f6cb89"/><circle cx="80" cy="72" r="8.5" fill="#f6cb89"/>
+      <g class="m m-normal" fill="${OL}" stroke="${OL}" stroke-width="2.6" stroke-linecap="round"><circle cx="33" cy="60" r="4.4" stroke="none"/><circle cx="67" cy="60" r="4.4" stroke="none"/><path d="M45 62 q2.5 4 5 0 q2.5 4 5 0" fill="none"/></g>
       <g class="m m-happy" fill="none" stroke="${OL}" stroke-width="3" stroke-linecap="round"><path d="M29 62 q6 -8 12 0"/><path d="M59 62 q6 -8 12 0"/><path d="M42 68 q8 11 16 0 z" fill="#ff7a90"/></g>
       <g class="m m-hurt" fill="none" stroke="${OL}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M30 55 l8 5 l-8 5"/><path d="M70 55 l-8 5 l8 5"/><path d="M41 73 q3 -4 6 0 q3 4 6 0 q3 -4 6 0"/></g>
       <g class="m m-low" stroke="${OL}" stroke-width="2.6" stroke-linecap="round" fill="none"><circle cx="35" cy="61" r="3.6" fill="${OL}" stroke="none"/><circle cx="65" cy="61" r="3.6" fill="${OL}" stroke="none"/><path d="M28 52 l10 3"/><path d="M72 52 l-10 3"/><path d="M44 73 q6 -5 12 0"/><path d="M85 38 q5 8 0 11 q-5 -3 0 -11 z" fill="#8fd0ff" stroke-width="2"/></g>
@@ -156,6 +156,12 @@
   };
 
   // ---------------------------------------------------------------- overlays
+  const playStation = { A:'×', B:'○', X:'□', Y:'△', RB:'R1', RT:'R2', LB:'L1', LT:'L2', '视图键':'Create', '菜单键':'Options' };
+  const padLabel = key => G.input.pad?.ps ? key.split(' / ').map(k => playStation[k] || k).join(' / ') : key;
+  function navText(o) {
+    if (o.name === 'settings') return '上下选择　左右调整　' + padLabel('A') + ' 切换　' + padLabel('B') + ' 返回';
+    return '左摇杆选择　' + padLabel('A') + ' 确认' + (o.closable ? '　'+padLabel('B')+' 返回' : '') + '　右摇杆滚动';
+  }
   U.top = () => U.stack[U.stack.length - 1];
   U.isOpen = (name) => U.stack.some((o) => o.name === name);
   U.blocking = () => U.stack.length > 0;
@@ -164,8 +170,11 @@
     const wrap = el('div', 'overlay ov-' + name + (opts.dim === false ? ' nodim' : ''));
     const panel = el('div', 'panel ' + (opts.cls || ''));
     wrap.appendChild(panel);
+    const nav = el('div','pad-nav');
+    wrap.appendChild(nav);
     U.overlays.appendChild(wrap);
     const o = { name, wrap, panel, onClose: opts.onClose, keys: opts.keys, closable: opts.closable !== false };
+    nav.textContent = navText(o);
     U.stack.push(o);
     build(panel, o);
     requestAnimationFrame(() => wrap.classList.add('show'));
@@ -181,6 +190,21 @@
     if (o.onClose) o.onClose();
   };
   U.closeAll = function () { while (U.stack.length) { const o = U.stack.pop(); o.wrap.remove(); } };
+  U.padHints = function (on) {
+    U.root.classList.toggle('using-pad', on);
+    U.promptEl._for = null;
+    for (const o of U.stack) $('.pad-nav',o.wrap).textContent = navText(o);
+    U.root.querySelectorAll('[data-pad-key]').forEach(b => { b.textContent = padLabel(b.dataset.padKey); });
+    const keys = on ? ['B','RT','Y','X'].map(padLabel) : ['空格','右键','Q','R'];
+    U.root.querySelectorAll('.slot .key').forEach((key,i) => { key.textContent = keys[i]; });
+  };
+  U.padHelp = function (souls) {
+    const rows = [['左摇杆','移动'],['右摇杆',souls ? '转动镜头' : '瞄准'],['RB',souls ? '轻攻击' : '近战连击'],
+      ['RT',souls ? '重攻击' : '灯火弹'],['B',souls ? '翻滚 / 后跳' : '冲刺'],['X','回血'],['A','互动'],['菜单键','暂停']];
+    if (souls) rows.push(['LB','举盾 / 弹反'],['LT / L3','奔跑'],['R3','锁定敌人'],['十字键 ← →','切换目标']);
+    else rows.push(['Y / LB','灯焰新星'],['视图键','遗物'],['十字键 ↑ ↓','缩放镜头']);
+    return '<div class="keys pad-keys">' + rows.map(([key,label]) => '<div><b data-pad-key="'+key+'">'+padLabel(key)+'</b><span>'+label+'</span></div>').join('')+'</div>';
+  };
   U.handleKeys = function (I) {
     const o = U.top();
     if (!o) return;
@@ -212,20 +236,21 @@
     const save = G.save, st = save.stats, run = save.data.run;
     U.open('title', (p) => {
       p.innerHTML = `
-        <div class="logo"><div class="cn">烬灯</div><div class="en">布布与一二的灯火冒险</div>
-          <div class="pair"><div>${U.svgBubu()}</div><div class="hrt">${HEART()}</div><div>${U.svgYier()}</div></div></div>
-        <div class="tagline">太阳睡着了，布布提着小灯笼，牵着一二，去把光找回来。</div>
+        <div class="logo"><div class="cn">烬灯</div><div class="en">ASHLIGHT</div></div>
+        <div class="tagline">布布与一二的灯火冒险</div>
         <div class="menu"></div>
-        <div class="titlestats">${st.runs ? `旅程 ${st.runs} 次 · 胜利 ${st.wins} 次 · 最深 第 ${st.bestFloor} 层 · 星尘 ${save.meta.stardust}` : '第一次点亮灯火'}</div>
+        <div class="titlestats">${st.runs ? `旅程 ${st.runs} 次 · 胜利 ${st.wins} 次 · 最深 第 ${st.bestFloor} 层 · 星尘 ${save.meta.stardust}` : ''}<div class="pad-status">${esc(G.input.pad?.status || '支持键鼠')}</div></div>
         <div class="foot">${save.ok ? '进度会自动保存在这个浏览器里' : '这个页面无法保存进度，关掉后会从头开始'} · v${G.VERSION}</div>`;
       const m = $('.menu', p);
       if (G.souls) {
         const has = G.souls.hasSave();
-        m.appendChild(btn(has ? '继续：灯火墓园 <small>魂类模式</small>' : '灯火墓园 <small>魂类模式 · 新</small>', 'primary', () => G.souls.start(false)));
+        m.appendChild(btn(has ? '继续：灯火墓园 <small>魂类模式</small>' : '灯火墓园 <small>魂类模式</small>', 'primary', () => G.souls.start(false)));
         if (has) m.appendChild(confirmBtn('重新开始墓园', '再点一次：清空墓园进度', '', () => G.souls.start(true)));
       }
       if (run) m.appendChild(btn(`继续经典旅程 <small>第 ${run.floor} 层 · ${esc(G.WEAPONS[run.weapon].name)}</small>`, '', () => G.game.continueRun()));
       m.appendChild(btn(run ? '回到营地' : '经典模式 <small>肉鸽冒险</small>', '', () => G.game.toCamp()));
+      if (G.souls) m.appendChild(btn('守灯人试炼 <small>Boss 练习</small>', '', () => G.souls.trials()));
+      if (G.souls) m.appendChild(btn('蚀月天鸮 <small>星陨天坛</small>', '', () => G.souls.owlTrials()));
       m.appendChild(btn('操作说明', '', () => U.showHelp()));
       m.appendChild(btn('设置', '', () => U.showSettings()));
     }, { cls: 'title', closable: false, dim: false });
@@ -234,7 +259,8 @@
   U.showHelp = function () {
     U.open('help', (p, o) => {
       p.innerHTML = `<h2>操作说明</h2>
-        <div class="keys">
+        ${U.padHelp(false)}
+        <div class="keys keyboard-keys">
           <div><b>W A S D</b><span>移动</span></div>
           <div><b>鼠标</b><span>瞄准</span></div>
           <div><b>左键 / J</b><span>近战连击</span></div>
@@ -289,6 +315,7 @@
       ds.addEventListener('change', () => { S.difficulty = ds.value; G.save.write(); if (G.game.state === 'run') G.game.applyDifficulty(); });
       f.appendChild(df);
       toggle('屏幕震动', 'shake'); toggle('显示伤害数字', 'numbers'); toggle('显示帧率', 'fps', () => $('.fps', U.root).classList.toggle('hidden', !S.fps));
+      p.appendChild(el('p','pad-status',esc(G.input.pad?.status || '支持键鼠')));
       const danger = el('div', 'danger');
       danger.appendChild(confirmBtn('清除全部存档', '再点一次确认清除', 'small', () => { G.save.reset(); U.close(o); G.game.toTitle(); U.toast('存档已清除'); }));
       p.appendChild(danger);
@@ -523,7 +550,7 @@
       { id: '#fffaf0', name: '奶油白', cost: 45 },
     ],
   };
-  U.DEFAULT_OUTFIT = 'overalls';
+  U.DEFAULT_OUTFIT = 'none';
   U.wardrobe = function () {
     const m = G.save.meta;
     if (!m.wardrobe) m.wardrobe = { hat: 'none', scarf: 'none', outfit: U.DEFAULT_OUTFIT, owned: ['none'] };
@@ -715,7 +742,7 @@
     if (it && !U.blocking()) {
       if (G.fx.toScreen(it.x, it.h || 2.6, it.z, sp)) {
         U.promptEl.classList.remove('hidden');
-        if (U.promptEl._for !== it || U.promptEl._label !== it.label) { U.promptEl._for = it; U.promptEl._label = it.label; U.promptEl.innerHTML = `<b>E</b>${esc(it.label)}`; }
+        if (U.promptEl._for !== it || U.promptEl._label !== it.label) { U.promptEl._for = it; U.promptEl._label = it.label; U.promptEl.innerHTML = `<b>${G.input.pad?.active ? padLabel('A') : 'E'}</b>${esc(it.label)}`; }
         U.promptEl.style.transform = `translate(${sp.x | 0}px,${sp.y | 0}px) translate(-50%,-100%)`;
       }
     } else U.promptEl.classList.add('hidden');
