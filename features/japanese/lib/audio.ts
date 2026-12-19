@@ -1,3 +1,4 @@
+import { words } from './words'
 import { ALL_KANA } from './kana'
 import { PHRASES } from './phrases'
 
@@ -26,6 +27,7 @@ export const REGISTER = [
   ['shoushou', '少々お待ちください', '敬语 · 请您稍候'],
 ]
 export const clips = new Map<string, string>()
+for (const [id, text] of words) clips.set(text, 'word-' + id)
 for (const k of ALL_KANA) clips.set(k.hira, k.id)
 for (const p of PHRASES) {
   clips.set(p.jp, p.id)

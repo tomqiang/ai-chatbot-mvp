@@ -7,7 +7,7 @@ import { ListenButtons } from './StudioBar'
 import { PAIRS } from '../lib/audio'
 import styles from './japanese.module.css'
 
-export type KanaScores = Record<string, { score: number; at: number }>
+export type KanaScores = import('../lib/journey').Deck
 
 const KNOWN_SCORE = 3
 const QUIZ_SIZE = 20

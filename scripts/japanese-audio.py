@@ -64,6 +64,8 @@ for voice in voices:
     for p in data['phrases']:
         build(voice,p['id'],p['jp'],p['scene'])
         if p.get('polite'):build(voice,p['id']+'-polite',p['polite'],'polite')
+    for key,text,*_ in data['words']:
+        build(voice,'word-'+key,text,'word')
     for key,text,_ in data['register']:
         build(voice,key,text,'fight' if key=='mate' else 'polite')
 

@@ -1,5 +1,6 @@
 import { createClient } from 'redis'
 import { z } from 'zod'
+import { cards } from './journey'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
 // Redis layout, under one signed-in user:
@@ -44,14 +45,52 @@ async function redis(): Promise<Client> {
 export const ListenMark = z.object({ level: z.number().int().min(0).max(2), at: z.number() })
 
 const count = z.number().int().nonnegative().safe()
+const plan = z
+  .object({
+    day: z.string().max(12),
+    number: count,
+    cursor: count,
+    right: count,
+    earned: count,
+    previous: z.array(z.string().max(40)).max(500),
+    steps: z
+      .array(
+        z.object({
+          key: z.string().refine((key) => cards.has(key)),
+          kind: z.enum(['review', 'learn', 'read', 'listen', 'retry']),
+        }),
+      )
+      .max(3000),
+  })
+  .refine((s) => s.cursor <= s.steps.length)
+
 export const Progress = z.object({
-  rewards: z.object({
-    xp: count, day: z.string().max(12), answers: count, shadows: count, streak: count, best: count,
-  }).optional(),
+  journey: plan.optional(),
+  rewards: z
+    .object({
+      xp: count,
+      day: z.string().max(12),
+      answers: count,
+      shadows: count,
+      streak: count,
+      best: count,
+    })
+    .optional(),
   learned: z.array(z.string().max(64)).max(2000).default([]),
   listen: z.record(z.string().max(64), ListenMark).default({}),
   // 五十音小测：key 是「h:ka」（平假名）或「k:ka」（片假名），score 0～5，答对 +1，答错 -2。
-  kana: z.record(z.string().max(16), z.object({ score: z.number().int().min(0).max(5), at: z.number() })).default({}),
+  kana: z
+    .record(
+      z.string().max(16),
+      z.object({
+        score: z.number().int().min(0).max(5),
+        at: z.number(),
+        stage: count.max(7).optional(),
+        due: count.optional(),
+        seen: z.boolean().optional(),
+      }),
+    )
+    .default({}),
   // 旧版本把听词记录放在这里，现在只用来迁移到 jp:{user}:vocab，不再写入。
   vocab: z.record(z.string().max(64), z.unknown()).optional(),
   // 每天学几个新词
@@ -69,7 +108,10 @@ export async function getProgress(user: string): Promise<Progress> {
   const raw = await (await redis()).get(key(user))
   if (!raw) return { learned: [], listen: {}, kana: {} }
   try {
-    return Progress.parse(JSON.parse(raw))
+    const data = JSON.parse(raw)
+    // Discard a stale course plan independently if the curriculum changed.
+    if (data.journey && !plan.safeParse(data.journey).success) delete data.journey
+    return Progress.parse(data)
   } catch {
     return { learned: [], listen: {}, kana: {} }
   }

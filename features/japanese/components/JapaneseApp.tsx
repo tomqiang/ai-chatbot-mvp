@@ -6,23 +6,23 @@ import { useListening, useSpeech, type Speech } from './useSpeech'
 import { Credits, ListenButtons, StudioBar } from './StudioBar'
 import { Shadow } from './Shadow'
 import { REGISTER } from '../lib/audio'
-import { emptyRewards, reward, type Rewards } from '../lib/rewards'
-import { KanaSection, type KanaScores } from './KanaSection'
+import { emptyRewards, reward } from '../lib/rewards'
+import { Journey } from './Journey'
+import { scoreAnswer, type Study } from '../lib/journey'
+import { KanaSection } from './KanaSection'
 import { VocabSection, type VocabCards } from './VocabSection'
 import type { Card, Rating } from '../lib/srs'
 import styles from './japanese.module.css'
 
-interface Progress {
-  rewards?: Rewards
+interface Progress extends Study {
   learned: string[]
   listen: Record<string, { level: number; at: number }>
-  kana: KanaScores
   vocabNew?: number
   vocabStar?: string[] // 生词本
   vocabGoal?: string // 目标学完日期 YYYY-MM-DD
 }
 
-type Tab = 'phrases' | 'kana' | 'vocab'
+type Tab = 'today' | 'phrases' | 'kana' | 'vocab'
 
 type View = { kind: 'home' } | { kind: 'scene'; scene: SceneId } | { kind: 'practice'; scene: SceneId | null }
 type Filter = AnimeId | 'all'
@@ -42,6 +42,7 @@ async function loadProgress(): Promise<Progress> {
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data?.error || `出错了（${res.status}）`)
   return {
+    journey: data.journey,
     rewards: data.rewards,
     learned: data.learned ?? [],
     listen: data.listen ?? {},
@@ -119,7 +120,7 @@ export function JapaneseApp() {
   const [filter, setFilter] = useState<Filter>('all')
   const [shadow, setShadow] = useState<Phrase | null>(null)
   const pending = useRef(Promise.resolve())
-  const [tab, setTab] = useState<Tab>('phrases')
+  const [tab, setTab] = useState<Tab>('today')
   const [progress, setProgress] = useState<Progress>({ learned: [], listen: {}, kana: {} })
   const progressRef = useRef(progress)
   const [loaded, setLoaded] = useState(false)
@@ -133,7 +134,7 @@ export function JapaneseApp() {
   useEffect(() => {
     let cancelled = false
     const savedTab = window.localStorage.getItem('jp-tab')
-    if (savedTab === 'kana' || savedTab === 'vocab') setTab(savedTab)
+    if (savedTab === 'phrases' || savedTab === 'kana' || savedTab === 'vocab') setTab(savedTab)
     loadProgress()
       .then((p) => {
         if (cancelled) return
@@ -211,6 +212,13 @@ export function JapaneseApp() {
     [loaded],
   )
 
+  const markPhrase = (id: string, level: number) =>
+    update((p) => ({
+      ...p,
+      rewards: reward(p.rewards ?? emptyRewards, level === 2 ? 'correct' : 'attempt'),
+      learned: level === 2 && !p.learned.includes(id) ? [...p.learned, id] : p.learned,
+      listen: { ...p.listen, [id]: { level, at: Date.now() } },
+    }))
   const toggleLearned = (id: string) =>
     update((p) => ({
       ...p,
@@ -224,20 +232,10 @@ export function JapaneseApp() {
     speech.stop()
     setTab(next)
     setView({ kind: 'home' })
-    window.localStorage.setItem('jp-tab', next)
     window.scrollTo({ top: 0 })
   }
 
-  const scoreKana = (key: string, correct: boolean) =>
-    update((p) => {
-      const old = p.kana[key]?.score ?? 0
-      const score = correct ? Math.min(5, old + 1) : Math.max(0, old - 2)
-      return {
-        ...p,
-        rewards: reward(p.rewards ?? emptyRewards, correct ? 'correct' : 'attempt'),
-        kana: { ...p.kana, [key]: { score, at: Date.now() } },
-      }
-    })
+  const scoreKana = (key: string, correct: boolean) => update((p) => scoreAnswer(p, key, correct, Date.now()))
 
   const rateWord = (id: string, card: Card, rating: Rating) => {
     if (!vocabLoaded) return
@@ -297,6 +295,15 @@ export function JapaneseApp() {
       {(view.kind === 'home' || tab !== 'phrases') && !(tab === 'vocab' && vocabFocus) && (
         <div className={styles.tabs} role="tablist">
           <button
+            role="tab"
+            type="button"
+            aria-selected={tab === 'today'}
+            className={tab === 'today' ? styles.tabOn : styles.tab}
+            onClick={() => switchTab('today')}
+          >
+            今日学习
+          </button>
+          <button
             type="button"
             role="tab"
             aria-selected={tab === 'phrases'}
@@ -331,6 +338,26 @@ export function JapaneseApp() {
           读取进度…
         </p>
       )}
+      {!loading &&
+        tab === 'today' &&
+        (loaded ? (
+          <Journey
+            marks={progress.listen}
+            onMark={markPhrase}
+            onShadow={(p) => {
+              speech.stop()
+              setShadow(p)
+            }}
+            audio={speech}
+            progress={progress}
+            save={(study) => update((p) => ({ ...p, ...study }))}
+            onPractice={() => switchTab('kana')}
+          />
+        ) : (
+          <button className={styles.tool} onClick={() => window.location.reload()}>
+            重新读取学习进度
+          </button>
+        ))}
       {!loading && tab === 'kana' && <KanaSection scores={progress.kana} onScore={scoreKana} audio={speech} />}
       {!loading && tab === 'vocab' && (
         <VocabSection
@@ -386,14 +413,7 @@ export function JapaneseApp() {
           title={view.scene ? sceneOf(view.scene).name : filter === 'all' ? '全部句子' : animeName(filter)}
           progress={progress}
           audio={speech}
-          onMark={(id, level) =>
-            update((p) => ({
-              ...p,
-              rewards: reward(p.rewards ?? emptyRewards, level === 2 ? 'correct' : 'attempt'),
-              learned: level === 2 && !p.learned.includes(id) ? [...p.learned, id] : p.learned,
-              listen: { ...p.listen, [id]: { level, at: Date.now() } },
-            }))
-          }
+          onMark={markPhrase}
           onExit={() => go(view.scene ? { kind: 'scene', scene: view.scene } : { kind: 'home' })}
         />
       )}
