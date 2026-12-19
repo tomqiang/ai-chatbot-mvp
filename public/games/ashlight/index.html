@@ -355,12 +355,32 @@
 <script src="js/ui.js"></script>
 <script src="js/game.js"></script>
 <script>
-(function () {
+(async function () {
   var load = document.getElementById('loading'), msg = load.querySelector('.msg');
   function fail(text) { msg.textContent = text; }
   if (!window.BABYLON) { fail('3D 引擎没能加载。请检查网络后刷新页面。'); return; }
   try {
-    G.save.load();
+    async function currentOwner() {
+      const response = await fetch('/api/account/owner', { cache: 'no-store' });
+      if (response.status === 401) {
+        location.reload();
+        throw new Error('请重新登录。');
+      }
+      if (!response.ok) throw new Error('无法读取存档账号，请刷新重试。');
+      return (await response.json()).owner;
+    }
+    const owner = await currentOwner();
+    G.save.open(owner);
+    async function recheck() {
+      if (document.hidden || !navigator.onLine) return;
+      try {
+        if (owner !== await currentOwner()) location.reload();
+      } catch (e) { /* Keep offline play bound to the original account. */ }
+    }
+    window.addEventListener('focus', recheck);
+    window.addEventListener('storage', (e) => { if (e.key === 'nextauth.message') recheck(); });
+    window.addEventListener('online', recheck);
+    document.addEventListener('visibilitychange', recheck);
     var ready = G.game.boot({ canvas: document.getElementById('c'), onProgress: function (p) { msg.textContent = '正在铺粉彩石砖…… ' + Math.round(p * 100) + '%'; } });
     Promise.resolve(ready).then(function () { setTimeout(function () { load.classList.add('done'); setTimeout(function () { load.remove(); }, 700); }, 250); });
   } catch (e) {

@@ -1,7 +1,8 @@
 // 烬灯 ASHLIGHT — localStorage persistence
 (function () {
   const G = window.G;
-  const KEY = 'ashlight.save.v1';
+  const LEGACY = 'ashlight.save.v1';
+  let key = null;
 
   function defaults() {
     return {
@@ -28,9 +29,30 @@
   G.save = {
     data: defaults(),
     ok: true,
-    load() {
+    open(owner) {
+      if (!/^[a-f0-9]{32}$/.test(owner)) throw new Error('无法确认存档账号，请重新登录。');
+      key = LEGACY + ':' + owner;
+      this.data = defaults();
+      this.ok = true;
       try {
-        const raw = window.localStorage && window.localStorage.getItem(KEY);
+        const store = window.localStorage;
+        if (store.getItem(key) === null) {
+          const old = store.getItem(LEGACY);
+          if (old && window.confirm('这台设备有一份旧存档。确认是你的存档并导入当前账号？取消将保留旧存档并从头开始。')) {
+            JSON.parse(old);
+            store.setItem(key, old);
+            store.removeItem(LEGACY);
+          } else if (old) {
+            store.setItem(key, JSON.stringify(this.data));
+          }
+        }
+      } catch (e) { this.ok = false; }
+      return this.load();
+    },
+    load() {
+      if (!key) throw new Error('尚未选择存档账号。');
+      try {
+        const raw = window.localStorage.getItem(key);
         if (raw) this.data = merge(defaults(), JSON.parse(raw));
       } catch (e) { this.ok = false; this.data = defaults(); }
       if (this.data.run && !this.validRun(this.data.run)) this.data.run = null;
@@ -38,7 +60,8 @@
     },
     validRun(r) { return r && typeof r.floor === 'number' && r.floor >= 1 && r.floor <= G.TOTAL_FLOORS && Array.isArray(r.relics) && G.WEAPONS[r.weapon]; },
     write() {
-      try { window.localStorage && window.localStorage.setItem(KEY, JSON.stringify(this.data)); this.ok = true; }
+      if (!key) return;
+      try { window.localStorage.setItem(key, JSON.stringify(this.data)); this.ok = true; }
       catch (e) { this.ok = false; }
     },
     reset() { const s = this.data.settings; this.data = defaults(); this.data.settings = s; this.write(); },

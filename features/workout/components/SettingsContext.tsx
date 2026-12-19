@@ -21,6 +21,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   const [owner, setOwner] = useState('')
   const [settings, setSettings] = useState<Settings>(FALLBACK)
   const [loaded, setLoaded] = useState(false)
+  const [masked, setMasked] = useState(false)
 
   const reload = useCallback(async () => {
     try {
@@ -28,7 +29,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       setOwner(id)
       setSettings(preferences)
     } catch {
-      // keep the defaults; pages show their own errors
+      setOwner('')
     } finally {
       setLoaded(true)
     }
@@ -42,7 +43,65 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     void reload()
   }, [reload])
 
-  return <Ctx.Provider value={{ owner, settings, loaded, reload, update }}>{children}</Ctx.Provider>
+  useEffect(() => {
+    if (!owner) return
+    let current = 0
+    let sessionPending = false
+    const check = () => {
+      const attempt = ++current
+      if (document.hidden) {
+        setMasked(true)
+        return
+      }
+      if (!navigator.onLine) {
+        setMasked(sessionPending)
+        return
+      }
+      // Keep drafts mounted while checking a returning tab. Network loss
+      // still allows the original owner to finish a workout offline.
+      void api.checkAccount()
+        .then(() => {
+          if (attempt !== current) return
+          sessionPending = false
+          setMasked(false)
+        })
+        .catch(() => {
+          if (attempt === current) setMasked(sessionPending)
+        })
+    }
+    const sessionChanged = (e: StorageEvent) => {
+      if (e.key !== 'nextauth.message') return
+      sessionPending = true
+      setMasked(true)
+      check()
+    }
+    const restore = (e: PageTransitionEvent) => {
+      if (e.persisted) check()
+    }
+    window.addEventListener('pageshow', restore)
+    window.addEventListener('storage', sessionChanged)
+    window.addEventListener('focus', check)
+    window.addEventListener('online', check)
+    document.addEventListener('visibilitychange', check)
+    return () => {
+      current++
+      window.removeEventListener('pageshow', restore)
+      window.removeEventListener('storage', sessionChanged)
+      window.removeEventListener('focus', check)
+      window.removeEventListener('online', check)
+      document.removeEventListener('visibilitychange', check)
+    }
+  }, [owner])
+
+  // Do not mount pages (including cached template lists) until the owner is known.
+  if (!loaded) return <p role="status">正在读取训练记录…</p>
+  if (!owner) return <button onClick={() => void reload()}>账号信息读取失败，点此重试</button>
+  return (
+    <Ctx.Provider key={owner} value={{ owner, settings, loaded, reload, update }}>
+      {masked && <p role="status">正在确认账号… <button onClick={() => window.location.reload()}>重新加载</button></p>}
+      <div style={{ display: masked ? 'none' : 'contents' }}>{children}</div>
+    </Ctx.Provider>
+  )
 }
 
 export function useSettings(): Value {

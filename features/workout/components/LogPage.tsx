@@ -15,7 +15,6 @@ import { readLiveSession } from './LivePage'
 import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
 import { ThisWeekMuscles } from './ThisWeekMuscles'
-import { TodayPickCard } from './TodayPick'
 import { saveTypedMeasures } from './Body'
 import { readMeasureText } from '../lib/measureText'
 import { WeeklySummaryCard } from './WeeklySummaryCard'
@@ -225,12 +224,15 @@ export function LogPage() {
 
       <GoalHits titles={goalHits} onClose={() => setGoalHits([])} />
 
-      {!pending && <aside className={s.dailyAside}><Today revision={revision} manual={addManual} active={liveSets!==null}/>
-      <div className={s.weekStrips} key={revision}>
-        <TodayPickCard today={today} todayEntries={entries} active={liveSets !== null} />
-        <ThisWeekMuscles today={today} todayEntries={entries} />
-        <WeeklySummaryCard today={today} />
-      </div></aside>}
+      {!pending && (
+        <aside className={s.dailyAside}>
+          <Today key={today + ':' + revision} today={today} entries={entries} revision={revision} manual={addManual} active={liveSets !== null} />
+          <div className={s.weekStrips} key={revision}>
+            <ThisWeekMuscles today={today} todayEntries={entries} />
+            <WeeklySummaryCard today={today} />
+          </div>
+        </aside>
+      )}
 
       {loadError && <p className={s.err}>今天的记录没读出来：{loadError}</p>}
 

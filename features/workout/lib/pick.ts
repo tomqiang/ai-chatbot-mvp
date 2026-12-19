@@ -10,6 +10,7 @@ import type { Entry, Settings, WeightUnit } from './schema'
 export interface PickMove {
   name: string
   weight: number | null // in the chosen unit; null = bodyweight or unknown
+  chooseWeight?: boolean
   reps: number | null
   sets: number
   note: string // one short line, e.g. "上次 135 × 8"
@@ -94,7 +95,7 @@ export function pickToday(entries: Entry[], settings: Settings, today: string): 
     const note = top ? `上次 ${top.weight === null ? '自重' : top.weight} × ${top.reps ?? '?'}` : '还没练过'
     if (s) return { name, weight: s.weight, reps: s.reps, sets: s.sets, note }
     if (last && top) return { name, weight: top.weight, reps: top.reps, sets: last.sets.length, note }
-    return { name, weight: null, reps: 8, sets: 3, note }
+    return { name, weight: null, chooseWeight: true, reps: 8, sets: 3, note }
   })
 
   return { areas: chosen.map((a) => ({ name: a.name, sets: a.sets })), moves, unit }

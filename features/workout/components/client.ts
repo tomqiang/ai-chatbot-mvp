@@ -19,7 +19,27 @@ export class ApiError extends Error {
 // What each page last read, kept in memory while the app is open, so going
 // back to a tab shows it at once and refreshes it quietly. Only in this tab's
 // memory: nothing is written to the phone. Any change clears it.
-const memo = new Map<string, unknown>()
+let account = ''
+let memo = new Map<string, unknown>()
+
+function invalidate() {
+  // In-flight reads retain the old map and cannot refill the new one.
+  memo = new Map()
+}
+
+function setAccount(owner: string) {
+  if (owner === account) return
+  account = owner
+  invalidate()
+}
+
+function leaveAccount(login: boolean) {
+  setAccount('')
+  document.documentElement.style.visibility = 'hidden'
+  if (login) window.location.href = `/login?callbackUrl=${encodeURIComponent(window.location.pathname)}`
+  else window.location.reload()
+}
+
 // POSTs that only read or ask, and change no saved data
 const READ_ONLY_POST = /^\/api\/workout\/(parse|coach|gym-chart)\b/
 
@@ -28,33 +48,37 @@ export function peek<T>(url: string): T | undefined {
 }
 
 export async function get<T>(url: string): Promise<T> {
+  const cache = memo
   const value = await call<T>(url)
-  if (typeof window !== 'undefined') memo.set(url, value)
+  if (account && typeof window !== 'undefined') cache.set(url, value)
   return value
 }
 
 export async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const writes = Boolean(init?.method && init.method !== 'GET' && !READ_ONLY_POST.test(url))
-  if (writes) memo.clear()
+  if (writes) invalidate()
   try {
     return await send<T>(url, init)
   } finally {
-    if (writes) memo.clear()
+    if (writes) invalidate()
   }
 }
 
 async function send<T>(url: string, init?: RequestInit): Promise<T> {
+  const owner = account
   let res: Response
   try {
-    res = await fetch(url, { ...init, headers: { 'content-type': 'application/json', ...(init?.headers ?? {}) } })
+    const headers = new Headers(init?.headers)
+    headers.set('content-type', 'application/json')
+    if (owner) headers.set('x-workout-owner', owner)
+    res = await fetch(url, { ...init, headers, cache: 'no-store' })
   } catch {
     throw new ApiError('网络连不上，稍后再试。', 0)
   }
   const data = await res.json().catch(() => ({}))
+  if (owner !== account && owner) throw new ApiError('账号已切换。', 409)
   if (!res.ok) {
-    if (res.status === 401) {
-      window.location.href = `/login?callbackUrl=${encodeURIComponent(window.location.pathname)}`
-    }
+    if (res.status === 401 || (res.status === 409 && data.accountChanged)) leaveAccount(res.status === 401)
     throw new ApiError(data?.error || `出错了（${res.status}）`, res.status, Boolean(data?.manual))
   }
   return data as T
@@ -111,7 +135,15 @@ export const api = {
     call<{ goals: GoalProgress[] }>('/api/workout/goals', { method: 'POST', body: JSON.stringify({ goal, today }) }),
   removeGoal: (id: string, today: string) =>
     call<{ goals: GoalProgress[] }>(`/api/workout/goals?${new URLSearchParams({ id, today })}`, { method: 'DELETE' }),
-  settings: () => call<Settings & { owner: string }>('/api/workout/settings'),
+  settings: async () => {
+    const result = await call<Settings & { owner: string }>('/api/workout/settings')
+    setAccount(result.owner)
+    return result
+  },
+  checkAccount: async () => {
+    const { owner } = await call<{ owner: string }>('/api/account/owner', { signal: AbortSignal.timeout(6000) })
+    if (owner !== account) leaveAccount(false)
+  },
   saveSettings: (s: Settings) => call<Settings>('/api/workout/settings', { method: 'PUT', body: JSON.stringify(s) }),
 }
 

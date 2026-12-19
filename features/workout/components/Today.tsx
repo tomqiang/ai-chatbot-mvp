@@ -6,6 +6,9 @@ import { SPORTS, sportName, type Sport } from '../lib/constants'
 import { localDay, relativeDayName } from '../lib/dates'
 import type { dashboard } from '../lib/training'
 import { Sheet, useView } from './Tools'
+import { PickDetails, useTodayPick } from './TodayPick'
+import type { Entry } from '../lib/schema'
+import { call } from './client'
 import s from './tools.module.css'
 
 type Message = { role: 'user' | 'assistant'; text: string }
@@ -22,18 +25,15 @@ export function Coach({ close }: { close: () => void }) {
     setError('')
     setFacts('')
     try {
-      const res = await fetch('/api/workout/coach', {
+      const answer = await call<{ facts?: string; text: string }>('/api/workout/coach', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           today: localDay(),
           question,
           history: messages.slice(-6),
         }),
       })
-      const answer = await res.json()
       setFacts(answer.facts ?? '')
-      if (!res.ok) throw new Error(answer.error || '稍后再试')
       setMessages([...messages, { role: 'user', text: question }, { role: 'assistant', text: answer.text }])
       setInput('')
     } catch (e) {
@@ -95,7 +95,14 @@ export function Coach({ close }: { close: () => void }) {
   )
 }
 
-export function Today({ revision, manual, active }: { revision: number; manual: (sport: Sport) => void; active: boolean }) {
+export function Today({ revision, manual, active, today, entries }: {
+  revision: number
+  manual: (sport: Sport) => void
+  active: boolean
+  today: string
+  entries: Entry[] | null
+}) {
+  const { pick, start, error } = useTodayPick({ today, todayEntries: entries, active })
   const { data } = useView<ReturnType<typeof dashboard>>('dashboard', revision)
   const [view, setView] = useState<'manual' | null>(null)
   const last = data?.latest
@@ -107,11 +114,17 @@ export function Today({ revision, manual, active }: { revision: number; manual: 
             {data.target ? data.target.split('，')[0] + '　' : ''}上次记录　{relativeDayName(last.date, localDay())}{' '}
             {sportName(last.sport)}
           </small>
-          {data.suggestion && <b>下次健身 · {data.suggestion}</b>}
+          {!pick && !active && data.suggestion && <b>下次健身 · {data.suggestion}</b>}
         </div>
       )}
+      {pick && <PickDetails pick={pick} />}
       <div className={s.row} style={{ gap: 20, justifyContent: 'flex-start' }}>
-        {!active && (
+        {pick ? (
+          <>
+            <button className={s.cta} onClick={start}>按推荐练</button>
+            <Link href="/apps/workout/live">自定义</Link>
+          </>
+        ) : !active && (
           <Link className={s.cta} href="/apps/workout/live">
             开始训练
           </Link>
@@ -119,6 +132,7 @@ export function Today({ revision, manual, active }: { revision: number; manual: 
         <button onClick={() => setView('manual')}>手动记录</button>
       </div>
 
+      {error && <p role="alert">{error}</p>}
       {view === 'manual' && (
         <Sheet title="手动记录" close={() => setView(null)}>
           {SPORTS.map((sp) => (

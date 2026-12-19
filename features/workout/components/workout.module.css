@@ -741,7 +741,7 @@
   .shell .logPage:has(.dailyAside) .composerSpacer {display:none}
   .shell .logPage:has(.dailyAside) .composer {grid-row:2;position:sticky;top:10px;bottom:auto;margin:0 0 14px}
   .shell .dailyAside {position:sticky;top:10px}
-  .shell .dailyAside:has(.weekStripOpen,.summaryCard) {position:static}
+  .shell .dailyAside:has(.weekStripOpen,.summaryCard,.pickList) {position:static}
 }
 @media(max-width:370px){
   .shell .h1 {font-size:24px}
@@ -1960,30 +1960,32 @@
 
 /* 今天练什么 on the log page */
 .pickHead {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding-right: 10px;
-}
-.pickHead .weekStripHead {
-  flex: 1;
+  width: 100%;
   min-width: 0;
 }
-.pickStart {
-  flex: none;
-  min-height: 44px;
-  padding: 0 18px;
+.pickToggle {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 42px;
+  padding: 0;
+  background: none;
   border: 0;
-  border-radius: 999px;
-  background: var(--mint);
-  color: #0b1d19 !important;
-  font-size: 16px !important;
-  font-weight: 700;
+  color: #fff;
+  text-align: left;
+  font-size: 16px;
+}
+.pickToggle span {
+  color: var(--mint);
+  font-size: 13px;
+  white-space: nowrap;
 }
 .pickList {
   list-style: none;
-  margin: 0;
-  padding: 0 14px;
+  margin: 4px 0 8px;
+  padding: 0;
   display: grid;
   gap: 10px;
 }

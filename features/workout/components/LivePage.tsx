@@ -25,6 +25,7 @@ interface LiveSet {
 }
 
 interface LiveExercise {
+  chooseWeight?: boolean
   name: string
   targets?: Plan['moves'][number]['targets']
   sets: LiveSet[]
@@ -118,7 +119,9 @@ interface Saved {
   goals: string[]
 }
 
-function buildLive(settings: Settings, plan?: Plan): LiveSession {
+type StartPlan = Omit<Plan, 'moves'> & { moves: (Plan['moves'][number] & { chooseWeight?: boolean })[] }
+
+function buildLive(settings: Settings, plan?: StartPlan): LiveSession {
   const unit = settings.weightUnit
   return {
     startedAt: Date.now(),
@@ -129,6 +132,7 @@ function buildLive(settings: Settings, plan?: Plan): LiveSession {
     restUntil: null,
     exercises: (plan?.moves ?? []).map((m) => ({
       name: m.name,
+      chooseWeight: m.chooseWeight,
       sets: [],
       targets: m.targets.map((t) => ({
         reps: t.reps,
@@ -296,7 +300,8 @@ export function LivePage() {
   useEffect(() => {
     if (!current) return
     if (dirty.current) return
-    const lastSet = current.targets?.[current.sets.length] ?? current.sets[current.sets.length - 1]
+    const previous = current.sets[current.sets.length - 1]
+    const lastSet = current.chooseWeight && previous ? previous : current.targets?.[current.sets.length] ?? previous
     if (lastSet) {
       setWeight(lastSet.weight === null ? '' : String(lastSet.weight))
       setReps(lastSet.reps === null ? '' : String(lastSet.reps))
@@ -356,8 +361,12 @@ export function LivePage() {
       return
     }
     const w = numOrNull(weight)
+    if (current.chooseWeight && !weight.trim()) {
+      setError('请输入练习重量，自重动作填 0。')
+      return
+    }
     if (weight.trim() && w === null) {
-      setError('请输入有效重量，或留空表示自重。')
+      setError(current.chooseWeight ? '请输入有效重量，自重动作填 0。' : '请输入有效重量，或留空表示自重。')
       return
     }
     const r = numOrNull(reps)
@@ -643,7 +652,7 @@ export function LivePage() {
                 value={weight}
                 step={weightStep}
                 decimal
-                placeholder="自重"
+                placeholder={current.chooseWeight ? '填重量' : '自重'}
                 onChange={(v) => {
                   dirty.current = true
                   setWeight(v)
@@ -664,7 +673,7 @@ export function LivePage() {
             <button type="button" className={`${s.primary} ${s.bigDone}`} onClick={finishSet}>
               完成第 {current.sets.length + 1} 组
             </button>
-            <p className={s.hint}>重量空着就是自重。</p>
+            <p className={s.hint}>{current.chooseWeight ? '请自选重量，自重动作填 0。' : '重量空着就是自重。'}</p>
           </div>
         )}
       </fieldset>
