@@ -27,15 +27,22 @@
     if (ToonPlugin || !BABYLON.MaterialPluginBase) return;
     ToonPlugin = class extends BABYLON.MaterialPluginBase {
       constructor(material) {
-        super(material, 'Toon', 210, { TOON: false });
+        super(material, 'Toon', 210, { TOON: false, PLUSH: false, PORTRAIT: false, SCENERY: false, PAVING: false });
         this._isEnabled = false; this.rim = 1;
+        this.plush = /^(p_fur|y_fur|y_ink|p_ear)$/.test(material.name);
         this.face = /^(p_fur|y_fur|p_cheek|y_cheek)$/.test(material.name);
         this.ground = /^(floorM|bridgeM|kit_.*_floor)$/.test(material.name);
         this.scenery = /^(kit_|floorM|wallM|rockM|capM|leafM|decoM|bridgeM|ruin|tuft|flower|mush)/.test(material.name);
       }
       get isEnabled() { return this._isEnabled; }
       set isEnabled(v) { if (this._isEnabled === v) return; this._isEnabled = v; this.markAllDefinesAsDirty(); this._enable(v); }
-      prepareDefines(defines) { defines.TOON = this._isEnabled; }
+      prepareDefines(defines) {
+        defines.TOON=this._isEnabled;
+        defines.PLUSH=this.plush;
+        defines.PORTRAIT=this.face;
+        defines.SCENERY=this.scenery;
+        defines.PAVING=this.ground;
+      }
       getClassName() { return 'ToonPlugin'; }
       getUniforms() {
         return {
@@ -55,8 +62,29 @@
         ubo.updateFloat4('toonRim', rim[0], rim[1], rim[2], rim[3] * this.rim);
       }
       getCustomCode(type) {
+        if (type==='vertex') return {
+          CUSTOM_VERTEX_DEFINITIONS: this.plush ? 'varying vec3 napPosition;' : '',
+          CUSTOM_VERTEX_MAIN_BEGIN: this.plush ? 'napPosition = position;' : '',
+        };
         if (type !== 'fragment') return null;
         return {
+          CUSTOM_FRAGMENT_DEFINITIONS: this.plush ? `
+varying vec3 napPosition;
+float napHash(vec3 p) {
+  p=fract(p*.1031);
+  p+=dot(p,p.yzx+33.33);
+  return fract((p.x+p.y)*p.z);
+}
+// Object space grain sticks to the mesh, including during a roll.
+float nap(vec3 p) {
+  vec3 cell=floor(p), u=fract(p);
+  u=u*u*(3.-2.*u);
+  vec3 x=vec3(1.,0.,0.), y=x.yxz, z=x.yzx;
+  return mix(mix(mix(napHash(cell),napHash(cell+x),u.x),
+                 mix(napHash(cell+y),napHash(cell+x+y),u.x),u.y),
+             mix(mix(napHash(cell+z),napHash(cell+x+z),u.x),
+                 mix(napHash(cell+y+z),napHash(cell+1.),u.x),u.y),u.z);
+}` : '',
           CUSTOM_FRAGMENT_BEFORE_FOG: `
 #ifdef TOON
 {
@@ -73,6 +101,22 @@
   // A soft front fill keeps the faces readable against the cold skyline.
   color.rgb = mix(color.rgb,talb,0.24+0.17*lantern.w);
   color.rgb += vec3(0.12,0.065,0.018)*max(0.,normalW.y)*lantern.w;
+  ` : ''}
+  ${this.plush ? `
+  vec3 fleece = napPosition;
+  float lod = 1.-smoothstep(.007,.022,length(fwidth(fleece)));
+  float velvet=0.;
+  if (lod>.01) {
+    fleece.x+=.13*fleece.y;
+    velvet=lod*((nap(fleece*vec3(192.,107.,178.))-.5)*.174+(nap(fleece*43.)-.5)*.052);
+  }
+  float grazing=1.-max(0.,dot(normalW,viewDirectionW));
+  float fuzz=grazing*grazing*(.17+velvet*.55);
+  float top=smoothstep(-.64,.77,normalW.y);
+  vec3 warm=vec3(1.,.72,.43);
+  color.rgb*=vec3(.89,.85,.86)+vec3(.19,.22,.22)*top+velvet;
+  color.rgb+=fuzz*mix(vec3(.36,.31,.47),warm,top);
+  color.rgb+=vec3(.064,.029,.012)*max(0.,-normalW.x)*lantern.w;
   ` : ''}
   ${this.scenery ? `
   vec2 rel = vPositionW.xz - lantern.xy;
@@ -248,7 +292,7 @@ void main(void) {
     const bm = new BABYLON.StandardMaterial('blobShadowM', scene);
     bm.disableLighting = true; bm.diffuseColor = BABYLON.Color3.Black(); bm.emissiveColor = new BABYLON.Color3(0.16, 0.08, 0.16);
     bm.specularColor = BABYLON.Color3.Black();
-    bm.opacityTexture = blobTexture(scene); bm.alpha = 0.999; bm.disableDepthWrite = true; bm.zOffset = -3; bm.backFaceCulling = false;
+    bm.opacityTexture = blobTexture(scene); bm.alpha = 0.74; bm.disableDepthWrite = true; bm.zOffset = -3; bm.backFaceCulling = false;
     bm.fogEnabled = true;
     PL.blobMat = bm;
     const disc = BABYLON.MeshBuilder.CreateGround('blobDyn', { width: 1, height: 1 }, scene);
@@ -294,19 +338,22 @@ void main(void) {
     let n = 0;
     const put = (x, z, r, a, y) => {
       if (n >= 96) return;
-      tmpS.set(r * 2, 1, r * 2 * 0.86); tmpP.set(x, (y || 0) + 0.075, z);
+      tmpS.set(r * 2, 1, r * 2 * 0.86); tmpP.set(x, (y || 0) + 0.032, z);
       BABYLON.Matrix.ComposeToRef(tmpS, Q0, tmpP, tmpM); tmpM.copyToArray(PL.dynBuf, n * 16);
       PL.dynCol[n * 4] = PL.dynCol[n * 4 + 1] = PL.dynCol[n * 4 + 2] = 1; PL.dynCol[n * 4 + 3] = a; n++;
     };
     const P = G.player, gs = G.game.state;
     if (P.root && P.root.isEnabled() && gs !== 'end') {
       const h = (P.body ? P.body.position.y : 0) + (P.dashT > 0 ? 0.15 : 0);
-      put(P.root.position.x, P.root.position.z, 0.78 * (1 - h * 0.9), 0.5 * (1 - h * 1.6));
+      const grounded=1-G.clamp(h,0,.55)*1.7;
+      put(P.root.position.x,P.root.position.z,.86,.21*grounded);
+      put(P.root.position.x,P.root.position.z,.53,.49*grounded);
     }
     const B = G.buddy;
     if (B && B.root && B.root.isEnabled()) {
       const h = B.root.position.y;
-      put(B.root.position.x, B.root.position.z, 0.62 * (1 - h * 0.9), 0.36 * (1 - h * 1.8));
+      put(B.root.position.x,B.root.position.z,.73,.21*(1-h));
+      put(B.root.position.x,B.root.position.z,.45,.53*(1-h*2.1));
     }
     for (const e of G.enemies.list) {
       if (!e.alive || !e.root) continue;
@@ -347,11 +394,13 @@ void main(void) {
   function updateSoft(dt) {
     const S = PL.soft; if (!S) return;
     const ps = S.sps.particles;
+    let count = 0;
     for (let i = 0; i < MAXS; i++) {
-      const p = S.p[i], q = ps[i];
-      if (!p.alive) { if (q.isVisible) q.isVisible = false; continue; }
+      const p = S.p[i];
+      if (!p.alive) continue;
       p.life -= dt;
-      if (p.life <= 0) { p.alive = false; q.isVisible = false; continue; }
+      if (p.life <= 0) { p.alive = false; continue; }
+      const q = ps[count++];
       const k = Math.exp(-p.drag * dt);
       p.vx *= k; p.vz *= k; p.vy = p.vy * k - p.grav * dt;
       p.ph += dt * 7;
@@ -362,7 +411,11 @@ void main(void) {
       q.scaling.set(s, s * (p.fl ? 0.62 : 1), s);
       q.color.set(p.r, p.g, p.b, p.a * Math.min(1, t * 2.2) * Math.min(1, (1 - t) * 8 + 0.2));
     }
-    S.sps.setParticles();
+    const previous = S.visibleCount || 0;
+    for (let i=count; i<previous; i++) ps[i].isVisible = false;
+    if (count || previous) S.sps.setParticles(0, Math.max(count,previous)-1);
+    S.mesh.isVisible = count > 0;
+    S.visibleCount = count;
   }
   function dustCol() {
     const L = G.world.level, B = L && G.lookBiome ? G.lookBiome(L.biome) : null;
@@ -438,7 +491,19 @@ void main(void) {
 
   // ---------------------------------------------------------------- squash and stretch (a damped spring on Bubu's body)
   const SQ = { s: 0, v: 0, moving: false, stepT: 0, petalT: 0 };
-  PL.kick = function (amt) { SQ.v += amt; };
+  PL.kick = function (amt) { SQ.v = G.clamp(SQ.v + amt,-5,5); };
+  PL.land = function (x,z,strength) {
+    if (G.TEST) return;
+    PL.kick(2.6*strength);
+    PL.dust(x,z,Math.round(6*strength),1.05*strength);
+    G.fx.shake(.115*strength);
+  };
+  // Exponential velocity response in inverse seconds. Brake quickly when
+  // the stick is released, and catch deliberate reversals even sooner.
+  PL.response = function (actor,x,z) {
+    if (!x && !z) return 29;
+    return actor.vx*x+actor.vz*z < 0 ? 34 : 22;
+  };
   function updateSquash(dt) {
     const P = G.player;
     if (!P.body) return;
@@ -446,12 +511,21 @@ void main(void) {
     const moving = P.alive && sp > 1.6;
     if (moving !== SQ.moving) {
       SQ.moving = moving;
-      if (moving) { SQ.v -= 2.6; PL.dust(P.x, P.z, 4, 0.7); }
-      else { SQ.v += 2.4; PL.dust(P.x, P.z, 3, 0.5); }
+      if (moving) { PL.kick(-2.6); PL.dust(P.x, P.z, 4, 0.7); }
+      else { PL.kick(1.65); PL.dust(P.x, P.z, 3, 0.5); }
     }
-    const k = 320, c = 15;
-    SQ.v += (-k * SQ.s - c * SQ.v) * dt; SQ.s += SQ.v * dt;
-    SQ.s = Math.max(-0.28, Math.min(0.28, SQ.s));
+    // Exact damped spring, independent of the rendering frame rate.
+    const decay = Math.exp(-9*dt), cos = Math.cos(17*dt), sin = Math.sin(17*dt)/17;
+    const next = decay*(SQ.s*cos+(SQ.v+9*SQ.s)*sin);
+    SQ.v = decay*(SQ.v*cos-(370*SQ.s+9*SQ.v)*sin);
+    SQ.s = G.clamp(next,-.17,.17);
+    const stride = moving ? Math.sin(P.walkPhase || 0) : 0;
+    const follow = 1-Math.exp(-13*dt);
+    if (P.satchel) P.satchel.rotation.z += (-.17 + .16*stride + SQ.s - P.satchel.rotation.z)*follow;
+    if (P.neck && G.game.state !== 'title') {
+      P.neck.rotation.z += (.043*stride - P.neck.rotation.z)*follow;
+      P.neck.rotation.y *= 1-follow;
+    }
     const s = SQ.s;
     P.body.scaling.set(1 + s * 0.6, 1 - s, 1 + s * 0.6);
     // footstep dust and petals kicked from flower patches
@@ -470,7 +544,7 @@ void main(void) {
     feet.forEach((foot,i) => {
       const stride = walk ? (i ? 1 : -1) : 0;
       foot.position.z = rest + 0.15 * stride * Math.cos(phase);
-      foot.position.y = 0.1 + 0.09 * stride * Math.sin(phase);
+      foot.position.y = .112 + .078 * stride * Math.sin(phase);
       foot.rotation.x = -0.34 * stride * Math.cos(phase);
     });
   };
@@ -496,7 +570,7 @@ void main(void) {
     PL.pushers[0] = P.root ? P.root.position.x : 1e4; PL.pushers[1] = P.root ? P.root.position.z : 1e4;
     PL.pushers[2] = B && B.root ? B.root.position.x : 1e4; PL.pushers[3] = B && B.root ? B.root.position.z : 1e4;
     PL.windAmp = 0.07 + 0.03 * Math.sin(PL.t * 0.37);
-    if (PL.scene) for (const m of PL.windMats || []) m.markDirty && 0;
+    G.world.level?.sky?.setFloat('skyTime',PL.t);
     updateSquash(dt);
     updateRibbon(dt);
     updateDynBlobs();
@@ -507,7 +581,7 @@ void main(void) {
     PL.lookX += (tx - PL.lookX) * k; PL.lookZ += (tz - PL.lookZ) * k;
   };
   PL.lookX = 0; PL.lookZ = 0;
-  PL.resetLevel = function () { PL.hearth = null; if (PL.rib) PL.rib.samples.length = 0; SQ.s = SQ.v = 0; };
+  PL.resetLevel = function () { PL.hearth = null; if (PL.rib) PL.rib.samples.length = 0; SQ.s = SQ.v = SQ.stepT = SQ.petalT = 0; SQ.moving = false; };
 
   // game events
   if (G.on) {

@@ -122,8 +122,28 @@
       focused = item; item.classList.add('pad-focus');
       if (move || list.length>1) item.scrollIntoView({block:'nearest',inline:'nearest'});
     }
-    if (hit[0] && !adjust) item.click();
+    if (hit[0] && !adjust) {
+      if (item.animate && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        item.animate([{scale:'1'},{scale:'.96',offset:.32},{scale:'1'}],{duration:145,easing:'ease-out'});
+      }
+      item.click();
+    }
   }
+
+  // Haptics are optional. A denied actuator must never interrupt polling.
+  let nextPulse=0;
+  pad.rumble = function (weight) {
+    if (!pad.active || !G.save.settings.shake || performance.now()<nextPulse) return;
+    try {
+      const motor=navigator.getGamepads()[index]?.vibrationActuator;
+      if (!motor?.playEffect) return;
+      nextPulse=performance.now()+70;
+      motor.playEffect('dual-rumble',{
+        duration:weight===3?104:weight===2?68:32,
+        weakMagnitude:.16*weight, strongMagnitude:weight===1?0:.18*weight,
+      })?.catch(()=>{});
+    } catch { /* Input still works on browsers without haptics access. */ }
+  };
 
   pad.poll = function (dt) {
     zero();

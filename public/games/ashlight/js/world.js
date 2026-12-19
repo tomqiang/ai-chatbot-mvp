@@ -1020,19 +1020,33 @@
     const { mk, decoMat, outline, treeSpots, lowQ, kitOn } = o;
     const tuftCols = (B.tuft || ['#9ad870']).map(G.hex), flowerCols = (B.flowers || ['#ff8fae']).map(G.hex);
     // meshes (one draw call each, thin instances)
-    const blades = [];
-    for (let k = 0; k < 5; k++) {
-      // soft rounded leaves instead of spikes
-      const hgt = 0.4 + (k % 3) * 0.07;
-      const c = BABYLON.MeshBuilder.CreateSphere('blade', { diameterX: 0.12, diameterY: hgt, diameterZ: 0.055, segments: 5 }, scene);
-      const a = k / 5 * Math.PI * 2;
-      c.position.set(Math.cos(a) * 0.07, hgt * 0.42, Math.sin(a) * 0.07); c.rotation.set(Math.sin(a) * 0.4, -a, Math.cos(a) * 0.4);
-      blades.push(c);
+    // A single instanced clump. Curved, tapered leaves are rooted below
+    // the floor, with upward normals to keep both sides soft in moonlight.
+    const leaves = new BABYLON.VertexData();
+    const pos = [], norm = [], idx = [];
+    for (let k=0; k<9; k++) {
+      const a = k*2.4, x = Math.cos(a), z = Math.sin(a);
+      const height = .22+.16*((k*7)%9)/8, bend = .06+.15*(k%4)/3;
+      const base = pos.length/3;
+      for (let j=0; j<4; j++) {
+        const t = j/3, r = .034+bend*t*t, w = .036*(1-t*t);
+        for (const side of [-1,1]) {
+          pos.push(x*r-z*w*side, -.045+height*t, z*r+x*w*side);
+          norm.push(x*.46,.887,z*.46);
+        }
+        const i = base+2*j;
+        if (j>0) idx.push(i-2,i-1,i);
+        if (j>0 && j<3) idx.push(i,i-1,i+1);
+      }
     }
+    leaves.positions=pos; leaves.normals=norm; leaves.indices=idx;
     // grass and flowers have their own material so they can sway in the wind and part around Bubu
     const grassMat = decoMat.clone('grassM'); W_.meshes.push(grassMat);
     if (G.polish) G.polish.windify(grassMat);
-    const tuft = mk(mergeParts('tufts', blades, scene)); tuft.material = grassMat; tuft.isPickable = false;
+    grassMat.backFaceCulling = false;
+    const tuft = mk(new BABYLON.Mesh('tufts',scene));
+    leaves.applyToMesh(tuft);
+    tuft.material = grassMat; tuft.isPickable = false;
     const petals = [];
     for (let k = 0; k < 5; k++) {
       const a = k / 5 * Math.PI * 2;
@@ -1062,13 +1076,15 @@
       if (L.tiles[i] !== FLOOR) continue;
       const wx = W_.toWorld(x), wz = W_.toWorld(y);
       if (L.souls && L.roomId[i] === 8 && Math.hypot(x-L.rooms[8].cx,y-L.rooms[8].cy)<11) continue;
+      // Leave the title characters a clear patch of ground.
+      if (L.camp && G.game.state==='title' && Math.abs(wx-W_.toWorld(15)+2.3)<2.2 && Math.abs(wz-W_.toWorld(15)+3.3)<1.95) continue;
       // a little more growth near walls and island edges
       let nearWall = false;
       for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const t = W_.tile(L, x + dx, y + dy); if (t === WALL || t === VOID) nearWall = true; }
       const nt = Math.floor((nearWall ? 2.6 : 0.9) * dens * (kitOn && !L.camp ? (nearWall ? 0.45 : 0.08) : 1) + rng());
       for (let k = 0; k < nt; k++) {
         const px = wx + rng.range(-0.9, 0.9), pz = wz + rng.range(-0.9, 0.9), s = rng.range(0.7, 1.3);
-        pushM(tM, s, s * rng.range(0.8, 1.2), s, rng.range(0, 6.28), px, 0, pz); pushC(tC, tinted(rng.pick(tuftCols), rng.range(0.85, 1.1)));
+        pushM(tM, s, s * rng.range(0.8, 1.2), s, rng.range(0, 6.28), px, 0, pz); pushC(tC, tinted(rng.pick(tuftCols), rng.range(0.62, 0.93)));
       }
       if (rng() < (nearWall ? 0.35 : 0.12) * dens) {
         const n = 1 + rng.int(0, 3), col = rng.pick(flowerCols);

@@ -603,11 +603,7 @@
     camPos.set(C.fx + bx * C.d, Math.max(0.5, C.fy + spch * C.d), C.fz + bz * C.d);
     camTgt.set(lx, ly, lz);
     const F = G.fx;
-    if (F.trauma > 0 && G.save.settings.shake !== false) {
-      const s = F.trauma * F.trauma;
-      camPos.x += (Math.random() - 0.5) * 0.9 * s; camPos.y += (Math.random() - 0.5) * 0.7 * s; camPos.z += (Math.random() - 0.5) * 0.9 * s;
-      F.trauma = Math.max(0, F.trauma - dt * 1.9);
-    } else F.trauma = Math.max(0, F.trauma - dt * 1.9);
+    if (!G.ui.blocking()) F.moveCamera(camPos,dt,1);
     cam.position.copyFrom(camPos);
     cam.setTarget(camTgt);
     cam.fov = G.damp(cam.fov, T && T.def.boss ? 0.9 : 0.84, 3, dt);
@@ -623,9 +619,7 @@
     if (!G.ui.blocking() && gm.state === 'souls' && I.hit('pause')) SO.pause();
     const paused = G.ui.blocking() || gm.transitioning;
     I.mouse.drag = !I.locked && I.mouse.inside && G.save.settings.mouseLook !== false && !paused && !G.TEST && SO.hoverLook;
-    const ts = G.heroCtl.updateTime(realDt);
-    let dt = realDt * ts;
-    if (F.hitstopT > 0) { F.hitstopT -= realDt; dt *= 0.06; }
+    const dt = paused ? 0 : F.combatTime(realDt)*G.heroCtl.updateTime(realDt);
     if (!paused) {
       gm.runStats.time += realDt;
       SO.data().time += realDt;
@@ -691,7 +685,7 @@
     const U = G.ui, h = U.h, D = SO.data();
     G.input.unlock();
     U.open('pause', (p, o) => {
-      p.innerHTML = `<h2>暂停</h2><div class="pinfo">${h.esc(SO.level.rooms[Math.max(0, SO.lastRoom)].name)} · 用时 ${G.fmtTime(D.time)} · 击败 ${D.kills} · 倒下 ${D.deaths} 次</div><div class="menu"></div>`;
+      p.innerHTML = `<h2>暂停</h2><div class="pinfo">${h.esc(SO.level.rooms[Math.max(0, SO.lastRoom)].name)} · 用时 ${G.fmtTime(D.time)} · 击败 ${D.kills} · 倒下 ${D.deaths} 次</div>${U.statSummary(true)}<div class="menu"></div>`;
       const m = h.$('.menu', p);
       m.appendChild(h.btn('继续', 'primary', () => U.close(o)));
       m.appendChild(h.btn('操作说明', '', () => SO.showControls()));
@@ -788,7 +782,8 @@
   .graveyard #prompt b{border:1px solid #ffdb8c;border-radius:50%;background:#392535;color:#ffdb8c}
   .graveyard .panel{--choc:#ffe2ad;--mute:#d8ced0;--ink:#fff1d7;--dim:#baa58e;--gold:#ffcc75;background:linear-gradient(145deg,#242338fa,#121321fb);border:1px solid #d6af73;border-radius:10px;box-shadow:inset 0 0 0 5px #171526,inset 0 0 0 6px #b58a4b52,0 18px 48px #05041288}
   .graveyard .panel .btn{color:#ffeba9;background:#392b35;border:1px solid #b49060;border-radius:5px;box-shadow:none;-webkit-text-stroke:0}
-  .graveyard .panel .btn.primary,.graveyard .panel .btn:hover{background:linear-gradient(100deg,#e4a960,#ffdf99,#d7a66b);color:#291727}
+  .graveyard .panel .btn:hover{border-color:#ffdf99;box-shadow:inset 0 0 0 28px #f6bc5924,0 0 12px #ffbc5824}
+  .graveyard .panel .btn.primary{background:linear-gradient(100deg,#e4a960,#ffdf99,#d7a66b);color:#291727}
   .graveyard .panel .keys b{white-space:nowrap;color:#ffc575;background:#341f29;border:1px solid #c48748}
   .graveyard .panel .keys>div{border-color:#ffdfa325}
   .graveyard .panel .form select{background:#292139;color:#fff0bc}
@@ -854,12 +849,12 @@
     hb.children[1].style.width = hk * 100 + '%'; hb.children[0].style.width = gh.hp * 100 + '%';
     sb.children[1].style.width = sk * 100 + '%'; sb.children[0].style.width = gh.st * 100 + '%';
     sb.classList.toggle('low', sk < 0.25);
-    const fl = SO.q('.flask'); fl.lastChild.textContent = P.flasks; fl.classList.toggle('empty', P.flasks <= 0);
+    const fl = SO.q('.flask'); G.ui.setText(fl.lastChild, P.flasks); fl.classList.toggle('empty', P.flasks <= 0);
     SO.gainT = (SO.gainT || 0) - dt;
     if (SO.gainT <= 0 && SO.gainAcc) { SO.gainAcc = 0; SO.q('.souls .add').classList.remove('on'); }
     SO.shownSouls = SO.shownSouls == null ? D.souls : SO.shownSouls + (D.souls - SO.shownSouls) * Math.min(1, dt * 6);
     if (Math.abs(SO.shownSouls - D.souls) < 1) SO.shownSouls = D.souls;
-    SO.q('.souls span').textContent = Math.round(SO.shownSouls);
+    G.ui.setText(SO.q('.souls span'), Math.round(SO.shownSouls));
     // boss
     const B = G.foes.boss, bb = SO.q('.boss');
     if (B && B.alive && SO.inBoss) {

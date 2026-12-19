@@ -18,7 +18,7 @@
     precision highp float;
     varying vec3 ray;
     uniform vec3 zenith, horizon, moon;
-    uniform float eclipse;
+    uniform float eclipse, skyTime;
     float hash(vec2 p) {
       vec3 v = fract(p.xyx * vec3(0.1031,0.1030,0.0973));
       v += dot(v,v.yzx + 33.33);
@@ -35,12 +35,17 @@
       float h = smoothstep(-0.19,0.46,n.y);
       vec3 c = mix(horizon,zenith,pow(h,0.64));
       vec2 p = n.xz * 3.6 / (abs(n.y+0.18)+0.11);
+      p += vec2(.024,.005)*skyTime;
       float veil = 0.52*noise(p)+0.28*noise(p*2.8)+0.14*noise(p*6.1)+0.06*noise(p*14.);
       float d = length(n-normalize(moon));
       c += vec3(0.47,0.63,0.8)*exp(-8.*d);
-      c += vec3(0.56,0.52,0.38)*(1.0-smoothstep(0.046,0.048,d));
+      if (d < .049) {
+        float maria = smoothstep(.32,.74,.7*noise(n.xy*56.)+.3*noise(n.xy*152.));
+        vec3 disc = vec3(1.,.964,.875) - vec3(.112,.099,.07)*maria;
+        c = mix(disc,c,smoothstep(.046,.049,d));
+      }
       vec2 s = (n.xy + n.z*vec2(0.35,0.15))*96.;
-      c += smoothstep(0.964,1.0,hash(floor(s))) * (1.0-smoothstep(0.,0.14,length(fract(s)-0.5))) * h;
+      c += smoothstep(0.964,1.0,hash(floor(s))) * (1.0-smoothstep(0.,0.14,length(fract(s)-0.5))) * h * smoothstep(.05,.07,d) * (.84+.16*sin(skyTime*1.6+floor(s.x)*3.+floor(s.y)));
       c = mix(c,horizon*1.17,0.53*smoothstep(0.43,0.8,veil)*(1.0-smoothstep(0.12,0.6,n.y)));
       if(eclipse>0.5){
         float fire=eclipse-1.;
@@ -62,15 +67,16 @@
 
   function build(scene, L, biome, sky, mk, low) {
     const skyMat = mk(new B.ShaderMaterial('nightSky', scene, { vertexSource, fragmentSource }, {
-      attributes: ['position'], uniforms: ['worldViewProjection','zenith','horizon','moon','eclipse'],
+      attributes: ['position'], uniforms: ['worldViewProjection','zenith','horizon','moon','eclipse','skyTime'],
     }));
     skyMat.backFaceCulling = false;
     skyMat.setColor3('zenith', G.hex(L.souls ? '#10152f' : L.camp ? '#251d51' : biome.skyTop));
     skyMat.setColor3('horizon', G.hex(L.souls ? '#7790ae' : L.camp ? '#f4a78f' : biome.skyBottom));
     skyMat.setVector3('moon', new V(L.souls ? 0.23 : 0.18, L.souls ? 0.118 : 0.2, 1));
     skyMat.setFloat('eclipse',L.astral ? 1 : 0);
+    L.sky=skyMat;
+    skyMat.setFloat('skyTime',0);
     if (L.astral) {
-      L.sky=skyMat;
       skyMat.setVector3('moon',new V(0.342,0.266,1));
       skyMat.setColor3('horizon',G.hex('#ffac78'));
       skyMat.setColor3('zenith',G.hex('#241544'));

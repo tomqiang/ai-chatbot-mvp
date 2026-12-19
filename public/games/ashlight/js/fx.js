@@ -129,11 +129,13 @@
   F.update = function (dt) {
     const sps = F.sps; if (!sps) return;
     const ps = sps.particles;
+    let count=0;
     for (let i = 0; i < MAXP; i++) {
-      const p = F.parts[i], q = ps[i];
-      if (!p.alive) { if (q.isVisible) q.isVisible = false; continue; }
+      const p = F.parts[i];
+      if (!p.alive) continue;
       p.life -= dt;
-      if (p.life <= 0) { p.alive = false; q.isVisible = false; continue; }
+      if (p.life <= 0) { p.alive = false; continue; }
+      const q=ps[count++];
       const k = Math.exp(-p.drag * dt);
       p.vx *= k; p.vz *= k; p.vy = p.vy * k - p.grav * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
@@ -146,7 +148,13 @@
       const f = Math.min(1, t * 1.6);
       q.color.set(p.r * f, p.g * f, p.b * f, 1);
     }
-    sps.setParticles();
+    // Compact into the front of the existing buffer. Retire the previous
+    // frame's tail once, then skip all unused quads and idle uploads.
+    const previous=F.visibleCount || 0;
+    for(let i=count;i<previous;i++) ps[i].isVisible=false;
+    if (count || previous) sps.setParticles(0, Math.max(count,previous)-1);
+    F.visibleCount=count;
+    F.spsMesh.isVisible=count>0;
 
     // telegraphs
     for (const tl of F.tele) {
@@ -232,7 +240,51 @@
     F.flash.position.set(x, 2.5, z); F.flash.diffuse = col; F.flashI = intensity || 2; F.flashT = 0.25; F.flash.intensity = F.flashI;
   };
 
-  F.shake = function (amt) { if (G.save.settings.shake) F.trauma = Math.min(1, F.trauma + amt); };
+  // Keep the strongest impulse of a frame. One swing through a crowd
+  // shouldn't turn several taps into a full-screen camera jolt.
+  let phase=0, kickX=0, kickZ=0;
+  F.shake = function (amt) {
+    if (!G.save.settings.shake) return;
+    if (amt>F.trauma) phase=0;
+    F.trauma=Math.min(1,Math.max(F.trauma,amt));
+  };
+  F.moveCamera = function (pos,dt,scale) {
+    if (!G.save.settings.shake) { F.trauma=0; kickX=kickZ=0; return; }
+    if (F.trauma<=0) return;
+    const power=F.trauma*F.trauma*scale;
+    phase+=dt;
+    const pull=Math.sin(phase*43);
+    pos.x+=power*(.22*Math.sin(phase*81)-pull*kickX);
+    pos.y+=power*(.23*Math.sin(phase*65)+.08*Math.sin(phase*109));
+    pos.z+=power*(.18*Math.sin(phase*97)-pull*kickZ);
+    F.trauma=Math.max(0,F.trauma-dt*(2.2+F.trauma*2.1));
+    if (!F.trauma) kickX=kickZ=0;
+  };
+  // Spend only the fraction of this frame covered by hitstop. This keeps
+  // the impact duration stable on slow frames while inputs keep polling.
+  F.combatTime = function (dt) {
+    const stopped=Math.min(dt,F.hitstopT);
+    F.hitstopT-=stopped;
+    return dt-.96*stopped;
+  };
+  const ember=G.hex('#ffac52'), spark=G.hex('#ffedb9');
+  F.impact = function (target,yaw,weight) {
+    const heavy=weight>=2;
+    F.shake(heavy ? (weight===3 ? .62 : .39) : .18);
+    F.hitstop(heavy ? (weight===3 ? .145 : .088) : .035);
+    if (G.save.settings.shake) {
+      kickX=.41*Math.sin(yaw); kickZ=.41*Math.cos(yaw);
+    }
+    G.polish.kick(heavy?1.8:.7);
+    G.input.pad?.rumble(weight);
+    if (!heavy) return;
+    const r=target.r || .55;
+    const x=target.x-Math.sin(yaw)*r, z=target.z-Math.cos(yaw)*r;
+    const y=Math.min(1.55,.72+r*.43);
+    F.spawn(x,y,z,0,.4,0,.135,1.26,.035,spark,0,0);
+    F.spray(x,y,z,yaw+Math.PI,1.9,ember,{n:11,speed:7,life:.32,size:.19,up:.7,grav:12});
+    F.spray(x,y,z,yaw,1.25,spark,{n:6,speed:9,life:.23,size:.115,up:.54});
+  };
   F.hitstop = function (t) { F.hitstopT = Math.max(F.hitstopT, t); };
   // a short red/blue split at the screen edges when Bubu is hurt (post pipeline only; follows the shake setting)
   F.ab = 0;
@@ -295,6 +347,6 @@
     for (const r of F.rings) { r.alive = false; r.mesh.setEnabled(false); }
     for (const b of F.bolts) { b.alive = false; b.mesh.setEnabled(false); }
     for (const n of F.nums) { n.alive = false; n.el.style.display = 'none'; }
-    F.trauma = 0; F.hitstopT = 0; F.ab = 0;
+    F.trauma = 0; F.hitstopT = 0; F.ab = 0; phase = kickX = kickZ = 0;
   };
 })();

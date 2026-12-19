@@ -11,17 +11,17 @@ function start(...pads) {
   const events = {};
   let pauses = 0;
   const G = {
-    input: {}, emit() {}, game: { state: 'souls' }, souls: { pause() { pauses++; } },
+    save: { settings: { shake: true } }, input: {}, emit() {}, game: { state: 'souls' }, souls: { pause() { pauses++; } },
     ui: { padHints() {}, top: () => null, blocking: () => false },
   };
   const window = { G, addEventListener(key, fn) { (events[key] ??= []).push(fn); } };
   const navigator = { getGamepads: () => pads };
   const document = { hasFocus: () => true };
   const script = fs.readFileSync(path.join(__dirname, '../public/games/ashlight/js/gamepad.js'), 'utf8');
-  vm.runInNewContext(script, { window, document, navigator });
+  vm.runInNewContext(script, { window, document, navigator, performance });
   const pad = G.input.pad;
   pad.attach();
-  return { pad, navigator, step: () => pad.poll(1/60), pauses: () => pauses,
+  return { pad, navigator, settings:G.save.settings, step: () => pad.poll(1/60), pauses: () => pauses,
     fire: key => events[key].forEach(fn => fn({})) };
 }
 
@@ -79,4 +79,24 @@ test('blocked gamepad access is visible and can recover', () => {
   navigator.getGamepads = () => [xbox];
   xbox.buttons[0] = 1; step();
   assert.ok(pad.active && pad.hits.KeyE);
+});
+
+test('only the active pad rumbles and an unavailable motor never breaks input', () => {
+  const xbox = controller(0,'Xbox'), ps = controller(1,'DualSense');
+  const pulses = [];
+  ps.vibrationActuator = {playEffect: (type, effect) => pulses.push({type,effect})};
+  const {pad, step, settings} = start(xbox,ps);
+  pad.rumble(2);
+  ps.buttons[5]=1; step();
+  settings.shake=false;
+  pad.rumble(2);
+  assert.equal(pulses.length,0);
+  settings.shake=true;
+  pad.rumble(2);
+  assert.equal(pulses.length,1);
+  assert.equal(pulses[0].type,'dual-rumble');
+  assert.ok(pulses[0].effect.strongMagnitude>0);
+  xbox.buttons[1]=1; step();
+  assert.ok(pad.hits.Space);
+  assert.doesNotThrow(() => pad.rumble(2));
 });

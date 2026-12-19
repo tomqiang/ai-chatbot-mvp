@@ -1,7 +1,7 @@
 // 烬灯 ASHLIGHT — shared namespace, math and random helpers
 (function () {
   const G = (window.G = window.G || {});
-  G.VERSION = '4.1.0';
+  G.VERSION = '4.2.0';
   G.TILE = 2; // world units per grid tile
 
   // seeded RNG (mulberry32)

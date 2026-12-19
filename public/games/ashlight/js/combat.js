@@ -63,7 +63,7 @@
     const range = W.range * (last ? 1.12 : 1);
     const arc = ((last ? W.arc3 : W.arc) * Math.PI) / 180;
     const knock = W.knock[ci] || 4;
-    let hits = 0;
+    let hits = 0, contact;
     for (const e of G.enemies.list) {
       if (!e.alive || e.spawning) continue;
       const d = G.dist(P.x, P.z, e.x, e.z);
@@ -73,12 +73,11 @@
       const base = W.dmg * mult;
       const kx = Math.sin(facing), kz = Math.cos(facing);
       C.damageEnemy(e, base, { src: 'melee', kx, kz, knock, finisher: last });
-      hits++;
+      hits++; contact ||= e;
     }
     if (hits) {
       P.energy = Math.min(S.maxEnergy, P.energy + 6 * Math.min(hits, 3));
-      G.fx.hitstop(last ? 0.075 : 0.035);
-      G.fx.shake(last ? 0.25 : 0.1);
+      G.fx.impact(contact,facing,last || W.id==='maul' ? 2 : 1);
     }
     if (last && W.quake) {
       const x = P.x + Math.sin(facing) * 2.2, z = P.z + Math.cos(facing) * 2.2;

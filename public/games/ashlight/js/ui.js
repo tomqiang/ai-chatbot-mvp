@@ -314,7 +314,7 @@
       const ds = $('select', df); ds.value = S.difficulty || 'normal';
       ds.addEventListener('change', () => { S.difficulty = ds.value; G.save.write(); if (G.game.state === 'run') G.game.applyDifficulty(); });
       f.appendChild(df);
-      toggle('屏幕震动', 'shake'); toggle('显示伤害数字', 'numbers'); toggle('显示帧率', 'fps', () => $('.fps', U.root).classList.toggle('hidden', !S.fps));
+      toggle('屏幕与手柄震动', 'shake'); toggle('显示伤害数字', 'numbers'); toggle('显示帧率', 'fps', () => $('.fps', U.root).classList.toggle('hidden', !S.fps));
       p.appendChild(el('p','pad-status',esc(G.input.pad?.status || '支持键鼠')));
       const danger = el('div', 'danger');
       danger.appendChild(confirmBtn('清除全部存档', '再点一次确认清除', 'small', () => { G.save.reset(); U.close(o); G.game.toTitle(); U.toast('存档已清除'); }));
@@ -324,10 +324,27 @@
   };
 
   // ---------------------------------------------------------------- pause / relic list
+  U.setText = function (el,value) {
+    const text = String(value);
+    if (el.textContent !== text) el.textContent = text;
+  };
+  // Take a snapshot once per pause. No extra per-frame HUD work or focus targets.
+  U.statSummary = function (souls) {
+    const P=G.player, S=souls ? P : P.stats;
+    const pair=(value,max)=>Math.max(0,Math.floor(value))+' / '+Math.round(max);
+    const rows=[
+      ['生命',pair(Math.ceil(P.hp),S.maxHp)],
+      souls ? ['耐力',pair(P.st,P.maxSt)] : ['能量',pair(P.energy,S.maxEnergy)],
+      ['伤害','×'+S.dmgMul.toFixed(2)],
+    ];
+    if (souls) rows.push(['等级',P.level()],['余烬',G.souls.data().souls],['药瓶',pair(P.flasks,P.flasksMax)]);
+    else rows.push(['攻速','×'+S.atkSpeed.toFixed(2)],['暴击',Math.round(S.crit*100)+'%'],['减伤',Math.round((1-S.dmgTaken)*100)+'%']);
+    return '<dl class="pause-stats">'+rows.map(([label,value])=>'<div><dt>'+label+'</dt><dd>'+esc(String(value))+'</dd></div>').join('')+'</dl>';
+  };
   U.showPause = function () {
     U.open('pause', (p, o) => {
       const g = G.game;
-      p.innerHTML = `<h2>暂停</h2><div class="pinfo">第 ${g.floor} 层 · ${esc(g.biome.name)} · 用时 ${G.fmtTime(g.runStats.time)} · 击杀 ${g.runStats.kills}</div><div class="menu"></div>`;
+      p.innerHTML = `<h2>暂停</h2><div class="pinfo">第 ${g.floor} 层 · ${esc(g.biome.name)} · 用时 ${G.fmtTime(g.runStats.time)} · 击杀 ${g.runStats.kills}</div>${U.statSummary(false)}<div class="menu"></div>`;
       const m = $('.menu', p);
       m.appendChild(btn('继续', 'primary', () => U.close(o)));
       m.appendChild(btn('遗物', '', () => U.showRelics()));
@@ -683,14 +700,14 @@
     $('.fill', U.hpBar).style.width = hpK * 100 + '%';
     $('.ghost', U.hpBar).style.width = ghostHp * 100 + '%';
     $('.shield', U.hpBar).style.width = (P.shieldHp > 0 ? Math.min(1, P.shieldHp / P.stats.maxHp) * 100 : 0) + '%';
-    $('.txt', U.hpBar).textContent = Math.ceil(P.hp) + ' / ' + P.stats.maxHp + (P.shieldHp > 0 ? '  +' + Math.ceil(P.shieldHp) : '');
+    U.setText($('.txt', U.hpBar), Math.ceil(P.hp) + ' / ' + P.stats.maxHp + (P.shieldHp > 0 ? '  +' + Math.ceil(P.shieldHp) : ''));
     $('.heart', U.hpBar).style.transform = 'translateY(-50%) scale(' + (1 + (hpK < 0.3 ? Math.abs(Math.sin(performance.now() * 0.008)) * 0.25 : 0)) + ')';
     U.hpBar.classList.toggle('low', hpK < 0.3);
     $('.fill', U.enBar).style.width = (P.energy / P.stats.maxEnergy) * 100 + '%';
-    $('.txt', U.enBar).textContent = Math.floor(P.energy) + ' / ' + P.stats.maxEnergy;
-    $('.embers b', U.root).textContent = P.embers;
+    U.setText($('.txt', U.enBar), Math.floor(P.energy) + ' / ' + P.stats.maxEnergy);
+    U.setText($('.embers b', U.root), P.embers);
     const rv = $('.revive', U.root);
-    rv.classList.toggle('hidden', !(P.revives > 0)); $('b', rv).textContent = '×' + P.revives;
+    rv.classList.toggle('hidden', !(P.revives > 0)); U.setText($('b', rv), '×' + P.revives);
     // Bubu's face
     U.hurtT -= realDt; U.happyT -= realDt;
     const mood = U.hurtT > 0 ? 'hurt' : hpK < 0.3 ? 'low' : U.happyT > 0 ? 'happy' : 'normal';
@@ -709,7 +726,7 @@
     const slot = (k, cdFrac, cnt, ready) => {
       const s = $(`.slot[data-k="${k}"]`, U.root);
       $('.cd', s).style.height = G.clamp(cdFrac, 0, 1) * 100 + '%';
-      $('.cnt', s).textContent = cnt;
+      U.setText($('.cnt', s), cnt);
       s.classList.toggle('ready', !!ready);
     };
     slot('dash', P.dashCharges > 0 ? 0 : 1 - P.dashRecharge / (0.9 * P.stats.dashCd), P.dashMax > 1 ? P.dashCharges : '', P.dashCharges > 0);

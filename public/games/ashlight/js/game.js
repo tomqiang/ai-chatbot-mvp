@@ -91,8 +91,8 @@
     // glow
     if (glow) { glow.dispose(); glow = null; }
     if (q !== 'low' && !G.TEST) {
-      glow = new BABYLON.GlowLayer('glow', scene, { mainTextureSamples: q === 'high' ? 4 : 1, blurKernelSize: q === 'high' ? 48 : 32 });
-      glow.intensity = 0.7;
+      glow = new BABYLON.GlowLayer('glow', scene, { mainTextureRatio: .375, mainTextureSamples: q === 'high' ? 2 : 1, blurKernelSize: q === 'high' ? 48 : 32 });
+      glow.intensity = 0.57;
       // only real light sources glow: lamps, crystals, sparks (materials made with G.glowMat or tagged glow)
       glow.customEmissiveColorSelector = (mesh, subMesh, mat, out) => {
         if (mat && mat.emissiveColor && (/_glow$/.test(mat.name) || (mat.metadata && mat.metadata.glow))) {
@@ -128,8 +128,10 @@
     const list = shadow.getShadowMap().renderList;
     list.length = 0;
     for (const m of G.world.shadowCasters || []) if (!m.isDisposed()) list.push(m);
-    if (G.player.parts) for (const m of G.player.parts) list.push(m);
-    if (G.buddy && G.buddy.parts && G.buddy.root) for (const m of G.buddy.parts) list.push(m);
+    // Only the silhouette contributes at the resolution of the shadow map.
+    const caster = /^(phead|ptorso|pear|plpaw|prpaw|pfoot|pshieldDisc|pblade|pcape|phat|yhead|ytorso|year|yfoot|yarm)$/;
+    if (G.player.parts) for (const m of G.player.parts) if(caster.test(m.name)) list.push(m);
+    if (G.buddy && G.buddy.parts && G.buddy.root) for (const m of G.buddy.parts) if(caster.test(m.name)) list.push(m);
     for (const e of G.enemies.list) if (e.parts) for (const m of e.parts) list.push(m);
     for (const it of g.interact) for (const m of it.meshes || []) list.push(m);
   }
@@ -741,8 +743,7 @@
 
     const F = G.fx;
     const paused = G.ui.blocking() || g.transitioning;
-    let dt = realDt;
-    if (F.hitstopT > 0) { F.hitstopT -= realDt; dt *= 0.06; }
+    const dt = paused ? realDt : F.combatTime(realDt);
     const L = G.world.level;
 
     if (g.state === 'title') {
@@ -789,11 +790,11 @@
     const glance = Math.pow(Math.max(0, Math.cos(t * 0.85 - 3.8)), 6);
     P.neck.rotation.z = 0.036 * Math.sin(t * 1.35) - glance * 0.075;
     P.neck.rotation.y = -0.35 * glance;
-    P.lampArm.position.y = 0.55 + 0.065 * glance;
-    P.lampArm.position.x = -0.48 - 0.08 * glance;
+    P.lampArm.position.y = 0.586 + 0.067 * glance;
+    P.lampArm.position.x = -0.472 - 0.046 * glance;
     P.wpn.setEnabled(false);
     if (P.offhand) P.offhand.setEnabled(false);
-    P.lampArm.rotation.z = -0.28 + 0.14 * Math.sin(t * 1.8);
+    P.lampArm.rotation.z = -0.34 + 0.12 * Math.sin(t * 1.8);
     P.light.position.set(P.x + 0.6, 0.48, P.z - 0.4);
     P.light.intensity = 1.7 + 0.12 * Math.sin(t * 7);
     if (Math.random() < dt * 12) G.fx.spawn(P.x + Math.random() * 6 - 2, 0.06, P.z + Math.random() * 3,
@@ -924,13 +925,7 @@
     const o = camOffset(camZoom);
     camPos.set(camTarget.x, camTarget.y + o.y, camTarget.z - o.back);
     camera.position.copyFrom(camPos);
-    if (!paused && F.trauma > 0) {
-      const s = F.trauma * F.trauma;
-      camera.position.x += (Math.random() - 0.5) * 1.4 * s;
-      camera.position.y += (Math.random() - 0.5) * 1.0 * s;
-      camera.position.z += (Math.random() - 0.5) * 1.4 * s;
-      F.trauma = Math.max(0, F.trauma - dt * 1.8);
-    }
+    if (!paused) F.moveCamera(camera.position,dt,1.55);
     tmpT.copyFrom(camTarget);
     camera.setTarget(tmpT);
     // keep the shadow frustum around the player

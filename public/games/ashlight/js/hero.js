@@ -164,6 +164,7 @@
     const R = back ? BACK : ROLL;
     if (!canAct(R.cost)) { G.audio.play('deny', 0.4); return false; }
     spend(R.cost);
+    H.landed = false;
     H.act = 'roll'; H.actT = 0; H.roll = R; H.back = back;
     H.rollAng = back ? H.facing + Math.PI : dir.ang;
     if (!back) H.facing = dir.ang;
@@ -176,6 +177,7 @@
     const m = MOVES[key];
     if (!canAct(m.stam)) { G.audio.play('deny', 0.4); return false; }
     spend(m.stam);
+    H.dashT=0; H.impactDone=false;
     H.act = 'atk'; H.actT = 0; H.move = m; H.moveKey = key; H.hitSet = new Set(); H.queued = null; H.swung = false;
     H.dur = m.dur;
     if (faceAng != null) H.facing = faceAng;
@@ -299,7 +301,8 @@
     G.fx.burst(sx, 1.2, sz, G.hex('#ffb35a'), { n: 20, speed: 6, up: 0.6, life: 0.6, size: 0.4, grav: 2 });
     G.fx.spawn(sx, 1.2, sz, 0, 0, 0, 0.2, 0.6, 3.6, G.hex('#ffffff'), 0, 0);
     G.fx.ring(sx, sz, 0.3, 3, 0.35, G.hex('#ffe08a'), 1, 1.1);
-    G.fx.hitstop(0.14); G.fx.shake(0.45); G.fx.aberrate(0.4);
+    G.input.pad?.rumble(3);
+    G.fx.hitstop(0.12); G.fx.shake(0.45); G.fx.aberrate(0.4);
     G.audio.play('crit'); G.audio.play('zap', 1);
     S.slow(0.5, 0.3);
     G.emit('parry', o.src);
@@ -339,22 +342,23 @@
       feel(r, m, f);
       if (r === 'blocked' && !m.heavy) { recoil(f); return; }
     }
-    if (any) G.polish.kick(2.4);
     return any;
   }
   // hit feel: freeze frames, camera kick, sounds; bigger for heavier hits, the biggest for ripostes and kills
   function feel(r, m, f) {
     const big = m.riposte ? 3 : m.heavy || m.kind === 'chop' ? 2 : 1;
     if (r === 'blocked') { G.fx.hitstop(0.06); G.fx.shake(0.2); return; }
+    if (!H.impactDone) {
+      G.fx.impact(f,H.facing,big);
+      H.impactDone=true;
+    }
     if (r === 'kill') {
-      G.fx.hitstop(0.12 + 0.05 * big); G.fx.shake(0.45 + 0.1 * big);
+      G.fx.hitstop(.072 + .024*big); G.fx.shake(.31 + .1*big);
       G.audio.play('crit'); G.audio.play('hit', 1.4);
       S.slow(f.def.boss ? 2.2 : 0.35, f.def.boss ? 0.2 : 0.4);
       return;
     }
     if (r === 'stagger') { G.fx.hitstop(0.13); G.fx.shake(0.45); G.audio.play('crit'); return; }
-    G.fx.hitstop([0, 0.065, 0.1, 0.24][big]);
-    G.fx.shake([0, 0.2, 0.34, 0.7][big]);
     if (big === 3) { G.fx.aberrate(0.5); G.fx.spawn(f.x, 1.3 * f.def.scale, f.z, 0, 0, 0, 0.22, 0.6, 4, G.hex('#ffe08a'), 0, 0); }
     G.audio.play('hit', big === 1 ? 1 : 1.3);
   }
@@ -411,6 +415,11 @@
       }
       case 'roll': {
         const R = H.roll, k = H.actT / R.dur;
+        H.dashT=Math.max(0,R.dur-H.actT);
+        if (!H.landed && k>=.81) {
+          H.landed=true;
+          G.polish.land(H.x,H.z,H.back ? .64 : 1);
+        }
         const sp = k < 0.85 ? R.speed * Math.pow(1 - k, 1.25) : 0;
         vx = Math.sin(H.rollAng) * sp; vz = Math.cos(H.rollAng) * sp;
         if (H.actT >= R.dur * 0.72 && S.buf && S.buf.act !== 'roll') { const a = take(); if (tryAction(a, dir)) break; }
@@ -478,7 +487,7 @@
     if (H.act !== 'atk' && H.act !== 'free') H.combo = H.act === 'roll' ? H.combo : 0;
     if (H.act === 'free') { H.comboWin = (H.comboWin || 0) - dt; if (H.comboWin <= 0) H.combo = 0; }
     // move
-    const acc = H.act === 'free' ? 16 : 40;
+    const acc = H.act === 'free' ? G.polish.response(H,vx,vz) : 40;
     H.vx = G.damp(H.vx, vx, acc, dt); H.vz = G.damp(H.vz, vz, acc, dt);
     G.world.move(L, H, (H.vx + H.kx) * dt, (H.vz + H.kz) * dt);
     H.kx = G.damp(H.kx, 0, 9, dt); H.kz = G.damp(H.kz, 0, 9, dt);

@@ -46,10 +46,9 @@
     const W = G.hex('#fbf8f2');
     const fur = G.stdMat(sc, 'y_fur', { diffuse: W.scale(0.22), emissive: W.scale(0.82), specular: new BABYLON.Color3(0, 0, 0) });
     const ink = G.stdMat(sc, 'y_ink', { diffuse: G.hex('#2a2222').scale(0.2), emissive: G.hex('#2a2222').scale(0.9), specular: new BABYLON.Color3(0, 0, 0) });
-    const cheek = G.stdMat(sc, 'y_cheek', { diffuse: G.hex('#f7a9b3').scale(0.2), emissive: G.hex('#f7a9b3').scale(0.86), specular: new BABYLON.Color3(0, 0, 0) });
     const mouthMat = G.stdMat(sc, 'y_mouth', { diffuse: G.hex('#3a2222').scale(0.2), emissive: G.hex('#3a2222').scale(0.9), specular: new BABYLON.Color3(0, 0, 0) });
     const tongueMat = G.stdMat(sc, 'y_tongue', { diffuse: G.hex('#ee7b7e').scale(0.2), emissive: G.hex('#ee7b7e').scale(0.85), specular: new BABYLON.Color3(0, 0, 0) });
-    const shine = G.glowMat(sc, 'y_shine', G.hex('#ffffff'), 1);
+    const eyeMat=G.stdMat(sc,'y_eye',{diffuse:G.hex('#100905'),emissive:G.hex('#342022'),specular:G.hex('#37252d')});
     const parts = [], inked = [];
     const add = (m, mat, o) => {
       m.material = mat; m.parent = body; m.isPickable = false; parts.push(m);
@@ -57,35 +56,45 @@
       return m;
     };
     const S = (n, d, seg) => BABYLON.MeshBuilder.CreateSphere(n, { diameter: d, segments: seg || 14 }, sc);
-    const head = add(G.bun(sc, 'yhead', { w: 1.32, h: 1.14, d: 1.0, eb: 4.5, et: 2.2, q: 2.3, t0: 0.3, tw: 0.5 }), fur, 0.05);
-    head.position.set(0, 1.16, 0.02);
-    const torso = add(G.blob(sc, 'ytorso', 0.74, 0.62, 0.6, 2.4, 3.0, 18), fur, 0.035);
-    torso.position.set(0, 0.41, 0);
+    const head = add(G.bun(sc, 'yhead', { w: 1.166, h: .951, d: .916, eb: 3.55, et: 2.14, q: 2.35, taper: .041, t0:.46, tw:.51, nu:64, nv:52 }), fur, 0.018);
+    head.position.set(0,1.236,.019);
+    const torso = add(G.blob(sc, 'ytorso', .832,.782,.695,2.3,2.78,22),fur,.015);
+    torso.position.set(0,.481,0);
+    G.plush.shade(torso);
     for (const s of [-1, 1]) {
-      const ear = add(S('year', 0.36, 12), ink, 0.03); ear.position.set(0.44 * s, 1.56, 0.0); ear.scaling.set(1, 1, 0.62);
-      const eye = add(S('yeye', 0.115, 12), ink, false); G.stick(eye, head, 0.25 * s, -0.109, 0.004); eye.scaling.set(1, 1.06, 0.35);
-      const ch = add(S('ycheek', 0.26, 14), cheek, false); G.stick(ch, head, 0.442 * s, -0.262, -0.002); ch.scaling.set(1, 0.96, 0.15);
-      const foot = add(G.blob(sc, 'yfoot', 0.26, 0.18, 0.32, 2.4, 3, 12), ink, 0.028); foot.position.set(0.17 * s, 0.09, 0.06);
-      const arm = add(S('yarm', 0.2, 10), fur, 0.028); arm.position.set(0.38 * s, 0.48, 0.1); arm.scaling.set(1, 1.15, 1);
-      if (s < 0) B.armL = arm; else B.armR = arm;
-      // bow tie wings
-      const w = add(G.blob(sc, 'ybow', 0.19, 0.16, 0.08, 2.2, 2.2, 10), ink, 0.012);
-      G.stick(w, torso, 0.095 * s, 0.06, 0.02); w.rotation.z = 0.12 * s;
+      const ear=add(S('year',.3,20),ink,.012);
+      ear.position.set(.408*s,1.568,.014); ear.scaling.z=.72;
+      const eye=add(S('yeye',.112,16),eyeMat,false);
+      G.stick(eye,head,.217*s,-.081,.005); eye.scaling.z=.45;
+      G.plush.face(head,parts,eye,s,true);
+      const foot=add(G.blob(sc,'yfoot',.256,.228,.322,2.3,2.6,16),ink,.012);
+      foot.position.set(.188*s,.1,.063);
+      const arm=add(G.blob(sc,'yarm',.212,.332,.246,2.12,2.43,16),fur,.012);
+      arm.position.set(.387*s,.522,.129); arm.rotation.z=.43*s;
+      if(s<0) B.armL=arm; else B.armR=arm;
     }
-    const knot = add(S('yknot', 0.075, 8), ink, false); G.stick(knot, torso, 0, 0.06, 0.045);
+    B.bow=G.plush.ribbon(body,parts,false);
+    B.ribbon=G.plush.ribbon(head,parts,true);
     // "ω" upper lip over a small open mouth with a pink tongue, same as 布布
-    const lip = (cx) => { const p = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; p.push(new BABYLON.Vector3(cx - 0.036 * Math.cos(a), -0.032 * Math.sin(a), 0)); } return p; };
-    for (const s of [-1, 1]) { const l = add(BABYLON.MeshBuilder.CreateTube('ylip', { path: lip(0.036 * s), radius: 0.011, tessellation: 8, cap: BABYLON.Mesh.CAP_ALL }, sc), mouthMat, false); G.stick(l, head, 0, -0.11, 0.006); }
-    const mouth = add(G.blob(sc, 'ymouth', 0.12, 0.13, 0.05, 2.2, 2.2, 12), mouthMat, false); G.stick(mouth, head, 0, -0.18, 0);
-    const tongue = add(G.blob(sc, 'ytongue', 0.09, 0.085, 0.04, 2.2, 2.2, 10), tongueMat, false); G.stick(tongue, head, 0, -0.195, 0.012);
+    const lip = (cx) => { const p = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; p.push(new BABYLON.Vector3(cx - 0.03 * Math.cos(a), -0.022 * Math.sin(a), 0)); } return p; };
+    for (const s of [-1, 1]) { const l = add(BABYLON.MeshBuilder.CreateTube('ylip', { path: lip(0.03 * s), radius: 0.011, tessellation: 8, cap: BABYLON.Mesh.CAP_ALL }, sc), mouthMat, false); G.stick(l, head, 0, -.083, .012); }
+    const mouth = add(G.blob(sc, 'ymouth', 0.098, 0.111, 0.05, 2.2, 2.2, 12), mouthMat, false); G.stick(mouth, head, 0, -.146, 0);
+    const tongue = add(G.blob(sc, 'ytongue', 0.067, 0.072, 0.04, 2.2, 2.2, 10), tongueMat, false); G.stick(tongue, head, 0, -.156,.012);
+    B.neck=new BABYLON.TransformNode('yNeck',sc);
+    B.neck.parent=body; B.neck.position.y=.795;
+    for(const m of parts) {
+      if (m.parent===body && /^y(head|ear|eye|lip|mouth|tongue)$/.test(m.name)) {
+        m.parent=B.neck; m.position.y-=B.neck.position.y;
+      }
+    }
     const bun = add(S('ybun', 0.16, 8), fur, 0.022); bun.position.set(0, 0.28, -0.31);
     for (const [m, w] of inked) { const h = G.inkHull(m, '#2e2424', w); if (h) parts.push(h); }
     root.scaling.set(0.92, 0.92, 0.92);
     B.eyes = parts.filter(m => m.name === 'yeye');
     B.feet = parts.filter(m => m.name === 'yfoot');
-    B.root = root; B.body = body; B.parts = parts; B.mats = [fur, ink, cheek, shine, mouthMat, tongueMat];
+    B.root = root; B.body = body; B.parts = parts; B.mats = [fur, ink, eyeMat, mouthMat, tongueMat];
     B.x = 0; B.z = 0; B.facing = 0; B.phase = 0; B.squash = 0;
-    B.trail = []; B.trailT = 0; B.throwCd = 2; B.hugCd = 6; B.throwT = 0; B.hugT = 0; B.hopT = 0;
+    B.trail = []; B.trailT = 0; B.throwCd = 2; B.hugCd = 6; B.throwT = 0; B.hugT = 0; B.stride = 0;
     B.sayCd = 4; B.state = 'follow';
   };
 
@@ -254,21 +263,34 @@
       }
     }
     // ---- animate ----
-    B.phase += dt * (moving ? 13 : 2.2);
+    B.stride = G.damp(B.stride,moving ? 1 : 0,moving ? 24 : 18,dt);
+    B.phase += dt * (2.2 + 10.8*B.stride);
     B.throwT -= dt;
     B.squash = G.damp(B.squash, 0, 10, dt);
-    const hop = moving ? Math.abs(Math.sin(B.phase)) * 0.16 : 0;
+    const hop = Math.abs(Math.sin(B.phase)) * .16 * B.stride;
     const breathe = Math.sin(B.phase) * 0.025;
     B.root.position.set(B.x, hop, B.z);
     B.root.rotation.y = B.facing;
-    const sq = (moving ? Math.cos(B.phase * 2) * 0.05 : breathe) + B.squash;
+    const sq = breathe*(1-B.stride) + Math.cos(B.phase*2)*.065*B.stride + B.squash;
     B.body.scaling.set(1 + sq * 0.6, 1 - sq, 1 + sq * 0.6);
     G.polish.walkFeet(B.feet, B.phase, moving, 0.06);
-    B.body.rotation.x = B.state === 'hug' ? 0.25 : moving ? 0.12 : 0;
-    if (B.armL) {
-      const up = B.throwT > 0 ? 0.35 : B.state === 'hug' ? 0.2 : 0;
-      B.armR.position.y = 0.48 + up; B.armR.position.z = 0.1 + (B.throwT > 0 ? 0.15 : 0) + (B.state === 'hug' ? 0.2 : 0);
-      B.armL.position.y = 0.48 + (B.state === 'hug' ? 0.2 : 0); B.armL.position.z = 0.1 + (B.state === 'hug' ? 0.2 : 0);
+    B.body.rotation.x = G.damp(B.body.rotation.x,B.state === 'hug' ? .25 : .12*B.stride,18,dt);
+    const look = gs==='title' ? Math.pow(Math.max(0,Math.cos(G.game.titleT*.85-4.05)),5) : 0;
+    B.neck.rotation.z=.047*Math.sin(B.phase*.62)+.106*look;
+    B.neck.rotation.y=.22*look;
+    B.neck.rotation.x=-.088*look+.021*Math.sin(B.phase);
+    B.ribbon.rotation.z=.34+.055*Math.sin(B.phase+.5);
+    B.bow.rotation.z=Math.sin(B.phase)*.048;
+    const hug=B.state==='hug';
+    const toss=Math.sin(Math.PI*G.clamp(B.throwT/.35,0,1));
+    for(const s of [-1,1]) {
+      const arm=s<0 ? B.armL : B.armR;
+      const raise=hug ? 1 : s===1 ? toss+look*.46 : look*.37;
+      arm.position.y=.534+.193*raise;
+      arm.position.z=.136+.172*raise+s*Math.cos(B.phase)*.087*B.stride;
+      arm.position.x=s*(.385-.139*raise);
+      arm.rotation.z=s*(.41-.83*raise+.074*Math.sin(B.phase));
+      arm.rotation.x=-.18-raise*.94;
     }
     updateBubble(dt);
   };
