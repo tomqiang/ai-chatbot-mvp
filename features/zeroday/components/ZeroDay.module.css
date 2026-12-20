@@ -1,0 +1,542 @@
+/* 暗网潜行：战术夜视。左边特工的夜视平面图，右边琥珀色 CRT 终端。 */
+.game {
+  --bg: #0b0d09;
+  --top: #10130c;
+  --line: #3a4228;
+  --text: #e8e2c8;
+  --muted: #8d8a6c;
+  --amber: #ffb000;
+  --amber2: #ffe3a1;
+  --green: #9bd16b;
+  --red: #ff5a36;
+  --mono: ui-monospace, 'SF Mono', Menlo, Consolas, 'Microsoft YaHei Mono', monospace;
+  position: relative;
+  background: var(--bg);
+  color: var(--text);
+  min-height: calc(100dvh - 58px);
+  display: flex;
+  flex-direction: column;
+}
+
+.game button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.game button:focus-visible,
+.game input:focus-visible {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  flex-wrap: wrap;
+  padding: 12px 20px;
+  background: var(--top);
+  border-bottom: 1px solid var(--line);
+}
+.brand {
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  color: var(--amber);
+}
+.brand span {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: 6px;
+  letter-spacing: 1px;
+}
+.stat {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.stat b {
+  color: var(--text);
+  font-family: var(--mono);
+}
+.timer {
+  font-size: 24px;
+  letter-spacing: 2px;
+}
+.danger {
+  color: var(--red) !important;
+}
+.bar {
+  display: inline-block;
+  width: 160px;
+  height: 9px;
+  background: #14170e;
+  border: 1px solid var(--line);
+  overflow: hidden;
+}
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--red);
+  transition: width 0.15s linear;
+}
+.spacer {
+  flex: 1;
+}
+.mode {
+  display: flex;
+  border: 1px solid var(--line);
+}
+.mode button {
+  background: transparent;
+  border: 0;
+  padding: 6px 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.mode button.on {
+  background: var(--amber);
+  color: #1a1400;
+}
+
+.main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(360px, 1fr);
+  min-height: 0;
+}
+.left {
+  padding: 14px 16px;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.paneHead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: var(--muted);
+}
+.mapBox {
+  position: relative;
+  width: 100%;
+}
+.map {
+  display: block;
+  border: 1px solid var(--line);
+  max-width: 100%;
+}
+.chips {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  pointer-events: none;
+}
+.chipOk,
+.chipBad {
+  font-size: 12.5px;
+  padding: 3px 9px;
+  font-family: var(--mono);
+  background: rgba(10, 14, 8, 0.85);
+  border: 1px solid var(--green);
+  color: var(--green);
+}
+.chipBad {
+  border-color: var(--red);
+  color: var(--red);
+}
+.toasts {
+  position: absolute;
+  left: 50%;
+  bottom: 12px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  pointer-events: none;
+  width: 90%;
+}
+.toast {
+  background: rgba(16, 19, 12, 0.92);
+  border: 1px solid var(--amber);
+  color: var(--amber2);
+  padding: 6px 12px;
+  font-size: 13px;
+  text-align: center;
+}
+.pack {
+  border: 1px solid var(--line);
+  background: var(--top);
+  padding: 10px 12px;
+  font-size: 13px;
+}
+.packHead {
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--muted);
+  margin-bottom: 6px;
+}
+.packEmpty {
+  color: var(--muted);
+}
+.intel {
+  font-family: var(--mono);
+  color: var(--amber2);
+  line-height: 1.8;
+}
+.intel b {
+  color: #1a1400;
+  background: var(--amber);
+  padding: 0 6px;
+  margin-right: 6px;
+  font-weight: 600;
+}
+
+.pad {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  user-select: none;
+  touch-action: none;
+}
+.pad div {
+  display: flex;
+  gap: 6px;
+}
+.pad button {
+  width: 58px;
+  height: 52px;
+  background: #1b2414;
+  border: 1px solid var(--line);
+  color: var(--green);
+  font-size: 18px;
+}
+@media (pointer: coarse) {
+  .pad {
+    display: flex;
+  }
+}
+
+.right {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.term {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: #0c0a04;
+  border: 1px solid var(--line);
+  box-shadow: inset 0 0 50px rgba(255, 176, 0, 0.07);
+  padding: 14px 16px;
+  font-family: var(--mono);
+  font-size: 14px;
+}
+.term::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.22) 0 1px, transparent 1px 3px);
+}
+.aegis {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+  margin-bottom: 8px;
+  border-bottom: 1px dashed var(--line);
+}
+.eye {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 2px solid var(--amber);
+  display: grid;
+  place-items: center;
+  box-shadow: 0 0 14px rgba(255, 176, 0, 0.5);
+  flex-shrink: 0;
+}
+.eye i {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: var(--amber);
+  box-shadow: 0 0 10px var(--amber);
+  animation: blink 4s infinite;
+}
+@keyframes blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+.aname {
+  color: var(--amber);
+  letter-spacing: 2px;
+}
+.asub {
+  font-size: 12px;
+  color: var(--muted);
+}
+.asub b {
+  color: var(--amber2);
+}
+.log {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 120px;
+  line-height: 1.75;
+  padding-right: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.lAegis {
+  color: var(--amber);
+}
+.lHacker {
+  color: var(--amber2);
+}
+.lSystem {
+  color: var(--green);
+}
+.thinking {
+  color: var(--muted);
+  animation: fade 1s infinite alternate;
+}
+@keyframes fade {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.input {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  background: #141005;
+  padding: 8px 10px;
+  color: var(--amber2);
+}
+.input input {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: 0;
+  color: var(--amber2);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+.input input::placeholder {
+  color: #6b6448;
+}
+.input button {
+  background: var(--amber);
+  color: #1a1400 !important;
+  border: 0;
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.input button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.card {
+  border: 1px solid var(--line);
+  background: var(--top);
+  padding: 10px 12px;
+  font-size: 12.5px;
+}
+.card h4 {
+  font-size: 11px;
+  letter-spacing: 1.5px;
+  color: var(--muted);
+  font-weight: 400;
+  margin: 0 0 8px;
+}
+.schematic {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+}
+.dev {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  line-height: 1.8;
+}
+.ok {
+  color: var(--green);
+}
+.bad {
+  color: var(--red);
+}
+.tips {
+  margin: 0;
+  padding-left: 16px;
+  line-height: 1.7;
+  color: var(--text);
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 50;
+  background: rgba(5, 6, 4, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+.panel {
+  max-width: 680px;
+  width: 100%;
+  background: var(--top);
+  border: 1px solid var(--amber);
+  box-shadow: 0 0 40px rgba(255, 176, 0, 0.15);
+  padding: 26px 28px;
+}
+.kicker {
+  font-size: 12px;
+  letter-spacing: 3px;
+  color: var(--amber);
+}
+.panel h2 {
+  margin: 8px 0 16px;
+  font-size: 24px;
+}
+.roles {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.roles div {
+  border: 1px solid var(--line);
+  padding: 12px 14px;
+}
+.roles h3 {
+  margin: 0 0 6px;
+  font-size: 15px;
+  color: var(--green);
+}
+.roles p,
+.note {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--text);
+}
+.note {
+  margin-top: 12px;
+  color: var(--muted);
+}
+.go {
+  margin-top: 18px;
+  background: var(--amber);
+  color: #1a1400 !important;
+  border: 0;
+  padding: 10px 24px;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 2px;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+.stats div {
+  border: 1px solid var(--line);
+  padding: 10px;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.stats b {
+  font-family: var(--mono);
+  font-size: 20px;
+  color: var(--text);
+}
+
+@media (min-width: 901px) and (not ((orientation: portrait) and (max-width: 1100px))) {
+  .game {
+    height: calc(100dvh - 58px);
+    min-height: 640px;
+  }
+  .main,
+  .right,
+  .left {
+    min-height: 0;
+    overflow: hidden;
+  }
+  .term {
+    min-height: 0;
+  }
+}
+
+@media (max-width: 900px), ((orientation: portrait) and (max-width: 1100px)) {
+  .main {
+    grid-template-columns: 1fr;
+  }
+  .left {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .row,
+  .roles,
+  .stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .log {
+    max-height: 40vh;
+  }
+  .term {
+    min-height: 360px;
+  }
+}
+
+@media (max-width: 600px) {
+  .top {
+    gap: 10px 16px;
+    padding: 10px 14px;
+  }
+  .row,
+  .roles,
+  .stats {
+    grid-template-columns: 1fr;
+  }
+}

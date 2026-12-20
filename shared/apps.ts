@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday'
 
 export interface AppInfo {
   id: AppId
@@ -84,6 +84,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/ashlight',
     gradient: 'linear-gradient(135deg, #7c2d12 0%, #f59e0b 100%)',
     accent: 'rgba(245, 158, 11, 0.9)',
+  },
+  {
+    id: 'zeroday',
+    name: '暗网潜行：Zero-Day Duo',
+    shortName: '暗网潜行',
+    desc: '双人分屏潜入：一个人操控特工躲开摄像头和激光门，另一个人在终端里用话术骗过机房 AI Aegis-09。离线就能玩，也能切到真实 AI。',
+    href: '/apps/zeroday',
+    gradient: 'linear-gradient(135deg, #1b2414 0%, #ffb000 100%)',
+    accent: 'rgba(255, 176, 0, 0.92)',
   },
   {
     id: 'interrogation',

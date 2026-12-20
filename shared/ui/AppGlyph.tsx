@@ -64,6 +64,14 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M20.5 8.5c.8.9.8 3.1 0 4M22 7c1.4 1.6 1.4 5.4 0 7" strokeOpacity="0.8" />
     </>
   ),
+  zeroday: (
+    <>
+      <path d="M4 7.5h6l2-3" />
+      <path d="M10 7.5 20 4v7l-10-3.5" strokeOpacity="0.55" />
+      <path d="M4 20h4v-4h4v-4" />
+      <circle cx="16.5" cy="17.5" r="2.5" fill="currentColor" stroke="none" />
+    </>
+  ),
   interrogation: (
     <>
       <path d="M12 2.5v3" />
