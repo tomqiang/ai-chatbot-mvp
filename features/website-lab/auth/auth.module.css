@@ -1,0 +1,74 @@
+.screen {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 20px;
+}
+
+.panel {
+  position: relative;
+  width: min(100%, 440px);
+  padding: clamp(24px, 6vw, 42px);
+  border: 1px solid #ffffff24;
+  border-radius: 26px;
+  background: linear-gradient(135deg, #ffffff0f, #ffffff06), #10121bc9;
+  box-shadow: 0 24px 80px #0005;
+}
+
+.panel h1 {
+  font-size: clamp(27px, 7vw, 36px);
+  margin: 24px 0 12px;
+}
+
+.panel p {
+  color: #bec2cf;
+  line-height: 1.7;
+  text-wrap: pretty;
+}
+
+.panel [role='alert'],
+.panel [role='status'] {
+  margin-top: 16px;
+  color: #ffd395;
+}
+
+.signIn,
+.logout {
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 150ms;
+}
+
+.signIn {
+  width: 100%;
+  border-radius: 14px;
+  margin-top: 28px;
+  padding: 14px;
+  border: none;
+  background: #fff;
+  color: #161821;
+  font-weight: 600;
+}
+
+.signIn:hover {
+  background: #e6fcf6;
+}
+
+.logout {
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid #ffffff29;
+  background: #ffffff0d;
+  color: #e0e1e9;
+  font-size: 13px;
+}
+
+.logout:hover {
+  background: #ffffff20;
+}
+
+.signIn:disabled,
+.logout:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}

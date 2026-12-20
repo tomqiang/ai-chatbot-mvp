@@ -1,7 +1,7 @@
 import { createHash } from 'crypto'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/features/website-lab/auth/options'
-import { storyLoginRequired } from '@/features/website-lab/auth/access'
+import { siteLoginRequired } from '@/features/website-lab/auth/access'
 
 export function ownerKey(user: string) {
   return createHash('sha256').update('workout:' + user).digest('hex').slice(0,32)
@@ -11,7 +11,7 @@ export function ownerKey(user: string) {
 // Returns null when nobody is signed in. Local development without Google
 // keys uses one shared "local" user.
 export async function getWorkoutUser(): Promise<string | null> {
-  if (!storyLoginRequired()) return 'local'
+  if (!siteLoginRequired()) return 'local'
   const session = await getServerSession(authOptions)
   const email = session?.user?.email
   if (!email) return null

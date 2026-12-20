@@ -15,7 +15,7 @@ export function isAuthConfigured(): boolean {
 }
 
 // One check for "this browser is signed in with an invited Google account",
-// shared by the session callback, the middleware that guards the story app,
+// shared by the session callback, site middleware,
 // and server actions. Reads only the JWT fields that next-auth puts there.
 export function isAllowedToken(token: unknown): boolean {
   if (!isAuthConfigured() || !token || typeof token !== 'object') return false
@@ -23,15 +23,34 @@ export function isAllowedToken(token: unknown): boolean {
   return t.websiteLabVerified === true && isAllowedEmail(t.email)
 }
 
-// Local development without Google keys keeps the story app usable;
+// Local development without Google keys keeps local previews usable;
 // everywhere else a missing setup means locked.
-export function storyLoginRequired(): boolean {
+export function siteLoginRequired(): boolean {
   return isAuthConfigured() || process.env.NODE_ENV !== 'development'
 }
 
-// Only same-site paths may be used as the place to return to after sign-in.
-export function safeCallbackPath(value: unknown, fallback = '/apps/website-lab'): string {
-  if (typeof value !== 'string') return fallback
-  if (!value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return fallback
-  return value
+// The OAuth endpoints handle their own protocol. The scheduled job requires
+// its own CRON_SECRET and must remain callable without a browser session.
+const exceptions = new Set([
+  '/login', '/access-denied', '/api/auth', '/api/cron/adventure',
+  '/favicon.ico', '/manifest.webmanifest', '/workout.webmanifest', '/japanese.webmanifest',
+  '/workout-sw.js',
+])
+
+export function needsSiteSession(pathname: string): boolean {
+  if (exceptions.has(pathname) || pathname.startsWith('/api/auth/')) return false
+  return !/^\/(?:(?:workout|japanese)-)?icon-(?:192|512|apple)\.png$/.test(pathname)
+}
+
+// Direct sign-ins land in the launcher. Preserve an app deep link without
+// sending the user back through login or into an API after authentication.
+export function safeCallbackPath(value: unknown): string {
+  if (typeof value !== 'string' || !value.startsWith('/') || value.startsWith('//') || value.includes('\\')) return '/'
+  const base = 'https://site.invalid'
+  if (Array.from(value).some((char) => char.charCodeAt(0) < 32)) return '/'
+  const url = new URL(value, base)
+  const path = url.pathname.replace(/\/+$/, '')
+  if (url.origin !== base || url.pathname.startsWith('//') || !needsSiteSession(path)) return '/'
+  if (path.startsWith('/api/') || path.startsWith('/_next/')) return '/'
+  return url.pathname + url.search + url.hash
 }

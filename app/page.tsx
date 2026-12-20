@@ -3,6 +3,8 @@ import type { CSSProperties } from 'react'
 import { APPS } from '@/shared/apps'
 import { AppGlyph } from '@/shared/ui/AppGlyph'
 import { getRecentStory } from '@/features/story/lib/recentStory'
+import { AuthButton } from '@/features/website-lab/auth/AuthButtons'
+import { isAuthConfigured } from '@/features/website-lab/auth/access'
 import styles from './launcher.module.css'
 
 // Reads the signed-in session to show the latest story, so render per request.
@@ -43,10 +45,13 @@ export default async function LauncherPage() {
 
       <div className={styles.wrap}>
         <header>
-          <span className={styles.eyebrow}>
-            <i className={styles.dot} />
-            BUBUQISHI · APPS
-          </span>
+          <div className={styles.accountBar}>
+            <span className={styles.eyebrow}>
+              <i className={styles.dot} />
+              BUBUQISHI · APPS
+            </span>
+            {isAuthConfigured() && <AuthButton logout />}
+          </div>
           <h1 className={styles.title}>应用中心</h1>
           <p className={styles.subtitle}>选择一个应用开始</p>
         </header>

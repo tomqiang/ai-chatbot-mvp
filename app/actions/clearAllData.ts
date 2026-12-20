@@ -2,7 +2,7 @@
 
 import { timingSafeEqual } from 'crypto'
 import { clearAllData as performClear } from '@/app/lib/admin/clearAllData'
-import { isStorySignedIn, SIGN_IN_REQUIRED_MESSAGE } from '@/features/website-lab/auth/server'
+import { isSiteSignedIn, SIGN_IN_REQUIRED_MESSAGE } from '@/features/website-lab/auth/server'
 
 function secretsMatch(provided: string, expected: string): boolean {
   const a = Buffer.from(provided)
@@ -47,7 +47,7 @@ export async function clearAllDataAction(confirmText: string, adminSecret?: stri
   }
 
   // Same Google sign-in as the rest of the story app
-  if (!(await isStorySignedIn())) {
+  if (!(await isSiteSignedIn())) {
     return { ok: false, deleted: 0, tookMs: 0, error: SIGN_IN_REQUIRED_MESSAGE }
   }
 

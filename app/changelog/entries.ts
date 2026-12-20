@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
+    title: '应用中心统一登录',
+    kind: '改进',
+    items: [
+      '在网站入口用受邀的 Google 账号登录一次，就能打开所有应用。直接打开收藏的应用链接，登录后会回到原页面。',
+      '退出登录移到了应用中心右上角，所有应用一起退出。',
+    ],
+  },
+  {
+    date: '2026-12-20',
     title: '新游戏：暗网潜行：Zero-Day Duo',
     kind: '新功能',
     items: [

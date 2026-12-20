@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { IosStandaloneGuard } from '@/shared/ui/IosStandaloneGuard'
+import { SignOutSync } from '@/features/website-lab/auth/AuthButtons'
 
 export const metadata: Metadata = {
   title: {
@@ -36,6 +37,7 @@ export default function RootLayout({
     <html lang="zh-CN">
       <body>
         <IosStandaloneGuard />
+        <SignOutSync />
         {children}
       </body>
     </html>

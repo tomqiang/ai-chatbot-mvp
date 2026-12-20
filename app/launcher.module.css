@@ -40,6 +40,14 @@
   padding: calc(80px + env(safe-area-inset-top)) 24px calc(56px + env(safe-area-inset-bottom));
 }
 
+.accountBar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+
 .eyebrow {
   display: inline-flex;
   align-items: center;

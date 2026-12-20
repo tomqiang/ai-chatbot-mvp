@@ -1,6 +1,6 @@
-# Website Lab Google login
+# Google login for the app center
 
-Only `/apps/website-lab` requires login. Other apps remain public. NextAuth handles Google OAuth and encrypted session cookies; no database is required. The server checks Google's verified email against `WEBSITE_LAB_ALLOWED_EMAILS` before issuing access and rechecks the allowlist for existing sessions.
+The launcher, every app and the changelog share a NextAuth session. Google verifies the email and the server checks it against `WEBSITE_LAB_ALLOWED_EMAILS` on sign-in and subsequent requests. Login uses the existing seven-day JWT session and needs no database. Only local development without a configured Google login permits previews without signing in.
 
 ## Local setup
 
@@ -10,7 +10,7 @@ Only `/apps/website-lab` requires login. Other apps remain public. NextAuth hand
    `http://localhost:3000/api/auth/callback/google`
 4. Add the client ID and secret to the ignored `.env.local` file using the variable names in `.env.example`. Never commit credentials or paste secrets into chat.
 5. Set `WEBSITE_LAB_ALLOWED_EMAILS` to the invited Google email addresses, separated by commas. Set `NEXTAUTH_URL=http://localhost:3000`. Generate `NEXTAUTH_SECRET` with `openssl rand -base64 32` if one is not already configured.
-6. Restart the dev server and visit `/apps/website-lab`. It should redirect to `/login`. An invited Google account can enter; another account should receive an access-denied message. Sign out and confirm the page redirects to login again.
+6. Restart the dev server and visit `/`. Sign in with an invited account and open several apps. Sign out in the launcher and visit `/apps/workout/history` directly. After signing in you should return to the history page. An uninvited account should see the invitation message.
 
 ## Vercel setup
 
@@ -20,7 +20,7 @@ Removing an email from the allowlist and restarting/redeploying revokes access e
 
 ## Scope
 
-The route is protected on the server, including direct requests. Website Lab currently stores edits only in browser memory. Login does not make public repository source, public assets, other apps, or previously published content private. Any future private storage, API route, or server action must check the session and authorization before returning or changing data.
+Middleware checks new routes by default. Anonymous page requests go to `/login` and app APIs return 401 JSON. Sign-in pages, NextAuth, framework files and install metadata must remain reachable. The nightly adventure job checks its own `CRON_SECRET`. The workout service worker caches only a blank offline form after login. Keep per-user authorization checks on data operations and server actions. Login does not clear local browser storage.
 
 Google credentials are required to verify the complete live OAuth flow. Automated tests cover the allowlist and verified identity checks; local HTTP checks cover unauthenticated redirects.
 

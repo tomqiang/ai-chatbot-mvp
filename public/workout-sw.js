@@ -1,11 +1,15 @@
-// Cache only the public, empty form. All signed-in HTML, APIs and photos stay network-only.
-const CACHE = 'workout-quick-v1'
+// Cache only the blank form after sign-in. All personal pages, APIs and photos stay network-only.
+const CACHE = 'workout-quick-v2'
 const FORM = '/workout-offline.html'
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches
       .open(CACHE)
-      .then((cache) => cache.add(FORM))
+      .then(async (cache) => {
+        const response = await fetch(FORM, { redirect: 'error' })
+        if (!response.ok) throw new Error('Offline form unavailable')
+        await cache.put(FORM, response)
+      })
       .then(() => self.skipWaiting())
   )
 })

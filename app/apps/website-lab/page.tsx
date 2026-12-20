@@ -1,8 +1,5 @@
-import { getServerSession } from 'next-auth'
 import { redirect } from 'next/navigation'
-import { authOptions } from '@/features/website-lab/auth/options'
-import { isAuthConfigured } from '@/features/website-lab/auth/access'
-import { AuthButton } from '@/features/website-lab/auth/AuthButtons'
+import { isSiteSignedIn } from '@/features/website-lab/auth/server'
 import WebsiteLab from '@/features/website-lab/components/WebsiteLab'
 import { AppFrame } from '@/shared/ui/AppFrame'
 
@@ -14,11 +11,9 @@ export const metadata = {
 export const dynamic = 'force-dynamic'
 
 export default async function WebsiteLabPage() {
-  if (!isAuthConfigured()) redirect('/login')
-  const session = await getServerSession(authOptions)
-  if (!session?.user) redirect('/login')
+  if (!(await isSiteSignedIn())) redirect('/login?callbackUrl=/apps/website-lab')
   return (
-    <AppFrame appId="website-lab" right={<AuthButton logout compact />}>
+    <AppFrame appId="website-lab">
       <WebsiteLab />
     </AppFrame>
   )

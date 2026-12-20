@@ -1,4 +1,4 @@
-import { isStorySignedIn } from '@/features/website-lab/auth/server'
+import { isSiteSignedIn } from '@/features/website-lab/auth/server'
 import { listStories, type StoryMeta } from './kvStorage'
 
 const TIMEOUT_MS = 2500
@@ -9,7 +9,7 @@ const TIMEOUT_MS = 2500
 // without the card.
 export async function getRecentStory(): Promise<StoryMeta | null> {
   try {
-    if (!(await isStorySignedIn())) return null
+    if (!(await isSiteSignedIn())) return null
     const stories = await Promise.race([
       listStories(),
       new Promise<StoryMeta[]>((resolve) => setTimeout(() => resolve([]), TIMEOUT_MS)),
