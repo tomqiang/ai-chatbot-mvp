@@ -12,7 +12,7 @@
     const body = new BABYLON.TransformNode('pbody', scene); body.parent = root;
     // 布布: cinnamon plush with a broad lower face and small rounded ears.
     const WR = (G.save.meta && G.save.meta.wardrobe) || { hat: 'none', scarf: 'none' };
-    const fur = G.hex('#d6a389');
+    const fur = G.hex('#d4a084');
     const furEm = fur.scale(0.84);
     const furMat = G.stdMat(scene, 'p_fur', { diffuse: fur.scale(0.2), emissive: furEm.clone(), specular: new BABYLON.Color3(0, 0, 0) });
     const cloakMat = furMat;
@@ -35,30 +35,30 @@
     const S = (name, d, seg) => BABYLON.MeshBuilder.CreateSphere(name, { diameter: d, segments: seg || 14 }, scene);
     const cloth = (k, c) => G.stdMat(scene, 'p_cloth_' + k, { diffuse: G.hex(c).scale(0.35), emissive: G.hex(c).scale(0.68), specular: new BABYLON.Color3(0, 0, 0) });
     // head, measured off the drawing: an elliptical dome on top, nearly square underneath, about 0.8 as tall as wide
-    const head = add(G.bun(scene, 'phead', { w: 1.47, h: 1.17, d: 1.09, eb: 3.42, et: 2.12, q: 2.45, taper: 0.065, t0: 0.52, tw: 0.52, nu: 68, nv: 52 }), furMat, 0.02);
+    const head = add(G.bun(scene, 'phead', { w: 1.436, h: 1.155, d: 1.072, eb: 3.91, et: 2.04, q: 2.36, taper: 0.048, t0: 0.52, tw: 0.52, nu: 68, nv: 52 }), furMat, 0.02);
     head.position.set(0, 1.316, 0.02);
     // small bean body + feet
-    const torso = add(G.blob(scene, 'ptorso', 0.908, 0.746, 0.687, 2.34, 2.9, 24), furMat, 0.016);
+    const torso = add(G.blob(scene, 'ptorso', 0.938, 0.766, 0.716, 2.1, 2.64, 30), furMat, 0.016);
     torso.position.set(0, 0.478, 0);
     G.plush.shade(torso);
     for (const s of [-1, 1]) {
-      const foot = add(G.blob(scene, 'pfoot', 0.31, 0.246, 0.38, 2.4, 2.6, 16), furMat, 0.014);
-      foot.position.set(0.2 * s, 0.1, 0.07);
+      const foot = add(G.blob(scene, 'pfoot', 0.318, 0.264, 0.4, 2.18, 2.45, 20), furMat, 0.014);
+      foot.position.set(0.219 * s, 0.11, 0.079); foot.rotation.y=s*.12;
       // ears: small half-circles on the dome's shoulders, dark inside
-      const ear = add(G.blob(scene, 'pear', 0.37, 0.37, 0.21, 2, 2, 22), furMat, 0.017);
-      ear.position.set(0.49 * s, 1.742, 0.025); ear.rotation.z = -0.62 * s;
-      const inner = add(G.blob(scene, 'pearIn', 0.246, 0.246, 0.076, 2, 2, 18), earMat, false);
-      inner.parent = ear; inner.position.set(0, -0.005, 0.088);
-      const eye = add(S('peye', 0.135, 18), eyeMat, false);
-      G.stick(eye,head,.274*s,-.111,.005);
+      const ear = add(G.blob(scene, 'pear', 0.357, 0.363, 0.235, 2.12, 2.1, 26), furMat, 0.017);
+      ear.position.set(0.5 * s, 1.743, 0.017); ear.rotation.y=.24*s; ear.rotation.z = -0.62 * s;
+      const inner = add(G.blob(scene, 'pearIn', 0.233, 0.239, 0.097, 2.1, 2.1, 22), earMat, false);
+      inner.parent = ear; inner.position.set(0, -0.005, 0.083);
+      const eye = add(S('peye', 0.131, 24), eyeMat, false);
+      G.stick(eye,head,.264*s,-.139,.005);
       eye.scaling.z=.44;
       G.plush.face(head,parts,eye,s,false);
     }
     // A small double curve at rest. Open the mouth during a dash.
     const lipPath = (cx) => { const pts = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; pts.push(new BABYLON.Vector3(cx - 0.039 * Math.cos(a), -0.028 * Math.sin(a), 0)); } return pts; };
-    const lipY = -0.12;
+    const lipY = -0.144;
     for (const s of [-1, 1]) {
-      const lip = add(BABYLON.MeshBuilder.CreateTube('plip', { path: lipPath(0.039 * s), radius: 0.014, tessellation: 8, cap: BABYLON.Mesh.CAP_ALL }, scene), mouthMat, false);
+      const lip = add(BABYLON.MeshBuilder.CreateTube('plip', { path: lipPath(0.039 * s), radius: 0.012, tessellation: 10, cap: BABYLON.Mesh.CAP_ALL }, scene), mouthMat, false);
       G.stick(lip, head, 0, lipY, 0.006);
     }
     const mouth = add(G.blob(scene, 'pmouth', 0.15, 0.17, 0.05, 2.2, 2.2, 14), mouthMat, false);
@@ -156,7 +156,7 @@
     P.feet = parts.filter(m => m.name === 'pfoot');
     // lantern on the left
     const lampArm = new BABYLON.TransformNode('plamparm', scene); lampArm.parent = body; lampArm.position.set(-0.455, 0.55, 0.14);
-    const lpaw = add(G.blob(scene,'plpaw',.246,.322,.276,2.1,2.5,16), furMat, 0.014); lpaw.parent = lampArm; lpaw.position.set(0,.008,0); lpaw.rotation.z=-.31;
+    const lpaw = add(G.blob(scene,'plpaw',.258,.354,.285,2.04,2.36,22), furMat, 0.014); lpaw.parent = lampArm; lpaw.position.set(0,.008,0); lpaw.rotation.z=-.31;
     const stick = BABYLON.MeshBuilder.CreateCylinder('pstick', { diameter: 0.045, height: 0.3, tessellation: 5 }, scene);
     stick.material = metalMat; stick.parent = lampArm; stick.position.y = -0.1; stick.isPickable = false; parts.push(stick);
     // Brass rails around a honey-glass core. The whole frame moves to the belt in the graveyard.
@@ -178,7 +178,7 @@
     flame.material = lampMat; flame.parent = lampArm; flame.position.y = -0.3; flame.isPickable = false; parts.push(flame);
     // weapon on a pivot at the right shoulder
     const pivot = new BABYLON.TransformNode('pwpivot', scene); pivot.parent = body; pivot.position.set(0.455, 0.528, 0.1);
-    const rpaw = add(G.blob(scene,'prpaw',.246,.322,.276,2.1,2.5,16), furMat, 0.014); rpaw.parent = pivot; rpaw.position.set(0,.03,.074); rpaw.rotation.z=.35;
+    const rpaw = add(G.blob(scene,'prpaw',.258,.354,.285,2.04,2.36,22), furMat, 0.014); rpaw.parent = pivot; rpaw.position.set(0,.03,.074); rpaw.rotation.z=.35;
     const wpn = new BABYLON.TransformNode('pwpn', scene); wpn.parent = pivot;
     const mkBlade = (ox) => {
       const hilt = BABYLON.MeshBuilder.CreateBox('philt', { width: 0.1, height: 0.1, depth: 0.35 }, scene);

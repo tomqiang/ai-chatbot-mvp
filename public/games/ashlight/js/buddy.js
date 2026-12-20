@@ -47,7 +47,7 @@
     const fur = G.stdMat(sc, 'y_fur', { diffuse: W.scale(0.22), emissive: W.scale(0.82), specular: new BABYLON.Color3(0, 0, 0) });
     const ink = G.stdMat(sc, 'y_ink', { diffuse: G.hex('#432823').scale(0.2), emissive: G.hex('#432823').scale(0.9), specular: new BABYLON.Color3(0, 0, 0) });
     const mouthMat = G.stdMat(sc, 'y_mouth', { diffuse: G.hex('#3a2222').scale(0.2), emissive: G.hex('#3a2222').scale(0.9), specular: new BABYLON.Color3(0, 0, 0) });
-    const tongueMat = G.stdMat(sc, 'y_tongue', { diffuse: G.hex('#ee7b7e').scale(0.2), emissive: G.hex('#ee7b7e').scale(0.85), specular: new BABYLON.Color3(0, 0, 0) });
+    const tongueMat = G.stdMat(sc, 'y_tongue', { diffuse: G.hex('#ff9899').scale(0.2), emissive: G.hex('#ff9899').scale(0.85), specular: new BABYLON.Color3(0, 0, 0) });
     const eyeMat=G.stdMat(sc,'y_eye',{diffuse:G.hex('#25100d'),emissive:G.hex('#422622'),specular:G.hex('#37252d')});
     const parts = [], inked = [];
     const add = (m, mat, o) => {
@@ -56,32 +56,32 @@
       return m;
     };
     const S = (n, d, seg) => BABYLON.MeshBuilder.CreateSphere(n, { diameter: d, segments: seg || 14 }, sc);
-    const head = add(G.bun(sc, 'yhead', { w: 1.124, h: .889, d: .872, eb: 4.08, et: 2.06, q: 2.26, taper: .052, t0:.47, tw:.52, nu:64, nv:52 }), fur, 0.018);
+    const head = add(G.bun(sc, 'yhead', { w: 1.135, h: .913, d: .883, eb: 3.72, et: 2.07, q: 2.34, taper: .042, t0:.47, tw:.52, nu:64, nv:52 }), fur, 0.018);
     head.position.set(0,1.25,.016);
-    const dimensions = { w:.852, h:.808, d:.71, top:2.08, bottom:2.87 };
+    const dimensions = { w:.872, h:.804, d:.732, top:2.06, bottom:2.62 };
     const {w,h,d,top,bottom} = dimensions;
     const torso = add(G.blob(sc, 'ytorso',w,h,d,top,bottom,26),fur,.015);
     torso.position.set(0,.5,0);
     G.plush.shade(torso);
     for (const s of [-1, 1]) {
-      const ear=add(S('year',.239,22),ink,.012);
-      ear.position.set(.391*s,1.565,.032); ear.scaling.z=.82;
-      const eye=add(S('yeye',.097,18),eyeMat,false);
-      G.stick(eye,head,.203*s,-.111,.005); eye.scaling.z=.45;
+      const ear=add(S('year',.246,24),ink,.012);
+      ear.position.set(.406*s,1.581,.041); ear.scaling.z=.82;
+      const eye=add(S('yeye',.101,24),eyeMat,false);
+      G.stick(eye,head,.207*s,-.104,.005); eye.scaling.z=.45;
       G.plush.face(head,parts,eye,s,true);
-      const foot=add(G.blob(sc,'yfoot',.245,.232,.333,2.2,2.44,18),ink,.012);
-      foot.position.set(.215*s,.1,.08);
-      const arm=add(G.blob(sc,'yarm',.202,.314,.229,2.1,2.42,18),fur,.012);
-      arm.position.set(.387*s,.522,.129); arm.rotation.z=.43*s;
+      const foot=add(G.blob(sc,'yfoot',.256,.248,.341,2.13,2.32,22),ink,.012);
+      foot.position.set(.224*s,.11,.094); foot.rotation.y=s*.14;
+      const arm=add(G.blob(sc,'yarm',.217,.36,.236,2.06,2.29,22),fur,.012);
+      arm.position.set(.399*s,.526,.135); arm.rotation.z=.43*s;
       if(s<0) B.armL=arm; else B.armR=arm;
     }
     B.bow=G.plush.ribbon(body,parts);
     B.bag=G.plush.yellowBag(body,torso,parts,dimensions);
     // "ω" upper lip over a small open mouth with a pink tongue, same as 布布
-    const lip = (cx) => { const p = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; p.push(new BABYLON.Vector3(cx - .025 * Math.cos(a), -.018 * Math.sin(a), 0)); } return p; };
-    for (const s of [-1, 1]) { const l = add(BABYLON.MeshBuilder.CreateTube('ylip', { path: lip(.025 * s), radius: .009, tessellation: 8, cap: BABYLON.Mesh.CAP_ALL }, sc), mouthMat, false); G.stick(l, head, 0, -.112, .015); }
-    const mouth = add(G.blob(sc, 'ymouth', 0.086, 0.146, 0.044, 2.28, 2.4, 14), mouthMat, false); G.stick(mouth, head, 0, -.19, .004);
-    const tongue = add(G.blob(sc, 'ytongue', 0.057, 0.112, 0.035, 2.24, 2.34, 14), tongueMat, false); G.stick(tongue, head, 0, -.192,.014);
+    const lip = (cx) => { const p = []; for (let i = 0; i <= 12; i++) { const a = Math.PI * i / 12; p.push(new BABYLON.Vector3(cx - .028 * Math.cos(a), -.019 * Math.sin(a), 0)); } return p; };
+    for (const s of [-1, 1]) { const l = add(BABYLON.MeshBuilder.CreateTube('ylip', { path: lip(.028 * s), radius: .009, tessellation: 8, cap: BABYLON.Mesh.CAP_ALL }, sc), mouthMat, false); G.stick(l, head, 0, -.112, .015); }
+    const mouth = add(G.blob(sc, 'ymouth', 0.087, 0.145, 0.045, 2.28, 2.4, 14), mouthMat, false); G.stick(mouth, head, 0, -.19, .004);
+    const tongue = add(G.blob(sc, 'ytongue', 0.061, 0.114, 0.035, 2.24, 2.34, 14), tongueMat, false); G.stick(tongue, head, 0, -.192,.014);
     B.neck=new BABYLON.TransformNode('yNeck',sc);
     B.neck.parent=body; B.neck.position.y=.83;
     for(const m of parts) {

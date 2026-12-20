@@ -29,6 +29,15 @@ export function Icon({ id }: { id: keyof typeof paths }) {
 }
 
 const art = {
+  move: (
+    <>
+      <path
+        d="M24 3 34 13H28V20H35V14L45 24 35 34V28H28V35H34L24 45 14 35H20V28H13V34L3 24 13 14V20H20V13H14Z"
+        fill="#d0acf3"
+      />
+      <circle cx="24" cy="24" r="4" fill="#fff1dc" />
+    </>
+  ),
   shop: (
     <>
       <path d="M10 28V16Q10 9 17 9H31Q38 9 38 16V28" fill="#ffb28b" />

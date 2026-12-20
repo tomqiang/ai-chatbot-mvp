@@ -7,6 +7,8 @@ const red = '#d7543a',
   leaf = '#438463',
   teal = '#41908e'
 const colors = [teal, red, '#efaa44', '#80a982', '#e9866c', cream]
+import { theme } from './themes'
+import { size, type Zone } from './placement'
 export function furnishScene(
   k: Kit,
   world: T.Group,
@@ -15,9 +17,19 @@ export function furnishScene(
   weather: Weather,
   place: string,
   drinking: boolean,
+  zone: Zone,
 ) {
   const { group, box, ball, tube, line, shadow, flat, glow } = k
   const house = group(world)
+  house.scale.set(size, 1, size)
+  const parts = {
+    rug: group(world),
+    tea: group(world),
+    shelf: group(world),
+    sofa: group(world),
+    left: group(world),
+    right: group(world),
+  }
   const night = light === 'night'
   const wall = goods[layout.wall][2]
   const plank = ['#dc995c', '#e8ab6c', '#f1be81', '#e3a664', '#e8af71']
@@ -114,7 +126,18 @@ export function furnishScene(
   for (const s of [-1, 1]) {
     ball(win, gold, s * 1.595, 1.105, 0.13, 0.08)
     for (let i = 0; i < 5; i++) {
-      const col = i % 2 ? '#e97f55' : '#f7a36c'
+      const col =
+        zone === 'bedroom'
+          ? i % 2
+            ? '#c981aa'
+            : '#ffadbd'
+          : zone === 'study'
+            ? i % 2
+              ? '#60ad9e'
+              : '#9adcc8'
+            : i % 2
+              ? '#e97f55'
+              : '#f7a36c'
       const x = s * (0.85 + i * 0.127)
       line(win, col, 0.09, [
         [x, 1.06, 0.17],
@@ -127,7 +150,8 @@ export function furnishScene(
   }
   foliage(win, -0.74, -0.965, 0.18, 0.355)
   foliage(win, -0.39, -0.965, 0.14, 0.234)
-  const drops = group(world, -2.732, 2.3, -0.03, Math.PI / 2)
+  const drops = group(world, -2.732 * size, 2.3, -0.03 * size, Math.PI / 2)
+  drops.scale.x = size
   if (weather !== 'clear')
     for (let i = 0; i < 42; i++) {
       const rain = weather === 'rain'
@@ -164,7 +188,7 @@ export function furnishScene(
     }
   }
 
-  const shelf = group(house, -1.69, 0, -2.544)
+  const shelf = parts.shelf
   shadow(shelf, 0, 0.05, 2.6, 1.4)
   box(shelf, dark, 0, 1.127, -0.172, 1.346, 2.177, 0.114)
   for (const a of [-1, 1]) box(shelf, wood, a * 0.686, 1.15, 0, 0.114, 2.257, 0.585)
@@ -182,94 +206,102 @@ export function furnishScene(
   books(shelf, -0.567, 2.3, 0.011, 4)
 
   const fire = group(house, 0.54, 0, -2.383)
-  shadow(fire, 0, 0.05, 2.9, 1.65)
-  box(fire, '#9d5032', 0, 0.763, -0.057, 1.976, 1.46, 0.71)
-  box(fire, cocoa, 0, 0.65, 0.319, 1.474, 1.09, 0.123)
-  for (let i = 0; i < 5; i++)
-    for (const s of [-1, 1])
-      box(fire, i % 2 ? '#c06841' : '#dc7950', s * 0.835, 0.283 + i * 0.241, 0.323, 0.423, 0.229, 0.275)
-  for (let i = 0; i < 6; i++)
-    box(fire, i % 2 ? '#ad5637' : '#d47c54', (i - 2.5) * 0.346, 1.411, 0.337, 0.335, 0.221, 0.246)
-  box(fire, dark, 0, 1.566, 0, 2.32, 0.137, 1.055)
-  box(fire, trim, 0, 1.635, 0, 2.397, 0.104, 1.085)
-  box(fire, '#a85839', 0, 0.105, 0.209, 2.18, 0.17, 1.044)
-  for (const t of [-1, 1]) {
-    const log = tube(fire, '#62301f', 0, 0.323, 0.599, 0.092, 1.14)
-    log.rotation.z = t * 1.41
-    log.rotation.y = t * 0.17
+  const flames = group(world, 0.54 * size, 0.385, -1.888 * size)
+  flames.scale.x = size
+  if (zone === 'living') {
+    shadow(fire, 0, 0.05, 2.9, 1.65)
+    box(fire, '#9d5032', 0, 0.763, -0.057, 1.976, 1.46, 0.71)
+    box(fire, cocoa, 0, 0.65, 0.319, 1.474, 1.09, 0.123)
+    for (let i = 0; i < 5; i++)
+      for (const s of [-1, 1])
+        box(fire, i % 2 ? '#c06841' : '#dc7950', s * 0.835, 0.283 + i * 0.241, 0.323, 0.423, 0.229, 0.275)
+    for (let i = 0; i < 6; i++)
+      box(fire, i % 2 ? '#ad5637' : '#d47c54', (i - 2.5) * 0.346, 1.411, 0.337, 0.335, 0.221, 0.246)
+    box(fire, dark, 0, 1.566, 0, 2.32, 0.137, 1.055)
+    box(fire, trim, 0, 1.635, 0, 2.397, 0.104, 1.085)
+    box(fire, '#a85839', 0, 0.105, 0.209, 2.18, 0.17, 1.044)
+    for (const t of [-1, 1]) {
+      const log = tube(fire, '#62301f', 0, 0.323, 0.599, 0.092, 1.14)
+      log.rotation.z = t * 1.41
+      log.rotation.y = t * 0.17
+    }
+
+    for (let i = 0; i < 7; i++) {
+      const height = 0.336 + (1 - Math.abs(i - 3) / 4) * 0.309 + Math.cos(i * 3) * 0.079
+      const f = tube(flames, '#ff9230', (i - 3) * 0.122, height / 2, 0, 0.009, height, 0.201)
+      ball(flames, '#ff8129', (i - 3) * 0.128, 0.062, 0, 0.142, 0.179, 0.139)
+      const heart = tube(flames, '#ffec73', (i - 3) * 0.113, height * 0.237, 0.112, 0.01, height * 0.56, 0.151)
+      heart.rotation.z = Math.sin(i * 3) * 0.43
+      f.rotation.z = (i - 3) * 0.12
+      f.castShadow = false
+    }
+    glow(flames, 0, 0.22, 0.24, 1.93)
+    const picture = group(fire, 0, 2.454, -0.359)
+    box(picture, dark, 0, 0, 0, 1.583, 1.31, 0.098)
+    box(picture, cream, 0, 0, 0.053, 1.469, 1.192, 0.046)
+    flat(picture, landscape('dusk', 'clear', place), 0, 0, 0.081, 1.31, 1.047)
+    foliage(fire, 0.781, 1.69, 0.136, 0.532, true)
+    for (let j = 0; j < 3; j++)
+      box(fire, colors[j], -0.727, 1.738 + j * 0.093, 0.025, 0.467, 0.09, 0.337).rotation.y = 0.16 * j
   }
-  const flames = group(world, 0.54, 0.385, -1.888)
-  for (let i = 0; i < 7; i++) {
-    const height = 0.336 + (1 - Math.abs(i - 3) / 4) * 0.309 + Math.cos(i * 3) * 0.079
-    const f = tube(flames, '#ff9230', (i - 3) * 0.122, height / 2, 0, 0.009, height, 0.201)
-    ball(flames, '#ff8129', (i - 3) * 0.128, 0.062, 0, 0.142, 0.179, 0.139)
-    const heart = tube(flames, '#ffec73', (i - 3) * 0.113, height * 0.237, 0.112, 0.01, height * 0.56, 0.151)
-    heart.rotation.z = Math.sin(i * 3) * 0.43
-    f.rotation.z = (i - 3) * 0.12
-    f.castShadow = false
-  }
-  glow(flames, 0, 0.22, 0.24, 1.93)
-  const picture = group(fire, 0, 2.454, -0.359)
-  box(picture, dark, 0, 0, 0, 1.583, 1.31, 0.098)
-  box(picture, cream, 0, 0, 0.053, 1.469, 1.192, 0.046)
-  flat(picture, landscape('dusk', 'clear', place), 0, 0, 0.081, 1.31, 1.047)
-  foliage(fire, 0.781, 1.69, 0.136, 0.532, true)
-  for (let j = 0; j < 3; j++)
-    box(fire, colors[j], -0.727, 1.738 + j * 0.093, 0.025, 0.467, 0.09, 0.337).rotation.y = 0.16 * j
   // Round wall clock above the reading lamp.
   const clock = group(house, 2.239, 2.61, -2.79)
   tube(clock, wood, 0, 0, 0, 0.427, 0.147).rotation.x = Math.PI / 2
   tube(clock, cream, 0, 0, 0.082, 0.364, 0.034).rotation.x = Math.PI / 2
   for (let i = 0; i < 12; i++) ball(clock, dark, 0.3 * Math.sin(i * 0.524), 0.3 * Math.cos(i * 0.524), 0.103, 0.019)
-  const hands = group(world, 2.239, 2.61, -2.66)
+  const hands = group(world, 2.239 * size, 2.61, -2.66 * size)
   for (const len of [0.16, 0.251]) box(group(hands), dark, 0, len / 2, 0, 0.029, len, 0.019)
   ball(clock, red, 0, 0, 0.151, 0.043)
 
-  const sofa = group(left, -0.064, 0, -2.095)
+  const sofa = parts.sofa
   const fabric = goods[layout.sofa][2]
-  shadow(sofa, 0, 0.02, 4.36, 2.15)
-  for (const side of [-1, 1]) {
-    for (const z of [-0.414, 0.414]) tube(sofa, dark, 1.179 * side, 0.154, z, 0.083, 0.295, 0.062)
-    box(sofa, fabric, 1.323 * side, 0.631, 0, 0.308, 0.729, 1.324, 0.14)
-  }
-  box(sofa, fabric, 0, 0.351, 0, 2.733, 0.32, 1.262, 0.124)
-  const panels = layout.sofa === 'peach' ? 5 : 3
-  for (let i = 0; i < panels; i++) {
-    const x = ((i + 0.5) / panels - 0.5) * 2.536
-    box(sofa, fabric, x, 1.011, -0.436, 2.56 / panels, 0.888 - 0.053 * Math.abs(x), 0.399, 0.18).rotation.x = -0.109
-    ball(sofa, cream, x, 1.07, -0.228, 0.034, 0.034, 0.018)
-  }
-  for (const s of [-1, 1]) {
-    box(sofa, fabric, s * 0.581, 0.577, 0.153, 1.144, 0.292, 1.076, 0.106)
-    const pillow = group(sofa, s * 0.855, 0.992, 0.101, -s * 0.21)
-    pillow.rotation.z = -s * 0.25
-    pillow.rotation.x = -0.21
-    box(pillow, s < 0 ? cream : gold, 0, 0, 0, 0.548, 0.502, 0.25, 0.109)
-    if (layout.sofa === 'blue') for (let j = -1; j <= 1; j++) box(pillow, teal, j * 0.127, 0, 0.126, 0.049, 0.435, 0.01)
-    else {
-      for (let j = 0; j < 6; j++)
-        ball(
-          pillow,
-          s < 0 ? gold : cream,
-          0.104 * Math.cos(j * 1.047),
-          0.104 * Math.sin(j * 1.047),
-          0.136,
-          0.065,
-          0.065,
-          0.016,
-        )
-      ball(pillow, red, 0, 0, 0.146, 0.065, 0.065, 0.017)
+  theme(k, zone, fire, sofa, fabric)
+  if (zone === 'living') {
+    shadow(sofa, 0, 0.02, 4.36, 2.15)
+    for (const side of [-1, 1]) {
+      for (const z of [-0.414, 0.414]) tube(sofa, dark, 1.179 * side, 0.154, z, 0.083, 0.295, 0.062)
+      box(sofa, fabric, 1.323 * side, 0.631, 0, 0.308, 0.729, 1.324, 0.14)
+    }
+    box(sofa, fabric, 0, 0.351, 0, 2.733, 0.32, 1.262, 0.124)
+    const panels = layout.sofa === 'peach' ? 5 : 3
+    for (let i = 0; i < panels; i++) {
+      const x = ((i + 0.5) / panels - 0.5) * 2.536
+      box(sofa, fabric, x, 1.011, -0.436, 2.56 / panels, 0.888 - 0.053 * Math.abs(x), 0.399, 0.18).rotation.x = -0.109
+      ball(sofa, cream, x, 1.07, -0.228, 0.034, 0.034, 0.018)
+    }
+    for (const s of [-1, 1]) {
+      box(sofa, fabric, s * 0.581, 0.577, 0.153, 1.144, 0.292, 1.076, 0.106)
+      const pillow = group(sofa, s * 0.855, 0.992, 0.101, -s * 0.21)
+      pillow.rotation.z = -s * 0.25
+      pillow.rotation.x = -0.21
+      box(pillow, s < 0 ? cream : gold, 0, 0, 0, 0.548, 0.502, 0.25, 0.109)
+      if (layout.sofa === 'blue')
+        for (let j = -1; j <= 1; j++) box(pillow, teal, j * 0.127, 0, 0.126, 0.049, 0.435, 0.01)
+      else {
+        for (let j = 0; j < 6; j++)
+          ball(
+            pillow,
+            s < 0 ? gold : cream,
+            0.104 * Math.cos(j * 1.047),
+            0.104 * Math.sin(j * 1.047),
+            0.136,
+            0.065,
+            0.065,
+            0.016,
+          )
+        ball(pillow, red, 0, 0, 0.146, 0.065, 0.065, 0.017)
+      }
     }
   }
   const rugColor = goods[layout.rug][2]
-  tube(house, rugColor, 0.351, 0.031, 0.406, 1, 0.053).scale.set(2.131, 0.053, 1.95)
-  const rug = flat(house, carpet(rugColor, layout.rug), 0.351, 0.059, 0.406, 4.26, 3.9, true)
+  tube(parts.rug, rugColor, 0, 0.019, 0, 1, 0.03).scale.set(2.28, 0.03, 2.07)
+  const rug = flat(parts.rug, carpet(rugColor, layout.rug), 0, 0.036, 0, 4.56, 4.14, true)
   rug.material.alphaTest = 0.5
   rug.rotation.x = -Math.PI / 2
 
-  function decoration(which: Item, x: number, z: number) {
+  function decoration(which: Item, anchor: T.Group) {
     if (which === 'none') return
-    const a = group(house, x, 0, z, 0.68)
+    const a = group(anchor, 0, 0, 0, 0.68)
     shadow(a, 0, 0, 1.654, 1.22)
     if (which === 'lamp') {
       tube(a, dark, 0, 0.058, 0, 0.379, 0.113)
@@ -308,11 +340,11 @@ export function furnishScene(
       foliage(a, 0.094, 0.811, 0, 0.484)
     } else foliage(a, 0, 0, 0, which === 'fern' ? 1.411 : 1.048, which === 'flowers')
   }
-  decoration(layout.left, -2.207, 2.245)
-  decoration(layout.right, 2.351, -1.977)
+  decoration(layout.left, parts.left)
+  decoration(layout.right, parts.right)
 
-  const table = group(house, 1.106, 0.063, 1.318, 0.716)
-  const steam = group(world, 1.106, 0.063, 1.318, 0.716)
+  const table = group(parts.tea, 0, 0, 0, 0.716)
+  const steam = group(parts.tea, 0, 0, 0, 0.716)
   for (const side of [-1, 1]) {
     for (let i = 0; i < 3; i++) {
       const wisp = ball(steam, cream, 0.391 * side, 0, -0.067, 0.026, 0.042, 0.018)
@@ -353,5 +385,6 @@ export function furnishScene(
   }
   steam.visible = !drinking
   k.batch(house)
-  return { drops, flames, hands, steam }
+  for (const p of Object.values(parts)) k.batch(p)
+  return { parts, drops, flames, hands, steam }
 }

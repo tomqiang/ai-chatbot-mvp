@@ -1,4 +1,6 @@
 import { randomBytes } from 'crypto'
+import { fits, zones } from '@/features/cottage/placement'
+import { decor } from '@/features/cottage/model'
 import { WatchError } from 'redis'
 import { z } from 'zod'
 import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
@@ -17,8 +19,14 @@ import {
   type Snapshot,
 } from '@/features/cottage/model'
 
+const pose = z.object({ x: z.number().finite(), z: z.number().finite(), turn: z.number().int().min(0).max(3) })
 const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('read') }),
+  z.object({
+    type: z.literal('arrange'),
+    zone: z.enum(zones),
+    positions: z.object({ sofa: pose, shelf: pose, tea: pose, rug: pose, left: pose, right: pose }),
+  }),
   z.object({ type: z.literal('invite') }),
   z.object({ type: z.literal('cancel') }),
   z.object({ type: z.literal('join'), code: z.string().regex(/^[A-F0-9]{12}$/) }),
@@ -26,6 +34,7 @@ const command = z.discriminatedUnion('type', [
   z.object({ type: z.literal('place'), name: z.string().trim().min(1).max(16) }),
   z.object({
     type: z.literal('equip'),
+    zone: z.enum(zones).default('living'),
     slot: z.custom<keyof typeof sections>((v) => typeof v === 'string' && Object.hasOwn(sections, v)),
     item: z.custom<keyof typeof goods>((v) => typeof v === 'string' && Object.hasOwn(goods, v)),
   }),
@@ -82,8 +91,12 @@ export async function POST(request: Request) {
         if (cmd.type !== 'read') {
           if (revision !== room.revision || visiting !== !!wallet.visiting) throw new ActionError(conflict)
           switch (cmd.type) {
+            case 'arrange':
+              if (!fits(cmd.zone, decor(room, cmd.zone), cmd.positions)) throw new ActionError('位置有重叠或超出房间。')
+              room.positions = { ...room.positions, [cmd.zone]: cmd.positions }
+              break
             case 'equip':
-              furnish(room, wallet, days, cmd.slot, cmd.item)
+              furnish(room, wallet, days, cmd.slot, cmd.item, cmd.zone)
               break
             case 'place':
               room.places = [cmd.name, ...room.places.filter((p) => p !== cmd.name)].slice(0, 30)
@@ -140,12 +153,14 @@ export async function POST(request: Request) {
         }
         const { layout, owned, places, revision: rev } = room
         const snapshot: Snapshot = {
+          positions: room.positions,
+          annex: room.annex,
           owner: me,
           days,
           balance: Math.max(0, welcome + days * perDay - wallet.spent),
           revision: rev,
           layout,
-          owned,
+          owned: [...new Set([...newRoom().owned, ...owned])],
           places,
           paired: !!room.guest,
           visiting: !!wallet.visiting,

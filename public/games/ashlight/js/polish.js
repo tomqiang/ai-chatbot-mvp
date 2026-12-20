@@ -113,13 +113,13 @@ float nap(vec3 p) {
   float velvet=0.;
   if (lod>.01) {
     fleece.x+=.13*fleece.y;
-    velvet=lod*((nap(fleece*vec3(192.,107.,178.))-.5)*.174+(nap(fleece*43.)-.5)*.052);
+    velvet=lod*((nap(fleece*vec3(219.,142.,207.))-.5)*.116+(nap(fleece*54.)-.5)*.036);
   }
   float grazing=1.-max(0.,dot(normalW,viewDirectionW));
-  float fuzz=grazing*grazing*(.17+velvet*.55);
+  float fuzz=grazing*grazing*(.205+velvet*.65);
   float top=smoothstep(-.64,.77,normalW.y);
   vec3 warm=vec3(1.,.72,.43);
-  color.rgb*=vec3(.89,.85,.86)+vec3(.19,.22,.22)*top+velvet;
+  color.rgb*=vec3(.86,.816,.841)+vec3(.22,.257,.248)*top+velvet;
   color.rgb+=fuzz*mix(vec3(.36,.31,.47),warm,top);
   color.rgb+=vec3(.064,.029,.012)*max(0.,-normalW.x)*lantern.w;
   ` : ''}

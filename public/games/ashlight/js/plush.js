@@ -51,13 +51,13 @@
   function face(head,parts,eye,side,yier) {
     const sc=head.getScene(), shine=G.stdMat(sc,'p_eyeLight',{noLight:true,emissive:G.hex('#fff8de')});
     // Highlights live under the blink transform, even during a head tilt.
-    const dot=M.CreateSphere('catchlight',{diameter:yier ? .019:.029,segments:6},sc);
+    const dot=M.CreateSphere('catchlight',{diameter:yier ? .019:.024,segments:12},sc);
     dot.parent=eye; dot.material=shine; dot.isPickable=false;
-    if (yier) dot.position.set(.014,.016,.043);
-    else dot.position.set(.018,.022,.059);
+    if (yier) dot.position.set(.013,.017,.043);
+    else dot.position.set(.017,.02,.057);
     dot.scaling.z=1.75; parts.push(dot);
     // The patch hugs the head instead of floating off the cheek in profile.
-    const x0=side*(yier ? .362:.476), y0=yier ? -.231:-.258, r=yier ? .1:.143;
+    const x0=side*(yier ? .37:.481), y0=yier ? -.219:-.278, r=yier ? .106:.135;
     const pos=[],normals=[],indices=[],colors=[],uvs=[];
     const N=32;
     for(let j=0;j<=5;j++) for(let i=0;i<N;i++) {
@@ -67,7 +67,7 @@
       const h=.0035+.011*(1-k*k);
       pos.push(x+s.nx*h,y+s.ny*h,s.z+s.nz*h);
       normals.push(s.nx,s.ny,s.nz);
-      const edge=k*k*.095;
+      const edge=k*k*.074;
       colors.push(1,1-edge,1-edge*1.4,1); uvs.push(i/N,k);
       if(j>0) {
         const b=j*N+i, c=j*N+(i+1)%N;
@@ -77,14 +77,14 @@
     const patch=new B.Mesh(yier?'ycheek':'pcheek',sc), data=new B.VertexData();
     Object.assign(data,{positions:pos,normals,indices,uvs,colors}); data.applyToMesh(patch);
     patch.parent=head; patch.isPickable=false;
-    const tint=G.hex(yier?'#ffadb1':'#ffcf82');
+    const tint=G.hex(yier?'#ffb3b2':'#ffcb87');
     patch.material=G.stdMat(sc,yier?'y_cheek':'p_cheek',{diffuse:tint.scale(.26),emissive:tint.scale(.91),backFace:false});
     parts.push(patch);
-    if(yier) return;
+
     const detail=craft(head,parts,'cheekThread');
     for(const dx of [-.025,.018]) {
       const x=x0+dx,y=y0+.005,s=head.surf(x,y);
-      const dash=detail.oval('#efa64f',x+s.nx*.018,y+s.ny*.018,s.z+s.nz*.018,.016,.051,.009,-.38);
+      const dash=detail.oval(yier?'#ee898a':'#efa657',x+s.nx*.018,y+s.ny*.018,s.z+s.nz*.018,.013,yier?.037:.044,.009,-.38);
       dash.rotation.y=Math.atan2(s.nx,s.nz);
       dash.rotation.x=-Math.asin(s.ny);
     }
@@ -115,7 +115,7 @@
     const mesh=group.finish();
     mesh.position.set(0,.71,.313);
     mesh.rotation.x=-.26;
-    mesh.scaling.setAll(.696);
+    mesh.scaling.setAll(.76);
     return mesh;
   }
 
@@ -199,10 +199,10 @@
 
   function satchel(parent,torso,parts) {
     const sc=parent.getScene(), strap=craft(parent,parts,'pStrap');
-    const leather='#603d34', lining='#a96942', thread='#ffe2a4', teal='#489ba0';
+    const leather='#603d34', lining='#a96942', thread='#ffe2a4', teal='#62b9ca';
     for(const side of [-1,1]) {
       const point=(t,dy=0,lift=0)=>{
-        const x=.716*t-.35,y=.691-.338*t+dy;
+        const x=.716*t-.35,y=.726-.362*t-.036*Math.sin(Math.PI*t)+dy;
         const z=torso.surf(x,y-torso.position.y).z;
         return [x,y,side*(z+.009+lift)];
       };
@@ -211,17 +211,34 @@
       strap.line(teal,.034,curve.map(([x,y,z])=>[x,y,z+side*.016]));
       strap.stitch(thread,.0045,t=>point(t,.004,.051),14);
     }
+    // Wrap the strap over the shoulder and under the bag, including the rear view.
+    for (const end of [0,1]) {
+      const x=end ? .366 : -.35, y=end ? .364 : .726;
+      const z=torso.surf(x,y-torso.position.y).z+.009;
+      const turn=Array.from({length:17},(_,i)=>{
+        const a=i*Math.PI/16;
+        return [x+(end?.105:0)*Math.sin(a),y+(end?0:.036)*Math.sin(a),z*Math.cos(a)];
+      });
+      strap.line(leather,.043,turn);
+      strap.line(teal,.032,turn.map(([x,y,z])=>[x+(end?.015:0),y+(end?0:.015),z]));
+    }
     strap.finish();
     const group=craft(parent,parts,'pSatchel');
     const pouch=(col,w,h,d,y,z)=>group.add(G.blob(sc,'pouch',w,h,d,3.4,3.8,12),col,0,y,z);
     pouch(leather,.337,.267,.143,0,0);
-    pouch('#62b3b7',.313,.24,.156,0,.007);
+    pouch('#66b9cd',.313,.24,.156,0,.007);
     pouch('#2d6976',.33,.158,.078,.046,.063);
-    pouch('#97dadd',.326,.151,.071,.058,.079);
+    pouch('#91dcec',.326,.151,.071,.058,.079);
     group.stitch(thread,.0047,t=>[.27*(t-.5),.006+.028*Math.pow(2*t-1,4),.111],10);
     group.oval(lining,0,-.018,.117,.081,.115,.023);
     group.oval('#ffda7d',0,-.013,.134,.057,.058,.023);
     for(const s of [-1,1]) group.oval('#ffda7d',s*.132,.083,.107,.027,.027,.025);
+    // Tiny enamel lantern-star charm attached to the swinging pouch.
+    group.line('#875231',.006,[[-.122,.034,.112],[-.136,-.049,.117],[-.115,-.086,.128]]);
+    for(let j=0;j<5;j++){
+      const a=j*2*Math.PI/5;
+      group.oval('#ffdf7e',-.115-.017*Math.sin(a),-.088+.017*Math.cos(a),.133,.022,.042,.014,a);
+    }
     const bag=group.finish();
     bag.position.set(.334,.327,.258); bag.rotation.set(-.08,.55,-.17);
     return bag;

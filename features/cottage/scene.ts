@@ -5,8 +5,17 @@ import { furnishScene } from './room'
 import type { Layout } from './model'
 import type { Light, Weather } from './art'
 
+import { editor, type EditControls } from './editor'
+import { size, type Zone, type Positions } from './placement'
 export type Activity = 'tea' | 'read' | 'nap' | 'hello'
-export type SceneOptions = { layout: Layout; light: Light; weather: Weather; place: string; activity: Activity }
+export type SceneOptions = {
+  zone: Zone
+  layout: Layout
+  light: Light
+  weather: Weather
+  place: string
+  activity: Activity
+}
 export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
@@ -26,9 +35,9 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
   sun.shadow.bias = -0.00035
   sun.shadow.normalBias = 0.014
   const hearth = new T.PointLight(0xff8832, 3, 4.5, 1.4)
-  hearth.position.set(0.54, 0.94, -1.39)
+  hearth.position.set(0.54 * size, 0.94, -1.39 * size)
   const windowLight = new T.PointLight(0xffe2af, 3, 6, 1.45)
-  windowLight.position.set(-2.05, 2.51, 0.07)
+  windowLight.position.set(-2.05 * size, 2.51, 0.07)
   scene.add(ambient, sun, hearth, windowLight)
   let kit = toys()
   let friends: ReturnType<typeof friend>[] = []
@@ -44,6 +53,13 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
   let greeting = -2,
     who = 0
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  const arrangement = editor(world, camera, canvas, () => {
+    renderer.shadowMap.needsUpdate = true
+    last = 0
+  })
+  function position(poses: Positions, controls?: EditControls) {
+    if (room) arrangement.sync(room.parts, friends, state.zone, state.layout, poses, controls)
+  }
   function update(next: SceneOptions) {
     const { layout, light, weather, place, activity } = next
     world.clear()
@@ -58,7 +74,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
     sun.color.set(night ? 0xffdec5 : evening ? 0xffce93 : 0xfff5e1)
     windowLight.color.set(night ? 0x96abff : evening ? 0xffbc73 : 0xffefd9)
     windowLight.intensity = night ? 2.7 : 2.1
-    room = furnishScene(kit, world, layout, light, weather, place, activity === 'tea')
+    room = furnishScene(kit, world, layout, light, weather, place, activity === 'tea', next.zone)
     const holding = activity === 'read' || activity === 'tea'
     friends = [friend(kit, world, false, holding), friend(kit, world, true, holding)]
     for (const [i, f] of friends.entries()) {
@@ -89,7 +105,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       h = canvas.clientHeight
     if (!w || !h) return
     renderer.setSize(w, h, false)
-    const unit = Math.max(9.68 / w, 8.56 / h) / 2
+    const unit = Math.max(11.78 / w, 8.94 / h) / 2
     camera.left = -unit * w
     camera.right = unit * w
     camera.top = unit * h
@@ -137,7 +153,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       w.scale.set(r, r * 1.33, r)
     })
     room.flames.scale.y = 0.98 + 0.121 * Math.sin(time * 8) + 0.062 * Math.cos(time * 11)
-    hearth.intensity = (state.light === 'night' ? 4.6 : 2.5) * room.flames.scale.y
+    hearth.intensity = state.zone !== 'living' ? 1.1 : (state.light === 'night' ? 4.6 : 2.5) * room.flames.scale.y
     friends.forEach(({ body, head, eyes }, i) => {
       const bounce = who === i ? jump : 0
       body.position.y = bounce
@@ -156,15 +172,20 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
   frame = requestAnimationFrame(tick)
   let drag: { x: number; y: number; start: number; tilt: number } | undefined
   function down(e: PointerEvent) {
+    if (!e.isPrimary) return
     canvas.setPointerCapture(e.pointerId)
+    if (arrangement.down(e)) return
     drag = { x: e.clientX, y: e.clientY, start: target, tilt: goalTilt }
   }
   function move(e: PointerEvent) {
-    if (!drag) return
+    if (!e.isPrimary) return
+    if (!drag) return arrangement.move(e)
     target = T.MathUtils.clamp(drag.start - (e.clientX - drag.x) * 0.005, 0.13, 1.44)
     goalTilt = T.MathUtils.clamp(drag.tilt + (e.clientY - drag.y) * 0.003, 0.21, 0.83)
   }
   function up(e: PointerEvent) {
+    if (!e.isPrimary) return
+    if (!drag) return arrangement.up()
     if (drag && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 7) {
       const rect = canvas.getBoundingClientRect()
       const ray = new T.Raycaster()
@@ -181,6 +202,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
     drag = undefined
   }
   function cancel() {
+    arrangement.cancel()
     drag = undefined
   }
   canvas.addEventListener('pointerdown', down)
@@ -189,6 +211,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
   canvas.addEventListener('pointercancel', cancel)
   return {
     update,
+    position,
     wave,
     view(delta: number) {
       if (!delta) {
@@ -208,6 +231,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', cancel)
       kit.dispose()
+      arrangement.dispose()
       sun.shadow.dispose()
       renderer.dispose()
     },

@@ -14,6 +14,20 @@ import {
   type Slot,
   type Snapshot,
 } from './model'
+import { decor } from './model'
+import {
+  defaults,
+  fits,
+  labels,
+  mainNames,
+  movable,
+  names,
+  present,
+  zones,
+  type Zone,
+  type Positions,
+  type Piece,
+} from './placement'
 import { Icon, Sticker } from './Icons'
 import type { Activity, mount } from './scene'
 import type { Weather, Light } from './art'
@@ -60,24 +74,48 @@ export default function Cottage() {
   const [code, setCode] = useState('')
   const [place, setPlace] = useState('')
   const lock = useRef(false)
+  const [zone, setZone] = useState<Zone>('living')
+  const [history, setHistory] = useState<Positions[]>([])
+  const [selected, select] = useState<Piece>('sofa')
+  const editing = history.length > 0
+  const activeEdit = useRef(false)
+  const stopEdit = () => {
+    activeEdit.current = false
+    setHistory([])
+    setMessage('')
+  }
+  const poses = useMemo(() => history.at(-1) ?? home?.positions?.[zone] ?? defaults(zone), [history, home, zone])
+  const base = useMemo(() => decor(home ?? { layout: initial }, zone), [zone, home])
+  function startEdit() {
+    if (busy || !home) return
+    setPreview(undefined)
+    setPanel(undefined)
+    setMessage('')
+    activeEdit.current = true
+    select('sofa')
+    setHistory([poses])
+    stage.current?.view(0)
+  }
   const current = light === 'auto' ? localLight(now?.getHours() ?? 12) : light
   const doing =
     activity ??
-    (weather === 'rain'
-      ? 'tea'
-      : !now
-        ? 'hello'
-        : (['hello', 'tea', 'read', 'hello', 'tea', 'hello', 'nap'] as const)[now.getDate() % 7])
-  const layout = useMemo(
-    () => (preview ? { ...(home?.layout || initial), [slot]: preview } : home?.layout || initial),
-    [home, slot, preview],
-  )
+    (zone === 'study'
+      ? 'read'
+      : zone === 'bedroom'
+        ? 'nap'
+        : weather === 'rain'
+          ? 'tea'
+          : !now
+            ? 'hello'
+            : (['hello', 'tea', 'read', 'hello', 'tea', 'hello', 'nap'] as const)[now.getDate() % 7])
+  const layout = useMemo(() => (preview ? { ...base, [slot]: preview } : base), [base, slot, preview])
   const switchTo = useCallback((next?: Panel) => {
+    if (activeEdit.current) return
     setPreview(undefined)
     setPanel(next)
   }, [])
-  const request = useCallback(async (command: Record<string, string>, before?: Snapshot) => {
-    if (lock.current) return
+  const request = useCallback(async (command: Record<string, unknown>, before?: Snapshot) => {
+    if (lock.current || (command.type === 'read' && activeEdit.current)) return
     lock.current = true
     setBusy(true)
     setError('')
@@ -100,16 +138,22 @@ export default function Cottage() {
       const value = await res.json()
       if (!res.ok) throw new Error(value.error || '操作失败。')
       setHome(value)
+      if (command.type === 'arrange') {
+        activeEdit.current = false
+        setHistory([])
+      }
       if (command.type !== 'read') {
         setPreview(undefined)
         setPlace('')
         setCode('')
         setMessage(
-          command.type === 'equip'
-            ? '布置好啦！'
-            : command.type === 'place'
-              ? '明信片挂到壁炉上了。'
-              : '合住信息已更新',
+          command.type === 'arrange'
+            ? '家具摆好了！'
+            : command.type === 'equip'
+              ? '布置好啦！'
+              : command.type === 'place'
+                ? '明信片挂到壁炉上了。'
+                : '合住信息已更新',
         )
       }
     } catch (e) {
@@ -119,7 +163,7 @@ export default function Cottage() {
       setBusy(false)
     }
   }, [])
-  const send = (cmd: Record<string, string>) => request(cmd, home)
+  const send = (cmd: Record<string, unknown>) => request(cmd, home)
   useEffect(() => {
     const clock = () => setNow(new Date())
     const read = () => {
@@ -171,10 +215,25 @@ export default function Cottage() {
     }
   }, [])
   const postcard = home?.places[0] || ''
-  const sceneKey = JSON.stringify({ layout, light: current, weather, activity: doing, place: postcard })
+  const sceneKey = JSON.stringify({ zone, layout, light: current, weather, activity: doing, place: postcard })
   useEffect(() => {
     if (loaded) stage.current?.update(JSON.parse(sceneKey))
   }, [loaded, sceneKey])
+  const blocked = useCallback(() => setMessage('这里挤不下，换个位置试试吧。'), [])
+  const commit = useCallback(
+    (next: Positions) => {
+      if (!fits(zone, layout, next)) {
+        blocked()
+        return
+      }
+      setMessage('')
+      setHistory((old) => [...old.slice(-39), next])
+    },
+    [blocked, zone, layout],
+  )
+  useEffect(() => {
+    if (loaded) stage.current?.position(poses, editing && !busy ? { selected, select, commit, blocked } : undefined)
+  }, [loaded, sceneKey, poses, editing, selected, commit, blocked, busy])
   const price = preview && !home?.owned.includes(preview) ? goods[preview][1] : 0
   const time = now?.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
   return (
@@ -184,19 +243,38 @@ export default function Cottage() {
           <Icon id="back" />
         </Link>
         <h1>布布和一二的小屋</h1>
-        <button className={s.coins} onClick={() => switchTo('wallet')} aria-label="我的金币">
+        <nav aria-label="选择房间" className={s.zones}>
+          {zones.map((id) => (
+            <button
+              key={id}
+              disabled={editing || busy}
+              aria-pressed={zone === id}
+              onClick={() => {
+                setZone(id)
+                setPreview(undefined)
+                setActivity(undefined)
+                setMessage('')
+                stage.current?.view(0)
+              }}
+            >
+              <span aria-hidden>{id === 'living' ? '☕' : id === 'bedroom' ? '☾' : '✎'}</span>
+              {names[id]}
+            </button>
+          ))}
+        </nav>
+        <button disabled={editing} className={s.coins} onClick={() => switchTo('wallet')} aria-label="我的金币">
           <Sticker id="coin" />
           {home?.balance ?? '…'}
           <Icon id="plus" />
         </button>
-        <button className={s.pair} onClick={() => switchTo('pair')} aria-label="双人合住">
+        <button disabled={editing} className={s.pair} onClick={() => switchTo('pair')} aria-label="双人合住">
           <Icon id="pair" />
           <span>{home?.paired ? '合住中' : '合住'}</span>
         </button>
       </header>
       <div className={s.body}>
         <section className={s.scene}>
-          <button className={s.time} onClick={() => switchTo('sky')}>
+          <button disabled={editing} className={s.time} onClick={() => switchTo('sky')}>
             <Icon id={current === 'night' ? 'moon' : 'sun'} />
             {time} <span>·</span> {skies[weather]}
           </button>
@@ -227,6 +305,7 @@ export default function Cottage() {
                 <button
                   onClick={() => {
                     setPreview(undefined)
+                    stopEdit()
                     void request({ type: 'read' })
                   }}
                 >
@@ -234,7 +313,7 @@ export default function Cottage() {
                 </button>
               </>
             ) : (
-              message || (!panel ? '拖动旋转 · 轻点布布和一二' : '')
+              message || (editing ? '拖动家具，或选好后点地板' : !panel ? '拖动旋转 · 轻点布布和一二' : '')
             )}
           </div>
         </section>
@@ -259,7 +338,7 @@ export default function Cottage() {
                           setPreview(undefined)
                         }}
                       >
-                        {sections[key]}
+                        {key === 'sofa' ? mainNames[zone] : sections[key]}
                       </button>
                     ))}
                   </div>
@@ -268,13 +347,15 @@ export default function Cottage() {
                     <button
                       key={id}
                       className={s.item}
-                      aria-pressed={(preview ?? home.layout[slot]) === id}
+                      aria-pressed={(preview ?? base[slot]) === id}
                       onClick={() => setPreview(id)}
                     >
                       <i style={{ backgroundColor: goods[id][2] }} />
-                      {goods[id][0]}
+                      {slot === 'sofa' && zone !== 'living'
+                        ? goods[id][0].replace(/双人座|贝壳椅|条纹沙发/, '') + mainNames[zone]
+                        : goods[id][0]}
                       <small>
-                        {id === home.layout[slot] ? (
+                        {id === base[slot] ? (
                           '使用中'
                         ) : home.owned.includes(id) ? (
                           '已拥有'
@@ -289,8 +370,8 @@ export default function Cottage() {
                   ))}
                   <button
                     className={s.primary}
-                    disabled={busy || !preview || preview === home.layout[slot] || price > home.balance}
-                    onClick={() => preview && send({ type: 'equip', slot, item: preview })}
+                    disabled={busy || !preview || preview === base[slot] || price > home.balance}
+                    onClick={() => preview && send({ type: 'equip', zone, slot, item: preview })}
                   >
                     {price > home.balance
                       ? '还差 ' + (price - home.balance) + ' 金币'
@@ -476,14 +557,64 @@ export default function Cottage() {
           </aside>
         )}
       </div>
-      <nav className={s.dock} aria-label="小屋功能">
-        {dock.map((id) => (
-          <button key={id} aria-pressed={panel === id} onClick={() => switchTo(panel === id ? undefined : id)}>
-            <Sticker id={id} />
-            {titles[id]}
+      {editing ? (
+        <section className={s.edit} aria-label="移动家具">
+          <div>
+            {movable
+              .filter((id) => present(base, id))
+              .map((id) => (
+                <button disabled={busy} aria-pressed={selected === id} key={id} onClick={() => select(id)}>
+                  {id === 'sofa' ? mainNames[zone] : labels[id]}
+                </button>
+              ))}
+          </div>
+          <div>
+            <button disabled={busy} onClick={stopEdit}>
+              取消
+            </button>
+            <button
+              disabled={busy || history.length < 2}
+              onClick={() => {
+                setHistory((h) => h.slice(0, -1))
+                setMessage('')
+              }}
+            >
+              撤销
+            </button>
+            <button disabled={busy} onClick={() => commit(defaults(zone))}>
+              复原
+            </button>
+            <button
+              disabled={busy}
+              onClick={() =>
+                commit({ ...poses, [selected]: { ...poses[selected], turn: (poses[selected].turn + 1) % 4 } })
+              }
+            >
+              旋转
+            </button>
+            <button
+              disabled={busy}
+              className={s.confirm}
+              onClick={() => void send({ type: 'arrange', zone, positions: poses })}
+            >
+              保存
+            </button>
+          </div>
+        </section>
+      ) : (
+        <nav className={s.dock} aria-label="小屋功能">
+          <button disabled={!home || busy || !loaded} onClick={startEdit}>
+            <Sticker id="move" />
+            移动家具
           </button>
-        ))}
-      </nav>
+          {dock.map((id) => (
+            <button key={id} aria-pressed={panel === id} onClick={() => switchTo(panel === id ? undefined : id)}>
+              <Sticker id={id} />
+              {titles[id]}
+            </button>
+          ))}
+        </nav>
+      )}
     </main>
   )
 }

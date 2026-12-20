@@ -1,18 +1,19 @@
+import { defaults, fits, type Zone, type Positions } from './placement'
 export const sections = {
   sofa: '沙发',
   rug: '地毯',
   wall: '墙纸',
   tea: '茶几',
-  left: '窗边',
-  right: '炉边',
+  left: '摆件一',
+  right: '摆件二',
 }
 export type Slot = keyof typeof sections
 export const settings = Object.keys(sections) as Slot[]
 export const accents = ['fern', 'lamp', 'pine', 'flowers', 'books', 'none'] as const
 export const choices = {
-  sofa: ['sage', 'peach', 'blue'],
-  rug: ['honey', 'berry', 'wave'],
-  wall: ['cream', 'mint', 'rose'],
+  sofa: ['sage', 'peach', 'blue', 'lilac', 'butter'],
+  rug: ['honey', 'berry', 'wave', 'cloud', 'melon'],
+  wall: ['cream', 'mint', 'rose', 'blush', 'aqua'],
   tea: ['oak', 'cake', 'radio'],
   left: accents,
   right: accents,
@@ -21,6 +22,12 @@ export type Item = (typeof choices)[Slot][number]
 export type Layout = Record<Slot, Item>
 // name, price, swatch
 export const goods: Record<Item, [string, number, string]> = {
+  lilac: ['香芋牛奶', 0, '#b99adc'],
+  butter: ['黄油曲奇', 0, '#f6be6a'],
+  cloud: ['樱花糖霜', 0, '#f4a7be'],
+  melon: ['薄荷苏打', 0, '#7fc8b2'],
+  blush: ['草莓牛奶', 0, '#ffced5'],
+  aqua: ['晴空蓝', 0, '#bce3ec'],
   sage: ['鼠尾草双人座', 0, '#84aa8b'],
   peach: ['蜜桃贝壳椅', 60, '#ed9280'],
   blue: ['海盐条纹沙发', 80, '#72a2bd'],
@@ -43,16 +50,37 @@ export const goods: Record<Item, [string, number, string]> = {
 export const initial: Layout = { sofa: 'sage', rug: 'honey', wall: 'cream', tea: 'oak', left: 'fern', right: 'lamp' }
 export const welcome = 100
 export const perDay = 20
-export type Room = { layout: Layout; owned: Item[]; places: string[]; revision: number; guest?: string; code?: string }
-export type Wallet = { spent: number; visiting?: string }
-export type Snapshot = Pick<Room, 'layout' | 'owned' | 'places' | 'revision'> & {
-  paired: boolean
-  visiting: boolean
-  days: number
-  balance: number
-  owner: string
+export type Extension = {
+  annex?: Partial<Record<'bedroom' | 'study', Layout>>
+  positions?: Partial<Record<Zone, Positions>>
+}
+export function decor(home: Extension & { layout: Layout }, zone: Zone): Layout {
+  if (zone === 'living') return home.layout
+  return (
+    home.annex?.[zone] ??
+    (zone === 'bedroom'
+      ? { ...initial, sofa: 'lilac', rug: 'cloud', wall: 'blush', left: 'lamp', right: 'fern' }
+      : { ...initial, sofa: 'butter', rug: 'melon', wall: 'aqua' })
+  )
+}
+export type Room = Extension & {
+  layout: Layout
+  owned: Item[]
+  places: string[]
+  revision: number
+  guest?: string
   code?: string
 }
+export type Wallet = { spent: number; visiting?: string }
+export type Snapshot = Extension &
+  Pick<Room, 'layout' | 'owned' | 'places' | 'revision'> & {
+    paired: boolean
+    visiting: boolean
+    days: number
+    balance: number
+    owner: string
+    code?: string
+  }
 export function newRoom(): Room {
   return {
     layout: { ...initial },
@@ -62,13 +90,17 @@ export function newRoom(): Room {
   }
 }
 export class ActionError extends Error {}
-export function furnish(room: Room, wallet: Wallet, days: number, slot: Slot, item: Item) {
+export function furnish(room: Room, wallet: Wallet, days: number, slot: Slot, item: Item, zone: Zone = 'living') {
+  const changed = { ...decor(room, zone), [slot]: item }
   if (!(choices[slot] as readonly string[]).includes(item)) throw new ActionError('这件家具不适合这里。')
+  if (!fits(zone, changed, room.positions?.[zone] ?? defaults(zone)))
+    throw new ActionError('摆件的位置被占了，请先移开其他家具。')
   if (!room.owned.includes(item)) {
     const price = goods[item][1]
     if (wallet.spent + price > welcome + days * perDay) throw new ActionError('金币不够，去记录一次训练吧。')
     wallet.spent += price
     room.owned.push(item)
   }
-  room.layout[slot] = item
+  if (zone === 'living') room.layout = changed
+  else room.annex = { ...room.annex, [zone]: changed }
 }
