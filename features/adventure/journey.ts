@@ -102,7 +102,14 @@ function victories(goal: Goal, rows: Entry[], settings: Settings) {
   return dates
 }
 
-export function journey(entries: Entry[], goals: Goal[], settings: Settings, today: string, zone: string) {
+export function journey(
+  entries: Entry[],
+  goals: Goal[],
+  settings: Settings,
+  today: string,
+  zone: string,
+  moments: Record<string, string> = {}
+) {
   const rows = entries.filter((e) => e.date <= today).sort((a, b) => a.date.localeCompare(b.date))
   const bosses = goals.map((goal) => {
     const created = localTime(new Date(goal.createdAt), zone).today
@@ -124,17 +131,32 @@ export function journey(entries: Entry[], goals: Goal[], settings: Settings, tod
     groups.get(e.date)!.push(e)
   }
   const stats = { gym: 0, climb: 0, golf: 0 }
-  const days = [...groups].map(([date, entries]) => {
-    const kinds = [...new Set(entries.map((e) => e.sport))]
-    for (const k of kinds) stats[k]++
-    const wins = bosses.filter((b) => b.created <= date && b.wins.has(date)).map((b) => b.name + ' · ' + b.title)
-    return { date, kinds, xp: kinds.length * xpPerSport, wins, facts: entries.map((e) => describe(e, settings)) }
-  })
+  for (const [date, text] of Object.entries(moments)) {
+    if (date <= today && text.trim() && !groups.has(date)) groups.set(date, [])
+  }
+  const days = [...groups]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, entries]) => {
+      const kinds = [...new Set(entries.map((e) => e.sport))]
+      for (const k of kinds) stats[k]++
+      const wins = bosses.filter((b) => b.created <= date && b.wins.has(date)).map((b) => b.name + ' · ' + b.title)
+      return {
+        date,
+        kinds,
+        xp: kinds.length * xpPerSport,
+        wins,
+        facts: entries.map((e) => describe(e, settings)),
+        ...(moments[date]?.trim() ? { moment: moments[date].trim() } : {}),
+      }
+    })
   return { stats, days, bosses, xp: days.reduce((total, d) => total + d.xp, 0) }
 }
 
 export type Journey = ReturnType<typeof journey>
 export type Day = Journey['days'][number]
+export function isDaily(day: Pick<Day, 'moment' | 'wins'>) {
+  return Boolean(day.moment) && !day.wins.length
+}
 export type Chapter = { title: string; chapter: string; next_story_state_summary: string; fingerprint: string }
 export interface Diary {
   owner: string
@@ -146,5 +168,6 @@ export interface Diary {
   days: (Omit<Day, 'facts'> & { title?: string })[]
   selected: Day | null
   story: string | null
+  start: string
   due: string | null
 }

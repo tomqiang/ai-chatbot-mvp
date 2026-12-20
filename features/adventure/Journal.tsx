@@ -4,7 +4,7 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatDay } from '@/features/workout/lib/dates'
-import { attributes, sports, xpPerSport, nightHour, type Diary } from './journey'
+import { isDaily, attributes, sports, xpPerSport, nightHour, type Diary } from './journey'
 import s from './journal.module.css'
 
 function Landscape() {
@@ -58,7 +58,7 @@ function Party({ book }: { book?: Diary }) {
         <h1>
           布布和一二的
           <br />
-          <em>冒险日记</em>
+          <em>日记</em>
         </h1>
         <div className={s.level}>
           <progress aria-label="升级进度" value={xp % 100} max="100" />
@@ -101,45 +101,139 @@ function Bosses({ book }: { book: Diary }) {
   )
 }
 
+function Moments({
+  book,
+  busy,
+  save,
+}: {
+  book: Diary
+  busy: boolean
+  save: (date: string, moment: string, previous: string) => Promise<boolean | undefined>
+}) {
+  const [date, setDate] = useState('')
+  const [draft, setDraft] = useState<{ date: string; value: string; previous: string }>()
+  const [status, setStatus] = useState('')
+  const when = draft?.date || date || book.today
+  const record = book.days.find((day) => day.date === when)
+  const saved = record?.moment || ''
+  const text = draft?.value ?? saved
+  const dirty = text.trim() !== saved
+  const change = (value: string) => {
+    if (dirty && !confirm('放弃这次还没有保存的修改吗？')) return
+    setDate(value)
+    setDraft(undefined)
+    setStatus('')
+  }
+  return (
+    <form
+      className={s.moments}
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!dirty || busy) return
+        if ((record?.title || !text.trim()) && !confirm('保存后，这一天原有的章节会清除，可以重新生成。确定继续吗？'))
+          return
+        if (await save(when, text.trim(), draft?.previous ?? saved)) {
+          setDraft(undefined)
+          setStatus(
+            text.trim()
+              ? when < book.start
+                ? '已保存，请点下方「补写这一章」。'
+                : '已保存，可以现在写这一章，或等夜间续写。'
+              : '随记已删除。'
+          )
+        }
+      }}
+    >
+      <div>
+        <label htmlFor="memory">✦ 今天一起做了什么？</label>
+        {when !== book.today && (
+          <button type="button" disabled={busy} onClick={() => change('')}>
+            回到今天
+          </button>
+        )}
+        <input
+          type="date"
+          aria-label="随记日期"
+          min="1970-01-01"
+          max={book.today}
+          disabled={busy}
+          value={when}
+          onChange={(e) => change(e.target.value)}
+        />
+      </div>
+      <textarea
+        id="memory"
+        rows={2}
+        maxLength={1200}
+        value={text}
+        placeholder="今天和一二去看了电影，散场时下雨了，我们撑着同一把伞回家。"
+        disabled={busy}
+        onChange={(e) => {
+          setStatus('')
+          setDraft({ date: when, value: e.target.value, previous: draft?.previous ?? saved })
+        }}
+      />
+      <div>
+        <small role="status">
+          {status ||
+            (dirty && record?.title ? '修改后需要重写当天章节。' : 'AI 会把随记写成日常篇，有目标突破时写成冒险篇。')}
+        </small>
+        <button className={s.cta} disabled={busy || !dirty}>
+          {!text.trim() && saved ? '删除随记' : dirty || !saved ? '保存随记' : '已保存'}
+        </button>
+      </div>
+    </form>
+  )
+}
+
 export default function Journal() {
   const owner = useRef('')
   const lastRequest = useRef(0)
   const [book, setBook] = useState<Diary>()
   const [loading, setLoading] = useState('read')
   const [error, setError] = useState('')
-  const load = useCallback(async (action: 'read' | 'write' | 'night', date?: string, signal?: AbortSignal) => {
-    const requestId = ++lastRequest.current
-    const current = () => !signal?.aborted && requestId === lastRequest.current
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
-    setError('')
-    setLoading(action)
-    try {
-      const res = await fetch('/api/adventure', {
-        method: 'POST',
-        signal,
-        headers: { 'Content-Type': 'application/json', 'x-workout-owner': owner.current },
-        body: JSON.stringify({ zone, action, date }),
-      })
-      const data = await res.json()
-      if (!current()) return
-      if (!res.ok) {
-        if (res.status === 401 || data.accountChanged) {
-          owner.current = ''
-          setBook(undefined)
+  const load = useCallback(
+    async (
+      action: 'read' | 'write' | 'night' | 'moment',
+      date?: string,
+      signal?: AbortSignal,
+      edit?: { moment: string; previous: string }
+    ): Promise<boolean | undefined> => {
+      const requestId = ++lastRequest.current
+      const current = () => !signal?.aborted && requestId === lastRequest.current
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
+      setError('')
+      setLoading(action)
+      try {
+        const res = await fetch('/api/adventure', {
+          method: 'POST',
+          signal,
+          headers: { 'Content-Type': 'application/json', 'x-workout-owner': owner.current },
+          body: JSON.stringify({ zone, action, date, ...edit }),
+        })
+        const data = await res.json()
+        if (!current()) return
+        if (!res.ok) {
+          if (res.status === 401 || data.accountChanged) {
+            owner.current = ''
+            setBook(undefined)
+          }
+          setError(data.error)
+          return
         }
-        setError(data.error)
-        return
+        owner.current = data.owner
+        setBook(data)
+        // Catch up one missed night when the reader visits, even if the scheduler was offline.
+        if (action === 'read' && !date && data.due) await load('night', data.due, signal)
+        return true
+      } catch {
+        if (current()) setError('连接中断了，请刷新重试。')
+      } finally {
+        if (current()) setLoading('')
       }
-      owner.current = data.owner
-      setBook(data)
-      // Catch up one missed night when the reader visits, even if the scheduler was offline.
-      if (action === 'read' && !date && data.due) await load('night', data.due, signal)
-    } catch {
-      if (current()) setError('连接中断了，请刷新重试。')
-    } finally {
-      if (current()) setLoading('')
-    }
-  }, [])
+    },
+    []
+  )
   useEffect(() => {
     const controller = new AbortController()
     void load('read', undefined, controller.signal)
@@ -172,14 +266,25 @@ export default function Journal() {
       <div className={s.strip}>
         <span>
           {book
-            ? (book.today === book.days.at(-1)?.date ? '今日已训练' : '今日休营') +
-              ` · ${zone} 每晚 ${nightHour}:00 后续写`
+            ? (book.today === book.days.at(-1)?.date
+                ? book.days.at(-1)?.kinds.length
+                  ? '今日已训练'
+                  : '今日有随记'
+                : '今日休营') + ` · ${zone} 每晚 ${nightHour}:00 后续写`
             : '星灯小队的营地'}
         </span>
         <button disabled={busy} onClick={() => load('read')}>
           ↻ 刷新
         </button>
       </div>
+      {book && (
+        <Moments
+          key={book.owner}
+          book={book}
+          busy={busy}
+          save={(date, moment, previous) => load('moment', date, undefined, { moment, previous })}
+        />
+      )}
       {error && (
         <p role="alert" className={s.error}>
           {error}
@@ -190,7 +295,9 @@ export default function Journal() {
         <div className={s.columns}>
           <article className={s.reader} id="reader" aria-busy={busy}>
             <div className={s.label}>
-              {day ? `${day.date.slice(0, 4)} 年 ${formatDay(day.date)}　·　+${day.xp} XP` : '序章　·　星灯初亮'}
+              {day
+                ? `${day.date.slice(0, 4)} 年 ${formatDay(day.date)}　·　${isDaily(day) ? '日常篇' : '冒险篇'}${day.xp ? '　+' + day.xp + ' XP' : ''}`
+                : '序章　·　星灯初亮'}
             </div>
             <h2>{current?.title ?? (day ? (day.wins.length ? '决战之日' : '等待落笔') : '地图上的第一颗星')}</h2>
             {!!day?.wins.length &&
@@ -211,8 +318,8 @@ export default function Journal() {
               ) : (
                 <p>
                   {day.date === book.today
-                    ? '今晚，布布和一二会把今天的训练写进日记。也可以现在写，晚些时候补记的训练会一起算进去。'
-                    : '这一天的训练已经收好，可以补写成一章。'}
+                    ? '今晚，布布和一二会把今天的经历写进日记。也可以现在就写。'
+                    : '这一天的经历已经收好，可以补写成一章。'}
                 </p>
               )}
             </div>
@@ -226,6 +333,7 @@ export default function Journal() {
                       </span>
                     ))}
                   </div>
+                  {day.moment && <p style={{ whiteSpace: 'pre-wrap' }}>✦ 生活随记　{day.moment}</p>}
                   {day.facts.map((f, i) => (
                     <p key={i}>{f}</p>
                   ))}
@@ -238,13 +346,13 @@ export default function Journal() {
               </>
             ) : (
               <>
-                <p>照常在健身记录里写下训练，第一章就从那天开始。</p>
+                <p>写一条生活随记，或者记一次训练，就可以开始第一章。</p>
                 <Link className={s.cta} href="/apps/workout">
                   去记录第一次训练 ↗
                 </Link>
               </>
             )}
-            {loading && loading !== 'read' && <p role="status">一二正把冒险写进日记，请稍候…</p>}
+            {(loading === 'write' || loading === 'night') && <p role="status">一二正在写日记，请稍候…</p>}
             {book.days.length > 1 && (
               <nav>
                 <button disabled={busy || index <= 0} onClick={() => turn(book.days[index - 1].date)}>
@@ -272,15 +380,15 @@ export default function Journal() {
                 {[...book.days].reverse().map((d) => (
                   <button key={d.date} disabled={busy} aria-current={d.date === day?.date} onClick={() => turn(d.date)}>
                     <time>{d.date.slice(5)}</time>
-                    {d.title ?? (d.wins.length ? '决战之日' : '等待落笔')}
+                    {d.title ?? (isDaily(d) ? '日常随记' : d.wins.length ? '决战之日' : '等待落笔')}
                   </button>
                 ))}
               </div>
-              {!day && <p>还没有训练记录。休营日不写新章，也不会损失经验。</p>}
+              {!day && <p>写下今天的趣事，第一章就会出现在这里。</p>}
             </section>
             <p className={s.hint}>
               每种运动每天加 1 点对应属性和 {xpPerSport} XP，累计 100 XP
-              升一级。历史训练也计入成长。没有训练的夜晚，原地休营。
+              升一级。历史训练也计入成长。生活随记只影响剧情，不计入经验或战果。
             </p>
           </aside>
         </div>

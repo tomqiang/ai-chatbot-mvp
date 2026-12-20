@@ -1,7 +1,8 @@
 import { z } from 'zod'
 import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
 import { DateString } from '@/features/workout/lib/schema'
-import { diary, enroll, generate } from '@/features/adventure/store'
+import { localTime } from '@/features/adventure/journey'
+import { diary, enroll, generate, saveMoment } from '@/features/adventure/store'
 
 export const maxDuration = 60
 
@@ -19,8 +20,10 @@ const input = z
           return false
         }
       }),
-    action: z.enum(['read', 'write', 'night']),
+    action: z.enum(['read', 'write', 'night', 'moment']),
     date: DateString.optional(),
+    moment: z.string().trim().max(1200).optional(),
+    previous: z.string().max(1200).optional(),
   })
   .strict()
 
@@ -42,14 +45,40 @@ export async function POST(request: Request) {
   const now = new Date()
   try {
     const profile = await enroll(user, zone, now)
-    if (action !== 'read') {
+    if (action === 'moment') {
+      const { moment, previous } = parsed.data
+      if (
+        !owner ||
+        !date ||
+        moment === undefined ||
+        previous === undefined ||
+        date > localTime(now, profile.zone).today ||
+        date < '1970-01-01' ||
+        isNaN(Date.parse(date)) ||
+        new Date(date).toISOString().slice(0, 10) !== date
+      )
+        return Response.json({ error: '请检查日期或内容。' }, { status: 400 })
+      const result = await saveMoment(user, date, moment, previous)
+      if (result !== 1)
+        return Response.json(
+          { error: result === -1 ? '正在生成故事，请稍后再保存。' : '这篇随记刚刚被修改，请先刷新。' },
+          { status: 409 }
+        )
+    } else if (action !== 'read') {
       const state = await generate(user, profile, now, action === 'write' ? date : undefined)
       if (state === 'busy') return Response.json({ error: '正在写这一章，请稍后刷新。' }, { status: 409 })
     }
     return Response.json(await diary(user, profile, now, date), { headers: { 'Cache-Control': 'private, no-store' } })
   } catch {
     return Response.json(
-      { error: action === 'read' ? '暂时读不到日记，请稍后重试。' : '这章暂时没写好，训练记录已保留，请稍后重试。' },
+      {
+        error:
+          action === 'moment'
+            ? '暂时无法保存随记，请稍后重试。'
+            : action === 'read'
+              ? '暂时读不到日记，请稍后重试。'
+              : '这章暂时没写好，训练记录已保留，请稍后重试。',
+      },
       { status: 503 }
     )
   }

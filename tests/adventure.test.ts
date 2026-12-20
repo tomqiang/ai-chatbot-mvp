@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { journey, localTime } from '../features/adventure/journey'
 import { Settings, type Goal, type Entry, type EntryBody } from '../features/workout/lib/schema'
-import { normalizeChapter, parseStory } from '../features/adventure/story'
+import { normalizeChapter, parseStory, storyRequest } from '../features/adventure/story'
 import { GET } from '../app/api/cron/adventure/route'
 
 const settings = Settings.parse({ weightUnit: 'kg', distanceUnit: 'm', exercises: [] })
@@ -134,4 +134,27 @@ test('a missing or invented victory is never saved as a valid chapter', () => {
   assert.throws(() => parseStory(response.replace('["岩壁守卫"]', '[]'), ['岩壁守卫']))
   assert.throws(() => parseStory('{}', []))
   assert.equal(parseStory(response, ['岩壁守卫']).title, '星灯')
+})
+
+test('private daily notes create rest-day pages but never training or wins', () => {
+  const days = journey([climb('15', false), climb('16', true)], [goal], settings, '2026-12-22', 'UTC', {
+    '2026-12-14': '我们去看了电影',
+    '2026-12-15': '散步',
+    '2026-12-16': '庆祝',
+    '2026-12-25': 'future',
+  })
+  assert.equal(days.days.length, 3)
+  const [rest, mixed, win] = days.days
+  assert.equal(rest.xp, 0)
+  assert.equal(days.xp, 40)
+  assert.deepEqual(rest.wins, [])
+  const note = storyRequest(rest, ['secret'])
+  assert.match(note.system, /日常日记/)
+  assert.match(note.prompt, /我们去看了电影/)
+  assert.doesNotMatch(note.prompt, /secret|散步|future/)
+  assert.match(storyRequest(mixed, []).system, /日常日记/)
+  assert.match(storyRequest(win, []).system, /Boss/)
+  assert.match(storyRequest(win, []).prompt, /庆祝/)
+  assert.equal(win.wins.length, 1)
+  assert.equal(JSON.stringify(book([climb('15', false)]).days[0]).includes('moment'), false)
 })

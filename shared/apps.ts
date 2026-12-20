@@ -69,9 +69,9 @@ export const APPS: AppInfo[] = [
   },
   {
     id: 'adventure',
-    name: '布布和一二的冒险日记',
-    shortName: '冒险日记',
-    desc: '白天照常记训练，晚上和布布、一二读新章节。积累经验，挑战健身目标变成的 Boss。',
+    name: '布布和一二的日记',
+    shortName: '日记',
+    desc: '记录一起看过的电影和日常小事，或让训练变成冒险。每晚和布布、一二读新章节。',
     href: '/apps/adventure',
     gradient: 'linear-gradient(135deg, #283d83, #469d9a)',
     accent: 'rgba(99, 212, 194, 0.9)',
