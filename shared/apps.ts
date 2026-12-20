@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski'
 
 export interface AppInfo {
   id: AppId
@@ -13,6 +13,15 @@ export interface AppInfo {
 }
 
 export const APPS: AppInfo[] = [
+  {
+    id: 'ski',
+    name: '滑雪 · Summit at Snoqualmie',
+    shortName: '滑雪',
+    desc: '按你的 Off-Peak 雪票算今天能不能去、几点能滑；一眼看到新雪、I-90 山口路况和天气，再记下这季滑了几天。',
+    href: '/apps/ski',
+    gradient: 'linear-gradient(135deg, #0c1a33 0%, #3b82f6 60%, #a5f3fc 100%)',
+    accent: 'rgba(96, 165, 250, 0.92)',
+  },
   {
     id: 'cottage',
     name: '布布和一二的小屋',

@@ -1,0 +1,578 @@
+/* 滑雪：深色玻璃，和应用中心一致；绿色=全天，琥珀=15:00 后，蓝色=雪。 */
+.page {
+  max-width: 760px;
+  margin: 0 auto;
+  padding: 18px 16px calc(48px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.page a {
+  color: #93c5fd;
+}
+
+.hero {
+  position: relative;
+  border-radius: 24px;
+  padding: 20px 18px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(255, 255, 255, 0.05);
+  overflow: hidden;
+}
+.hero.full {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.26), rgba(20, 184, 166, 0.14));
+  border-color: rgba(74, 222, 128, 0.45);
+}
+.hero.after3 {
+  background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(234, 88, 12, 0.12));
+  border-color: rgba(251, 191, 36, 0.45);
+}
+.hero.closed {
+  background: rgba(148, 163, 184, 0.12);
+}
+
+.eyebrow {
+  margin: 0;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 255, 255, 0.6);
+}
+.heroDate {
+  margin: 4px 0 0;
+  font-size: 16px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+}
+.verdict {
+  margin: 2px 0 0;
+  font-size: clamp(30px, 8vw, 40px);
+  font-weight: 700;
+  line-height: 1.1;
+}
+.heroSub {
+  margin: 8px 0 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 14px;
+}
+.heroTip {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.timeline {
+  margin-top: 14px;
+}
+.track {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+.track i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: block;
+}
+.blocked {
+  background: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.16) 0 6px, rgba(255, 255, 255, 0.05) 6px 12px);
+}
+.open {
+  background: #22c55e;
+}
+.hero.after3 .open {
+  background: #f59e0b;
+}
+.now {
+  width: 3px;
+  margin-left: -1px;
+  background: #fff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+}
+.ticks {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.ticks span:nth-child(2) {
+  position: relative;
+  left: 0;
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+@media (min-width: 640px) {
+  .tiles {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: inherit;
+  text-decoration: none;
+}
+.page a.tile {
+  color: inherit;
+}
+.tile small {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.tile b {
+  font-size: 19px;
+  line-height: 1.25;
+}
+.tile em {
+  font-style: normal;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  overflow-wrap: anywhere;
+}
+.tile_traction {
+  border-color: rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.12);
+}
+.tile_chains {
+  border-color: rgba(249, 115, 22, 0.6);
+  background: rgba(249, 115, 22, 0.16);
+}
+.tile_closed {
+  border-color: rgba(239, 68, 68, 0.7);
+  background: rgba(239, 68, 68, 0.18);
+}
+
+.areaChips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.areaChips span {
+  font-size: 12px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  color: rgba(255, 255, 255, 0.55);
+}
+.areaChips .areaOn {
+  background: rgba(74, 222, 128, 0.16);
+  color: #86efac;
+}
+
+.strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 4px;
+  -webkit-overflow-scrolling: touch;
+}
+.stripDay {
+  position: relative;
+  flex: 0 0 52px;
+  scroll-snap-align: start;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  padding: 7px 0 9px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.05);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  min-height: 52px;
+}
+.stripDay small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.stripDay b {
+  font-size: 16px;
+}
+.bar_full {
+  box-shadow: inset 0 -3px #22c55e;
+}
+.bar_after3 {
+  box-shadow: inset 0 -3px #f59e0b;
+}
+.bar_closed {
+  opacity: 0.45;
+}
+.stripDay.sel {
+  border-color: #93c5fd;
+  background: rgba(96, 165, 250, 0.18);
+}
+.stripDay:focus-visible,
+.primary:focus-visible,
+.ghost:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+.logged {
+  position: absolute;
+  top: 5px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #60a5fa;
+}
+
+.pickRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.legend {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.65);
+}
+.legend i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 4px;
+  vertical-align: -1px;
+}
+.lgFull {
+  background: #22c55e;
+}
+.lgAfter {
+  background: #f59e0b;
+}
+.legend .lgLogged {
+  background: #60a5fa;
+  border-radius: 50%;
+}
+.pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.dateInput {
+  font: inherit;
+  font-size: 16px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  color-scheme: dark;
+}
+
+.card {
+  border-radius: 20px;
+  padding: 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  scroll-margin-top: 80px;
+}
+.roadCard_traction {
+  border-color: rgba(251, 191, 36, 0.5);
+}
+.roadCard_chains {
+  border-color: rgba(249, 115, 22, 0.6);
+}
+.roadCard_closed {
+  border-color: rgba(239, 68, 68, 0.7);
+}
+
+.grid2 {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+@media (min-width: 700px) {
+  .grid2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.rowHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.rowHead .h2 {
+  margin: 0;
+}
+.count {
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.6);
+}
+.big {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.big span {
+  display: block;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.72);
+}
+.small {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.68);
+}
+.sub {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.6);
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  font-size: 13px;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.stats div {
+  padding: 10px 6px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  text-align: center;
+}
+.stats b {
+  display: block;
+  font-size: 22px;
+}
+.stats small {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.62);
+}
+
+.bars {
+  display: flex;
+  gap: 6px;
+  height: 120px;
+  margin-top: 6px;
+}
+.barCol {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+.bar {
+  width: 100%;
+  max-width: 34px;
+  border-radius: 5px 5px 0 0;
+  background: linear-gradient(180deg, #93c5fd, #3b82f6);
+  max-height: 70px;
+}
+.barVal {
+  font-size: 11px;
+  color: #bfdbfe;
+  min-height: 16px;
+}
+.barDay {
+  margin-top: 3px;
+  font-size: 12px;
+}
+.barTemp {
+  font-size: 10px;
+  color: rgba(255, 255, 255, 0.55);
+  white-space: nowrap;
+}
+
+.fc {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.fc li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  font-size: 13px;
+}
+.fc li small {
+  color: rgba(255, 255, 255, 0.6);
+}
+.fcTemp {
+  font-size: 18px;
+  font-weight: 700;
+}
+.fcTemp small {
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.logBox {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.logBox p {
+  margin: 0;
+  flex: 1;
+}
+.input {
+  flex: 1 1 200px;
+  font: inherit;
+  font-size: 16px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+}
+.primary,
+.ghost {
+  font: inherit;
+  font-size: 14px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.primary {
+  border: 0;
+  background: #3b82f6;
+  color: #fff;
+  font-weight: 600;
+}
+.ghost {
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.85);
+}
+.primary:disabled,
+.ghost:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.error {
+  margin: 8px 0 0;
+  color: #fca5a5;
+  font-size: 13px;
+}
+
+.dayList {
+  list-style: none;
+  margin: 10px 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+}
+.dayList li {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dayList button {
+  font: inherit;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #93c5fd;
+  cursor: pointer;
+}
+.dayList span {
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 10px;
+}
+.settings label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.gear {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 10px;
+}
+.gear label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.05);
+  font-size: 14px;
+  cursor: pointer;
+}
+.gear input {
+  width: 18px;
+  height: 18px;
+  accent-color: #3b82f6;
+}
+.gearOn {
+  color: rgba(255, 255, 255, 0.5);
+  text-decoration: line-through;
+}
+
+.foot {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

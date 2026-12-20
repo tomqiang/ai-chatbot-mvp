@@ -3,6 +3,14 @@ import type { AppId } from '@/shared/apps'
 // Line icons drawn for each app, so they look the same on every device
 // (emoji differ between Windows, iPhone and Android).
 const PATHS: Record<AppId, JSX.Element> = {
+  ski: (
+    <>
+      <path d="M2.5 19 9 8.5l3.2 5 2.3-3.3L21.5 19Z" />
+      <path d="M7.4 11.1 9 12.2l1.4-1.1" strokeOpacity="0.7" />
+      <path d="M18 2.5v5M15.5 5h5M16.2 3.2l3.6 3.6M19.8 3.2l-3.6 3.6" strokeOpacity="0.85" />
+      <path d="M3 21.5h18" />
+    </>
+  ),
   cottage: (
     <>
       <path d="M2 11 12 2.8 22 11M5 9v11.5h14V9M16 6V3.5h2.5V8" />
