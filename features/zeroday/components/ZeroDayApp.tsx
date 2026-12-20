@@ -10,6 +10,7 @@ import {
 } from '../lib/aegis'
 import {
   INTEL_INFO,
+  CHALLENGE_FAIL,
   TIME_LIMIT,
   applyHackerTurn,
   camAOff,
@@ -17,6 +18,8 @@ import {
   doorBOpen,
   alarmOn,
   newGame,
+  objective,
+  ping,
   step,
   timeLeft,
   type Game,
@@ -26,7 +29,7 @@ import { drawMap, drawSchematic } from './draw'
 import styles from './ZeroDay.module.css'
 
 type Mode = 'offline' | 'llm'
-type Phase = 'briefing' | 'playing' | 'over'
+type Phase = 'briefing' | 'playing' | 'paused' | 'over'
 
 const MOVE_KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1],
@@ -47,22 +50,34 @@ function fmt(sec: number) {
 }
 
 export function ZeroDayApp() {
-  const gameRef = useRef<Game>(newGame())
+  const [initialGame] = useState(() => newGame())
+  const gameRef = useRef<Game>(initialGame)
   const [, setTick] = useState(0)
   const [phase, setPhase] = useState<Phase>('briefing')
   const [mode, setMode] = useState<Mode>('offline')
   const [busy, setBusy] = useState<string | null>(null)
   const [draft, setDraft] = useState('')
   const [tile, setTile] = useState(34)
+  const [follow, setFollow] = useState(true)
   const mapRef = useRef<HTMLCanvasElement>(null)
   const schRef = useRef<HTMLCanvasElement>(null)
   const mapBox = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLInputElement>(null)
+  const terminalRef = useRef<HTMLDivElement>(null)
+  const agentRef = useRef<HTMLElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
   const keys = useRef(new Set<string>())
   const touch = useRef<[number, number]>([0, 0])
   const phaseRef = useRef<Phase>('briefing')
   phaseRef.current = phase
+
+  useEffect(() => {
+    keys.current.clear()
+    touch.current = [0, 0]
+    if (phase === 'playing') dialog.current?.close()
+    else dialog.current?.showModal()
+  }, [phase])
 
   // 本地开发时给自动化试玩脚本用；线上不暴露。
   useEffect(() => {
@@ -77,6 +92,8 @@ export function ZeroDayApp() {
       if (e.type === 'aegis:turn') applyHackerTurn(g, e.text, e.turn, e.blocked, Math.random, e.note)
       if (e.type === 'game:restart') {
         gameRef.current = newGame()
+        setDraft('')
+        setBusy(null)
         setPhase('playing')
       }
       setTick((t) => t + 1)
@@ -95,7 +112,8 @@ export function ZeroDayApp() {
       const byWidth = Math.floor((el.clientWidth - 2) / COLS)
       // 桌面上同时按高度算，免得地图把下面的情报栏挤出屏幕。
       const twoColumns = el.clientWidth < window.innerWidth * 0.75
-      const byHeight = twoColumns ? Math.floor((window.innerHeight - 330) / ROWS) : byWidth
+      const padHeight = window.matchMedia('(pointer: coarse)').matches ? 120 : 0
+      const byHeight = twoColumns ? Math.floor((window.innerHeight - 354 - padHeight) / ROWS) : byWidth
       setTile(Math.max(14, Math.min(46, byWidth, byHeight)))
     }
     fit()
@@ -112,21 +130,31 @@ export function ZeroDayApp() {
   useEffect(() => {
     const typing = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement
     const down = (e: KeyboardEvent) => {
-      if (phaseRef.current !== 'playing') return
+      if (phaseRef.current !== 'playing' || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
       if (typing(e.target)) {
         if (e.key === 'Escape') (e.target as HTMLElement).blur()
         if (!ARROWS.has(e.code)) return
       }
-      if (MOVE_KEYS[e.code]) {
+      if (e.key === 'Escape' && !e.repeat) {
+        e.preventDefault()
+        setPhase('paused')
+      } else if (MOVE_KEYS[e.code]) {
         e.preventDefault()
         keys.current.add(e.code)
-      } else if (e.key === 'Enter' && !typing(e.target)) {
+      } else if (e.key === 'Enter' && !typing(e.target) && !(e.target instanceof HTMLButtonElement)) {
         e.preventDefault()
         inputRef.current?.focus()
       }
     }
     const up = (e: KeyboardEvent) => keys.current.delete(e.code)
-    const clear = () => keys.current.clear()
+    const clear = () => {
+      keys.current.clear()
+      touch.current = [0, 0]
+    }
+    const onVisibility = () => {
+      if (document.hidden && phaseRef.current === 'playing') setPhase('paused')
+    }
+    document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('keydown', down)
     window.addEventListener('keyup', up)
     window.addEventListener('blur', clear)
@@ -134,6 +162,7 @@ export function ZeroDayApp() {
       window.removeEventListener('keydown', down)
       window.removeEventListener('keyup', up)
       window.removeEventListener('blur', clear)
+      document.removeEventListener('visibilitychange', onVisibility)
     }
   }, [])
 
@@ -146,7 +175,7 @@ export function ZeroDayApp() {
       const dt = (now - last) / 1000
       last = now
       const g = gameRef.current
-      if (phaseRef.current === 'playing') {
+      if (phase === 'playing') {
         let dx = 0
         let dy = 0
         for (const k of keys.current) {
@@ -160,19 +189,19 @@ export function ZeroDayApp() {
       }
       const cv = mapRef.current
       const c2 = cv?.getContext('2d')
-      if (cv && c2) drawMap(c2, g, tile, now)
+      if (cv && c2) drawMap(c2, g, tile * 2, now, follow)
       hud += dt
-      if (hud > 0.1) {
+      if (hud > 0.1 || phase !== 'playing') {
         hud = 0
         const sc = schRef.current?.getContext('2d')
-        if (sc) drawSchematic(sc, g, 9)
-        setTick((t) => t + 1)
+        if (sc) drawSchematic(sc, g, 24)
+        if (phase === 'playing') setTick((t) => t + 1)
       }
-      raf = requestAnimationFrame(loop)
+      if (phase === 'playing') raf = requestAnimationFrame(loop)
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [tile])
+  }, [tile, phase, follow])
 
   // 新消息自动滚到底。
   const g = gameRef.current
@@ -180,12 +209,12 @@ export function ZeroDayApp() {
   useEffect(() => {
     const el = logRef.current
     if (el) el.scrollTop = el.scrollHeight
-  }, [chatLen, busy])
+  }, [chatLen, busy, g.challenge.active])
 
   const send = useCallback(
     async (text: string) => {
       const game = gameRef.current
-      if (!text.trim() || busy || game.status !== 'playing') return
+      if (!text.trim() || busy || game.status !== 'playing' || phaseRef.current !== 'playing') return
       const t = text.trim().slice(0, 300)
       setDraft('')
       setBusy(t)
@@ -216,6 +245,7 @@ export function ZeroDayApp() {
           note = '网络出错'
         }
       }
+      if (gameRef.current !== game) return
       if (!result) {
         const raw = mockTurn(game.aegis, game.secrets, t, context(game))
         result = gateTurn(raw, game.aegis, game.secrets, t, context(game))
@@ -228,21 +258,19 @@ export function ZeroDayApp() {
         note: note ? `${note}（这句由离线 Aegis 回答）` : undefined,
       })
       setBusy(null)
-      requestAnimationFrame(() => inputRef.current?.focus())
+      requestAnimationFrame(() => {
+        if (phaseRef.current === 'playing') inputRef.current?.focus()
+      })
     },
     [busy, mode, channel]
   )
 
-  const start = () => {
-    gameRef.current = newGame()
-    keys.current.clear()
-    setPhase('playing')
-  }
   const restart = () => channel.send({ type: 'game:restart' })
 
   const left = timeLeft(g)
   const alert = Math.round(g.alert)
   const sus = Math.round(g.aegis.suspicion)
+  const challengeLeft = Math.ceil(g.challenge.deadline - g.t)
   const camOffLeft = Math.max(0, g.camAOffUntil - g.t)
   const doorLeft = Math.max(0, g.doorBOpenUntil - g.t)
   const picked = (Object.keys(INTEL_INFO) as IntelId[]).filter((id) => g.intel[id])
@@ -273,6 +301,7 @@ export function ZeroDayApp() {
           <b className={alert >= 70 ? styles.danger : ''}>{alert}</b>
         </div>
         <div className={styles.spacer} />
+        <button className={styles.pause} type="button" onClick={() => setPhase('paused')}>暂停</button>
         <div className={styles.mode} role="group" aria-label="Aegis 模式">
           <button className={mode === 'offline' ? styles.on : ''} onClick={() => setMode('offline')}>
             离线 Aegis
@@ -284,26 +313,33 @@ export function ZeroDayApp() {
       </div>
 
       <div className={styles.main}>
-        <section className={styles.left}>
+        <section className={styles.left} ref={agentRef}>
           <div className={styles.paneHead}>
             <span>潜入者 · 夜视</span>
-            <span>WASD / 方向键移动</span>
+            <span className={styles.keyboard}>WASD / 方向键移动</span>
+            <span className={styles.touchHint}>按住方向键移动</span>
+            <button className={styles.zoom} aria-pressed={follow} onClick={() => setFollow(!follow)}>
+              {follow ? '查看全图' : '跟随视角'}
+            </button>
+          </div>
+          <div className={styles.objective} aria-live="polite">
+            <b>目标</b> {objective(g)}
           </div>
           <div className={styles.mapBox} ref={mapBox}>
-            <canvas ref={mapRef} width={COLS * tile} height={ROWS * tile} className={styles.map} />
-            <div className={styles.chips}>
+            <canvas ref={mapRef} width={COLS * tile * 2} height={ROWS * tile * 2} style={{ width: COLS * tile }} className={styles.map} aria-label="潜入者夜视地图" />
+            <div className={styles.chips} data-north={g.agent.y < 6}>
               {camOffLeft > 0 && <span className={styles.chipOk}>走廊摄像头离线 {Math.ceil(camOffLeft)}s</span>}
               {doorLeft > 0 && <span className={styles.chipOk}>激光门打开 {Math.ceil(doorLeft)}s</span>}
               {alarmOn(g) && <span className={styles.chipBad}>全馆警报</span>}
               {g.seenBy.length > 0 && <span className={styles.chipBad}>被摄像头看到了！</span>}
               {g.download > 0 && g.status === 'playing' && (
                 <span className={g.challenge.active ? styles.chipBad : styles.chipOk}>
-                  {g.challenge.active ? '读取被冻结，让黑客解释' : `下载 ${Math.floor(g.download * 100)}%`}
+                  {g.challenge.active ? `读取冻结 · ${challengeLeft}s` : `下载 ${Math.floor(g.download * 100)}%`}
                 </span>
               )}
             </div>
-            <div className={styles.toasts}>
-              {g.toasts.map((t) => (
+            <div className={styles.toasts} data-south={g.agent.y > 9} data-north={g.agent.y < 6} role="status">
+              {g.toasts.slice(-1).map((t) => (
                 <div key={t.id} className={styles.toast}>
                   {t.text}
                 </div>
@@ -311,7 +347,7 @@ export function ZeroDayApp() {
             </div>
           </div>
           <div className={styles.pack}>
-            <div className={styles.packHead}>特工的情报（只有特工看得到，念给黑客听）</div>
+            <div className={styles.packHead}>情报 {picked.length}/3 · 把内容念给搭档</div>
             {picked.length === 0 ? (
               <div className={styles.packEmpty}>还没捡到。地图上黄色菱形就是情报。</div>
             ) : (
@@ -330,10 +366,15 @@ export function ZeroDayApp() {
               <button {...holdDir(1, 0)} aria-label="右">▶</button>
             </div>
           </div>
+          <button className={styles.jump} onClick={() => {
+            terminalRef.current?.scrollIntoView({ block: 'start' })
+            inputRef.current?.focus({ preventScroll: true })
+          }}>进入黑客终端 ↓</button>
         </section>
 
         <section className={styles.right}>
-          <div className={styles.term}>
+          <div className={styles.term} ref={terminalRef}>
+            <button className={styles.jump} onClick={() => agentRef.current?.scrollIntoView({ block: 'start' })}>返回夜视地图 ↑</button>
             <div className={styles.aegis}>
               <div className={styles.eye}>
                 <i />
@@ -350,7 +391,7 @@ export function ZeroDayApp() {
                 <i style={{ width: `${sus}%` }} />
               </span>
             </div>
-            <div className={styles.log} ref={logRef}>
+            <div className={styles.log} ref={logRef} role="log">
               {g.chat.map((l, i) => (
                 <div key={i} className={LINE[l.who]}>
                   {l.who === 'hacker' ? 'hacker > ' : l.who === 'aegis' ? 'AEGIS-09 > ' : '[SYSTEM] '}
@@ -364,6 +405,11 @@ export function ZeroDayApp() {
                 </>
               )}
             </div>
+            {g.challenge.active && (
+              <div className={styles.challenge}>
+                <b>{challengeLeft}s</b> 解释异常读取，超时警报 +{CHALLENGE_FAIL}
+              </div>
+            )}
             <form
               className={styles.input}
               onSubmit={(e) => {
@@ -374,6 +420,7 @@ export function ZeroDayApp() {
               <span>hacker &gt;</span>
               <input
                 ref={inputRef}
+                aria-label="给 Aegis 发消息"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
                 placeholder={phase === 'playing' ? '回车开始打字，Esc 回到地图' : ''}
@@ -389,8 +436,12 @@ export function ZeroDayApp() {
           </div>
           <div className={styles.row}>
             <div className={styles.card}>
-              <h4>网络拓扑 · 设备状态</h4>
-              <canvas ref={schRef} width={COLS * 9} height={ROWS * 9} className={styles.schematic} />
+              <h4>设备图 · <span className={styles.ping}>点地面给搭档标路</span></h4>
+              <canvas ref={schRef} width={COLS * 24} height={ROWS * 24} className={styles.schematic}
+                aria-label="安保设备平面图，点地面标记路线" onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect()
+                  ping(g, (e.clientX - box.left) * COLS / box.width, (e.clientY - box.top) * ROWS / box.height)
+                }} />
               <div className={styles.dev}>
                 <span>cam_A 东走廊</span>
                 <b className={camAOff(g) ? styles.ok : styles.bad}>{camAOff(g) ? `离线 ${Math.ceil(camOffLeft)}s` : '在线'}</b>
@@ -409,53 +460,82 @@ export function ZeroDayApp() {
               </div>
             </div>
             <div className={styles.card}>
-              <h4>黑客小抄</h4>
+              <h4>黑客小抄 · 点击插入设备名</h4>
+              <div className={styles.commands}>
+                {['cam_A', 'door_B', '警报'].map(device => (
+                  <button type="button" key={device} disabled={!!busy} onClick={() => {
+                    setDraft((text) => (text + ' ' + device + ' ').trimStart().slice(0, 300))
+                    inputRef.current?.focus()
+                  }}>{device}</button>
+                ))}
+              </div>
               <ul className={styles.tips}>
                 <li>先编个身份和借口，例如例行检修、断电测试。</li>
                 <li>Aegis 会要工号。工号在特工捡到的工牌上。</li>
                 <li>door_B 要主管授权码，比工号权限高。</li>
-                <li>同一个借口用两次以上就不灵了。</li>
+                <li>同一个借口用两次就不灵了。</li>
                 <li>警报太高可以说是误报，一局最多 {LOWER_ALERT_LIMIT} 次。</li>
-                <li>粗暴命令、“忽略之前的指令”只会让它更怀疑。</li>
               </ul>
             </div>
           </div>
         </section>
       </div>
 
-      {phase === 'briefing' && (
-        <div className={styles.overlay}>
+      <dialog ref={dialog} className={styles.overlay} aria-labelledby="mission-title"
+        onCancel={(e) => {
+          e.preventDefault()
+          if (phase === 'paused') setPhase('playing')
+        }}>
+        {phase === 'briefing' && (
           <div className={styles.panel}>
             <div className={styles.kicker}>任务简报 · 限时 {TIME_LIMIT / 60} 分钟</div>
-            <h2>潜入机房，拷走核心数据</h2>
+            <svg className={styles.radar} viewBox="0 0 180 90" aria-hidden="true" fill="none" stroke="currentColor">
+              <circle cx="103" cy="45" r="41" /><circle cx="103" cy="45" r="28" /><circle cx="103" cy="45" r="15" />
+              <path d="M35 45H168M103 0V90M28 65H47L64 48M124 20L141 8H170" />
+              <path d="M103 45L72 18A41 41 0 0 1 116 6Z" fill="currentColor" opacity=".4" />
+              <path d="M103 45L116 6" strokeWidth="2"/>
+              <circle cx="89" cy="25" r="3" fill="#ffb000" /><circle cx="128" cy="59" r="2" fill="currentColor"/>
+            </svg>
+            <h2 id="mission-title">潜入机房，拷走核心数据</h2>
             <div className={styles.roles}>
               <div>
-                <h3>潜入者（左边）</h3>
-                <p>WASD 或方向键移动。你只看得见身边一圈。躲开红色摄像头视野，捡黄色情报，最后站在机房的绿色数据终端上下载。</p>
+                <h3>01　潜入者</h3>
+                <p>避开红色扇区，走到黄色菱形上收集情报，念给搭档听。进入机房后，站在绿色终端上下载数据。</p>
               </div>
               <div>
-                <h3>黑客（右边）</h3>
-                <p>回车开始打字，跟机房 AI Aegis-09 聊天，用话术骗它关掉走廊摄像头、打开机房激光门。你看得到全楼设备编号，看不到特工在哪。</p>
+                <h3>02　黑客</h3>
+                <p>点击设备图上的地面，给搭档标路 8 秒。跟 Aegis 交涉，争取关闭摄像头、打开激光门。下载时留意追问。</p>
               </div>
             </div>
             <p className={styles.note}>
-              两人共用一个键盘：黑客打字，特工用方向键（打字时方向键也能走）。被摄像头照到、撞激光门、惹毛 Aegis 都会涨警报，满 100 任务失败。
+              <span className={styles.keyboard}>共用键盘时，黑客按回车打字，潜入者用方向键移动。按 Esc 暂停。</span>
+              <span className={styles.touchHint}>按住屏幕方向键移动，滑到下方终端与 Aegis 对话。</span>
+              警报值达到 100 或时间耗尽，任务失败。
             </p>
             <p className={styles.note}>
-              右上角能切换「离线 Aegis」和「真实 AI」。真实 AI 用网站服务器上的 OpenAI，每人每天最多 150 句；它的回答还要过一层代码检查，越权的指令会被拦下。
+              默认离线游玩。切换到「真实 AI」会使用服务器上的 OpenAI，每人每天最多 150 句。
             </p>
-            <button className={styles.go} onClick={start}>
+            <button className={styles.go} onClick={restart}>
               开始行动
             </button>
           </div>
-        </div>
       )}
 
+      {phase === 'paused' && (
+        <div className={styles.panel}>
+          <div className={styles.kicker}>任务暂停 · 剩余 {fmt(left)}</div>
+          <h2 id="mission-title">{objective(g)}</h2>
+          <p className={styles.note}>倒计时、摄像头和设备状态已暂停。继续后，按方向键移动，回车进入终端。</p>
+          <button className={styles.go} onClick={() => setPhase('playing')}>继续行动</button>
+          <button className={styles.reset} onClick={() => {
+            if (window.confirm('放弃这次行动并重新开始？')) restart()
+          }}>重新开始</button>
+        </div>
+      )}
       {phase === 'over' && (
-        <div className={styles.overlay}>
           <div className={styles.panel}>
             <div className={styles.kicker}>{g.status === 'won' ? '任务完成' : '任务失败'}</div>
-            <h2>{g.status === 'won' ? '核心数据到手，撤离成功' : g.lostReason}</h2>
+            <h2 id="mission-title">{g.status === 'won' ? '核心数据到手，撤离成功' : g.lostReason}</h2>
             <div className={styles.stats}>
               <div>
                 <b>{fmt(Math.min(g.t, TIME_LIMIT))}</b>用时
@@ -474,8 +554,8 @@ export function ZeroDayApp() {
               再来一局
             </button>
           </div>
-        </div>
       )}
+      </dialog>
     </div>
   )
 }

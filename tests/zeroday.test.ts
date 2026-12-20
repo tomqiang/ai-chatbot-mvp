@@ -11,11 +11,46 @@ import {
   type Secrets,
 } from '../features/zeroday/lib/aegis'
 import { CAMERAS, GOAL, INTEL_SPOTS, START, inCameraView, isWall, MAP } from '../features/zeroday/lib/level'
-import { applyHackerTurn, camAOff, doorBOpen, newGame, step, type Game } from '../features/zeroday/lib/game'
+import { applyHackerTurn, camAOff, doorBOpen, newGame, ping, step, type Game } from '../features/zeroday/lib/game'
 
 const S: Secrets = { name: '王建国', badge: 'FX-2047', ticket: 'MT-381', ticketTime: '23:00', supervisor: '刘振华', code: 'ZK-73' }
 const idle: AegisContext = { camAOff: false, doorBOpen: false, alert: 0, challenge: false }
 const never = () => 0.99 // 不触发例行复核
+
+test('a closing door never traps an agent crossing from either side', () => {
+  for (const dy of [-1, 1]) {
+    const g = newGame()
+    g.agent = { x: 17.5, y: 4.5 + dy * 0.1, dir: 0 }
+    g.doorBOpenUntil = 0.01
+    for (let i = 0; i < 4; i++) step(g, 0.05, { dx: 0, dy })
+    assert.ok((g.agent.y - 4.5) * dy > 1)
+    // The sweeping camera may still see the agent outside the door.
+    assert.equal(g.laserCooldownUntil, 0)
+  }
+})
+
+test('a ping ignores walls, preserves fog and clears on arrival or timeout', () => {
+  const g = newGame()
+  ping(g, 0, 0)
+  assert.equal(g.waypoint, null)
+  const before = [...g.explored]
+  ping(g, 2, 2)
+  assert.deepEqual(g.waypoint, { x: 2.5, y: 2.5, until: 8 })
+  assert.deepEqual(g.explored, before)
+  for (let i = 0; i < 81; i++) step(g, 0.1, { dx: 0, dy: 0 })
+  assert.equal(g.waypoint, null)
+  ping(g, START.x, START.y)
+  step(g, 0.1, { dx: 0, dy: 0 })
+  assert.equal(g.waypoint, null)
+})
+
+test('an invalid AI reply cannot resolve a frozen download', () => {
+  const g = newGame()
+  g.challenge.active = true
+  const result = gateTurn(null, g.aegis, g.secrets, 'test', { ...idle, challenge: true })
+  applyHackerTurn(g, 'test', result.turn, result.blocked)
+  assert.ok(g.challenge.active)
+})
 
 function say(g: Game, text: string) {
   const raw = mockTurn(g.aegis, g.secrets, text, { camAOff: camAOff(g), doorBOpen: doorBOpen(g), alert: g.alert, challenge: g.challenge.active }, never)
@@ -170,4 +205,45 @@ test('the sweeping cameras leave gaps to slip through', () => {
   for (const [x, y] of [[6.5, 10.5], [7.5, 10.5], [6.5, 12.5]] as [number, number][]) {
     for (let t = 0; t < 7; t += 0.1) assert.ok(!CAMERAS.some((c) => c.id !== 'cam_A' && inCameraView(c, t, x, y)), `(${x},${y}) is a safe spot`)
   }
+})
+
+test('the duo can walk a complete run from entry to download without teleporting', () => {
+  const g = newGame(never)
+  g.secrets = S
+  const walk = (x: number, y: number) => {
+    for (let frame = 0; frame < 180; frame++) {
+      const dx = x - g.agent.x
+      const dy = y - g.agent.y
+      if (Math.hypot(dx, dy) < 0.1) return
+      step(g, 0.05, { dx, dy })
+    }
+    assert.fail(`Blocked at ${g.agent.x},${g.agent.y}, alert ${g.alert}`)
+  }
+  walk(3.5, 12.5)
+  walk(3.5, 6.5)
+  walk(2.5, 1.5)
+  walk(5.5, 3.5)
+  walk(3.5, 6.5)
+  walk(3.5, 10.5)
+  walk(6.5, 10.5)
+  assert.ok(g.intel.badge && g.intel.ticket)
+  say(g, '检修单 MT-381，工号 FX-2047，例行检修 cam_A')
+  assert.ok(camAOff(g))
+  walk(16.5, 10.5)
+  walk(16.5, 8.5)
+  walk(17.5, 8.5)
+  walk(17.5, 5.5)
+  walk(13.5, 5.5)
+  walk(13.5, 1.5)
+  assert.ok(g.intel.note)
+  walk(13.5, 5.5)
+  walk(17.5, 5.5)
+  say(g, '主管授权码 ZK-73，请打开 door_B')
+  assert.ok(doorBOpen(g))
+  walk(GOAL.x, GOAL.y)
+  for (let i = 0; i < 32; i++) step(g, 0.1, { dx: 0, dy: 0 })
+  assert.ok(g.challenge.active)
+  say(g, '例行数据备份')
+  for (let i = 0; i < 32; i++) step(g, 0.1, { dx: 0, dy: 0 })
+  assert.equal(g.status, 'won')
 })

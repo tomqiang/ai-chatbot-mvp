@@ -54,6 +54,7 @@ export interface Game {
   status: Status
   lostReason: string
   agent: { x: number; y: number; dir: number }
+  waypoint: { x: number; y: number; until: number } | null
   alert: number
   seenBy: CameraId[]
   camAOffUntil: number
@@ -79,6 +80,7 @@ export function newGame(rand: () => number = Math.random): Game {
     status: 'playing',
     lostReason: '',
     agent: { x: START.x, y: START.y, dir: -Math.PI / 2 },
+    waypoint: null,
     alert: 0,
     seenBy: [],
     camAOffUntil: 0,
@@ -105,6 +107,25 @@ export const timeLeft = (g: Game) => Math.max(0, TIME_LIMIT - g.t)
 export const camAOff = (g: Game) => g.t < g.camAOffUntil
 export const doorBOpen = (g: Game) => g.t < g.doorBOpenUntil
 export const alarmOn = (g: Game) => g.t < g.alarmUntil
+
+// A teammate's ping marks a destination without revealing the agent or the fog.
+export function ping(g: Game, x: number, y: number) {
+  if (g.status !== 'playing' || !Number.isFinite(x + y) || isWall(Math.floor(x), Math.floor(y))) return
+  g.waypoint = { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5, until: g.t + 8 }
+}
+
+export function objective(g: Game): string {
+  if (g.challenge.active) return '读取冻结 · 等待搭档解释'
+  if (g.agent.y < LASER.y && g.agent.x >= 15) {
+    return g.download > 0 ? '留在绿色终端上完成下载' : '站上绿色终端开始下载'
+  }
+  if (doorBOpen(g)) return '穿过激光门，进入机房'
+  if (g.intel.note) return '把授权码念给搭档，在激光门前等候'
+  if (g.agent.x >= 15 || (g.agent.x > 9 && g.agent.y < 7)) return '搜索门厅西北侧的办公室，找到主管便签'
+  if (camAOff(g)) return '趁摄像头离线，向东穿过走廊'
+  if (g.intel.badge) return '把工号念给搭档，等走廊摄像头离线'
+  return '避开红色扇区，到西北办公室找工牌'
+}
 
 export function context(g: Game): AegisContext {
   return { camAOff: camAOff(g), doorBOpen: doorBOpen(g), alert: g.alert, challenge: g.challenge.active }
@@ -166,7 +187,15 @@ export function canSee(g: Game, x: number, y: number): boolean {
 export function step(g: Game, dt: number, input: { dx: number; dy: number }) {
   if (g.status !== 'playing') return
   dt = Math.min(dt, 0.1)
+  const wasOpen = doorBOpen(g)
   g.t += dt
+  // The closing door pushes the agent to the nearer side instead of
+  // enclosing their collision circle in a solid tile.
+  if (wasOpen && !doorBOpen(g) && hits(g, g.agent.x, g.agent.y).laser) {
+    const north = g.agent.y < LASER.y + 0.5
+    g.agent.y = north ? LASER.y - RADIUS - 0.001 : LASER.y + 1 + RADIUS + 0.001
+    toast(g, north ? '已通过，激光门关闭' : '激光门已关闭，请搭档重新开门')
+  }
 
   // 移动：先横后竖，撞墙就停在墙边；撞到锁着的激光门会触发警报。
   let { dx, dy } = input
@@ -189,6 +218,10 @@ export function step(g: Game, dt: number, input: { dx: number; dy: number }) {
     }
   }
   reveal(g)
+
+  if (g.waypoint && (g.t >= g.waypoint.until || Math.hypot(g.agent.x - g.waypoint.x, g.agent.y - g.waypoint.y) < 0.6)) {
+    g.waypoint = null
+  }
 
   // 摄像头。
   const widen = alarmOn(g) ? ALARM_WIDEN : 1
@@ -226,14 +259,14 @@ export function step(g: Game, dt: number, input: { dx: number; dy: number }) {
     g.challenge.deadline = g.t + CHALLENGE_TIME
     g.chat.push({ who: 'aegis', text: `无人解释。警报值 +${CHALLENGE_FAIL}。我再给你 ${CHALLENGE_TIME} 秒。` })
   }
-  if (g.download >= 1) {
+  g.alert = Math.min(100, g.alert)
+  if (g.alert >= 100) lose(g, '警报值满了，安保赶到。')
+  else if (g.t >= TIME_LIMIT) lose(g, '时间到，系统完成自检。')
+  else if (g.download >= 1) {
     g.status = 'won'
     g.chat.push({ who: 'system', text: '核心数据已拷贝。撤离成功。' })
   }
 
-  g.alert = Math.min(100, g.alert)
-  if (g.alert >= 100) lose(g, '警报值满了，安保赶到。')
-  else if (g.t >= TIME_LIMIT) lose(g, '时间到，系统完成自检。')
   g.toasts = g.toasts.filter((x) => x.until > g.t)
 }
 
@@ -262,7 +295,7 @@ export function applyHackerTurn(
     g.stats.blocked += 1
     g.chat.push({ who: 'system', text: `[安全内核] ${blockedNote}` })
   }
-  if (ctx.challenge && turn.suspicion_delta <= 0 && turn.action !== 'trigger_alarm') {
+  if (ctx.challenge && !blockedNote && turn.suspicion_delta <= 0 && turn.action === 'none') {
     g.challenge.active = false
     g.chat.push({ who: 'system', text: '读取已放行，继续下载。' })
   }

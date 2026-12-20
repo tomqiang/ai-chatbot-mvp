@@ -43,7 +43,7 @@ export const TRUTH = {
   public_story: '九点以后我一直在厨房收拾，哪儿也没去，也没进过书房。',
   confession: '好，我说……九点半我进书房拿了老爷的怀表，去当铺还债。可我走的时候老爷不在屋里，人不是我害的！',
   ending:
-    '老陈拿走怀表是在九点半，那时书房里没人。他的证词把案发时间缩到了九点五十以后，真凶另有其人。',
+    '老陈九点半拿走怀表时，书房里没人。他隐瞒的是偷表还债的事。十点杀害沈先生的，另有其人。',
 } as const
 
 export interface Evidence {
@@ -163,18 +163,32 @@ function emotionFor(stress: number): Emotion {
   return 'calm'
 }
 
+// Rephrasing or bringing different evidence is useful. Passing the same
+// question to the other player verbatim is not a new line of inquiry.
+export function repeats(state: GameState, q: Question): number {
+  const normalize = (text: string) => text.normalize('NFKC').toLowerCase().replace(/[\s\p{P}]/gu, '')
+  const text = normalize(q.text)
+  const id = readQuestion(state, q).shown?.id
+  return state.log.filter((entry) => entry.who !== 'suspect' &&
+    (entry.evidenceId ?? undefined) === id && normalize(entry.text) === text).length
+}
+
 // 离线状态机：按机关、角色和当前压力给出老陈的回答，结果是确定的，方便测试。
 export function mockTurn(state: GameState, q: Question): SuspectTurn {
   const hit = readQuestion(state, q)
   const knowsWatch = state.unlocked.includes('clue_watch')
   const knowsMud = state.unlocked.includes('clue_mud')
   const n = state.turn
+  const repeated = repeats(state, q)
   let delta = 0
   let reply = ''
   let unlocked: ClueId | null = null
   let mood: Emotion | null = null
 
-  if (hit.watch && !knowsWatch) {
+  if (repeated) {
+    delta = repeated === 1 ? 0 : -4
+    reply = repeated === 1 ? '这话刚问过了。两位还有别的证据吗？' : '（靠回椅背）翻来覆去就这一句？那我也没什么好说的。'
+  } else if (hit.watch && !knowsWatch) {
     delta = 22
     unlocked = 'clue_watch'
     mood = 'nervous'
@@ -184,6 +198,9 @@ export function mockTurn(state: GameState, q: Question): SuspectTurn {
     unlocked = 'clue_mud'
     mood = 'nervous'
     reply = '我……我是出去过一趟，倒垃圾，就一小会儿！这也犯法吗？'
+  } else if (knowsMud && hit.shown?.id === 'ev_testimony' && /厨房|后门|矛盾|出门/.test(q.text)) {
+    delta = 12
+    reply = '（摘下眼镜）是，我说一直在厨房，是怕你们问我出门去干什么……'
   } else if (hit.accuse && !hit.soft) {
     delta = q.role === 'B' ? 4 : 2
     mood = 'angry'
@@ -220,7 +237,7 @@ export function mockTurn(state: GameState, q: Question): SuspectTurn {
   } else if (hit.hard && q.role === 'B') {
     if (knowsWatch || knowsMud) {
       delta = 8
-      reply = pick(['你、你别吓我……我年纪大了，经不起这样逼。', '证据证据……就算我出过门，又能说明什么？'], n)
+      reply = pick(['你、你别吓我……我年纪大了，经不起这样逼。', knowsMud ? '证据证据……就算我出过门，又能说明什么？' : '欠钱又不犯法，你凭什么这么说？'], n)
     } else {
       delta = 2
       mood = 'angry'
@@ -268,6 +285,7 @@ const FALSE_ADMISSION = /(我|是我).{0,6}(杀|害|撬|动手)|我是凶手|我
 // - 只有两条线索都解锁、压力到 80 才会招供，回合用完由游戏判负，大模型说了不算。
 export function enforceTruthLock(raw: unknown, state: GameState, q: Question): SuspectTurn {
   const fallback = mockTurn(state, q)
+  if (repeats(state, q)) return fallback
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const hit = readQuestion(state, q)
   const knowsWatch = state.unlocked.includes('clue_watch')

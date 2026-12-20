@@ -20,6 +20,23 @@ function play(state: GameState, q: Question) {
   return applyTurn(state, q, mockTurn(state, q))
 }
 
+test('repetition across roles loses its effect but new evidence changes the question', () => {
+  let s = play(newGame(), { role: 'A', text: '怀表呢？' })
+  const q = { role: 'B' as const, text: '怀表呢!' }
+  assert.equal(enforceTruthLock({ stress_delta: 15 }, s, q).stress_delta, 0)
+  s = play(s, q)
+  assert.equal(mockTurn(s, q).stress_delta, -4)
+  s = play(s, { ...q, evidenceId: 'ev_mud' })
+  assert.ok(s.unlocked.includes('clue_mud'))
+  const followup = mockTurn(s, { role: 'A', text: '一直在厨房？', evidenceId: 'ev_testimony' })
+  assert.match(followup.reply, /出门/)
+})
+
+test('the questioning cannot leak the second clue after learning about debt', () => {
+  const s = play(newGame(), { role: 'A', text: '怀表呢？' })
+  assert.doesNotMatch(mockTurn(s, { role: 'B', text: '说实话！' }).reply, /出过门/)
+})
+
 test('a good A/B rhythm breaks 老陈 well inside ten turns', () => {
   let s = newGame()
   s = play(s, { role: 'A', text: '陈叔，您看看这块怀表', evidenceId: 'ev_watch_photo' })
