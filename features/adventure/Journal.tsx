@@ -4,6 +4,8 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatDay } from '@/features/workout/lib/dates'
+import { shrinkImage, shrinkForStorage } from '@/features/workout/components/client'
+import { maxPhotoChars, type MomentEdit } from './photo'
 import { isDaily, attributes, sports, xpPerSport, nightHour, type Diary } from './journey'
 import s from './journal.module.css'
 
@@ -101,6 +103,10 @@ function Bosses({ book }: { book: Diary }) {
   )
 }
 
+function photoUrl(id: string) {
+  return '/api/adventure/photo?id=' + encodeURIComponent(id)
+}
+
 function Moments({
   book,
   busy,
@@ -108,38 +114,83 @@ function Moments({
 }: {
   book: Diary
   busy: boolean
-  save: (date: string, moment: string, previous: string) => Promise<boolean | undefined>
+  save: (date: string, edit: MomentEdit, writeNow: boolean) => Promise<boolean | undefined>
 }) {
+  const picker = useRef<HTMLInputElement>(null)
+  const [processing, setProcessing] = useState(false)
+  const [photoError, setPhotoError] = useState('')
   const [date, setDate] = useState('')
-  const [draft, setDraft] = useState<{ date: string; value: string; previous: string }>()
+  const [draft, setDraft] = useState<MomentEdit & { date: string }>()
   const [status, setStatus] = useState('')
   const when = draft?.date || date || book.today
   const record = book.days.find((day) => day.date === when)
   const saved = record?.moment || ''
-  const text = draft?.value ?? saved
-  const dirty = text.trim() !== saved
+  const edit = draft ?? { date: when, moment: saved, previous: saved, previousPhoto: record?.photoId }
+  const text = edit.moment.trim()
+  const preview = edit.photo === undefined && edit.previousPhoto ? photoUrl(edit.previousPhoto) : edit.photo
+  const dirty = text !== edit.previous || (edit.photo !== undefined && Boolean(edit.photo || edit.previousPhoto))
+  const removing = !text && !preview
+  const disabled = busy || processing
+  async function attach(file: File) {
+    // A mobile picker can trigger the tab's account refresh before its change event.
+    if (processing) return
+    setPhotoError('')
+    setStatus('')
+    setProcessing(true)
+    try {
+      if (!file.type.startsWith('image/') || file.type === 'image/svg+xml') throw new Error('请选择照片。')
+      if (file.size > 25 * 1024 * 1024) throw new Error('原图超过 25 MB，请换一张小一些的照片。')
+      let photo = await shrinkImage(file, 1080, 0.8)
+      if (photo.length > maxPhotoChars) photo = await shrinkForStorage(photo, 800, 0.68)
+      if (photo.length > maxPhotoChars) photo = await shrinkForStorage(photo, 600, 0.6)
+      if (photo.length > maxPhotoChars) throw new Error('照片太大，请换一张。')
+      setDraft({ ...edit, photo })
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : '照片处理失败，请换一张。')
+    } finally {
+      setProcessing(false)
+    }
+  }
   const change = (value: string) => {
     if (dirty && !confirm('放弃这次还没有保存的修改吗？')) return
     setDate(value)
     setDraft(undefined)
     setStatus('')
+    setPhotoError('')
   }
   return (
     <form
       className={s.moments}
       onSubmit={async (e) => {
         e.preventDefault()
-        if (!dirty || busy) return
-        if ((record?.title || !text.trim()) && !confirm('保存后，这一天原有的章节会清除，可以重新生成。确定继续吗？'))
+        if (!dirty || disabled) return
+        const writeNow = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'write'
+        if (
+          (record?.title || removing) &&
+          !confirm(
+            removing
+              ? '删除这天的随记、附图和原有章节？健身记录不会改变。'
+              : '保存后，这一天原有的章节会清除，可以重新生成。确定继续吗？'
+          )
+        )
           return
-        if (await save(when, text.trim(), draft?.previous ?? saved)) {
+        if (
+          await save(
+            when,
+            { moment: text, previous: edit.previous, previousPhoto: edit.previousPhoto, photo: edit.photo },
+            writeNow
+          )
+        ) {
           setDraft(undefined)
+          setPhotoError('')
           setStatus(
-            text.trim()
-              ? when < book.start
-                ? '已保存，请点下方「补写这一章」。'
-                : '已保存，可以现在写这一章，或等夜间续写。'
-              : '随记已删除。'
+            writeNow
+              ? '随记已保存。'
+              : !removing
+                ? when < book.start
+                  ? '已保存，请点下方「补写这一章」。'
+                  : '已保存，可以现在写这一章，或等夜间续写。'
+                : '随记已删除。'
           )
         }
       }}
@@ -147,7 +198,7 @@ function Moments({
       <div>
         <label htmlFor="memory">✦ 今天一起做了什么？</label>
         {when !== book.today && (
-          <button type="button" disabled={busy} onClick={() => change('')}>
+          <button type="button" disabled={disabled} onClick={() => change('')}>
             回到今天
           </button>
         )}
@@ -156,7 +207,7 @@ function Moments({
           aria-label="随记日期"
           min="1970-01-01"
           max={book.today}
-          disabled={busy}
+          disabled={disabled}
           value={when}
           onChange={(e) => change(e.target.value)}
         />
@@ -165,22 +216,88 @@ function Moments({
         id="memory"
         rows={2}
         maxLength={1200}
-        value={text}
-        placeholder="今天和一二去看了电影，散场时下雨了，我们撑着同一把伞回家。"
-        disabled={busy}
+        value={edit.moment}
+        placeholder="今天我们一起打了高尔夫。附张照片，把球场上的这一刻也写进故事里。"
+        disabled={disabled}
+        onPaste={(e) => {
+          const file = Array.from(e.clipboardData.files).find((f) => f.type.startsWith('image/'))
+          if (file) {
+            e.preventDefault()
+            void attach(file)
+          }
+        }}
         onChange={(e) => {
           setStatus('')
-          setDraft({ date: when, value: e.target.value, previous: draft?.previous ?? saved })
+          setDraft({ ...edit, moment: e.target.value })
         }}
       />
-      <div>
+      <input
+        ref={picker}
+        type="file"
+        accept="image/*"
+        hidden
+        aria-label="选择随记照片"
+        disabled={disabled}
+        onChange={(e) => {
+          const file = e.target.files?.[0]
+          e.target.value = ''
+          if (file) void attach(file)
+        }}
+      />
+      {preview && (
+        <div className={s.attachment}>
+          <Image unoptimized src={preview} width={112} height={84} alt="随记照片预览" />
+          <small>照片会随日记私密保存，写故事时发送给 AI 参考。</small>
+          <button
+            type="button"
+            disabled={disabled}
+            onClick={() => {
+              setDraft({ ...edit, photo: edit.previousPhoto ? null : undefined })
+              setStatus('')
+              setPhotoError('')
+            }}
+          >
+            移除照片
+          </button>
+        </div>
+      )}
+      {photoError && (
+        <p role="alert" className={s.error}>
+          {photoError}
+        </p>
+      )}
+      <div className={s.momentActions}>
+        <button type="button" className={s.attach} disabled={disabled} onClick={() => picker.current?.click()}>
+          <svg
+            width="18"
+            height="18"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            aria-hidden="true"
+          >
+            <path d="M4 6h4l2-3h4l2 3h4a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
+            <circle cx="12" cy="13" r="4" />
+          </svg>
+          {processing ? '处理中…' : preview ? '换照片' : '添加照片'}
+        </button>
         <small role="status">
           {status ||
-            (dirty && record?.title ? '修改后需要重写当天章节。' : 'AI 会把随记写成日常篇，有目标突破时写成冒险篇。')}
+            (dirty && record?.title
+              ? '修改后需要重写当天章节。'
+              : preview
+                ? '照片和文字会一起写进当天的故事。'
+                : '可以只写文字，也可以选取或粘贴一张照片。')}
         </small>
-        <button className={s.cta} disabled={busy || !dirty}>
-          {!text.trim() && saved ? '删除随记' : dirty || !saved ? '保存随记' : '已保存'}
+        <button className={dirty && preview ? s.secondary : s.cta} disabled={disabled || !dirty}>
+          {dirty && removing ? '删除随记' : dirty || removing ? '保存随记' : '已保存'}
         </button>
+        {dirty && preview && (
+          <button className={s.cta} disabled={disabled} value="write">
+            保存并写故事
+          </button>
+        )}
       </div>
     </form>
   )
@@ -197,7 +314,7 @@ export default function Journal() {
       action: 'read' | 'write' | 'night' | 'moment',
       date?: string,
       signal?: AbortSignal,
-      edit?: { moment: string; previous: string }
+      edit?: MomentEdit
     ): Promise<boolean | undefined> => {
       const requestId = ++lastRequest.current
       const current = () => !signal?.aborted && requestId === lastRequest.current
@@ -282,7 +399,11 @@ export default function Journal() {
           key={book.owner}
           book={book}
           busy={busy}
-          save={(date, moment, previous) => load('moment', date, undefined, { moment, previous })}
+          save={async (date, edit, writeNow) => {
+            const saved = await load('moment', date, undefined, edit)
+            if (saved && writeNow) await load('write', date)
+            return saved
+          }}
         />
       )}
       {error && (
@@ -334,6 +455,16 @@ export default function Journal() {
                     ))}
                   </div>
                   {day.moment && <p style={{ whiteSpace: 'pre-wrap' }}>✦ 生活随记　{day.moment}</p>}
+                  {day.photoId && (
+                    <Image
+                      unoptimized
+                      src={photoUrl(day.photoId)}
+                      width={640}
+                      height={420}
+                      alt="这一天的随记照片"
+                      className={s.memoryPhoto}
+                    />
+                  )}
                   {day.facts.map((f, i) => (
                     <p key={i}>{f}</p>
                   ))}

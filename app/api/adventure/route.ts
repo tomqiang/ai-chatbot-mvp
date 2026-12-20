@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
 import { DateString } from '@/features/workout/lib/schema'
 import { localTime } from '@/features/adventure/journey'
+import { isDiaryPhoto } from '@/features/adventure/photo'
 import { diary, enroll, generate, saveMoment } from '@/features/adventure/store'
 
 export const maxDuration = 60
@@ -24,6 +25,11 @@ const input = z
     date: DateString.optional(),
     moment: z.string().trim().max(1200).optional(),
     previous: z.string().max(1200).optional(),
+    previousPhoto: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
+    photo: z.string().refine(isDiaryPhoto).nullable().optional(),
   })
   .strict()
 
@@ -38,6 +44,9 @@ export async function POST(request: Request) {
     return Response.json({ error: '请求格式不正确。' }, { status: 415 })
   }
   const parsed = input.safeParse(await request.json().catch(() => null))
+  if (!parsed.success && parsed.error.issues.some((issue) => issue.path[0] === 'photo')) {
+    return Response.json({ error: '照片太大或格式不正确，请换一张。' }, { status: 400 })
+  }
   if (!parsed.success || (parsed.data.action === 'write' && !parsed.data.date)) {
     return Response.json({ error: '日期或时区不正确。' }, { status: 400 })
   }
@@ -58,7 +67,12 @@ export async function POST(request: Request) {
         new Date(date).toISOString().slice(0, 10) !== date
       )
         return Response.json({ error: '请检查日期或内容。' }, { status: 400 })
-      const result = await saveMoment(user, date, moment, previous)
+      const result = await saveMoment(user, date, {
+        moment,
+        previous,
+        previousPhoto: parsed.data.previousPhoto,
+        photo: parsed.data.photo,
+      })
       if (result !== 1)
         return Response.json(
           { error: result === -1 ? '正在生成故事，请稍后再保存。' : '这篇随记刚刚被修改，请先刷新。' },

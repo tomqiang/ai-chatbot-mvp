@@ -4,6 +4,7 @@ import { getGoals, getSettings, listUpTo, redis } from '@/features/workout/lib/s
 import { weekStart } from '@/features/workout/lib/dates'
 import { isDaily, journey, localTime, type Chapter, type Day, type Diary, type Journey } from './journey'
 import { normalizeChapter, writeStory } from './story'
+import type { MomentEdit } from './photo'
 
 const key = (user: string) => 'adventure:' + ownerKey(user)
 type Profile = { zone: string; start: string }
@@ -15,20 +16,46 @@ export async function enroll(user: string, zone: string, now: Date) {
   return JSON.parse((await db.get(profile))!) as Profile
 }
 
-export async function saveMoment(user: string, date: string, moment: string, previous: string) {
+export async function getPhoto(user: string, id: string) {
+  return (await redis()).hGet(key(user) + ':photos', id)
+}
+
+export async function saveMoment(user: string, date: string, edit: MomentEdit) {
   const db = await redis()
+  const { moment, previous, photo, previousPhoto = '' } = edit
+  const prefix = key(user)
+  const photoId =
+    photo === undefined
+      ? previousPhoto
+      : photo
+        ? createHash('sha256')
+            .update(prefix + date + photo)
+            .digest('hex')
+        : ''
   // Do not overwrite another editor, or allow an in-flight generation to publish an old draft.
   return db.eval(
     `
     if redis.call("EXISTS",KEYS[3]) == 1 then return -1 end
     local old=redis.call("HGET",KEYS[1],ARGV[1]) or ""
-    if old ~= ARGV[3] then return 0 end
-    if old == ARGV[2] then return 1 end
+    local oldPhoto=redis.call("HGET",KEYS[4],ARGV[1]) or ""
+    if old ~= ARGV[3] or oldPhoto ~= ARGV[4] then return 0 end
+    if old == ARGV[2] and oldPhoto == ARGV[5] then return 1 end
+    if oldPhoto ~= ARGV[5] then
+      if ARGV[5] == "" then redis.call("HDEL",KEYS[4],ARGV[1])
+      else
+        redis.call("HSET",KEYS[5],ARGV[5],ARGV[6])
+        redis.call("HSET",KEYS[4],ARGV[1],ARGV[5])
+      end
+      if oldPhoto ~= "" then redis.call("HDEL",KEYS[5],oldPhoto) end
+    end
     if ARGV[2] == "" then redis.call("HDEL",KEYS[1],ARGV[1])
     else redis.call("HSET",KEYS[1],ARGV[1],ARGV[2]) end
     redis.call("HDEL",KEYS[2],ARGV[1])
     return 1`,
-    { keys: [key(user) + ':moments', key(user) + ':book', key(user) + ':lock'], arguments: [date, moment, previous] }
+    {
+      keys: [':moments', ':book', ':lock', ':photoIds', ':photos'].map((suffix) => prefix + suffix),
+      arguments: [date, moment, previous, previousPhoto, photoId, photo ?? ''],
+    }
   )
 }
 
@@ -38,14 +65,16 @@ function fingerprint(day: Day) {
 
 async function read(user: string, profile: Profile, now: Date) {
   const { today, due } = localTime(now, profile.zone)
-  const [rows, goals, settings, saved, moments] = await Promise.all([
+  const db = await redis()
+  const [rows, goals, settings, saved, moments, photoIds] = await Promise.all([
     listUpTo(user, today),
     getGoals(user),
     getSettings(user),
-    (await redis()).hGetAll(key(user) + ':book'),
-    (await redis()).hGetAll(key(user) + ':moments'),
+    db.hGetAll(key(user) + ':book'),
+    db.hGetAll(key(user) + ':moments'),
+    db.hGetAll(key(user) + ':photoIds'),
   ])
-  const trip = journey(rows, goals, settings, today, profile.zone, moments)
+  const trip = journey(rows, goals, settings, today, profile.zone, moments, photoIds)
   const chapters = new Map<string, Chapter>()
   for (const day of trip.days) {
     if (!saved[day.date]) continue
@@ -85,12 +114,13 @@ export async function diary(user: string, profile: Profile, now: Date, date?: st
     stats: trip.stats,
     xp: trip.xp,
     bosses: trip.bosses.map(({ name, title, detail, pct, done }) => ({ name, title, detail, pct, done })),
-    days: trip.days.map(({ date, kinds, xp, wins, moment }) => ({
+    days: trip.days.map(({ date, kinds, xp, wins, moment, photoId }) => ({
       date,
       kinds,
       xp,
       wins,
       moment,
+      photoId,
       title: chapters.get(date)?.title,
     })),
     story: selected ? (chapters.get(selected.date)?.chapter ?? null) : null,
@@ -114,7 +144,8 @@ export async function generate(user: string, profile: Profile, now: Date, date?:
       .reverse()
       .find((d) => d.date < day.date && !isDaily(d) && chapters.has(d.date))
     const previous = prior ? chapters.get(prior.date) : undefined
-    const text = await writeStory(day, opponents(trip, day), previous)
+    const photo = day.photoId ? await getPhoto(user, day.photoId) : undefined
+    const text = await writeStory(day, opponents(trip, day), previous, photo)
     const chapter: Chapter = { ...text, fingerprint: fingerprint(day) }
     const saved = await db.eval(
       'if redis.call("GET",KEYS[1]) ~= ARGV[1] then return 0 end redis.call("HSET",KEYS[2],ARGV[2],ARGV[3]) return 1',

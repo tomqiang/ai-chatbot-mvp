@@ -108,7 +108,8 @@ export function journey(
   settings: Settings,
   today: string,
   zone: string,
-  moments: Record<string, string> = {}
+  moments: Record<string, string> = {},
+  photos: Record<string, string> = {}
 ) {
   const rows = entries.filter((e) => e.date <= today).sort((a, b) => a.date.localeCompare(b.date))
   const bosses = goals.map((goal) => {
@@ -134,6 +135,9 @@ export function journey(
   for (const [date, text] of Object.entries(moments)) {
     if (date <= today && text.trim() && !groups.has(date)) groups.set(date, [])
   }
+  for (const date of Object.keys(photos)) {
+    if (date <= today && photos[date] && !groups.has(date)) groups.set(date, [])
+  }
   const days = [...groups]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, entries]) => {
@@ -147,6 +151,7 @@ export function journey(
         wins,
         facts: entries.map((e) => describe(e, settings)),
         ...(moments[date]?.trim() ? { moment: moments[date].trim() } : {}),
+        ...(photos[date] ? { photoId: photos[date] } : {}),
       }
     })
   return { stats, days, bosses, xp: days.reduce((total, d) => total + d.xp, 0) }
@@ -154,8 +159,8 @@ export function journey(
 
 export type Journey = ReturnType<typeof journey>
 export type Day = Journey['days'][number]
-export function isDaily(day: Pick<Day, 'moment' | 'wins'>) {
-  return Boolean(day.moment) && !day.wins.length
+export function isDaily(day: Pick<Day, 'moment' | 'photoId' | 'wins'>) {
+  return Boolean(day.moment || day.photoId) && !day.wins.length
 }
 export type Chapter = { title: string; chapter: string; next_story_state_summary: string; fingerprint: string }
 export interface Diary {

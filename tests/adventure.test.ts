@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { journey, localTime } from '../features/adventure/journey'
 import { Settings, type Goal, type Entry, type EntryBody } from '../features/workout/lib/schema'
 import { normalizeChapter, parseStory, storyRequest } from '../features/adventure/story'
+import { isDiaryPhoto, maxPhotoChars } from '../features/adventure/photo'
 import { GET } from '../app/api/cron/adventure/route'
 
 const settings = Settings.parse({ weightUnit: 'kg', distanceUnit: 'm', exercises: [] })
@@ -157,4 +158,42 @@ test('private daily notes create rest-day pages but never training or wins', () 
   assert.match(storyRequest(win, []).prompt, /庆祝/)
   assert.equal(win.wins.length, 1)
   assert.equal(JSON.stringify(book([climb('15', false)]).days[0]).includes('moment'), false)
+})
+
+test('one photo can create a daily page, but only workout evidence grants XP and victories', () => {
+  const date = '2026-12-14'
+  const trip = journey(
+    [climb('16', true)],
+    [goal],
+    settings,
+    '2026-12-22',
+    'UTC',
+    { '2026-12-15': '一起去打高尔夫', '2026-12-16': '今天完攀了' },
+    { [date]: 'a', '2026-12-15': 'b', '2026-12-16': 'c', '2026-12-25': 'future' }
+  )
+  assert.deepEqual(
+    trip.days.map((d) => [d.photoId, d.xp, d.wins.length]),
+    [
+      ['a', 0, 0],
+      ['b', 0, 0],
+      ['c', 20, 1],
+    ]
+  )
+  assert.equal(trip.stats.golf, 0)
+  assert.equal(trip.days[0].moment, undefined)
+  assert.match(storyRequest(trip.days[0], []).system, /日常日记/)
+  assert.match(storyRequest(trip.days[1], []).prompt, /一起去打高尔夫/)
+  assert.match(storyRequest(trip.days[2], []).system, /Boss/)
+  assert.equal('photoId' in book([climb('16', true)]).days[0], false)
+})
+
+test('photo intake refuses external URLs, non-JPEG, truncated and oversized uploads', () => {
+  for (const input of [
+    'https://example.com/golf.jpg',
+    'data:image/svg+xml;base64,abcd',
+    'data:image/jpeg;base64,abcd',
+    'data:image/jpeg;base64,/9j/' + 'A'.repeat(200),
+    'data:image/jpeg;base64,/9j/' + 'A'.repeat(maxPhotoChars) + '/9k=',
+  ])
+    assert.equal(isDiaryPhoto(input), false)
 })

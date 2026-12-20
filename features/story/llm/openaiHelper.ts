@@ -431,7 +431,7 @@ export function compressSummary(summary: string): string {
 // Private journals use the same chapter completion without the shared story log.
 export async function requestChapter(
   system: string,
-  prompt: string,
+  prompt: string | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>,
   log?: { recordUsage: (usage?: { prompt_tokens?: number; completion_tokens?: number }) => void },
   options?: { timeout: number; maxRetries: number },
 ) {
