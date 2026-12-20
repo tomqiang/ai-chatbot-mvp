@@ -40,6 +40,8 @@ export const config = {
     '/audio/japanese/:path*',
     '/api/japanese/:path*',
     '/games/ashlight/:path*',
+    '/apps/interrogation/:path*',
+    '/api/interrogation/:path*',
     '/apps/lianliankan/:path*',
     '/api/lianliankan/:path*',
   ],

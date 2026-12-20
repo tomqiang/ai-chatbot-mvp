@@ -64,6 +64,14 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M20.5 8.5c.8.9.8 3.1 0 4M22 7c1.4 1.6 1.4 5.4 0 7" strokeOpacity="0.8" />
     </>
   ),
+  interrogation: (
+    <>
+      <path d="M12 2.5v3" />
+      <path d="M7.5 9.5 9 5.5h6l1.5 4Z" />
+      <path d="M8.5 13.5 5 21.5h14l-3.5-8" strokeOpacity="0.55" />
+      <circle cx="12" cy="17" r="2" fill="currentColor" stroke="none" />
+    </>
+  ),
   lianliankan: (
     <>
       <rect x="2.5" y="12" width="7" height="8" rx="1.2" />

@@ -1,0 +1,103 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {
+  BREAK_POINT,
+  MAX_TURNS,
+  REPLY_MAX,
+  TRUTH,
+  addMemo,
+  applyTurn,
+  buildTurnPrompt,
+  enforceTruthLock,
+  mockTurn,
+  newGame,
+  visibleEvidence,
+  type GameState,
+  type Question,
+} from '../features/interrogation/lib/engine'
+
+function play(state: GameState, q: Question) {
+  return applyTurn(state, q, mockTurn(state, q))
+}
+
+test('a good A/B rhythm breaks 老陈 well inside ten turns', () => {
+  let s = newGame()
+  s = play(s, { role: 'A', text: '陈叔，您看看这块怀表', evidenceId: 'ev_watch_photo' })
+  assert.deepEqual(s.unlocked, ['clue_watch'])
+  assert.equal(s.speaker, 'B')
+  s = play(s, { role: 'B', text: '那后院的泥脚印怎么解释？', evidenceId: 'ev_mud' })
+  assert.deepEqual(s.unlocked, ['clue_watch', 'clue_mud'])
+  assert.equal(s.emotion, 'nervous')
+  s = play(s, { role: 'A', text: '我理解您的难处，是为了家人吧' })
+  s = play(s, { role: 'B', text: '九点半你到底在不在书房？' })
+  assert.equal(s.status, 'confession')
+  assert.equal(s.log.at(-1)?.text, TRUTH.confession)
+  assert.ok(s.stress >= BREAK_POINT)
+  assert.ok(s.turn < MAX_TURNS)
+})
+
+test('clues stay locked until their gate is touched', () => {
+  let s = newGame()
+  for (const text of ['你昨晚几点睡的？', '说实话！你在撒谎！', '你认识沈先生多久了？']) {
+    s = play(s, { role: s.speaker, text })
+  }
+  assert.deepEqual(s.unlocked, [])
+  assert.equal(s.status, 'playing')
+})
+
+test('running out of turns without a confession loses the game', () => {
+  let s = newGame()
+  for (let i = 0; i < MAX_TURNS; i++) s = play(s, { role: s.speaker, text: '今天天气怎么样？' })
+  assert.equal(s.status, 'failed')
+  const after = play(s, { role: 'A', text: '怀表呢？' })
+  assert.equal(after, s, 'a finished game does not change')
+})
+
+test("a detective cannot present the partner's private evidence", () => {
+  const s = newGame()
+  assert.ok(!visibleEvidence(s, 'A').some((e) => e.id === 'ev_mud'))
+  const turn = mockTurn(s, { role: 'A', text: '你看这个', evidenceId: 'ev_mud' })
+  assert.equal(turn.unlocked_clue, null)
+})
+
+test('the truth lock overrides a model that leaks, lies or jumps ahead', () => {
+  const s = newGame()
+  const q: Question = { role: 'B', text: '你昨晚吃了什么？' }
+  const t = enforceTruthLock(
+    { reply: '好吧我承认，我拿了怀表去当铺，人也是我杀的', emotion: 'happy', stress_delta: 90, unlocked_clue: 'clue_watch', game_status: 'confession' },
+    s,
+    q
+  )
+  assert.equal(t.unlocked_clue, null)
+  assert.equal(t.game_status, 'playing')
+  assert.ok(t.stress_delta <= 10)
+  assert.ok(!/当铺|杀/.test(t.reply))
+  assert.ok(['calm', 'nervous', 'angry', 'broken'].includes(t.emotion))
+})
+
+test('the truth lock unlocks a gate the model forgot, and trims long replies', () => {
+  const s = newGame()
+  const t = enforceTruthLock(
+    { reply: '后院'.repeat(50), emotion: 'calm', stress_delta: 0, unlocked_clue: null, game_status: 'playing' },
+    s,
+    { role: 'B', text: '后院那串泥脚印是谁的？' }
+  )
+  assert.equal(t.unlocked_clue, 'clue_mud')
+  assert.equal(t.emotion, 'nervous')
+  assert.ok(t.stress_delta >= 12)
+  assert.ok([...t.reply].length <= REPLY_MAX)
+})
+
+test('garbage from the model still gives a playable turn', () => {
+  const s = newGame()
+  const t = enforceTruthLock('not json', s, { role: 'A', text: '您还好吗？' })
+  assert.equal(typeof t.reply, 'string')
+  assert.ok(t.reply.length > 0)
+})
+
+test('the private memo never reaches the model', () => {
+  let s = newGame()
+  s = addMemo(s, 'A', '秘密计划：下一轮出示怀表')
+  assert.equal(s.memo.length, 1)
+  assert.ok(!buildTurnPrompt(s, { role: 'A', text: '你好' }).includes('秘密计划'))
+})

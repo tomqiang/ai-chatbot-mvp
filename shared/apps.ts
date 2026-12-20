@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage' | 'lianliankan'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation'
 
 export interface AppInfo {
   id: AppId
@@ -84,6 +84,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/ashlight',
     gradient: 'linear-gradient(135deg, #7c2d12 0%, #f59e0b 100%)',
     accent: 'rgba(245, 158, 11, 0.9)',
+  },
+  {
+    id: 'interrogation',
+    name: '双人审讯室：失落的怀表',
+    shortName: '审讯室',
+    desc: '两个人分演好警察和坏警察，出示证物、轮流发问，在 10 个回合里让管家老陈说出那晚的真相。离线就能玩，也能切到真实 AI。',
+    href: '/apps/interrogation',
+    gradient: 'linear-gradient(135deg, #1c212c 0%, #c98b3a 100%)',
+    accent: 'rgba(242, 180, 90, 0.92)',
   },
   {
     id: 'lianliankan',
