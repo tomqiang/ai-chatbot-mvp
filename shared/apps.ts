@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage' | 'lianliankan'
 
 export interface AppInfo {
   id: AppId
@@ -84,6 +84,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/ashlight',
     gradient: 'linear-gradient(135deg, #7c2d12 0%, #f59e0b 100%)',
     accent: 'rgba(245, 158, 11, 0.9)',
+  },
+  {
+    id: 'lianliankan',
+    name: '连连看',
+    shortName: '连连看',
+    desc: '经典牌桌连连看：两块一样的牌拐两个弯以内连上就消掉。三档难度，限时倒计时，摆法每局随机。',
+    href: '/apps/lianliankan',
+    gradient: 'linear-gradient(135deg, #2c4670 0%, #f39a1e 100%)',
+    accent: 'rgba(243, 154, 30, 0.9)',
   },
   {
     id: 'japanese',

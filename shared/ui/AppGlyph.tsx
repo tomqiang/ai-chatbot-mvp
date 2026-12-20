@@ -64,6 +64,15 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M20.5 8.5c.8.9.8 3.1 0 4M22 7c1.4 1.6 1.4 5.4 0 7" strokeOpacity="0.8" />
     </>
   ),
+  lianliankan: (
+    <>
+      <rect x="2.5" y="12" width="7" height="8" rx="1.2" />
+      <rect x="14.5" y="12" width="7" height="8" rx="1.2" />
+      <path d="M6 12V6.5h12V12" strokeOpacity="0.85" />
+      <circle cx="6" cy="16" r="1.6" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="16" r="1.6" fill="currentColor" stroke="none" />
+    </>
+  ),
   playground: (
     <>
       <path d="M4 10.5 12 4l8 6.5" />
