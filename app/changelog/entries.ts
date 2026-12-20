@@ -11,6 +11,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
+    title: '滑雪：I-90 按你的四驱 Model Y 给结论',
+    kind: '改进',
+    items: [
+      'I-90 卡片现在直接说你的四驱 Model Y 能不能走：照常走、要有雪地胎、四驱可以走但车上必须带链条、四驱也必须装链，或者封路。规则按 WSDOT 冬季驾驶指南：「除四驱外都要装链」时四驱也必须随车带链，否则会被罚款；「所有车都要装链」时四驱也要装。',
+      '要装链时提醒 Tesla 官方链只装后轮（19、20 寸轮），装上后限速 30 mph。',
+      '加了电动车小提示：North Bend 的 TA Petro 超充站（8 个桩，最高 250 kW），山上 Silver Fir Lodge 有 9 个 Tesla 目的地充电桩（最高 11 kW）。',
+    ],
+  },
+  {
+    date: '2026-12-20',
     title: '新应用：滑雪 · Summit at Snoqualmie',
     kind: '新功能',
     items: [

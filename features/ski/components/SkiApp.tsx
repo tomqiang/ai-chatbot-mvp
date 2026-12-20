@@ -29,6 +29,9 @@ interface SkiLog {
   settings: { passPrice: number; origin: string }
 }
 
+// 四驱结论用哪种颜色：绿、黄、橙、红。
+const CAR_TONE = { go: 'ok', tires: 'traction', carry: 'traction', chains: 'chains', closed: 'closed' } as const
+
 const WEEK = ['一', '二', '三', '四', '五', '六', '日']
 const WEEK_FULL = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']
 
@@ -238,10 +241,10 @@ export function SkiApp() {
           <b>{forecast ? fcTemp(forecast.periods[0]) : cond ? '—' : '…'}</b>
           <em>{forecast ? `${forecast.periods[0].name} · ${forecast.periods[0].short}` : 'NOAA 预报'}</em>
         </div>
-        <a className={`${styles.tile} ${road ? (styles['tile_' + road.level] ?? '') : ''}`} href="#road">
-          <small>I-90 山口</small>
-          <b>{road ? road.summary : cond ? '暂时拿不到' : '…'}</b>
-          <em>{road ? `路面：${road.road || '—'}` : 'WSDOT'}</em>
+        <a className={`${styles.tile} ${road ? (styles['tile_' + CAR_TONE[road.myCar.level]] ?? '') : ''}`} href="#road">
+          <small>I-90 · 你的四驱 Model Y</small>
+          <b>{road ? road.myCar.title : cond ? '路况暂时拿不到' : '…'}</b>
+          <em>{road ? `WSDOT：${road.summary} · 路面 ${road.road || '—'}` : 'WSDOT'}</em>
         </a>
         <a className={styles.tile} href={mapsLink(origin)} target="_blank" rel="noreferrer">
           <small>开车（{origin.split(',')[0]} 出发）</small>
@@ -330,8 +333,13 @@ export function SkiApp() {
           <h2 className={styles.h2}>I-90 Snoqualmie Pass</h2>
           {road ? (
             <>
+              <div className={`${styles.carBox} ${styles['car_' + road.myCar.level] ?? ''}`}>
+                <small>你的 Tesla Model Y（四驱）</small>
+                <b>{road.myCar.title}</b>
+                <span>{road.myCar.detail}</span>
+              </div>
               <p className={styles.big}>
-                {road.summary}
+                WSDOT：{road.summary}
                 <span>
                   路面：{road.road || '—'} · 天气：{road.weather || '—'}
                 </span>
@@ -352,7 +360,16 @@ export function SkiApp() {
             <a href={mapsLink(origin)} target="_blank" rel="noreferrer">
               Google Maps 实时开车时间 ↗
             </a>
+            <a href={LINKS.winterGuide} target="_blank" rel="noreferrer">
+              WSDOT 雪胎和链条规定 ↗
+            </a>
           </p>
+          <div className={styles.ev}>
+            <b>电动车</b>
+            <p>路上：North Bend 的 TA Petro 超充站，8 个桩，最高 250 kW，24 小时开，在 I-90 上山前。</p>
+            <p>山上：Silver Fir Lodge 有 9 个 Tesla 目的地充电桩，最高 11 kW，是慢充。</p>
+            <p>冷天加上一路爬坡会比平时多耗电，出门前电多留一些，并提前预热电池和车厢。</p>
+          </div>
         </div>
 
         <div className={styles.card}>

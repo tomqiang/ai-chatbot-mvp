@@ -177,6 +177,7 @@ export const LINKS = {
   webcams: 'https://www.summitatsnoqualmie.com/webcams',
   nightSkiing: 'https://www.summitatsnoqualmie.com/activities/night-skiing',
   wsdot: 'https://wsdot.com/travel/real-time/mountainpasses/snoqualmie',
+  winterGuide: 'https://www.wsdot.wa.gov/publications/fulltext/winter/winter-driving-guide.pdf',
   nwac: 'https://nwac.us/weatherdata/',
 }
 

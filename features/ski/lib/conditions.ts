@@ -23,6 +23,18 @@ export interface RoadReport {
   directions: { dir: string; message: string }[]
   level: 'ok' | 'traction' | 'chains' | 'closed'
   summary: string
+  myCar: CarVerdict
+}
+
+// 对 Tom 的四驱 Tesla Model Y 给结论。规则来自 WSDOT 冬季驾驶指南：
+//   Traction tires advised：乘用车没有强制要求。
+//   Traction tires required：所有乘用车都要认可的雪地胎（M+S、All Season 或雪山雪花标志，胎纹至少 1/8 英寸）。
+//   Chains required on all vehicles except AWD：四驱不用装，但必须随车带链条，否则罚款。
+//   Chains required on all vehicles：极端天气，四驱也必须装链。
+export interface CarVerdict {
+  level: 'go' | 'tires' | 'carry' | 'chains' | 'closed'
+  title: string
+  detail: string
 }
 
 export interface ForecastPeriod {
@@ -76,6 +88,40 @@ function fail(error: unknown): Fail {
   return { ok: false, error: error instanceof Error ? error.message : String(error) }
 }
 
+/** 四驱车（Tom 的 Model Y）在这些限制下要做什么。 */
+export function verdictForAwd(texts: string[]): CarVerdict {
+  const all = texts.join(' ').toLowerCase()
+  if (/\bclosed\b|closure/.test(all) && !/no closures?/.test(all)) {
+    return { level: 'closed', title: '山口封路，走不了', detail: '等 WSDOT 重新开放再出发，看实时页面。' }
+  }
+  if (/chains required/.test(all)) {
+    const awdExempt = /except (all|four|4)[- ]?wheel[- ]?drive|except awd|except 4wd/.test(all)
+    if (awdExempt) {
+      return {
+        level: 'carry',
+        title: '四驱可以走，但车上必须带链条',
+        detail: 'WSDOT：这一级四驱车不用装链，但必须随车携带，没带会被罚款。',
+      }
+    }
+    return {
+      level: 'chains',
+      title: '四驱也必须装链条',
+      detail: 'WSDOT：这一级所有车都要装链，包括四驱。Tesla 官方链只装后轮（19、20 寸轮），装上后限速 30 mph。',
+    }
+  }
+  if (/traction tires required/.test(all)) {
+    return {
+      level: 'tires',
+      title: '要有雪地胎才能走',
+      detail: 'WSDOT：所有乘用车（四驱也一样）都要认可的雪地胎：侧面标 M+S、All Season 或雪山雪花标志，胎纹至少 1/8 英寸。',
+    }
+  }
+  if (/traction tires advised/.test(all)) {
+    return { level: 'go', title: '可以照常走', detail: '只是建议用雪地胎，不强制。路上有雪，开慢一点。' }
+  }
+  return { level: 'go', title: '可以照常走', detail: '现在没有轮胎或链条要求。' }
+}
+
 /** 把 WSDOT 的英文限制归成四档，并给一句中文。 */
 export function classifyRoad(texts: string[]): { level: RoadReport['level']; summary: string } {
   const all = texts.join(' ').toLowerCase()
@@ -108,7 +154,9 @@ async function getRoad(): Promise<RoadReport | Fail> {
       { dir: str('TravelDirection1'), message: str('PublicMessage1') },
       { dir: str('TravelDirection2'), message: str('PublicMessage2') },
     ].filter((d) => d.dir || d.message)
-    const { level, summary } = classifyRoad([str('RoadCondition'), ...directions.map((d) => d.message)])
+    const texts = [str('RoadCondition'), ...directions.map((d) => d.message)]
+    const { level, summary } = classifyRoad(texts)
+    const myCar = verdictForAwd(texts)
     const date = typeof a.DisplayDate === 'number' ? new Date(a.DisplayDate).toISOString() : null
     return {
       ok: true,
@@ -119,6 +167,7 @@ async function getRoad(): Promise<RoadReport | Fail> {
       directions,
       level,
       summary,
+      myCar,
     }
   } catch (error) {
     return fail(error)
