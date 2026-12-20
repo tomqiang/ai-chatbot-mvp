@@ -21,6 +21,8 @@ export async function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
+    '/apps/cottage/:path*',
+    '/api/cottage/:path*',
     '/apps/story/:path*',
     '/story/:path*',
     '/api/story/:path*',

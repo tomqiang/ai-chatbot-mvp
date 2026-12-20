@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage'
 
 export interface AppInfo {
   id: AppId
@@ -13,6 +13,15 @@ export interface AppInfo {
 }
 
 export const APPS: AppInfo[] = [
+  {
+    id: 'cottage',
+    name: '布布和一二的小屋',
+    shortName: '小屋',
+    desc: '回家喝杯热可可。用训练赚来的金币添置家具，邀请一个人一起布置小屋。',
+    href: '/apps/cottage',
+    gradient: 'linear-gradient(135deg, #edac63, #ba5946)',
+    accent: 'rgba(255, 183, 108, 0.94)',
+  },
   {
     id: 'website-lab',
     name: 'Website Lab · 网站实验室',

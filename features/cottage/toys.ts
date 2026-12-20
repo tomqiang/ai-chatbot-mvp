@@ -1,0 +1,151 @@
+import * as T from 'three'
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
+import { shade } from './art'
+
+export const wood = '#ab6140',
+  dark = '#72402d',
+  trim = '#db9356',
+  cream = '#fff0c7',
+  cocoa = '#44231d',
+  gold = '#ffc44e'
+export function toys() {
+  const geometries = new Map<string, T.BufferGeometry>()
+  const materials = new Map<string, T.Material>()
+  const textures = new Set<T.Texture>()
+  const soft = shade()
+  textures.add(soft)
+  function geometry(id: string, build: () => T.BufferGeometry) {
+    if (!geometries.has(id)) geometries.set(id, build())
+    return geometries.get(id)!
+  }
+  function mat(color: string) {
+    if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.84 }))
+    return materials.get(color)!
+  }
+  function put<A extends T.Object3D>(p: T.Object3D, obj: A, x: number, y: number, z: number) {
+    p.add(obj)
+    obj.position.set(x, y, z)
+    return obj
+  }
+  function group(p: T.Object3D, x = 0, y = 0, z = 0, angle = 0) {
+    const g = put(p, new T.Group(), x, y, z)
+    g.rotation.y = angle
+    return g
+  }
+  function mesh(p: T.Object3D, shape: T.BufferGeometry, color: string, x: number, y: number, z: number) {
+    const obj = put(p, new T.Mesh(shape, mat(color)), x, y, z)
+    obj.castShadow = obj.receiveShadow = true
+    return obj
+  }
+  function box(p: T.Object3D, c: string, x: number, y: number, z: number, w: number, h: number, d: number, r = 0.035) {
+    const geo = geometry([w, h, d, r].join(), () => new RoundedBoxGeometry(w, h, d, r > 0.08 ? 3 : 1, r))
+    return mesh(p, geo, c, x, y, z)
+  }
+  function ball(p: T.Object3D, c: string, x: number, y: number, z: number, w: number, h = w, d = w) {
+    const geo =
+      w > 0.18
+        ? geometry('sphere', () => new T.SphereGeometry(1, 28, 20))
+        : geometry('dot', () => new T.SphereGeometry(1, 14, 10))
+    const b = mesh(p, geo, c, x, y, z)
+    b.scale.set(w, h, d)
+    return b
+  }
+  function tube(p: T.Object3D, c: string, x: number, y: number, z: number, r: number, h: number, bottom = r) {
+    const shape = geometry('c' + bottom / r, () => new T.CylinderGeometry(1, bottom / r, 1, 32))
+    const obj = mesh(p, shape, c, x, y, z)
+    obj.scale.set(r, h, r)
+    return obj
+  }
+  function line(p: T.Object3D, c: string, r: number, pts: number[][]) {
+    const curve = new T.CatmullRomCurve3(pts.map(([x, y, z]) => new T.Vector3(x, y, z)))
+    return mesh(
+      p,
+      geometry('l' + JSON.stringify([pts, r]), () => new T.TubeGeometry(curve, 24, r, 8)),
+      c,
+      0,
+      0,
+      0,
+    )
+  }
+  function flat(p: T.Object3D, map: T.Texture, x: number, y: number, z: number, w: number, h: number, lit = false) {
+    textures.add(map)
+    const material = lit ? new T.MeshStandardMaterial({ map }) : new T.MeshBasicMaterial({ map })
+    materials.set(map.uuid, material)
+    const obj = put(
+      p,
+      new T.Mesh(
+        geometry('plane', () => new T.PlaneGeometry()),
+        material,
+      ),
+      x,
+      y,
+      z,
+    )
+    obj.scale.set(w, h, 1)
+    obj.receiveShadow = lit
+    return obj
+  }
+  function shadow(p: T.Object3D, x: number, z: number, w: number, d: number, y = 0.01) {
+    if (!materials.has('ao'))
+      materials.set(
+        'ao',
+        new T.MeshBasicMaterial({ color: '#542513', transparent: true, opacity: 0.55, map: soft, depthWrite: false }),
+      )
+    const plane = put(
+      p,
+      new T.Mesh(
+        geometry('plane', () => new T.PlaneGeometry()),
+        materials.get('ao'),
+      ),
+      x,
+      y,
+      z,
+    )
+    plane.rotation.x = -Math.PI / 2
+    plane.scale.set(w, d, 1)
+  }
+  function glow(p: T.Object3D, x: number, y: number, z: number, size: number) {
+    if (!materials.has('glow'))
+      materials.set(
+        'glow',
+        new T.SpriteMaterial({
+          map: soft,
+          color: '#ffba55',
+          blending: T.AdditiveBlending,
+          opacity: 0.55,
+          depthWrite: false,
+        }),
+      )
+    put(p, new T.Sprite(materials.get('glow') as T.SpriteMaterial), x, y, z).scale.setScalar(size)
+  }
+  // Batch the repeated planks, leaves, ornaments and books, preserving movable groups.
+  const batches: T.InstancedMesh[] = []
+  function batch(parent: T.Group) {
+    parent.updateWorldMatrix(true, true)
+    const inverse = parent.matrixWorld.clone().invert()
+    const groups = new Map<T.BufferGeometry, T.Mesh[]>()
+    parent.traverse((o) => {
+      if (!(o instanceof T.Mesh) || !o.castShadow) return
+      if (!groups.has(o.geometry)) groups.set(o.geometry, [])
+      groups.get(o.geometry)!.push(o)
+    })
+    for (const [geo, objects] of groups) {
+      if (objects.length < 2) continue
+      const inst = new T.InstancedMesh(geo, mat('#ffffff'), objects.length)
+      objects.forEach((o, i) => {
+        inst.setMatrixAt(i, new T.Matrix4().multiplyMatrices(inverse, o.matrixWorld))
+        inst.setColorAt(i, (o.material as T.MeshStandardMaterial).color)
+        o.removeFromParent()
+      })
+      inst.castShadow = inst.receiveShadow = true
+      batches.push(inst)
+      parent.add(inst)
+    }
+  }
+  function dispose() {
+    for (const bag of [geometries, materials, textures, batches])
+      for (const resource of bag.values()) resource.dispose()
+  }
+  return { box, group, ball, line, tube, shadow, glow, flat, batch, mesh, geometry, dispose }
+}
+export type Kit = ReturnType<typeof toys>

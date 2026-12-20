@@ -214,6 +214,12 @@ export async function previousLoggedDay(user: string, before: string): Promise<s
   return `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}`
 }
 
+// The cottage needs only calendar days, never the contents or photos of a workout.
+export async function workoutDays(user: string, today: string) {
+  const rows = await (await redis()).zRangeWithScores(k.index(user), 19700101, dayScore(today), { BY: 'SCORE' })
+  return new Set(rows.map(row => row.score)).size
+}
+
 // Everything logged up to a day (both ends included), for records.
 export async function listUpTo(user: string, to: string): Promise<Entry[]> {
   return listEntries(user, '1970-01-01', to)
