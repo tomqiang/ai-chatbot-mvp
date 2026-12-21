@@ -18,10 +18,24 @@ export function furnishScene(
   place: string,
   drinking: boolean,
   zone: Zone,
+  details?: T.Group,
 ) {
   const { group, box, ball, tube, line, shadow, flat, glow } = k
+  // Attach after batching so the procedural instancer never replaces a vertex-colored mesh.
+  const additions: [T.Group, T.Mesh][] = []
+  function detail(parent: T.Group, name: string) {
+    const source = details?.getObjectByName('detail_' + name)
+    if (!(source instanceof T.Mesh)) return
+    const copy = source.clone()
+    additions.push([parent, copy])
+    return copy
+  }
   const house = group(world)
   house.scale.set(size, 1, size)
+  detail(house, 'walls')
+  detail(house, zone)
+  const curtains = detail(house, 'curtains')
+  if (curtains) curtains.material.color.set({ living: '#ed9163', bedroom: '#ef91ac', study: '#6cc3af' }[zone])
   const parts = {
     rug: group(world),
     tea: group(world),
@@ -65,7 +79,8 @@ export function furnishScene(
     tube(pot, '#c36543', 0, 0.22, 0, 0.26, 0.44, 0.2)
     tube(pot, '#f79c69', 0, 0.421, 0, 0.29, 0.108)
     tube(pot, dark, 0, 0.48, 0, 0.241, 0.017)
-    for (let i = 0; i < 12; i++) {
+    const plant = detail(pot, 'plant')
+    for (let i = 0; !plant && i < 12; i++) {
       const stem = group(pot, 0, 0.43, 0, i * 2.4)
       const a = 0.22 + (i % 5) * 0.26
       const length = 0.42 + ((i * 13) % 7) * 0.053
@@ -125,6 +140,7 @@ export function furnishScene(
   box(win, dark, 0, 1.105, 0.13, 3.152, 0.053, 0.065)
   for (const s of [-1, 1]) {
     ball(win, gold, s * 1.595, 1.105, 0.13, 0.08)
+    if (curtains) continue
     for (let i = 0; i < 5; i++) {
       const col =
         zone === 'bedroom'
@@ -301,12 +317,13 @@ export function furnishScene(
 
   function decoration(which: Item, anchor: T.Group) {
     if (which === 'none') return
+    if (which === 'books' || which === 'pine') detail(anchor, which)
     const a = group(anchor, 0, 0, 0, 0.68)
     shadow(a, 0, 0, 1.654, 1.22)
     if (which === 'lamp') {
       tube(a, dark, 0, 0.058, 0, 0.379, 0.113)
       tube(a, trim, 0, 0.932, 0, 0.044, 1.817)
-      tube(a, '#ffd181', 0, 1.793, 0, 0.296, 0.593, 0.529)
+      if (!detail(anchor, 'lamp')) tube(a, '#ffd181', 0, 1.793, 0, 0.296, 0.593, 0.529)
       tube(a, cream, 0, 1.51, 0, 0.535, 0.046)
       ball(a, gold, 0, 2.101, 0, 0.072)
       glow(a, 0, 1.6, 0.303, 1.88)
@@ -342,6 +359,11 @@ export function furnishScene(
   }
   decoration(layout.left, parts.left)
   decoration(layout.right, parts.right)
+  detail(parts.shelf, 'shelf')
+  detail(parts.rug, 'rug')
+  detail(parts.sofa, { living: 'sofa', bedroom: 'bed', study: 'desk' }[zone])
+  detail(parts.tea, layout.tea)
+  if (!drinking) detail(parts.tea, 'cups')
 
   const table = group(parts.tea, 0, 0, 0, 0.716)
   const steam = group(parts.tea, 0, 0, 0, 0.716)
@@ -386,5 +408,6 @@ export function furnishScene(
   steam.visible = !drinking
   k.batch(house)
   for (const p of Object.values(parts)) k.batch(p)
+  for (const [parent, mesh] of additions) parent.add(mesh)
   return { parts, drops, flames, hands, steam }
 }

@@ -118,6 +118,9 @@ export function editor(world: T.Group, camera: T.Camera, canvas: HTMLCanvasEleme
     drag = undefined
   }
   return {
+    get dragging() {
+      return !!drag
+    },
     down,
     move,
     up,

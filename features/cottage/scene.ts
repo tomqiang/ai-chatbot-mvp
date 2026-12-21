@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { toys } from './toys'
 import { friend } from './friends'
+import { models } from './models'
 import { furnishScene } from './room'
 import type { Layout } from './model'
 import type { Light, Weather } from './art'
@@ -43,6 +44,11 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
   let friends: ReturnType<typeof friend>[] = []
   let room: ReturnType<typeof furnishScene> | undefined
   let state: SceneOptions
+  let placement: [Positions, EditControls?] | undefined
+  let refresh = false
+  const library = models(() => {
+    refresh = true
+  })
   let angle = 0.76,
     target = 0.76,
     zoom = 1,
@@ -58,9 +64,11 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
     last = 0
   })
   function position(poses: Positions, controls?: EditControls) {
+    placement = [poses, controls]
     if (room) arrangement.sync(room.parts, friends, state.zone, state.layout, poses, controls)
   }
   function update(next: SceneOptions) {
+    refresh = false
     const { layout, light, weather, place, activity } = next
     world.clear()
     kit.dispose()
@@ -74,9 +82,10 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
     sun.color.set(night ? 0xffdec5 : evening ? 0xffce93 : 0xfff5e1)
     windowLight.color.set(night ? 0x96abff : evening ? 0xffbc73 : 0xffefd9)
     windowLight.intensity = night ? 2.7 : 2.1
-    room = furnishScene(kit, world, layout, light, weather, place, activity === 'tea', next.zone)
+    room = furnishScene(kit, world, layout, light, weather, place, activity === 'tea', next.zone, library.room())
     const holding = activity === 'read' || activity === 'tea'
-    friends = [friend(kit, world, false, holding), friend(kit, world, true, holding)]
+    const pair = library.pair(weather)
+    friends = [friend(kit, world, false, holding, pair?.[0]), friend(kit, world, true, holding, pair?.[1])]
     for (const [i, f] of friends.entries()) {
       if (activity === 'nap') {
         f.body.rotation.z = (i ? 1 : -1) * 0.165
@@ -124,6 +133,11 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
   function tick(ms: number) {
     frame = requestAnimationFrame(tick)
     if (!room || document.hidden) return
+    // Reapply the latest layout after a download, without interrupting a furniture drag.
+    if (refresh && !arrangement.dragging) {
+      update(state)
+      if (placement) position(...placement)
+    }
     const moving = Math.abs(target - angle) + Math.abs(tilt - goalTilt) > 0.001
     const t = ms / 1000
     const dt = t - greeting
@@ -159,7 +173,11 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       body.position.y = bounce
       body.scale.y = 1 + 0.012 * Math.sin(2.54 * time + i) + bounce * 0.196
       head.rotation.x =
-        state.activity === 'nap' ? -0.08 : state.activity === 'read' ? 0.045 + 0.045 * Math.sin(time * 1.45) : -0.31
+        state.activity === 'nap'
+          ? -0.08
+          : state.activity === 'read'
+            ? 0.045 + 0.045 * Math.sin(time * 1.45)
+            : -0.31
       head.rotation.z = Math.sin(time * 1.14 + i * 3) * 0.054 + 0.02 + bounce * 0.51
       head.rotation.y =
         state.activity === 'hello' ? angle - body.parent!.rotation.y : Math.cos(time * 0.853 + i * 2) * 0.102
@@ -231,6 +249,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       canvas.removeEventListener('pointerup', up)
       canvas.removeEventListener('pointercancel', cancel)
       kit.dispose()
+      library.dispose()
       arrangement.dispose()
       sun.shadow.dispose()
       renderer.dispose()

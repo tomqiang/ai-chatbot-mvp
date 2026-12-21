@@ -1,12 +1,33 @@
 import * as T from 'three'
 import { cocoa, cream, gold, type Kit } from './toys'
 
-export function friend(k: Kit, parent: T.Group, panda: boolean, holding: boolean) {
+export function friend(k: Kit, parent: T.Group, panda: boolean, holding: boolean, model?: T.Group) {
   const { group, ball, box, shadow, line } = k
   const root = group(parent, panda ? 0.78 : -0.37, 0.06, panda ? -0.34 : 0.68, panda ? 0.32 : 1.04)
   root.scale.setScalar(panda ? 1.015 : 1.09)
   shadow(root, 0, 0.04, 1.45, 1.13)
   const body = group(root)
+  if (model) {
+    const character = model.clone()
+    const eyes: T.Object3D[] = []
+    let head: T.Object3D | undefined
+    character.traverse((part) => {
+      const name = part.userData.name as string | undefined
+      if (name?.endsWith('.Head')) head = part
+      if (name?.includes('.Eye.')) eyes.push(part)
+      if (holding && name && /\.(Hug|Paw)\./.test(name)) {
+        const side = name.endsWith('.L') ? 1 : -1
+        part.position.set(side * 0.246, 0.484, 0.31)
+        part.scale.y = name.includes('.Hug.') ? 0.74 : 1.15
+        part.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), new T.Vector3(-side * 0.44, -0.18, 1).normalize())
+      }
+    })
+    if (head) {
+      root.scale.setScalar(1)
+      body.add(character)
+      return { root, body, head, eyes }
+    }
+  }
   const fur = panda ? '#fffaf3' : '#cf9979'
   const bag = panda ? '#ffbb31' : '#61bad7'
   const edge = panda ? '#a65a1a' : '#306888'
