@@ -1,30 +1,7 @@
 import { createClient } from 'redis'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
-// Legacy keys (for migration)
-const LEGACY_STATE_KEY = 'story:state'
-const LEGACY_ENTRIES_KEY = 'story:entries'
-
-// New multi-story keys
-const ACTIVE_STORY_KEY = 'app:activeStoryId'
-const STORIES_INDEX_KEY = 'stories:index'
-
-// Key builders for storyId-based keys
-function storyMetaKey(storyId: string): string {
-  return `story:meta:${storyId}`
-}
-
-function storyStateKey(storyId: string): string {
-  return `story:state:${storyId}`
-}
-
-function storyIndexKey(storyId: string): string {
-  return `story:index:${storyId}`
-}
-
-function storyEntryKey(storyId: string, day: number): string {
-  return `story:entry:${storyId}:${day}`
-}
+import { storyScope } from './scope'
 
 // Story metadata structure
 export interface StoryMeta {
@@ -161,7 +138,7 @@ export async function withStoryLock<T>(
   ttlSeconds = 180
 ): Promise<T> {
   const client = await getRedisClient()
-  const lockKey = `lock:story:write:${storyId}`
+  const lockKey = (await storyScope()).writeLock(storyId)
   const token = `${Date.now()}-${Math.random().toString(36).slice(2)}`
   const acquired = await client
     .set(lockKey, token, { NX: true, EX: ttlSeconds })
@@ -185,121 +162,12 @@ export async function withStoryLock<T>(
   }
 }
 
-// Migration: Migrate legacy single-story data to storyId-based structure
-async function migrateLegacyData(): Promise<string | null> {
-  try {
-    const client = await getRedisClient()
-    
-    // Check if legacy state exists
-    const legacyState = await client.get(LEGACY_STATE_KEY)
-    if (!legacyState) {
-      return null // No legacy data to migrate
-    }
-
-    // Check if migration already done (s_legacy exists)
-    const legacyStoryId = 's_legacy'
-    const legacyMeta = await client.hGetAll(storyMetaKey(legacyStoryId))
-    if (legacyMeta && Object.keys(legacyMeta).length > 0) {
-      return legacyStoryId // Already migrated
-    }
-
-    console.log('[Migration] Migrating legacy single-story data to storyId-based structure...')
-
-    // Parse legacy state
-    const state = JSON.parse(legacyState) as { day: number; summary: string }
-    
-    // Load legacy entries
-    const legacyEntriesJson = await client.get(LEGACY_ENTRIES_KEY)
-    const legacyEntries: StoryEntry[] = legacyEntriesJson ? JSON.parse(legacyEntriesJson) : []
-
-    // Create story metadata
-    const now = new Date().toISOString()
-    const meta: StoryMeta = {
-      storyId: legacyStoryId,
-      worldId: 'middle_earth', // Default to middle_earth
-      createdAt: now,
-      updatedAt: now,
-      lastDay: state.day,
-      lastSummary: state.summary,
-    }
-
-    // Save story metadata
-    await client.hSet(storyMetaKey(legacyStoryId), {
-      storyId: meta.storyId,
-      worldId: meta.worldId,
-      createdAt: meta.createdAt,
-      updatedAt: meta.updatedAt,
-      lastDay: String(meta.lastDay),
-      lastSummary: meta.lastSummary || '',
-    })
-
-    // Save story state
-    await client.hSet(storyStateKey(legacyStoryId), {
-      day: String(state.day),
-      summary: state.summary,
-      worldId: meta.worldId,
-    })
-
-    // Migrate entries
-    for (const entry of legacyEntries) {
-      // Save entry as hash
-      await client.hSet(storyEntryKey(legacyStoryId, entry.day), {
-        day: String(entry.day),
-        userEvent: entry.userEvent,
-        storyText: entry.storyText,
-        createdAt: entry.createdAt,
-        revision: String(entry.revision || 1),
-        updatedAt: entry.updatedAt || entry.createdAt,
-        title: entry.title || '',
-        anchors: JSON.stringify(entry.anchors || {}),
-        suggestions: JSON.stringify(entry.suggestions || []),
-        event_keywords: JSON.stringify(entry.event_keywords || []),
-      })
-
-      // Add to story index
-      await client.zAdd(storyIndexKey(legacyStoryId), {
-        score: entry.day,
-        value: String(entry.day),
-      })
-    }
-
-    // Add to stories index
-    await client.zAdd(STORIES_INDEX_KEY, {
-      score: Date.now(),
-      value: legacyStoryId,
-    })
-
-    // Set as active story
-    await client.set(ACTIVE_STORY_KEY, legacyStoryId)
-
-    // Delete legacy keys
-    await client.del(LEGACY_STATE_KEY)
-    await client.del(LEGACY_ENTRIES_KEY)
-
-    console.log('[Migration] Legacy data migrated successfully to', legacyStoryId)
-    return legacyStoryId
-  } catch (error) {
-    console.error('[Migration] Error migrating legacy data:', error)
-    return null
-  }
-}
-
-// Get active story ID (with migration check)
+// Old unowned keys are left intact, outside every personal library.
 export async function getActiveStoryId(): Promise<string | null> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
-    let activeId = await client.get(ACTIVE_STORY_KEY)
-
-    // If no active story, check for legacy data and migrate
-    if (!activeId) {
-      const migratedId = await migrateLegacyData()
-      if (migratedId) {
-        return migratedId
-      }
-      return null
-    }
-
-    return activeId
+    return await client.get(keys.active)
   } catch (error) {
     console.error('Error getting active story ID:', error)
     return null
@@ -309,13 +177,14 @@ export async function getActiveStoryId(): Promise<string | null> {
 // Set active story ID
 export async function setActiveStoryId(storyId: string): Promise<void> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
     // Validate story exists
-    const meta = await client.hGetAll(storyMetaKey(storyId))
+    const meta = await client.hGetAll(keys.meta(storyId))
     if (!meta || Object.keys(meta).length === 0) {
       throw new Error(`Story ${storyId} does not exist`)
     }
-    await client.set(ACTIVE_STORY_KEY, storyId)
+    await client.set(keys.active, storyId)
   } catch (error) {
     console.error('Error setting active story ID:', error)
     throw error
@@ -325,12 +194,13 @@ export async function setActiveStoryId(storyId: string): Promise<void> {
 // List all stories (from stories index)
 export async function listStories(): Promise<StoryMeta[]> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
-    const storyIds = await client.zRange(STORIES_INDEX_KEY, 0, -1, { REV: true }) // Latest first
+    const storyIds = await client.zRange(keys.index, 0, -1, { REV: true }) // Latest first
 
     const stories: StoryMeta[] = []
     for (const storyId of storyIds) {
-      const metaData = await client.hGetAll(storyMetaKey(storyId))
+      const metaData = await client.hGetAll(keys.meta(storyId))
       if (metaData && Object.keys(metaData).length > 0) {
         stories.push({
           storyId: metaData.storyId || storyId,
@@ -355,8 +225,9 @@ export async function listStories(): Promise<StoryMeta[]> {
 // Get story metadata
 export async function getStoryMeta(storyId: string): Promise<StoryMeta | null> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
-    const metaData = await client.hGetAll(storyMetaKey(storyId))
+    const metaData = await client.hGetAll(keys.meta(storyId))
     
     if (!metaData || Object.keys(metaData).length === 0) {
       return null
@@ -384,7 +255,8 @@ export async function createStory(
   worldId: string,
   initialSummary: string
 ): Promise<void> {
-  const lockKey = 'lock:story:create'
+  const keys = await storyScope()
+  const lockKey = keys.createLock
   const acquired = await acquireLock(lockKey, 30)
   
   if (!acquired) {
@@ -405,7 +277,7 @@ export async function createStory(
       lastSummary: initialSummary,
     }
 
-    await client.hSet(storyMetaKey(storyId), {
+    await client.hSet(keys.meta(storyId), {
       storyId: meta.storyId,
       worldId: meta.worldId,
       createdAt: meta.createdAt,
@@ -415,20 +287,20 @@ export async function createStory(
     })
 
     // Create story state
-    await client.hSet(storyStateKey(storyId), {
+    await client.hSet(keys.state(storyId), {
       day: '0',
       summary: initialSummary,
       worldId: worldId,
     })
 
     // Add to stories index
-    await client.zAdd(STORIES_INDEX_KEY, {
+    await client.zAdd(keys.index, {
       score: Date.now(),
       value: storyId,
     })
 
     // Set as active
-    await client.set(ACTIVE_STORY_KEY, storyId)
+    await client.set(keys.active, storyId)
   } catch (error) {
     throw toRedisFailure('保存新故事时 Redis 出错', error)
   } finally {
@@ -439,8 +311,9 @@ export async function createStory(
 // Load story state for a specific storyId
 export async function loadStoryState(storyId: string): Promise<StoryState> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
-    const stateData = await client.hGetAll(storyStateKey(storyId))
+    const stateData = await client.hGetAll(keys.state(storyId))
     
     if (stateData && Object.keys(stateData).length > 0) {
       return {
@@ -462,10 +335,11 @@ export async function loadStoryState(storyId: string): Promise<StoryState> {
 // Save story state for a specific storyId
 export async function saveStoryState(storyId: string, state: StoryState): Promise<void> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
     const now = new Date().toISOString()
 
-    await client.hSet(storyStateKey(storyId), {
+    await client.hSet(keys.state(storyId), {
       day: String(state.day),
       summary: state.summary,
       worldId: state.worldId || '',
@@ -473,7 +347,7 @@ export async function saveStoryState(storyId: string, state: StoryState): Promis
     })
 
     // Update story metadata
-    await client.hSet(storyMetaKey(storyId), {
+    await client.hSet(keys.meta(storyId), {
       updatedAt: now,
       lastDay: String(state.day),
       lastSummary: state.summary,
@@ -487,13 +361,14 @@ export async function saveStoryState(storyId: string, state: StoryState): Promis
 // Load all story entries for a specific storyId
 export async function loadStoryEntries(storyId: string): Promise<StoryEntry[]> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
-    const dayStrings = await client.zRange(storyIndexKey(storyId), 0, -1)
+    const dayStrings = await client.zRange(keys.days(storyId), 0, -1)
     
     const entries: StoryEntry[] = []
     for (const dayStr of dayStrings) {
       const day = parseInt(dayStr, 10)
-      const entryData = await client.hGetAll(storyEntryKey(storyId, day))
+      const entryData = await client.hGetAll(keys.entry(storyId, day))
       
       if (entryData && Object.keys(entryData).length > 0) {
         entries.push({
@@ -521,9 +396,10 @@ export async function loadStoryEntries(storyId: string): Promise<StoryEntry[]> {
 // Save story entry for a specific storyId
 export async function saveStoryEntry(storyId: string, entry: StoryEntry): Promise<void> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
     
-    await client.hSet(storyEntryKey(storyId, entry.day), {
+    await client.hSet(keys.entry(storyId, entry.day), {
       day: String(entry.day),
       userEvent: entry.userEvent,
       storyText: entry.storyText,
@@ -537,7 +413,7 @@ export async function saveStoryEntry(storyId: string, entry: StoryEntry): Promis
     })
 
     // Add to story index
-    await client.zAdd(storyIndexKey(storyId), {
+    await client.zAdd(keys.days(storyId), {
       score: entry.day,
       value: String(entry.day),
     })
@@ -554,8 +430,9 @@ export async function updateStoryEntry(
   updatedEntry: Partial<StoryEntry>
 ): Promise<void> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
-    const existingData = await client.hGetAll(storyEntryKey(storyId, day))
+    const existingData = await client.hGetAll(keys.entry(storyId, day))
     
     if (!existingData || Object.keys(existingData).length === 0) {
       throw new Error(`Entry for day ${day} not found in story ${storyId}`)
@@ -575,7 +452,7 @@ export async function updateStoryEntry(
     if (updatedEntry.event_keywords !== undefined) updated.event_keywords = JSON.stringify(updatedEntry.event_keywords || [])
     if (updatedEntry.revision !== undefined) updated.revision = String(updatedEntry.revision)
 
-    await client.hSet(storyEntryKey(storyId, day), updated)
+    await client.hSet(keys.entry(storyId, day), updated)
   } catch (error) {
     console.error(`Error updating story entry for ${storyId}:`, error)
     throw error
@@ -585,8 +462,9 @@ export async function updateStoryEntry(
 // Get entry by day for a specific storyId
 export async function getStoryEntryByDay(storyId: string, day: number): Promise<StoryEntry | null> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
-    const entryData = await client.hGetAll(storyEntryKey(storyId, day))
+    const entryData = await client.hGetAll(keys.entry(storyId, day))
     
     if (!entryData || Object.keys(entryData).length === 0) {
       return null

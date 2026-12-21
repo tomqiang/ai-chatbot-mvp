@@ -1,3 +1,4 @@
+import { getStoryMeta } from '@/app/lib/storyState'
 import { NextRequest, NextResponse } from 'next/server'
 import { 
   loadStoryState, 
@@ -19,6 +20,9 @@ export async function POST(
 ) {
   try {
     const { storyId } = params
+    if (!(await getStoryMeta(storyId))) {
+      return NextResponse.json({ error: 'Story not found' }, { status: 404 })
+    }
 
     // Validate API key
     if (!process.env.OPENAI_API_KEY) {

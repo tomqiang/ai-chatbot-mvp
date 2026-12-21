@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
+    title: '每个账号有自己的故事库和本机存档',
+    kind: '修复',
+    items: [
+      '故事、章节、最近续写和生成日志按登录账号分别保存。没有账号归属的旧故事和旧存档保留在原处，暂不展示。',
+      '切换账号后，审讯室存档、日语偏好和滑雪装备清单分别读取。小屋仍需通过邀请加入合住。',
+    ],
+  },
+  {
+    date: '2026-12-20',
     title: '滑雪：I-90 按你的四驱 Model Y 给结论',
     kind: '改进',
     items: [

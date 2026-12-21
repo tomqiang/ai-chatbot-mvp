@@ -1,5 +1,6 @@
 'use client'
 
+import { accountFetch } from '@/shared/lib/accountClient'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -322,7 +323,7 @@ export default function Journal() {
       setError('')
       setLoading(action)
       try {
-        const res = await fetch('/api/adventure', {
+        const res = await accountFetch('/api/adventure', {
           method: 'POST',
           signal,
           headers: { 'Content-Type': 'application/json', 'x-workout-owner': owner.current },

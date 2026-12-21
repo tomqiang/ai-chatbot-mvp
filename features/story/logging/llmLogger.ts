@@ -1,3 +1,4 @@
+import { storyScope } from '../lib/scope'
 import { createClient } from 'redis'
 import { redisSocketOptions } from '@/shared/lib/redisErrors'
 
@@ -47,8 +48,6 @@ async function getRedisClient() {
 }
 
 // Constants
-const INDEX_KEY = 'llm:logs:index'
-const LOG_PREFIX = 'llm:log:'
 const RETENTION_MS = 24 * 60 * 60 * 1000 // 24 hours
 
 // Redact sensitive information
@@ -119,9 +118,10 @@ async function logToRedis(result: LLMLogResult): Promise<void> {
   console.log('[LLM Logger] Attempting to log:', { op: result.op, route: result.route, status: result.status })
 
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
     const logId = result.id
-    const hashKey = `${LOG_PREFIX}${logId}`
+    const hashKey = keys.log(logId)
     const nowMs = Date.now()
 
     // Prepare hash fields
@@ -161,7 +161,7 @@ async function logToRedis(result: LLMLogResult): Promise<void> {
     const pipeline = client.multi()
     
     // Add to index (ZSET) - use timestamp as score
-    pipeline.zAdd(INDEX_KEY, {
+    pipeline.zAdd(keys.logIndex, {
       score: nowMs,
       value: logId,
     })
@@ -174,7 +174,7 @@ async function logToRedis(result: LLMLogResult): Promise<void> {
 
     // Prune old entries from index
     const cutoffMs = nowMs - RETENTION_MS
-    pipeline.zRemRangeByScore(INDEX_KEY, '-inf', cutoffMs)
+    pipeline.zRemRangeByScore(keys.logIndex, '-inf', cutoffMs)
 
     const execResult = await pipeline.exec()
     console.log('[LLM Logger] Successfully logged:', { 
@@ -283,6 +283,7 @@ export async function getLogs(options: {
   const limit = Number.isFinite(options.limit) ? Math.min(Math.max(Math.floor(options.limit as number), 1), 100) : 20
 
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
     const nowMs = Date.now()
     const cutoffMs = nowMs - RETENTION_MS
@@ -296,7 +297,7 @@ export async function getLogs(options: {
     const minScore = cutoffMs
     
     // Get all items with their scores (zRange with WITHSCORES)
-    const allItems = await client.zRangeWithScores(INDEX_KEY, 0, -1) as Array<{ value: string; score: number }>
+    const allItems = await client.zRangeWithScores(keys.logIndex, 0, -1) as Array<{ value: string; score: number }>
     
     // Filter by score range and sort by score descending (newest first)
     const filteredItems = allItems
@@ -306,7 +307,7 @@ export async function getLogs(options: {
     
     const logIds = filteredItems.map(item => item.value)
     
-    console.log('[LLM Logger] Found log IDs:', logIds.length, 'from', allItems.length, 'total items, filtered by range', { minScore, cursor, indexKey: INDEX_KEY })
+    console.log('[LLM Logger] Found log IDs:', logIds.length, 'from', allItems.length, 'total items, filtered by range', { minScore, cursor, indexKey: keys.logIndex })
 
     const hasMore = logIds.length > limit
     const idsToFetch = hasMore ? logIds.slice(0, limit) : logIds
@@ -321,7 +322,7 @@ export async function getLogs(options: {
     // Fetch log details in parallel
     const pipeline = client.multi()
     idsToFetch.forEach((id: string) => {
-      pipeline.hGetAll(`${LOG_PREFIX}${id}`)
+      pipeline.hGetAll(keys.log(id))
     })
     const results = await pipeline.exec()
     
@@ -381,8 +382,9 @@ export async function getLogs(options: {
 // Get single log by ID
 export async function getLogById(id: string): Promise<LLMLogResult | null> {
   try {
+    const keys = await storyScope()
     const client = await getRedisClient()
-    const rawData = await client.hGetAll(`${LOG_PREFIX}${id}`)
+    const rawData = await client.hGetAll(keys.log(id))
 
     if (!rawData || Object.keys(rawData).length === 0) {
       return null

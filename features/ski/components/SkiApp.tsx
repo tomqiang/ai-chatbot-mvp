@@ -1,5 +1,6 @@
 'use client'
 
+import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { Conditions } from '../lib/conditions'
 import {
@@ -74,7 +75,7 @@ function dayLabel(date: string) {
 
 function loadGear(): string[] {
   try {
-    return JSON.parse(localStorage.getItem('ski-gear') || '[]')
+    return JSON.parse(localStorage.getItem(accountKey('ski-gear')) || '[]')
   } catch {
     return []
   }
@@ -114,7 +115,7 @@ export function SkiApp() {
   const loadConditions = useCallback(async () => {
     setCondError('')
     try {
-      const res = await fetch('/api/ski/conditions', { cache: 'no-store' })
+      const res = await accountFetch('/api/ski/conditions', { cache: 'no-store' })
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`)
       setCond(await res.json())
     } catch (error) {
@@ -124,7 +125,7 @@ export function SkiApp() {
 
   useEffect(() => {
     loadConditions()
-    fetch('/api/ski/log', { cache: 'no-store' })
+    accountFetch('/api/ski/log', { cache: 'no-store' })
       .then(async (res) => {
         const data = await res.json()
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
@@ -137,7 +138,7 @@ export function SkiApp() {
     setSaving(true)
     setLogError('')
     try {
-      const res = await fetch('/api/ski/log', {
+      const res = await accountFetch('/api/ski/log', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -190,7 +191,7 @@ export function SkiApp() {
     const next = gear.includes(item) ? gear.filter((g) => g !== item) : [...gear, item]
     setGear(next)
     try {
-      localStorage.setItem('ski-gear', JSON.stringify(next))
+      localStorage.setItem(accountKey('ski-gear'), JSON.stringify(next))
     } catch {}
   }
 
@@ -513,7 +514,7 @@ export function SkiApp() {
           <h2 className={styles.h2}>
             装备清单 <span className={styles.count}>{gear.filter((g) => GEAR.includes(g)).length}/{GEAR.length}</span>
           </h2>
-          <button type="button" className={styles.ghost} onClick={() => { setGear([]); try { localStorage.removeItem('ski-gear') } catch {} }}>
+          <button type="button" className={styles.ghost} onClick={() => { setGear([]); try { localStorage.removeItem(accountKey('ski-gear')) } catch {} }}>
             清空
           </button>
         </div>

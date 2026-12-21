@@ -2,10 +2,12 @@
 
 import { createStory, setActiveStoryId, getStoryMeta } from '@/features/story/lib/kvStorage'
 import { getWorldById } from '@/features/story/lib/worlds'
-import { isSiteSignedIn, SIGN_IN_REQUIRED_MESSAGE } from '@/features/website-lab/auth/server'
+import { SIGN_IN_REQUIRED_MESSAGE } from '@/features/website-lab/auth/server'
+import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
 
-export async function startNewStory(worldId: string) {
-  if (!(await isSiteSignedIn())) return { error: SIGN_IN_REQUIRED_MESSAGE }
+export async function startNewStory(worldId: string, expected: string) {
+  const user = await getWorkoutUser()
+  if (!user || ownerKey(user) !== expected) return { error: SIGN_IN_REQUIRED_MESSAGE }
   try {
     // Validate world exists
     const world = getWorldById(worldId)
@@ -28,8 +30,9 @@ export async function startNewStory(worldId: string) {
   }
 }
 
-export async function continueStory(storyId: string) {
-  if (!(await isSiteSignedIn())) return { error: SIGN_IN_REQUIRED_MESSAGE }
+export async function continueStory(storyId: string, expected: string) {
+  const user = await getWorkoutUser()
+  if (!user || ownerKey(user) !== expected) return { error: SIGN_IN_REQUIRED_MESSAGE }
   try {
     // Validate story exists
     const meta = await getStoryMeta(storyId)

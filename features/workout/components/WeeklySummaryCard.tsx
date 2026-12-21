@@ -1,5 +1,6 @@
 'use client'
 
+import { accountKey } from '@/shared/lib/accountClient'
 import { useEffect, useState } from 'react'
 import { addDays, formatDay, weekStart } from '../lib/dates'
 import type { Entry } from '../lib/schema'
@@ -25,8 +26,8 @@ export function WeeklySummaryCard({ today }: { today: string }) {
 
   useEffect(() => {
     try {
-      if (!window.localStorage.getItem(seenKey)) {
-        window.localStorage.setItem(seenKey, '1')
+      if (!window.localStorage.getItem(accountKey(seenKey))) {
+        window.localStorage.setItem(accountKey(seenKey), '1')
         setHidden(false)
       }
     } catch {

@@ -80,8 +80,18 @@
     el('day').value = el('day').max = new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
     let profile
     try {
-      profile = JSON.parse(localStorage.getItem('wk-offline-profile'))
+      const owner = localStorage.getItem('site-account')
+      if (owner) profile = JSON.parse(localStorage.getItem('wk-offline-profile:' + owner))
+      if (profile && profile.owner !== owner) profile = null
     } catch {}
+    window.addEventListener('storage', (event) => {
+      if (event.key === 'site-account' && event.newValue !== profile?.owner) {
+        profile = null
+        el('form').reset()
+        el('form').hidden = true
+        el('msg').textContent = '账号已更换，请联网重新打开。'
+      }
+    })
     if (!profile) {
       el('msg').textContent = '请先联网登录一次。'
       el('form').hidden = true

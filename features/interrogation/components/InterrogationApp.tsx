@@ -1,5 +1,6 @@
 'use client'
 
+import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useEffect, useRef, useState } from 'react'
 import {
   BREAK_POINT,
@@ -47,7 +48,7 @@ interface Saved {
 
 function load(): Saved | null {
   try {
-    const raw = localStorage.getItem(SAVE_KEY)
+    const raw = localStorage.getItem(accountKey(SAVE_KEY))
     if (!raw) return null
     const saved = JSON.parse(raw) as Saved
     if (!saved?.game || !Array.isArray(saved.game.log)) return null
@@ -59,7 +60,7 @@ function load(): Saved | null {
 
 // 真实大模型模式：问服务器，回答在服务器和这里各过一遍真相锁。
 async function askModel(state: GameState, q: Question): Promise<SuspectTurn> {
-  const res = await fetch('/api/interrogation', {
+  const res = await accountFetch('/api/interrogation', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -105,7 +106,7 @@ export function InterrogationApp() {
   useEffect(() => {
     if (!loaded) return
     try {
-      localStorage.setItem(SAVE_KEY, JSON.stringify({ game, mode } satisfies Saved))
+      localStorage.setItem(accountKey(SAVE_KEY), JSON.stringify({ game, mode } satisfies Saved))
     } catch {
       // 存不了就只在这一页里玩
     }

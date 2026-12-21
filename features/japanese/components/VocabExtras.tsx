@@ -1,5 +1,6 @@
 'use client'
 
+import { accountFetch } from '@/shared/lib/accountClient'
 import { useEffect, useMemo, useState } from 'react'
 import { VOCAB_TOPICS, WORDS, exampleSay, wordSay, wordText, type Word } from '../lib/vocab'
 import { DAY, isSolid, retrievability, startOfDay, type Card } from '../lib/srs'
@@ -232,7 +233,7 @@ const dayKey = (ms: number) => {
 }
 
 async function loadStats(): Promise<Day[]> {
-  const res = await fetch(`/api/japanese/vocab/stats?tz=${new Date().getTimezoneOffset()}`)
+  const res = await accountFetch(`/api/japanese/vocab/stats?tz=${new Date().getTimezoneOffset()}`)
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data?.error || `出错了（${res.status}）`)
   return data.days ?? []

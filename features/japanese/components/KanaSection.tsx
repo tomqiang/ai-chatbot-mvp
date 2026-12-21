@@ -1,5 +1,6 @@
 'use client'
 
+import { accountKey } from '@/shared/lib/accountClient'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ALL_KANA, GROUPS, ROWS, distractors, kanaText, progressKey, shuffle, type Kana, type KanaRow, type Script } from '../lib/kana'
 import { useListening, type Speech } from './useSpeech'
@@ -57,7 +58,7 @@ export function KanaSection(props: Props) {
 
   useEffect(() => {
     try {
-      const saved = JSON.parse(window.localStorage.getItem('jp-kana-quiz') || 'null')
+      const saved = JSON.parse(window.localStorage.getItem(accountKey('jp-kana-quiz')) || 'null')
       if (saved && Array.isArray(saved.rows)) setQuiz((q) => ({ ...q, ...saved }))
     } catch {
       // 没存过就用默认
@@ -66,7 +67,7 @@ export function KanaSection(props: Props) {
 
   const saveQuiz = (q: typeof quiz) => {
     setQuiz(q)
-    window.localStorage.setItem('jp-kana-quiz', JSON.stringify(q))
+    window.localStorage.setItem(accountKey('jp-kana-quiz'), JSON.stringify(q))
   }
 
   if (screen === 'setup') {
@@ -93,13 +94,13 @@ function Chart({ scores, audio, onQuiz }: Props & { onQuiz: () => void }) {
   const scoreScript: Script = script === 'kata' ? 'kata' : 'hira'
 
   useEffect(() => {
-    setRomaji(window.localStorage.getItem('jp-romaji') !== '0')
+    setRomaji(window.localStorage.getItem(accountKey('jp-romaji')) !== '0')
     return () => stop()
   }, [stop])
 
   const toggleRomaji = () => {
     setRomaji((r) => {
-      window.localStorage.setItem('jp-romaji', r ? '0' : '1')
+      window.localStorage.setItem(accountKey('jp-romaji'), r ? '0' : '1')
       return !r
     })
   }

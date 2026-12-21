@@ -1,5 +1,6 @@
 'use client'
 
+import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DIFFICULTIES,
@@ -98,9 +99,9 @@ export function LianliankanApp() {
   // ---- saved things: best scores (per Google account) and the sound switch (this browser) ----
   useEffect(() => {
     try {
-      setSoundOn(localStorage.getItem(SOUND_KEY) !== 'off')
+      setSoundOn(localStorage.getItem(accountKey(SOUND_KEY)) !== 'off')
     } catch {}
-    fetch('/api/lianliankan/best')
+    accountFetch('/api/lianliankan/best')
       .then((res) => res.json())
       .then((data) => (data.bests ? setBests(data.bests) : setBestError(data.error || '读不到最好成绩')))
       .catch(() => setBestError('读不到最好成绩'))
@@ -108,7 +109,7 @@ export function LianliankanApp() {
   useEffect(() => {
     sounds.enabled = soundOn
     try {
-      localStorage.setItem(SOUND_KEY, soundOn ? 'on' : 'off')
+      localStorage.setItem(accountKey(SOUND_KEY), soundOn ? 'on' : 'off')
     } catch {}
   }, [soundOn])
 
@@ -181,7 +182,7 @@ export function LianliankanApp() {
     setGame({ ...g, status: 'won', pausedLeft: left * 1000 })
     sounds.win()
     try {
-      const res = await fetch('/api/lianliankan/best', {
+      const res = await accountFetch('/api/lianliankan/best', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(result),

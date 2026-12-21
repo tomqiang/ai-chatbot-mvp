@@ -1,5 +1,6 @@
 'use client'
 
+import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ANIME, PHRASES, SCENES, animeName, sceneOf, type AnimeId, type Phrase, type SceneId } from '../lib/phrases'
 import { useListening, useSpeech, type Speech } from './useSpeech'
@@ -34,7 +35,7 @@ function matches(p: Phrase, filter: Filter): boolean {
 }
 
 async function loadProgress(): Promise<Progress> {
-  const res = await fetch('/api/japanese/progress')
+  const res = await accountFetch('/api/japanese/progress')
   if (res.status === 401) {
     window.location.href = `/login?callbackUrl=${encodeURIComponent(window.location.pathname)}`
     throw new Error('请先登录。')
@@ -54,7 +55,7 @@ async function loadProgress(): Promise<Progress> {
 }
 
 async function loadVocab(): Promise<VocabCards> {
-  const res = await fetch('/api/japanese/vocab')
+  const res = await accountFetch('/api/japanese/vocab')
   const data = await res.json().catch(() => ({}))
   if (!res.ok) throw new Error(data?.error || `出错了（${res.status}）`)
   return data.cards ?? {}
@@ -63,7 +64,7 @@ async function loadVocab(): Promise<VocabCards> {
 // 听词打分时只存这一个词，词库再大也不用整份重写。
 // rating 4 是标熟知，0 是撤销熟知（写回原来的状态）；card 是 undefined 时删掉这个词的记录。
 async function storeWord(id: string, card: Card | undefined, rating: Rating | 0 | 4, at: number, correction: boolean): Promise<void> {
-  const res = await fetch('/api/japanese/vocab', {
+  const res = await accountFetch('/api/japanese/vocab', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(card ? { id, card, rating, at, correction } : { id, remove: true, at }),
@@ -75,7 +76,7 @@ async function storeWord(id: string, card: Card | undefined, rating: Rating | 0 
 }
 
 async function storeProgress(progress: Progress): Promise<void> {
-  const res = await fetch('/api/japanese/progress', {
+  const res = await accountFetch('/api/japanese/progress', {
     method: 'PUT',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(progress),
@@ -134,7 +135,7 @@ export function JapaneseApp() {
 
   useEffect(() => {
     let cancelled = false
-    const savedTab = window.localStorage.getItem('jp-tab')
+    const savedTab = window.localStorage.getItem(accountKey('jp-tab'))
     if (savedTab === 'phrases' || savedTab === 'kana' || savedTab === 'vocab') setTab(savedTab)
     loadProgress()
       .then((p) => {
@@ -237,7 +238,7 @@ export function JapaneseApp() {
   const switchTab = (next: Tab) => {
     speech.stop()
     setTab(next)
-    window.localStorage.setItem('jp-tab', next)
+    window.localStorage.setItem(accountKey('jp-tab'), next)
     setView({ kind: 'home' })
     window.scrollTo({ top: 0 })
   }

@@ -1,5 +1,6 @@
 'use client'
 
+import { accountFetch } from '@/shared/lib/accountClient'
 import { useState, useEffect } from 'react'
 
 interface LogDetail {
@@ -47,7 +48,7 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
           headers['x-admin-key'] = adminKey
         }
 
-        const response = await fetch(`/api/logs/${logId}`, { headers })
+        const response = await accountFetch(`/api/logs/${logId}`, { headers })
 
         if (!response.ok) {
           const data = await response.json()

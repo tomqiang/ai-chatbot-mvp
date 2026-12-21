@@ -1,5 +1,6 @@
 'use client'
 
+import { accountKey } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { animeName } from '../lib/phrases'
 import { NEW_ORDER, VOCAB_TOPICS, WORDS, exampleSay, wordSay, wordText, type Word } from '../lib/vocab'
@@ -131,9 +132,9 @@ export function VocabSection({
   const [undo, setUndo] = useState<{ id: string; prev: Card | undefined } | null>(null)
 
   useEffect(() => {
-    const saved = window.localStorage.getItem('jp-vocab-topic')
+    const saved = window.localStorage.getItem(accountKey('jp-vocab-topic'))
     if (saved && (saved === 'all' || VOCAB_TOPICS.some((t) => t.id === saved))) setTopic(saved)
-    const savedFocus = window.localStorage.getItem('jp-vocab-focus')
+    const savedFocus = window.localStorage.getItem(accountKey('jp-vocab-focus'))
     setFocus(savedFocus ? savedFocus === '1' : window.matchMedia('(pointer: coarse)').matches)
     const timer = setInterval(() => setNow(Date.now()), 60000)
     return () => clearInterval(timer)
@@ -173,11 +174,11 @@ export function VocabSection({
   const pickTopic = (id: string) => {
     setTopic(id)
     setSheet(null)
-    window.localStorage.setItem('jp-vocab-topic', id)
+    window.localStorage.setItem(accountKey('jp-vocab-topic'), id)
   }
 
   const toggleFocus = () => {
-    window.localStorage.setItem('jp-vocab-focus', focus ? '0' : '1')
+    window.localStorage.setItem(accountKey('jp-vocab-focus'), focus ? '0' : '1')
     setFocus(!focus)
     setSheet(null)
   }

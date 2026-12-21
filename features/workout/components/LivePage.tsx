@@ -171,14 +171,6 @@ export function LivePage() {
     }
     let draft = readLiveSession(owner)
     try {
-      if (owner && !draft && localStorage.getItem('workout-live-v1') && confirm('发现旧版的本机训练，确认属于当前账号并继续？')) {
-        const old = JSON.parse(localStorage.getItem('workout-live-v1')!)
-        if (Array.isArray(old.exercises)) {
-          localStorage.setItem(draftKey(owner), JSON.stringify(old))
-          localStorage.removeItem('workout-live-v1')
-          draft = old
-        }
-      }
       const raw = sessionStorage.getItem(repeatKey(owner))
       if (!draft && raw) {
         draft = buildLive(settings, JSON.parse(raw))

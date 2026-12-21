@@ -3,7 +3,7 @@ const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const vm = require('node:vm')
 
-test('game saves stay with their owner and legacy data is imported only on confirmation', () => {
+test('game saves stay with their owner and unowned saves stay private', () => {
   const legacy = 'ashlight.save.v1'
   const files = new Map([[legacy, JSON.stringify({ meta: { stardust: 42 } })]])
   const window = {
@@ -25,8 +25,8 @@ test('game saves stay with their owner and legacy data is imported only on confi
   save.meta.stardust = 3
   save.write()
   window.confirm = () => true
-  assert.equal(save.open(b).meta.stardust, 42)
-  assert.ok(!files.has(legacy))
+  assert.equal(save.open(b).meta.stardust, 0)
+  assert.ok(files.has(legacy))
   save.reset()
   assert.equal(save.open(a).meta.stardust, 3)
   assert.equal(save.open(b).meta.stardust, 0)

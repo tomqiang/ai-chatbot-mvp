@@ -34,19 +34,7 @@
       key = LEGACY + ':' + owner;
       this.data = defaults();
       this.ok = true;
-      try {
-        const store = window.localStorage;
-        if (store.getItem(key) === null) {
-          const old = store.getItem(LEGACY);
-          if (old && window.confirm('这台设备有一份旧存档。确认是你的存档并导入当前账号？取消将保留旧存档并从头开始。')) {
-            JSON.parse(old);
-            store.setItem(key, old);
-            store.removeItem(LEGACY);
-          } else if (old) {
-            store.setItem(key, JSON.stringify(this.data));
-          }
-        }
-      } catch (e) { this.ok = false; }
+      // Never offer an unowned save to the next person on a shared device.
       return this.load();
     },
     load() {

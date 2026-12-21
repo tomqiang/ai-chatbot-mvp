@@ -371,6 +371,7 @@
     }
     const owner = await currentOwner();
     G.save.open(owner);
+    try { localStorage.setItem('site-account', owner); } catch {}
     async function recheck() {
       if (document.hidden || !navigator.onLine) return;
       try {
@@ -378,7 +379,10 @@
       } catch (e) { /* Keep offline play bound to the original account. */ }
     }
     window.addEventListener('focus', recheck);
-    window.addEventListener('storage', (e) => { if (e.key === 'nextauth.message') recheck(); });
+    window.addEventListener('storage', (e) => {
+      if (e.key === 'site-account' && e.newValue !== owner) location.replace('/login');
+      else if (e.key === 'nextauth.message') recheck();
+    });
     window.addEventListener('online', recheck);
     document.addEventListener('visibilitychange', recheck);
     var ready = G.game.boot({ canvas: document.getElementById('c'), onProgress: function (p) { msg.textContent = '正在铺粉彩石砖…… ' + Math.round(p * 100) + '%'; } });

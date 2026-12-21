@@ -1,5 +1,6 @@
 'use client'
 
+import { accountFetch } from '@/shared/lib/accountClient'
 import { useState, useRef, useEffect } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 import StoryHeader from '@/features/story/components/StoryHeader'
@@ -93,7 +94,7 @@ export default function StoryPage() {
 
   const checkStoryExists = async () => {
     try {
-      const response = await fetch(`/api/story/${storyId}/meta`)
+      const response = await accountFetch(`/api/story/${storyId}/meta`)
       if (response.ok) {
         const meta = await response.json()
         setStoryExists(true)
@@ -144,7 +145,7 @@ export default function StoryPage() {
 
   const loadStory = async () => {
     try {
-      const response = await fetch(`/api/story/${storyId}/entries`)
+      const response = await accountFetch(`/api/story/${storyId}/entries`)
       if (response.ok) {
         const data = await response.json()
         setEntries(data.entries || [])
@@ -156,7 +157,7 @@ export default function StoryPage() {
 
   const loadState = async () => {
     try {
-      const response = await fetch(`/api/story/${storyId}/state`)
+      const response = await accountFetch(`/api/story/${storyId}/state`)
       if (response.ok) {
         const data = await response.json()
         setSnapshotState({
@@ -177,7 +178,7 @@ export default function StoryPage() {
     setError(null)
 
     try {
-      const response = await fetch(`/api/story/${storyId}/chat`, {
+      const response = await accountFetch(`/api/story/${storyId}/chat`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -235,7 +236,7 @@ export default function StoryPage() {
     setError(null)
 
     try {
-      const response = await fetch(`/api/story/${storyId}/rewrite-latest`, {
+      const response = await accountFetch(`/api/story/${storyId}/rewrite-latest`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

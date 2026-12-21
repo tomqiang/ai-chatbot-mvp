@@ -36,7 +36,7 @@ export function SyncStatus() {
   useEffect(() => {
     if (!owner) return
     try {
-      localStorage.setItem('wk-offline-profile', JSON.stringify({ owner, unit: settings.weightUnit }))
+      localStorage.setItem('wk-offline-profile:' + owner, JSON.stringify({ owner, unit: settings.weightUnit }))
     } catch {}
     if ('serviceWorker' in navigator) {
       void navigator.serviceWorker.register('/workout-sw.js', { scope: '/apps/workout' }).catch(() => {})

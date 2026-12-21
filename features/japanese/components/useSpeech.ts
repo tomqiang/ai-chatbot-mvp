@@ -1,5 +1,6 @@
 'use client'
 
+import { accountKey } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { clipUrl, clips, delay, playClip, RATES, VOICES, type Voice } from '../lib/audio'
 
@@ -73,11 +74,11 @@ export function useSpeech() {
 
   useEffect(() => {
     if ('speechSynthesis' in window) window.speechSynthesis.getVoices()
-    const saved = VOICES.find((v) => v.id === localStorage.getItem('jp-voice'))
-    const speed = Number(localStorage.getItem('jp-rate'))
+    const saved = VOICES.find((v) => v.id === localStorage.getItem(accountKey('jp-voice')))
+    const speed = Number(localStorage.getItem(accountKey('jp-rate')))
     if (saved) setVoice(saved.id)
     if (RATES.includes(speed)) setRate(speed)
-    else if (localStorage.getItem('jp-slow') === '1') setRate(0.8)
+    else if (localStorage.getItem(accountKey('jp-slow')) === '1') setRate(0.8)
     const hide = () => {
       if (document.hidden) stop()
     }
@@ -132,12 +133,12 @@ export function useSpeech() {
   function chooseVoice(next: Voice) {
     stop()
     setVoice(next)
-    localStorage.setItem('jp-voice', next)
+    localStorage.setItem(accountKey('jp-voice'), next)
   }
   function chooseRate(next: number) {
     stop()
     setRate(next)
-    localStorage.setItem('jp-rate', String(next))
+    localStorage.setItem(accountKey('jp-rate'), String(next))
   }
   return { position, error, voice, rate, chooseVoice, chooseRate, run, speak, stop }
 }

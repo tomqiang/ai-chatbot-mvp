@@ -1,3 +1,4 @@
+import { storyScope } from '@/features/story/lib/scope'
 import { createClient } from 'redis'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
@@ -46,17 +47,16 @@ async function getRedisClient() {
   }
 }
 
-const LOCK_KEY = 'lock:danger:clear'
 const LOCK_TTL = 30 // seconds
 
 // Acquire lock
 // Returns false only when another clear holds the lock; a Redis failure is
 // thrown so the caller can report the real reason.
-async function acquireLock(): Promise<boolean> {
+async function acquireLock(lockKey: string): Promise<boolean> {
   try {
     const client = await getRedisClient()
     // SET key value NX EX ttl - only set if not exists, with expiration
-    const result = await client.set(LOCK_KEY, Date.now().toString(), {
+    const result = await client.set(lockKey, Date.now().toString(), {
       EX: LOCK_TTL,
       NX: true,
     })
@@ -68,10 +68,10 @@ async function acquireLock(): Promise<boolean> {
 }
 
 // Release lock
-async function releaseLock(): Promise<void> {
+async function releaseLock(lockKey: string): Promise<void> {
   try {
     const client = await getRedisClient()
-    await client.del(LOCK_KEY)
+    await client.del(lockKey)
   } catch (error) {
     console.error('Failed to release lock:', error)
   }
@@ -109,14 +109,15 @@ async function scanAndDelete(pattern: string, batchSize = 200): Promise<number> 
   return deleted
 }
 
-// Clear all app data
+// Only stories and generation logs belonging to the current account.
 export async function clearAllData(): Promise<{ ok: boolean; deleted: number; tookMs: number; error?: string }> {
   const startTime = Date.now()
+  const keys = await storyScope()
 
   // Acquire lock
   let lockAcquired: boolean
   try {
-    lockAcquired = await acquireLock()
+    lockAcquired = await acquireLock(keys.clearLock)
   } catch (error) {
     return {
       ok: false,
@@ -135,48 +136,7 @@ export async function clearAllData(): Promise<{ ok: boolean; deleted: number; to
   }
 
   try {
-    const client = await getRedisClient()
-    let totalDeleted = 0
-
-    // Delete keys matching patterns using SCAN
-    // Note: Using the actual key patterns from the codebase
-    const patterns = [
-      'llm:log:*',      // LLM log entries
-      'lock:*',         // All locks
-    ]
-
-    for (const pattern of patterns) {
-      const deleted = await scanAndDelete(pattern)
-      totalDeleted += deleted
-      console.log(`[Clear All] Deleted ${deleted} keys matching ${pattern}`)
-    }
-
-    // Delete fixed keys (exact matches)
-    const fixedKeys = [
-      'story:state',      // Story state HASH
-      'story:entries',   // Story entries (stored as single HASH or array)
-      'llm:logs:index',   // LLM logs index ZSET
-    ]
-
-    const existingFixedKeys: string[] = []
-    for (const key of fixedKeys) {
-      const exists = await client.exists(key)
-      if (exists) {
-        existingFixedKeys.push(key)
-      }
-    }
-
-    if (existingFixedKeys.length > 0) {
-      try {
-        await client.unlink(existingFixedKeys)
-        totalDeleted += existingFixedKeys.length
-      } catch (error) {
-        await client.del(existingFixedKeys)
-        totalDeleted += existingFixedKeys.length
-      }
-      console.log(`[Clear All] Deleted ${existingFixedKeys.length} fixed keys`)
-    }
-
+    const totalDeleted = await scanAndDelete(keys.prefix + '*')
     const tookMs = Date.now() - startTime
     console.log(`[Clear All] Completed: deleted ${totalDeleted} keys in ${tookMs}ms`)
 
@@ -195,6 +155,6 @@ export async function clearAllData(): Promise<{ ok: boolean; deleted: number; to
     }
   } finally {
     // Always release lock
-    await releaseLock()
+    await releaseLock(keys.clearLock)
   }
 }

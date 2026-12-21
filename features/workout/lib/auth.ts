@@ -1,4 +1,5 @@
 import { createHash } from 'crypto'
+import { headers } from 'next/headers'
 import { getServerSession } from 'next-auth'
 import { authOptions } from '@/features/website-lab/auth/options'
 import { siteLoginRequired } from '@/features/website-lab/auth/access'
@@ -15,5 +16,10 @@ export async function getWorkoutUser(): Promise<string | null> {
   const session = await getServerSession(authOptions)
   const email = session?.user?.email
   if (!email) return null
-  return email.trim().toLowerCase()
+  const user = email.trim().toLowerCase()
+  // A tab can outlive its session. This hint can only reject a request,
+  // never select a different account.
+  const expected = headers().get('x-page-owner')
+  if (expected && expected !== ownerKey(user)) return null
+  return user
 }

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { IosStandaloneGuard } from '@/shared/ui/IosStandaloneGuard'
 import { SignOutSync } from '@/features/website-lab/auth/AuthButtons'
+import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
 
 export const metadata: Metadata = {
   title: {
@@ -28,13 +29,14 @@ export const viewport: Viewport = {
   viewportFit: 'cover',
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const user = await getWorkoutUser()
   return (
-    <html lang="zh-CN">
+    <html lang="zh-CN" data-account={user ? ownerKey(user) : undefined}>
       <body>
         <IosStandaloneGuard />
         <SignOutSync />

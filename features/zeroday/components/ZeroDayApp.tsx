@@ -1,5 +1,6 @@
 'use client'
 
+import { accountFetch } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { COLS, ROWS, type IntelId } from '../lib/level'
 import {
@@ -222,7 +223,7 @@ export function ZeroDayApp() {
       let note: string | null = null
       if (mode === 'llm') {
         try {
-          const res = await fetch('/api/zeroday', {
+          const res = await accountFetch('/api/zeroday', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

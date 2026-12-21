@@ -1,5 +1,6 @@
 'use client'
 
+import { accountFetch } from '@/shared/lib/accountClient'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -120,7 +121,7 @@ export default function Cottage() {
     setBusy(true)
     setError('')
     try {
-      const res = await fetch('/api/cottage', {
+      const res = await accountFetch('/api/cottage', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

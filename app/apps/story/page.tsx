@@ -1,5 +1,6 @@
 'use client'
 
+import { accountFetch, pageOwner } from '@/shared/lib/accountClient'
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import Link from 'next/link'
@@ -46,7 +47,7 @@ function CreateStoryContent() {
 
   const loadPastStories = async () => {
     try {
-      const response = await fetch('/api/stories')
+      const response = await accountFetch('/api/stories')
       if (response.ok) {
         const data = await response.json()
         setPastStories(data.stories || [])
@@ -68,7 +69,7 @@ function CreateStoryContent() {
     setError(null)
 
     try {
-      const result = await startNewStory(selectedWorldId)
+      const result = await startNewStory(selectedWorldId, pageOwner())
       if (result.error) {
         setError(result.error)
       } else if (result.storyId) {
@@ -86,7 +87,7 @@ function CreateStoryContent() {
     setError(null)
 
     try {
-      const result = await continueStory(storyId)
+      const result = await continueStory(storyId, pageOwner())
       if (result.error) {
         setError(result.error)
       } else if (result.storyId) {
