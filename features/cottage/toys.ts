@@ -8,11 +8,10 @@ export const wood = '#ab6140',
   cream = '#fff0c7',
   cocoa = '#44231d',
   gold = '#ffc44e'
-export function toys() {
+export function toys(soft: T.Texture = shade()) {
   const geometries = new Map<string, T.BufferGeometry>()
   const materials = new Map<string, T.Material>()
   const textures = new Set<T.Texture>()
-  const soft = shade()
   textures.add(soft)
   function geometry(id: string, build: () => T.BufferGeometry) {
     if (!geometries.has(id)) geometries.set(id, build())
@@ -56,9 +55,9 @@ export function toys() {
     obj.scale.set(r, h, r)
     return obj
   }
-  function line(p: T.Object3D, c: string, r: number, pts: number[][]) {
+  function line(p: T.Object3D, c: string, r: number, pts: number[][], opacity = 1) {
     const curve = new T.CatmullRomCurve3(pts.map(([x, y, z]) => new T.Vector3(x, y, z)))
-    return mesh(
+    const stroke = mesh(
       p,
       geometry('l' + JSON.stringify([pts, r]), () => new T.TubeGeometry(curve, 24, r, 8)),
       c,
@@ -66,6 +65,14 @@ export function toys() {
       0,
       0,
     )
+    if (opacity < 1) {
+      const key = c + ':' + opacity
+      if (!materials.has(key))
+        materials.set(key, new T.MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false }))
+      stroke.material = materials.get(key)!
+      stroke.castShadow = stroke.receiveShadow = false
+    }
+    return stroke
   }
   function flat(p: T.Object3D, map: T.Texture, x: number, y: number, z: number, w: number, h: number, lit = false) {
     textures.add(map)

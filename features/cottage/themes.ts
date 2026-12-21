@@ -22,22 +22,27 @@ export function theme(k: Kit, zone: Zone, wall: Group, main: Group, fabric: stri
     for (const side of [-1, 1])
       ball(parent, cocoa, x + side * r * 0.19, y, z + r * 0.25, r * 0.054, r * 0.086, r * 0.045)
   }
-  // A tiny sleepy bear on the headboard and a bunny peeking over the bookcase.
-  function plush(p: Group, x: number, y: number, z: number, r: number, bunny = false) {
+  // Share the same miniature portraits on the easel, sofa, dresser and headboard.
+  function plush(p: Group, x: number, y: number, z: number, r: number, yier = false) {
     const face = group(p, x, y, z)
+    face.name = yier ? 'Yier portrait' : 'Bubu portrait'
     face.scale.setScalar(r)
-    const color = bunny ? '#fff3e1' : '#c98d64'
+    const color = yier ? '#fffaf5' : '#c98d64'
     ball(face, color, 0, 0, 0, 1, 0.81, 0.56)
     for (const s of [-1, 1]) {
-      ball(face, color, s * 0.59, 0.7, -0.035, 0.258, bunny ? 0.696 : 0.257, 0.168).rotation.z = -s * 0.17
-      ball(face, bunny ? pink : dark, s * 0.59, 0.76, 0.047, 0.153, bunny ? 0.463 : 0.132, 0.111)
-      ball(face, cocoa, s * 0.36, -0.043, 0.528, 0.076, 0.085, 0.035)
-      ball(face, pink, s * 0.564, -0.243, 0.446, 0.174, 0.11, 0.04)
+      ball(face, yier ? cocoa : color, s * 0.69, 0.564, 0.038, 0.225, 0.225, 0.184)
+      if (!yier) ball(face, dark, s * 0.69, 0.594, 0.149, 0.132, 0.132, 0.089)
+      ball(face, cocoa, s * 0.36, -0.092, 0.525, 0.087, 0.089, 0.036)
+      ball(face, yier ? '#eea697' : '#f6ca86', s * 0.608, -0.268, 0.408, 0.202, 0.163, 0.058).rotation.y = s * 0.46
       line(face, cocoa, 0.022, [
-        [0, -0.13, 0.56],
-        [s * 0.082, -0.17, 0.563],
-        [s * 0.143, -0.12, 0.55],
+        [0, -0.105, 0.566],
+        [s * 0.065, -0.151, 0.564],
+        [s * 0.128, -0.099, 0.56],
       ])
+    }
+    if (yier) {
+      ball(face, cocoa, 0, -0.208, 0.543, 0.1, 0.107, 0.033)
+      ball(face, '#ef8885', 0, -0.216, 0.57, 0.068, 0.073, 0.019)
     }
   }
   if (zone === 'living') {
@@ -124,8 +129,8 @@ export function theme(k: Kit, zone: Zone, wall: Group, main: Group, fabric: stri
     box(wall, trim, 0, 0.864, 0.147, 2.016, 0.144, 0.336)
     box(wall, cream, 0, 1.798, 0.162, 1.913, 1.763, 0.133)
     box(wall, '#98d9ce', 0, 1.798, 0.238, 1.699, 1.549, 0.023)
-    plush(wall, -0.284, 1.789, 0.267, 0.454)
-    plush(wall, 0.407, 1.629, 0.288, 0.346, true)
+    plush(wall, -0.338, 1.789, 0.267, 0.428)
+    plush(wall, 0.385, 1.664, 0.32, 0.399, true)
     star(wall, 0.056, 2.347, 0.31, 0.15)
     for (let j = 0; j < 5; j++)
       ball(wall, [pink, gold, cream, '#58c7c5', '#bf8ddd'][j], -0.673 + j * 0.305, 0.977, 0.322, 0.099, 0.052, 0.078)

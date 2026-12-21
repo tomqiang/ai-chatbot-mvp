@@ -83,24 +83,12 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
     windowLight.color.set(night ? 0x96abff : evening ? 0xffbc73 : 0xffefd9)
     windowLight.intensity = night ? 2.7 : 2.1
     room = furnishScene(kit, world, layout, light, weather, place, activity === 'tea', next.zone, library.room())
-    const holding = activity === 'read' || activity === 'tea'
+    const prop = activity === 'read' ? 'book' : activity === 'tea' ? 'cup' : undefined
     const pair = library.pair(weather)
-    friends = [friend(kit, world, false, holding, pair?.[0]), friend(kit, world, true, holding, pair?.[1])]
-    for (const [i, f] of friends.entries()) {
-      if (activity === 'nap') {
-        f.body.rotation.z = (i ? 1 : -1) * 0.165
-      }
-      if (activity === 'read') {
-        const book = kit.group(f.body, 0, 0.479, 0.451)
-        book.rotation.x = -0.45
-        for (const s of [-1, 1]) {
-          kit.box(book, '#ffedc6', s * 0.155, 0, -0.04, 0.307, 0.354, 0.083)
-          kit.box(book, i ? '#b64339' : '#347274', s * 0.155, 0, 0, 0.328, 0.375, 0.034)
-        }
-        kit.ball(book, '#ffe37c', 0.16, 0, 0.027, 0.067, 0.071, 0.012)
-      }
-      if (activity === 'tea') {
-        const cup = kit.group(f.body, 0, 0.51, 0.443)
+    friends = [friend(kit, world, false, prop, pair?.[0]), friend(kit, world, true, prop, pair?.[1])]
+    if (activity === 'tea') {
+      for (const [i, f] of friends.entries()) {
+        const cup = kit.group(f.body, 0, 0.466, 0.524)
         kit.tube(cup, i ? '#e97d69' : '#75b6be', 0, 0, 0, 0.151, 0.213, 0.129)
         kit.tube(cup, '#7a3c20', 0, 0.111, 0, 0.125, 0.009)
         kit.ball(cup, '#ffedd5', 0.025, 0.12, 0, 0.047, 0.025, 0.036)
@@ -160,11 +148,9 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       p.position.y = 0.915 - ((i * 0.717 + time * (state.weather === 'rain' ? 2.9 : 0.35)) % 1.83)
     })
     room.steam.children.forEach((w, i) => {
-      const phase = (time * 0.58 + i / 3 + (i > 2 ? 0.43 : 0)) % 1
-      w.position.y = 0.775 + phase * 0.31
-      w.position.x = (i > 2 ? 0.391 : -0.391) + 0.024 * Math.sin(phase * 7)
-      const r = 0.024 * Math.sin(phase * Math.PI)
-      w.scale.set(r, r * 1.33, r)
+      const phase = time * 2.5 + i * Math.PI
+      w.rotation.y = 0.48 * Math.sin(phase)
+      w.scale.y = 1 + 0.14 * Math.cos(phase)
     })
     room.flames.scale.y = 0.98 + 0.121 * Math.sin(time * 8) + 0.062 * Math.cos(time * 11)
     hearth.intensity = state.zone !== 'living' ? 1.1 : (state.light === 'night' ? 4.6 : 2.5) * room.flames.scale.y
@@ -174,11 +160,12 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       body.scale.y = 1 + 0.012 * Math.sin(2.54 * time + i) + bounce * 0.196
       head.rotation.x =
         state.activity === 'nap'
-          ? -0.08
+          ? -0.18
           : state.activity === 'read'
-            ? 0.045 + 0.045 * Math.sin(time * 1.45)
+            ? -0.145 + 0.024 * Math.sin(time * 1.45)
             : -0.31
-      head.rotation.z = Math.sin(time * 1.14 + i * 3) * 0.054 + 0.02 + bounce * 0.51
+      const lean = state.activity === 'nap' ? (i ? 1 : -1) * 0.165 : 0.02
+      head.rotation.z = Math.sin(time * 1.14 + i * 3) * 0.054 + lean + bounce * 0.51
       head.rotation.y =
         state.activity === 'hello' ? angle - body.parent!.rotation.y : Math.cos(time * 0.853 + i * 2) * 0.102
 

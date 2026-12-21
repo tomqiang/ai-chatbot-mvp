@@ -368,10 +368,19 @@ export function furnishScene(
   const table = group(parts.tea, 0, 0, 0, 0.716)
   const steam = group(parts.tea, 0, 0, 0, 0.716)
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const wisp = ball(steam, cream, 0.391 * side, 0, -0.067, 0.026, 0.042, 0.018)
-      wisp.castShadow = false
-    }
+    const plume = group(steam, 0.391 * side, 0.776, -0.067)
+    line(
+      plume,
+      '#fffaf0',
+      0.009,
+      [
+        [0, 0, 0],
+        [-0.018, 0.057, 0],
+        [0.019, 0.123, 0],
+        [0, 0.195, 0],
+      ],
+      0.34,
+    )
   }
   shadow(table, 0, 0, 1.939, 1.466)
   for (const x of [-0.399, 0.399]) for (const z of [-0.235, 0.235]) tube(table, dark, x, 0.193, z, 0.06, 0.382, 0.046)
