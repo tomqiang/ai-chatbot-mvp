@@ -1,98 +1,142 @@
 'use client'
 
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { CalendarDay } from '../lib/calendar'
-import { SPORTS, sportColor, sportName } from '../lib/constants'
-import { addDays, formatDay, weekStart } from '../lib/dates'
+import { useEffect, useState } from 'react'
+import { monthGrid, monthStart, practiceStats, type CalendarDay } from '../lib/calendar'
+import { SPORTS, sportColor, sportName, type Sport } from '../lib/constants'
+import { formatDay } from '../lib/dates'
 import { api } from './client'
-import s from './workout.module.css'
+import c from './calendar.module.css'
 
-const WEEKS = 53
-const ROW_NAMES = ['一', '', '三', '', '五', '', '日']
+interface CalendarProps {
+  today: string
+  selected: string | null
+  onSelect: (date: string | null) => void
+  onPeriod: (period: string) => void
+  sport: Sport | null
+  onSport: (sport: Sport | null) => void
+  revision: number
+}
 
-// One square per day, a column per week (Monday on top), coloured by sport.
-export function PracticeCalendar({ today }: { today: string }) {
-  const first = addDays(weekStart(today), -7 * (WEEKS - 1))
-  const [days, setDays] = useState<Map<string, CalendarDay> | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const scroller = useRef<HTMLDivElement>(null)
+const weekdays = ['一', '二', '三', '四', '五', '六', '日']
+
+function Mark({ sports }: { sports: Sport[] }) {
+  return (
+    <span className={c.mark} aria-hidden="true">
+      {sports.map(id => <i key={id} style={{ background: sportColor(id) }} />)}
+    </span>
+  )
+}
+
+export function PracticeCalendar({ today, selected, onSelect, onPeriod, sport, onSport, revision }: CalendarProps) {
+  const [month, setMonth] = useState(() => monthStart(today))
+  const [annual, setAnnual] = useState(false)
+  const [days, setDays] = useState<CalendarDay[] | null>(null)
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const year = month.slice(0, 4)
+  const current = monthStart(today)
 
   useEffect(() => {
     let cancelled = false
-    api
-      .calendar(first, today)
-      .then((res) => {
-        if (!cancelled) setDays(new Map(res.days.map((d) => [d.date, d])))
+    setError('')
+    setDays(null)
+    api.calendar(year + '-01-01', year === today.slice(0, 4) ? today : year + '-12-31')
+      .then(res => {
+        if (!cancelled) setDays(res.days)
       })
-      .catch((e) => {
+      .catch(e => {
         if (!cancelled) setError(e instanceof Error ? e.message : String(e))
       })
-    return () => {
-      cancelled = true
-    }
-  }, [first, today])
+    return () => { cancelled = true }
+  }, [year, today, revision, retry])
 
-  // start scrolled to the newest week on narrow screens
-  useEffect(() => {
-    const el = scroller.current
-    if (el) el.scrollLeft = el.scrollWidth
-  }, [days])
-
-  if (error) return <p className={s.err}>练习日历没读出来：{error}</p>
-
-  const weeks: string[][] = []
-  for (let w = 0; w < WEEKS; w++) {
-    const monday = addDays(first, w * 7)
-    weeks.push(Array.from({ length: 7 }, (_, i) => addDays(monday, i)))
+  const period = annual ? year : month.slice(0, 7)
+  const visible = (days ?? []).filter(day => day.date.startsWith(period))
+  const { active, longest } = practiceStats(visible, sport)
+  const byDate = new Map(visible.map(day => [day.date, day]))
+  function sportsOn(date: string): Sport[] {
+    const sports = byDate.get(date)?.sports ?? []
+    return sport ? sports.filter(id => id === sport) : sports
   }
-  const active = days ? [...days.values()].filter((d) => d.date >= addDays(today, -27)).length : 0
 
+  function navigate(date: string, showYear: boolean) {
+    const next = date > current ? current : date
+    setMonth(next)
+    setAnnual(showYear)
+    onPeriod(next.slice(0, showYear ? 4 : 7))
+    onSelect(null)
+  }
+
+  const step = annual ? 12 : 1
+  const unit = annual ? '年' : '个月'
+  const label = annual ? year + ' 年' : year + '年' + Number(month.slice(5, 7)) + '月'
   return (
-    <section className={s.calendarCard}>
-      <div className={s.calendarHead}>
-        <span>练习日历</span>
-        <span className={s.muted}>{days ? `最近 4 周练了 ${active} 天` : ''}</span>
+    <section className={c.card} aria-label="练习日历">
+      <div className={c.row}>
+        <div className={c.paging}>
+          <button type="button" aria-label={'上一' + unit} onClick={() => navigate(monthStart(month, -step), annual)}>‹</button>
+          <strong aria-live="polite">{label}</strong>
+          <button type="button" aria-label={'下一' + unit} disabled={today.startsWith(period)}
+            onClick={() => navigate(monthStart(month, step), annual)}>›</button>
+        </div>
+        <div className={c.switch}>
+          <button type="button" aria-pressed={!annual} onClick={() => annual && navigate(month, false)}>月历</button>
+          <button type="button" aria-pressed={annual} onClick={() => !annual && navigate(month, true)}>全年</button>
+        </div>
       </div>
-      <div className={s.calendarScroll} ref={scroller}>
-        <div className={s.calendarGrid}>
-          <div className={s.calendarRows}>
-            <span />
-            {ROW_NAMES.map((name, i) => (
-              <span key={i}>{name}</span>
-            ))}
-          </div>
-          {weeks.map((week, w) => {
-            const monthStart = week.find((d) => d.endsWith('-01'))
-            const label = w === 0 || monthStart ? `${Number((monthStart ?? week[0]).slice(5, 7))}月` : ''
+      <div className={c.row}>
+        <span className={c.stats} aria-live="polite">
+          {error ? '日历读取失败' : !days ? '读取中…' : <>
+            {sport ? sportName(sport) : '练习'} <b>{active}</b> 天　最长连续 <b>{longest}</b> 天
+          </>}
+        </span>
+        {error ? <button type="button" className={c.link} title={error} onClick={() => setRetry(n => n + 1)}>重试</button>
+          : <button type="button" className={c.link} onClick={() => { navigate(current, false); onSelect(today) }}>今天</button>}
+      </div>
+      {annual ? (
+        <div className={c.year}>
+          {Array.from({ length: 12 }, (_, i) => {
+            const start = monthStart(year + '-01-01', i)
+            const prefix = start.slice(0, 7)
+            const count = visible.filter(day => day.date.startsWith(prefix) && (!sport || day.sports.includes(sport))).length
             return (
-              <div key={week[0]} className={s.calendarWeek}>
-                <span className={s.calendarMonth}>{label}</span>
-                {week.map((day) => {
-                  if (day > today) return <span key={day} className={s.dayCellFuture} />
-                  const info = days?.get(day)
-                  const colors = info?.sports.map(sportColor) ?? []
-                  const style: CSSProperties | undefined =
-                    colors.length === 0
-                      ? undefined
-                      : colors.length === 1
-                        ? { background: colors[0] }
-                        : { background: `linear-gradient(135deg, ${colors.map((c, i) => `${c} ${(i * 100) / colors.length}% ${((i + 1) * 100) / colors.length}%`).join(', ')})` }
-                  const title = info
-                    ? `${formatDay(day)}：${info.sports.map(sportName).join('、')}，${info.count} 条`
-                    : `${formatDay(day)}：没练`
-                  return <span key={day} className={`${s.dayCell} ${day === today ? s.dayToday : ''}`} style={style} title={title} />
-                })}
-              </div>
+              <button type="button" key={start} disabled={start > today} onClick={() => navigate(start, false)}
+                aria-label={i + 1 + '月，' + count + '天，查看月历'}>
+                <span>{i + 1}月 <small>{days && start <= today && count + '天'}</small></span>
+                <span className={c.mini}>
+                  {monthGrid(start).map((day, j) => day && day <= today
+                    ? <Mark key={day} sports={sportsOn(day)} /> : <span key={j} />)}
+                </span>
+              </button>
             )
           })}
         </div>
-      </div>
-      <div className={s.calendarLegend}>
-        {SPORTS.map((sp) => (
-          <span key={sp.id}>
-            <i style={{ background: sp.color }} />
-            {sp.name}
-          </span>
+      ) : (
+        <div className={c.grid}>
+          {weekdays.map(name => <span key={name}>{name}</span>)}
+          {monthGrid(month).map((day, i) => {
+            if (!day) return <span key={i} />
+            const sports = sportsOn(day)
+            const description = day > today ? '未来日期' : !days ? '' : sports.length ? sports.map(sportName).join('、') : '暂无记录'
+            const title = formatDay(day) + ' ' + description
+            return (
+              <button type="button" key={day} disabled={day > today} aria-label={title} title={title}
+                aria-current={day === today ? 'date' : undefined} aria-pressed={selected === day}
+                data-active={sports.length > 0} onClick={() => onSelect(selected === day ? null : day)}>
+                {Number(day.slice(-2))}
+                {!!sports.length && <Mark sports={sports} />}
+              </button>
+            )
+          })}
+        </div>
+      )}
+      <div className={c.filters} role="group" aria-label="按运动筛选日历和记录">
+        <button type="button" aria-pressed={!sport} onClick={() => onSport(null)}>全部</button>
+        {SPORTS.map(sp => (
+          <button type="button" key={sp.id} aria-pressed={sport === sp.id}
+            onClick={() => onSport(sport === sp.id ? null : sp.id)}>
+            <i style={{ background: sp.color }} />{sp.name}
+          </button>
         ))}
       </div>
     </section>

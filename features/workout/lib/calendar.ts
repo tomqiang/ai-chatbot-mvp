@@ -1,4 +1,5 @@
 import type { Sport } from './constants'
+import { addDays, daysBetween, localDay, parseDay, weekStart } from './dates'
 import type { Entry } from './schema'
 
 // One square of the practice calendar.
@@ -9,6 +10,35 @@ export interface CalendarDay {
 }
 
 const ORDER: Sport[] = ['gym', 'golf', 'climb']
+
+// Use the first day even when paging from a 31-day month into February.
+export function monthStart(day: string, offset = 0): string {
+  const date = parseDay(day)
+  return localDay(new Date(date.getFullYear(), date.getMonth() + offset, 1))
+}
+
+export function monthGrid(month: string): (string | null)[] {
+  const first = monthStart(month)
+  const padding = daysBetween(weekStart(first), first)
+  const count = daysBetween(first, monthStart(first, 1))
+  return Array.from({ length: padding + count }, (_, i) => i < padding ? null : addDays(first, i - padding))
+}
+
+// calendarDays returns one row per active date, sorted oldest first.
+export function practiceStats(days: CalendarDay[], sport: Sport | null) {
+  let active = 0
+  let longest = 0
+  let streak = 0
+  let previous: string | undefined
+  for (const day of days) {
+    if (sport && !day.sports.includes(sport)) continue
+    streak = previous && daysBetween(previous, day.date) === 1 ? streak + 1 : 1
+    previous = day.date
+    active++
+    longest = Math.max(longest, streak)
+  }
+  return { active, longest }
+}
 
 export function calendarDays(entries: Entry[]): CalendarDay[] {
   const days = new Map<string, { sports: Set<Sport>; count: number }>()

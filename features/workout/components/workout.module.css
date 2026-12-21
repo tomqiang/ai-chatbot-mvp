@@ -2154,8 +2154,8 @@
   }
 
   /* progress uses the wider screen: chart left, numbers right */
-  .shell:has(.progressPage) .topRow,
-  .shell:has(.progressPage) .content {
+  .shell:has(.progressPage, .historyPage) .topRow,
+  .shell:has(.progressPage, .historyPage) .content {
     max-width: 1080px;
   }
 
@@ -2243,102 +2243,6 @@
   background: transparent;
   font-size: 13px !important;
   color: var(--mint) !important;
-}
-
-/* practice calendar */
-.calendarCard {
-  margin-bottom: 14px;
-  padding: 14px 14px 12px;
-  border-radius: 18px;
-  background: var(--glass);
-  border: 1px solid var(--line);
-}
-
-.calendarHead {
-  display: flex;
-  justify-content: space-between;
-  gap: 12px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.calendarHead .muted {
-  font-weight: 400;
-  font-size: 12px;
-}
-
-.calendarScroll {
-  margin-top: 10px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.calendarScroll::-webkit-scrollbar {
-  display: none;
-}
-
-.calendarGrid {
-  display: flex;
-  gap: 3px;
-  width: max-content;
-}
-
-.calendarRows,
-.calendarWeek {
-  display: grid;
-  grid-template-rows: 14px repeat(7, 11px);
-  row-gap: 3px;
-}
-
-.calendarRows span {
-  width: 14px;
-  font-size: 10px;
-  line-height: 11px;
-  color: var(--muted);
-}
-
-.calendarMonth {
-  width: 11px;
-  font-size: 10px;
-  line-height: 14px;
-  white-space: nowrap;
-  color: var(--muted);
-}
-
-.dayCell,
-.dayCellFuture {
-  width: 11px;
-  height: 11px;
-  border-radius: 3px;
-}
-
-.dayCell {
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.dayToday {
-  outline: 1px solid rgba(255, 255, 255, 0.6);
-  outline-offset: 1px;
-}
-
-.calendarLegend {
-  display: flex;
-  gap: 14px;
-  margin-top: 10px;
-  font-size: 12px;
-  color: var(--muted);
-}
-
-.calendarLegend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-
-.calendarLegend i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
 }
 
 /* club distance chart */
@@ -2473,12 +2377,6 @@
 @media (min-width: 860px) {
   .wide {
     grid-column: 1 / -1;
-  }
-
-  .dayCell,
-  .dayCellFuture,
-  .calendarMonth {
-    width: 11px;
   }
 }
 
