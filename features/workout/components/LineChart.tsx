@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { parseDay } from '../lib/dates'
 import type { DispersionClub, DispersionShot, Point } from '../lib/stats'
 import s from './workout.module.css'
@@ -25,17 +25,17 @@ export function LineChart({
   format?: (v: number) => string
   xLabel?: (x: string) => string
 }) {
-  const ref = useRef<HTMLDivElement>(null)
+  // The chart box is only there once there is data, so follow the element, not the first render.
+  const [box, setBox] = useState<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(340)
   const [active, setActive] = useState<number | null>(null)
 
   useEffect(() => {
-    const el = ref.current
-    if (!el) return
+    if (!box) return
     const ro = new ResizeObserver(([entry]) => setWidth(Math.max(200, Math.round(entry.contentRect.width))))
-    ro.observe(el)
+    ro.observe(box)
     return () => ro.disconnect()
-  }, [])
+  }, [box])
 
   if (points.length === 0) return <div className={s.chartEmpty}>这段时间还没有数据</div>
 
@@ -77,11 +77,11 @@ export function LineChart({
   const ticks = [0, 0.5, 1].map((t) => hi - (hi - lo) * t)
   const xTicks = points.length <= 2 ? points.map((p) => p.x) : [points[0].x, points[Math.floor(points.length / 2)].x, points[points.length - 1].x]
   const gid = `g${color.replace(/[^a-z0-9]/gi, '')}`
-  const shown = active ?? points.length - 1
+  const shown = Math.min(active ?? points.length - 1, points.length - 1)
   const ap = dots[shown]
 
   return (
-    <div ref={ref} className={s.chart} onMouseLeave={() => setActive(null)}>
+    <div ref={setBox} className={s.chart} onMouseLeave={() => setActive(null)}>
       <svg width={width} height={height} role="img" aria-label="折线图">
         <defs>
           <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">

@@ -17,6 +17,16 @@ interface Value {
 
 const Ctx = createContext<Value>({ owner: '', settings: FALLBACK, loaded: false, reload: async () => {}, update: async () => {} })
 
+// SignOutSync writes the signed-in account here from every tab of this browser.
+function accountMoved(owner: string): boolean {
+  try {
+    const now = localStorage.getItem('site-account')
+    return now !== null && now !== owner
+  } catch {
+    return false
+  }
+}
+
 export function SettingsProvider({ children }: { children: ReactNode }) {
   const [owner, setOwner] = useState('')
   const [settings, setSettings] = useState<Settings>(FALLBACK)
@@ -49,16 +59,15 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     let sessionPending = false
     const check = () => {
       const attempt = ++current
-      if (document.hidden) {
-        setMasked(true)
-        return
-      }
+      if (document.hidden) return
       if (!navigator.onLine) {
-        setMasked(sessionPending)
+        setMasked(sessionPending || accountMoved(owner))
         return
       }
-      // Keep drafts mounted while checking a returning tab. Network loss
-      // still allows the original owner to finish a workout offline.
+      // Coming back to the page checks the account quietly. Cover the page only
+      // when this browser already knows that someone else signed in. Drafts stay
+      // mounted either way, and every save carries the owner it was made for.
+      if (accountMoved(owner)) setMasked(true)
       void api.checkAccount()
         .then(() => {
           if (attempt !== current) return
@@ -66,7 +75,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
           setMasked(false)
         })
         .catch(() => {
-          if (attempt === current) setMasked(sessionPending)
+          if (attempt === current) setMasked(sessionPending || accountMoved(owner))
         })
     }
     const sessionChanged = (e: StorageEvent) => {

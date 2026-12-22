@@ -4,8 +4,9 @@ import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SPORTS, MAX_IMAGES, MAX_INPUT_CHARS, MAX_TOTAL_IMAGE_CHARS, type Sport } from '../lib/constants'
 import { formatDay, localDay, relativeDayName, workoutDate } from '../lib/dates'
+import { loadPending, storePending, type Pending } from '../lib/pendingCard'
 import type { RecordMap } from '../lib/records'
-import type { Draft, Entry } from '../lib/schema'
+import type { Entry } from '../lib/schema'
 import { ApiError, api, cached, draftBody, shrinkForStorage, shrinkImage } from './client'
 import { DraftEditor, countEmpty, draftProblems, emptyDraft } from './DraftEditor'
 import { SessionList } from './SessionList'
@@ -20,15 +21,6 @@ import { readMeasureText } from '../lib/measureText'
 import { WeeklySummaryCard } from './WeeklySummaryCard'
 import { CameraIcon, SendIcon } from './icons'
 import s from './workout.module.css'
-
-interface Pending {
-  drafts: Draft[]
-  date: string
-  raw: string
-  source: Entry['source']
-  unparsed: string | null
-  images: string[] // the pictures that were read; route photos are kept with their climbing entry
-}
 
 const totalChars = (list: string[]) => list.reduce((n, x) => n + x.length, 0)
 
@@ -72,10 +64,13 @@ export function LogPage() {
   const [images, setImages] = useState<string[]>([])
   const [reading, setReading] = useState(false)
   const [parsing, setParsing] = useState(false)
-  const [pending, setPending] = useState<Pending | null>(null)
+  // cards from before a refresh; this page is only drawn in the browser, after the owner is known
+  const [restored] = useState(() => loadPending(owner))
+  const [pending, setPending] = useState<Pending | null>(restored?.pending ?? null)
+  useEffect(() => storePending(owner, pending), [owner, pending])
   const [error, setError] = useState<{ message: string; manual: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [notice, setNotice] = useState<string | null>(restored ? `上次没保存的卡片还在。${restored.lostImages ? '照片没能留住，要的话保存后再补。' : ''}` : null)
   const [savedDay, setSavedDay] = useState<string | null>(null)
   const receiptRef = useRef<HTMLParagraphElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
@@ -142,6 +137,9 @@ export function LogPage() {
         setError({ message: res.unparsed ? `没看出是哪项运动：“${res.unparsed.slice(0, 60)}”。换个说法，或者手动填。` : '没看出记录了什么，可以换个说法，或者手动填。', manual: true })
       } else {
         setPending({
+          id: crypto.randomUUID(),
+          typed: text,
+          touched: false,
           drafts: res.drafts,
           date: workoutDate(raw, submittedOn, res.dayOffset),
           raw: raw || (images.length > 1 ? `[${images.length} 张图]` : '[截图]'),
@@ -164,9 +162,25 @@ export function LogPage() {
     setSavedDay(null)
     setPending((p) =>
       p
-        ? { ...p, drafts: [...p.drafts, emptyDraft(sport, settings)] }
-        : { drafts: [emptyDraft(sport, settings)], date: workoutDate(text, localDay(), 0), raw: text.trim(), source: 'manual', unparsed: null, images: [] }
+        ? { ...p, id: crypto.randomUUID(), drafts: [...p.drafts, emptyDraft(sport, settings)] }
+        : { id: crypto.randomUUID(), typed: text, touched: false, drafts: [emptyDraft(sport, settings)], date: workoutDate(text, localDay(), 0), raw: text.trim(), source: 'manual', unparsed: null, images: [] }
     )
+  }
+
+  // A changed card is a new save: a new id, so it is never taken for an earlier copy.
+  const edit = (change: Partial<Pending>) => {
+    if (pending) setPending({ ...pending, ...change, id: crypto.randomUUID(), touched: true })
+  }
+
+  const discard = () => {
+    if (!pending) return
+    const back = pending.typed.trim() || pending.images.length > 0
+    const question = back ? '放弃这些卡片？你写的文字和照片会放回输入框。' : '放弃这些卡片？填的内容不会保存。'
+    if ((pending.source !== 'manual' || pending.touched) && !window.confirm(question)) return
+    setText(pending.typed)
+    if (pending.images.length) setImages(pending.images)
+    setNotice(null)
+    setPending(null)
   }
 
   const saveAll = async () => {
@@ -190,8 +204,9 @@ export function LogPage() {
         newExercises,
         aliases,
         photos,
-      },owner)
+      },owner,pending.id)
       setPending(null)
+      setNotice(null)
       if (!result) {
         setText('')
         return
@@ -290,7 +305,7 @@ export function LogPage() {
                 className={s.date}
                 value={pending.date}
                 max={localDay()}
-                onChange={(e) => e.target.value && setPending({ ...pending, date: e.target.value })}
+                onChange={(e) => e.target.value && edit({ date: e.target.value })}
               />
               <span className={s.muted}>{relativeDayName(pending.date, today)}</span>
             </label>
@@ -300,14 +315,14 @@ export function LogPage() {
               key={draft.key}
               draft={draft}
               settings={settings}
-              onChange={(next) => setPending({ ...pending, drafts: pending.drafts.map((d, j) => (j === i ? next : d)) })}
+              onChange={(next) => edit({ drafts: pending.drafts.map((d, j) => (j === i ? next : d)) })}
               header={
                 <button
                   type="button"
                   className={s.edit}
                   onClick={() => {
-                    const drafts = pending.drafts.filter((_, j) => j !== i)
-                    setPending(drafts.length ? { ...pending, drafts } : null)
+                    if (pending.drafts.length === 1) discard()
+                    else edit({ drafts: pending.drafts.filter((_, j) => j !== i) })
                   }}
                 >
                   去掉
@@ -328,7 +343,7 @@ export function LogPage() {
             <button type="button" className={s.ghost} onClick={() => addManual('gym')} disabled={saving}>
               再加一条
             </button>
-            <button type="button" className={s.ghost} onClick={() => setPending(null)} disabled={saving}>
+            <button type="button" className={s.ghost} onClick={discard} disabled={saving}>
               放弃
             </button>
           </div>

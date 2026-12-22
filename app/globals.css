@@ -412,6 +412,12 @@ body {
   gap: 32px;
 }
 
+.jump-latest {
+  display: block;
+  min-height: 44px;
+  margin: 0 auto 24px;
+}
+
 /* Chronicle Entry (Paper-like card) */
 .chronicle-entry {
   background: white;

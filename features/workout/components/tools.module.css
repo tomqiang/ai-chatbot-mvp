@@ -249,6 +249,16 @@
   color: #ffdda2;
   flex-wrap: wrap;
 }
+.refused {
+  flex: 1 1 180px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.refused small {
+  display: block;
+  font-size: 12px;
+  opacity: 0.8;
+}
 .error {
   color: #ffad9e;
   font-size: 14px;

@@ -66,7 +66,7 @@ export default function StoryPage() {
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
   const [storyExists, setStoryExists] = useState<boolean | null>(null)
   const [worldUI, setWorldUI] = useState<WorldUI>(DEFAULT_WORLD_UI)
-  const entriesEndRef = useRef<HTMLDivElement>(null)
+  const latestRef = useRef<HTMLDivElement>(null)
 
   // Debug utility: detect standalone mode (dev only)
   useEffect(() => {
@@ -142,15 +142,19 @@ export default function StoryPage() {
     window.location.reload()
   }
 
-  const scrollToBottom = () => {
-    entriesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  // Opening a story stays at the top, where the next chapter is written. A new
+  // or rewritten chapter scrolls to its first line once it is on the page.
+  const [arrived, setArrived] = useState(0)
+  const showLatest = () => {
+    if (!latestRef.current) return
+    // the header stays on top of the page and its height depends on the screen
+    const header = document.querySelector<HTMLElement>('.story-header')?.offsetHeight ?? 0
+    window.scrollTo({ top: latestRef.current.getBoundingClientRect().top + window.scrollY - header - 16, behavior: 'smooth' })
   }
 
   useEffect(() => {
-    if (entries.length > 0) {
-      scrollToBottom()
-    }
-  }, [entries])
+    if (arrived > 0) showLatest()
+  }, [arrived])
 
   const loadStory = async () => {
     try {
@@ -228,6 +232,7 @@ export default function StoryPage() {
         createdAt: new Date().toISOString(),
       }
       setEntries((prev) => [...prev, newEntry])
+      setArrived((n) => n + 1)
       return true
     } catch (error) {
       console.error('Error:', error)
@@ -293,6 +298,7 @@ export default function StoryPage() {
         }
         return updated
       })
+      setArrived((n) => n + 1)
     } catch (error) {
       console.error('Error:', error)
       setError(error instanceof Error ? error.message : '重写失败，请稍后再试。')
@@ -400,18 +406,24 @@ export default function StoryPage() {
           {/* Empty state */}
           {entries.length === 0 && !isLoading && <StoryEmptyState />}
           
+          {entries.length > 1 && !isLoading && (
+            <button type="button" className="action-button jump-latest" onClick={showLatest}>
+              看最新一章 ↓
+            </button>
+          )}
+
           {/* Chronicle entries */}
           <div className="chronicle-feed">
             {entries.map((entry, index) => (
-              <StoryEntry 
-                key={index} 
-                entry={entry} 
-                onSuggestionSelect={handleSuggestionSelect}
-                onRewrite={handleRewriteClick}
-                isLatest={index === entries.length - 1}
-              />
+              <div key={index} ref={index === entries.length - 1 ? latestRef : undefined}>
+                <StoryEntry
+                  entry={entry}
+                  onSuggestionSelect={handleSuggestionSelect}
+                  onRewrite={handleRewriteClick}
+                  isLatest={index === entries.length - 1}
+                />
+              </div>
             ))}
-            <div ref={entriesEndRef} />
           </div>
         </div>
       </main>

@@ -28,15 +28,16 @@ export async function GET(
     // Check access
     if (!checkAdminAccess(request)) {
       return NextResponse.json(
-        { error: 'Unauthorized. Admin key required in production.' },
-        { status: 401 }
+        // Not 401: the visitor is signed in, and 401 sends the page to the login screen.
+        { error: process.env.ADMIN_KEY ? '管理员密钥不对。先在设置里填上再看日志。' : '看日志需要管理员密钥，网站还没有设置（环境变量 ADMIN_KEY）。' },
+        { status: 403 }
       )
     }
 
     // Check if logging is enabled
     if (process.env.LOG_LLM !== 'true') {
       return NextResponse.json(
-        { error: 'Logging is not enabled. Set LOG_LLM=true to enable.' },
+        { error: '日志没有打开（环境变量 LOG_LLM=true 才会记录）。' },
         { status: 403 }
       )
     }

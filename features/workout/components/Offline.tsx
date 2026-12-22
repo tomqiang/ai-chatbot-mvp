@@ -1,17 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { describeStored, isRefused, outboxPrefix, refusedPrefix } from '../lib/outbox'
 import { SaveRequest } from '../lib/schema'
 import { api, ApiError } from './client'
 import { useSettings } from './SettingsContext'
 import s from './tools.module.css'
 
-const prefix = (owner: string) => 'wk-outbox:' + owner + ':'
 const changed = 'workout-outbox'
-export async function saveWorkout(body: SaveRequest, owner: string) {
+export async function saveWorkout(body: SaveRequest, owner: string, id: string = crypto.randomUUID()) {
   // Photo batches stay in the editor on failure. Never put image data into local storage.
   if (body.photos.length || !owner) return api.save(body)
-  const delivery = { owner, id: crypto.randomUUID(), at: new Date().toISOString() }
+  const delivery = { owner, id, at: new Date().toISOString() }
   const data = SaveRequest.parse({ ...body, delivery })
   try {
     if (navigator.onLine) return await api.save(data)
@@ -19,7 +19,7 @@ export async function saveWorkout(body: SaveRequest, owner: string) {
     if (!(err instanceof ApiError) || (err.status > 0 && err.status < 500)) throw err
   }
   try {
-    localStorage.setItem(prefix(owner) + delivery.id, JSON.stringify(data))
+    localStorage.setItem(outboxPrefix(owner) + delivery.id, JSON.stringify(data))
   } catch {
     throw new Error('本机无法暂存，记录仍在这里，请联网后再保存。')
   }
@@ -33,6 +33,8 @@ export function SyncStatus() {
   const [error, setError] = useState('')
   const [offline, setOffline] = useState(false)
   const [done, setDone] = useState(false)
+  const [refused, setRefused] = useState<{ id: string; text: string }[]>([])
+  const reasons = useRef(new Map<string, string>())
   useEffect(() => {
     if (!owner) return
     try {
@@ -43,7 +45,13 @@ export function SyncStatus() {
     }
     let stopped = false,
       busy = false
-    const keys = () => Object.keys(localStorage).filter((k) => k.startsWith(prefix(owner)))
+    const keys = () => Object.keys(localStorage).filter((k) => k.startsWith(outboxPrefix(owner)))
+    const listRefused = () =>
+      setRefused(
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith(refusedPrefix(owner)))
+          .map((k) => ({ id: k.slice(refusedPrefix(owner).length), text: describeStored(localStorage.getItem(k) ?? '') }))
+      )
     const sync = async () => {
       if (busy || stopped) return
       busy = true
@@ -61,6 +69,7 @@ export function SyncStatus() {
           .sort((a, b) => a.at.localeCompare(b.at))
           .map((x) => x.key)
         setPending(work.length)
+        listRefused()
         if (!navigator.onLine || !work.length) return
         setError('')
         let count = 0
@@ -75,14 +84,15 @@ export function SyncStatus() {
             localStorage.removeItem(key)
             count++
           } catch (e) {
-            // 服务器明确拒绝（4xx）或本机数据坏了：隔离到 dead 区，不再无限重试堵队列。
-            const refused = e instanceof ApiError ? e.status >= 400 && e.status < 500 : !(e instanceof TypeError)
+            // 服务器明确不收，或本机数据坏了：放到一边让人处理，不再重试，也不挡后面的。
+            // 登录过期、账号切换、限流这类会过去的，记录留在队列里。
+            const refused = e instanceof ApiError ? isRefused(e.status) : !(e instanceof TypeError)
             if (refused) {
-              try {
-                localStorage.setItem('wk-outbox-dead:' + owner + ':' + key.slice(prefix(owner).length), raw)
-              } catch {}
+              // Only leave the queue once the copy is written.
+              const id = key.slice(outboxPrefix(owner).length)
+              localStorage.setItem(refusedPrefix(owner) + id, raw)
               localStorage.removeItem(key)
-              setError('有一条记录服务器不收，已隔离在本机，其余继续同步。')
+              reasons.current.set(id, e instanceof ApiError ? e.message : '本机存的内容坏了')
             } else {
               setError(e instanceof Error ? e.message : '同步失败')
             }
@@ -93,6 +103,7 @@ export function SyncStatus() {
           window.dispatchEvent(new Event('workout-synced'))
         }
         setPending(keys().length)
+        listRefused()
       } catch {
         // Restricted storage still permits online saves.
       } finally {
@@ -111,18 +122,43 @@ export function SyncStatus() {
       events.forEach((e) => window.removeEventListener(e, sync))
     }
   }, [owner, settings.weightUnit])
-  if (!pending && !offline && !done) return null
+  const settle = (id: string, again: boolean) => {
+    try {
+      const from = refusedPrefix(owner) + id
+      const raw = localStorage.getItem(from)
+      if (!again && !window.confirm('删掉这条没存上的记录？删了就找不回来。')) return
+      if (again && raw) localStorage.setItem(outboxPrefix(owner) + id, raw)
+      localStorage.removeItem(from)
+    } catch {}
+    window.dispatchEvent(new Event(changed))
+  }
+
+  if (!pending && !offline && !done && !refused.length) return null
   return (
-    <div role="status" className={s.sync}>
-      {offline ? '离线 · 可手动记或训练' : pending ? '等待同步' : '已同步'}
-      {pending > 0 && (
-        <span>
-          {' '}
-          · {pending} 次保存在本机 {error}
-        </span>
+    <>
+      {(pending > 0 || offline || done) && (
+        <div role="status" className={s.sync}>
+          {offline ? '离线 · 可手动记或训练' : pending ? '等待同步' : '已同步'}
+          {pending > 0 && (
+            <span>
+              {' '}
+              · {pending} 次保存在本机 {error}
+            </span>
+          )}
+          {pending > 0 && !offline && <button onClick={() => window.dispatchEvent(new Event(changed))}>重试</button>}
+          {!pending && done && <button onClick={() => setDone(false)}>知道了</button>}
+        </div>
       )}
-      {pending > 0 && !offline && <button onClick={() => window.dispatchEvent(new Event(changed))}>重试</button>}
-      {!pending && done && <button onClick={() => setDone(false)}>知道了</button>}
-    </div>
+      {refused.map(({ id, text }) => (
+        <div key={id} role="status" className={s.sync}>
+          <span className={s.refused}>
+            没存上：{text}
+            {reasons.current.get(id) && <small>{reasons.current.get(id)}</small>}
+          </span>
+          <button onClick={() => settle(id, true)} disabled={offline}>重试</button>
+          <button onClick={() => settle(id, false)}>删掉</button>
+        </div>
+      ))}
+    </>
   )
 }
