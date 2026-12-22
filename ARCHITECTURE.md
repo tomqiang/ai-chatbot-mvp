@@ -14,7 +14,8 @@ app/
   changelog/            更新日志页 + entries.ts 数据（每条带 apps 归属）
   home/                 启动器组件
 features/<appId>/       每个应用自己的组件/逻辑/存储；应用之间不互相 import
-                        （例外：健身/日记复用故事书的 OpenAI client）
+                        （例外：健身/日记复用故事书的 OpenAI client；
+                        磕线把每天的尝试写进健身记录，用健身的存储和照片）
 shared/
   apps.ts               应用注册表与分组
   lib/aiLimit.ts        全站 AI 每日上限（按账号，游戏另有小上限）

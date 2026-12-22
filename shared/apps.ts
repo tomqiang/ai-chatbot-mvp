@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski' | 'swing' | 'blender'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski' | 'swing' | 'blender' | 'climb'
 
 export interface AppInfo {
   id: AppId
@@ -15,6 +15,15 @@ export interface AppInfo {
 }
 
 export const APPS: AppInfo[] = [
+  {
+    id: 'climb',
+    name: '磕线',
+    shortName: '磕线',
+    desc: '专门磕下一条难线：在墙的照片上点掉在哪一步、为什么掉，告诉你下次先练哪几步。自动存进健身记录。',
+    href: '/apps/climb',
+    gradient: 'linear-gradient(135deg, #2b3140 0%, #f0568f 60%, #ff6a45 100%)',
+    accent: 'rgba(255, 122, 110, 0.92)',
+  },
   {
     id: 'blender',
     name: 'Blender 素材库',
@@ -193,7 +202,7 @@ export interface AppGroup {
 
 // The groups on the home page, in order. An app that is not listed here shows up in the last group.
 const GROUPS: { name: string; ids: AppId[] }[] = [
-  { name: '日常', ids: ['workout', 'japanese', 'ski', 'swing', 'blender'] },
+  { name: '日常', ids: ['workout', 'climb', 'japanese', 'ski', 'swing', 'blender'] },
   { name: '故事', ids: ['story', 'adventure', 'cottage'] },
   { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'zeroday', 'interrogation', 'lianliankan'] },
   { name: '更多', ids: ['overview', 'decider', 'website-lab', 'playground'] },

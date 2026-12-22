@@ -9,6 +9,16 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M4.2 7.5 12 12l7.8-4.5M12 12v9" strokeOpacity="0.85" />
     </>
   ),
+  climb: (
+    <>
+      <path d="M4 21 8 4l12-1.5L16.5 21Z" strokeOpacity="0.6" />
+      <path d="M9 17.5 12.5 13 10.5 9l4.5-3.5" strokeDasharray="0.1 2.6" />
+      <circle cx="9" cy="17.5" r="1.3" fill="currentColor" stroke="none" />
+      <circle cx="12.6" cy="13" r="2" />
+      <circle cx="10.5" cy="9" r="1.2" fill="currentColor" stroke="none" />
+      <circle cx="15" cy="5.6" r="1.2" fill="currentColor" stroke="none" />
+    </>
+  ),
   swing: (
     <>
       <circle cx="13" cy="6.2" r="2.2" />

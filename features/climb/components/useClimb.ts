@@ -1,0 +1,173 @@
+'use client'
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ClimbGym } from '@/features/workout/lib/constants'
+import { addTry, dropTry } from '../lib/plan'
+import type { Change, LineView, Try } from '../lib/schema'
+
+export interface Known {
+  name: string
+  gym: string | null
+  attempts: number
+  photo: string | null
+}
+interface Data {
+  owner: string
+  lines: LineView[]
+  gyms: ClimbGym[]
+  known: Known[]
+}
+// 馆里信号差：每一次尝试先存在本机，连上再发。
+type Op = { action: 'try'; id: string; item: Try } | { action: 'untry'; id: string; item: string }
+
+class HttpError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message)
+  }
+}
+
+async function request<T>(owner: string, body?: Change): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch('/api/climb', {
+      method: body ? 'POST' : 'GET',
+      cache: 'no-store',
+      headers: { 'content-type': 'application/json', ...(owner ? { 'x-workout-owner': owner } : {}) },
+      body: body && JSON.stringify(body),
+    })
+  } catch {
+    throw new HttpError('网络连不上，稍后再试。', 0)
+  }
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    if (res.status === 409 && data.accountChanged) window.location.reload()
+    throw new HttpError(data.error || `出错了（${res.status}）`, res.status)
+  }
+  return data as T
+}
+
+const queueKey = (owner: string) => 'climb-queue:' + owner
+function readQueue(owner: string): Op[] {
+  try {
+    const list = JSON.parse(localStorage.getItem(queueKey(owner)) ?? '[]')
+    return Array.isArray(list) ? list : []
+  } catch {
+    return []
+  }
+}
+function writeQueue(owner: string, ops: Op[]) {
+  try {
+    if (ops.length) localStorage.setItem(queueKey(owner), JSON.stringify(ops))
+    else localStorage.removeItem(queueKey(owner))
+  } catch {
+    // 不让存本机时，仍然留在页面里
+  }
+}
+
+export function useClimb() {
+  const [state, setState] = useState<{ data: Data | null; ops: Op[] }>({ data: null, ops: [] })
+  const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [waiting, setWaiting] = useState(false)
+  const live = useRef(state)
+  const busy = useRef(false)
+
+  const update = useCallback((next: (s: { data: Data | null; ops: Op[] }) => { data: Data | null; ops: Op[] }) => {
+    const value = next(live.current)
+    if (value.data && value.ops !== live.current.ops) writeQueue(value.data.owner, value.ops)
+    live.current = value
+    setState(value)
+  }, [])
+
+  const flush = useCallback(async () => {
+    if (busy.current) return
+    busy.current = true
+    try {
+      while (live.current.data && live.current.ops.length) {
+        const op = live.current.ops[0]
+        try {
+          const { line, warning } = await request<{ line: LineView | null; warning: string | null }>(live.current.data.owner, op)
+          update((s) => ({ data: s.data && line ? { ...s.data, lines: s.data.lines.map((l) => (l.id === line.id ? line : l)) } : s.data, ops: s.ops.filter((x) => x !== op) }))
+          setWaiting(false)
+          if (warning) setNotice(warning)
+        } catch (e) {
+          const status = e instanceof HttpError ? e.status : 0
+          if (status === 400 || status === 422) {
+            // 这一条服务器永远不会收，丢掉并说明
+            update((s) => ({ ...s, ops: s.ops.filter((x) => x !== op) }))
+            setNotice(e instanceof Error ? e.message : '有一次没记上。')
+            continue
+          }
+          setWaiting(true)
+          if (status === 401) setNotice('登录过期了。重新登录后，存在本机的记录会自动补上。')
+          return
+        }
+      }
+      setWaiting(false)
+    } finally {
+      busy.current = false
+    }
+  }, [update])
+
+  const load = useCallback(async () => {
+    setError('')
+    try {
+      const data = await request<Data>('')
+      update((s) => ({ data, ops: s.data ? s.ops : readQueue(data.owner) }))
+      void flush()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : '读取失败')
+    }
+  }, [flush, update])
+
+  useEffect(() => {
+    void load()
+    const again = () => {
+      if (document.visibilityState === 'visible') void flush()
+    }
+    const timer = window.setInterval(again, 15000)
+    window.addEventListener('online', again)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      window.clearInterval(timer)
+      window.removeEventListener('online', again)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [load, flush])
+
+  const log = useCallback(
+    (op: Op) => {
+      update((s) => ({ ...s, ops: [...s.ops, op] }))
+      void flush()
+    },
+    [flush, update]
+  )
+
+  // 新建、修改、拆线、删除：要联网，成功才算。排队的尝试先发完，免得岩点对不上。
+  const change = useCallback(
+    async (body: Exclude<Change, { action: 'try' | 'untry' }>) => {
+      await flush()
+      if (live.current.ops.length && body.action !== 'create') throw new Error('还有几次尝试没同步上，联网后再改。')
+      const { line, warning } = await request<{ line: LineView | null; warning: string | null }>(live.current.data?.owner ?? '', body)
+      update((s) => {
+        if (!s.data) return s
+        const rest = s.data.lines.filter((l) => l.id !== body.id)
+        const known = line ? s.data.known.filter((k) => k.name !== line.name || (k.gym ?? '') !== (line.gym ?? '')) : s.data.known
+        return { ...s, data: { ...s.data, known, lines: line ? [line, ...rest] : rest } }
+      })
+      setNotice(warning ?? '')
+      return line
+    },
+    [flush, update]
+  )
+
+  const lines = useMemo(
+    () =>
+      (state.data?.lines ?? []).map((line) =>
+        state.ops.filter((op) => op.id === line.id).reduce((l, op) => (op.action === 'try' ? addTry(l, op.item) : dropTry(l, op.item)), line)
+      ),
+    [state]
+  )
+
+  return { ready: state.data !== null, lines, gyms: state.data?.gyms ?? [], known: state.data?.known ?? [], pending: waiting ? state.ops.length : 0, error, notice, setNotice, load, log, change }
+}

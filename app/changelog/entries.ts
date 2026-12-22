@@ -15,6 +15,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '新应用：磕线',
+    kind: '新功能',
+    apps: ['climb'],
+    items: [
+      '专门磕一条抱石难线：拍下墙，按顺序点一遍手点，每次掉下来点一下掉在哪一步，再选原因。',
+      '同一步掉满 3 次，就告诉你先单独练哪几步，过了再连起来。所有线放在一起，能看出你最常因为什么掉，配一个练习。',
+      '每次尝试自动存进健身记录，不用再记一遍。馆里信号不好时先存在本机，页面开着，连上会自动补。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '全站检查后的第三批修复',
     kind: '修复',
     apps: ['workout', 'story'],
