@@ -3,7 +3,7 @@ import { callLLMWithLog } from '../logging/llmLogger'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
 
 
-const model = process.env.OPENAI_MODEL || 'gpt-4o-mini'
+const model = process.env.STORY_MODEL?.trim() || process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini'
 
 export interface AnchoredSuggestions {
   anchors: {

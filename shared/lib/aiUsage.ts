@@ -89,10 +89,10 @@ const KEEP_SECONDS = 400 * 24 * 60 * 60
 // 哪个账号、哪个 app 正在调 AI。takeAiCall 通过上限检查后写入，
 // 真正拿到 OpenAI 返回时 recordAiUsage 读它记账。这样不用把 user 一层层
 // 传进每个生成函数；没走 takeAiCall 的调用（比如本地 eval）不会被记账。
-const aiContext = new AsyncLocalStorage<{ user: string; app: AppId }>()
+const aiContext = new AsyncLocalStorage<{ user: string; app: AppId; use: AiUse }>()
 
 export function rememberAiCaller(user: string, use: AiUse): void {
-  aiContext.enterWith({ user, app: AI_USE_APP[use] })
+  aiContext.enterWith({ user, app: AI_USE_APP[use], use })
 }
 
 export interface AiUsageLike {
@@ -100,6 +100,8 @@ export interface AiUsageLike {
   completion_tokens?: number
   input_tokens?: number
   output_tokens?: number
+  prompt_tokens_details?: { cached_tokens?: number }
+  input_tokens_details?: { cached_tokens?: number }
 }
 
 // 每次真实 OpenAI 调用完成后调用。同步返回、后台写入，失败只打日志。
@@ -113,8 +115,15 @@ export function recordAiUsage(model: string, usage: AiUsageLike | null | undefin
   const key = `overview:ai:${ownerHash(ctx.user)}:${date}`
   void (async () => {
     const db = await redis()
+    const cached = usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? 0
     const multi = db.multi()
     multi.hIncrBy(key, `${ctx.app}:calls`, 1)
+    // 按功能再记一份（总览按 app 汇总不变），以后能看出钱花在哪个功能上。
+    multi.hIncrBy(key, `${ctx.app}:${ctx.use}:calls`, 1)
+    multi.hIncrBy(key, `${ctx.app}:${ctx.use}:in`, tokensIn)
+    multi.hIncrBy(key, `${ctx.app}:${ctx.use}:out`, tokensOut)
+    if (cached > 0) multi.hIncrBy(key, `${ctx.app}:cachedIn`, cached)
+    if (cost !== null) multi.hIncrBy(key, `${ctx.app}:${ctx.use}:costMicro`, Math.round(cost * 1_000_000))
     multi.hIncrBy(key, `${ctx.app}:in`, tokensIn)
     multi.hIncrBy(key, `${ctx.app}:out`, tokensOut)
     if (cost === null) multi.hIncrBy(key, `${ctx.app}:unknownCost`, 1)

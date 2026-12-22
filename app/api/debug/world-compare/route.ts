@@ -4,6 +4,8 @@ import { getWorldById } from '@/app/lib/worlds'
 import { getWorkoutUser } from '@/features/workout/lib/auth'
 import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
 
+export const maxDuration = 60
+
 // Action verb keywords (Chinese)
 const ACTION_VERBS = [
   '冲', '退', '挡', '砍', '刺', '追', '潜', '躲', '攀', '翻', '抓', '封', '破', '解',
@@ -147,7 +149,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'today_user_event 太长了。' }, { status: 400 })
     }
     for (const [name, value] of [['authoritativeSummary', authoritativeSummary], ['latestChapterText', latestChapterText]] as const) {
-      if (value !== undefined && (typeof value !== 'string' || value.length > 20000)) {
+      if (value !== undefined && (typeof value !== 'string' || value.length > 2000)) {
         return NextResponse.json({ error: `${name} 格式不对或太长了。` }, { status: 400 })
       }
     }

@@ -16,6 +16,8 @@ import {
   generateSummaryUpToDay
 } from '@/app/lib/openaiHelper'
 
+export const maxDuration = 60
+
 export async function POST(
   request: NextRequest,
   { params }: { params: { storyId: string } }
@@ -101,7 +103,10 @@ export async function POST(
       // Generate request ID for logging
       const requestId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
 
+      // 重写实际调两次 AI（重算摘要 + 生成新章），限额按真实次数扣；
+      // 第 1 天摘要短路不调用，只扣一次。
       await takeAiCall(user, 'story')
+      if (lastDay > 1) await takeAiCall(user, 'story')
 
       // Generate summary up to previous day (for authoritative context)
       const allEntries = await loadStoryEntries(storyId)

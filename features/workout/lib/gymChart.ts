@@ -49,7 +49,7 @@ export async function readGymChart(image: string): Promise<{ name: string | null
     instructions: INSTRUCTIONS,
     input: [{ role: 'user', content: [{ type: 'input_image', image_url: image, detail: 'auto' }] }],
     reasoning: { effort: 'low' },
-    max_output_tokens: 4000,
+    max_output_tokens: 1500,
     store: false,
     text: { format: { type: 'json_schema', name: 'gym_chart', strict: true, schema: SCHEMA as Record<string, unknown> } },
   })

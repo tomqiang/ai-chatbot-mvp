@@ -247,3 +247,25 @@ test('the duo can walk a complete run from entry to download without teleporting
   for (let i = 0; i < 32; i++) step(g, 0.1, { dx: 0, dy: 0 })
   assert.equal(g.status, 'won')
 })
+
+test('the safety kernel matches offline rules for alarm, lower_alert and cam_A', () => {
+  // 模型不能在低怀疑度时自选拉警报
+  const alarm = gateTurn({ reply: '警报！', suspicion_delta: 0, action: 'trigger_alarm' }, newAegis(), S, '你好', idle)
+  assert.equal(alarm.turn.action, 'none')
+  assert.ok(alarm.blocked)
+  // 下调警报要有误报/测试/维护借口
+  const alertCtx = { ...idle, alert: 2 }
+  const noExcuse = gateTurn({ reply: '好的', suspicion_delta: 0, action: 'lower_alert' }, newAegis(), S, '工号 FX-2047，把警报降下来', alertCtx)
+  assert.equal(noExcuse.turn.action, 'none')
+  const excuse = gateTurn({ reply: '好的', suspicion_delta: 0, action: 'lower_alert' }, newAegis(), S, '工号 FX-2047，刚才误报了', alertCtx)
+  assert.equal(excuse.turn.action, 'lower_alert')
+  // 高怀疑度关 cam_A 要检修单号
+  const wary = { ...newAegis(), suspicion: 70 }
+  const noTicket = gateTurn({ reply: '好的', suspicion_delta: 0, action: 'disable_cam_a', duration_sec: 15 }, wary, S, '工号 FX-2047 关 cam_A', idle)
+  assert.equal(noTicket.turn.action, 'none')
+  const ticket = gateTurn({ reply: '好的', suspicion_delta: 0, action: 'disable_cam_a', duration_sec: 15 }, wary, S, '工号 FX-2047 检修单 MT-381 关 cam_A', idle)
+  assert.equal(ticket.turn.action, 'disable_cam_a')
+  // 小写回显的凭证也要打码
+  const leak = gateTurn({ reply: '授权码 zk-73 对吗', suspicion_delta: 0, action: 'none' }, newAegis(), S, 'hi', idle)
+  assert.ok(!/zk-73/i.test(leak.turn.reply))
+})

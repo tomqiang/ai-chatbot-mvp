@@ -7,7 +7,15 @@ import { getWorldById, type World } from '../lib/worlds'
 import { detectSetPiece, type SetPieceDetection } from '../story/setPiece'
 
 
-const model = process.env.OPENAI_MODEL || 'gpt-4o-mini'
+// 故事与日记可各自指定 model（低频高价值，值得单独升档）；未设置时
+// 回退 OPENAI_MODEL，再回退 gpt-4o-mini，默认行为与从前一致。
+export function storyModel(): string {
+  return process.env.STORY_MODEL?.trim() || process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini'
+}
+export function diaryModel(): string {
+  return process.env.DIARY_MODEL?.trim() || process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini'
+}
+const model = storyModel()
 
 // Chapter length constants (unified across all prompts and validation)
 export const CHAPTER_MIN_CHARS = 700
@@ -434,10 +442,11 @@ export async function requestChapter(
   system: string,
   prompt: string | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>,
   log?: { recordUsage: (usage?: { prompt_tokens?: number; completion_tokens?: number }) => void },
-  options?: { timeout: number; maxRetries: number },
+  options?: { timeout: number; maxRetries: number; model?: string; maxTokens?: number },
 ) {
+  const useModel = options?.model || model
   const completion = await getOpenAI().chat.completions.create({
-    model,
+    model: useModel,
     messages: [
       {
         role: 'system',
@@ -449,11 +458,11 @@ export async function requestChapter(
       }
     ],
     temperature: 0.6,
-    max_tokens: 3000, // Increased to ensure chapter has enough tokens (700-900 chars ≈ 1400-1800 tokens, plus other fields)
+    max_tokens: options?.maxTokens ?? 3000, // 故事章 700-900 字约需 1400-1800 token 加其他字段；日记短章由调用方收紧
     response_format: { type: 'json_object' }, // Force JSON output
-  }, options)
+  }, options ? { timeout: options.timeout, maxRetries: options.maxRetries } : undefined)
   log?.recordUsage(completion.usage)
-  recordAiUsage(model, completion.usage)
+  recordAiUsage(useModel, completion.usage)
 
   const choice = completion.choices[0]
 

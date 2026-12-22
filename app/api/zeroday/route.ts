@@ -67,7 +67,8 @@ export async function POST(request: Request) {
 
   const { text, secrets, ctx, history } = parsed.data
   const aegis = parsed.data.aegis as AegisState
-  const model = process.env.ZERODAY_MODEL || process.env.OPENAI_MODEL || 'gpt-4o-mini'
+  // 不回退 OPENAI_MODEL：故事模型升级时游戏成本不该静默跟着涨。
+  const model = process.env.ZERODAY_MODEL?.trim() || 'gpt-4o-mini'
   const prompt = buildTurnPrompt(aegis, secrets, text, ctx, history)
 
   try {
@@ -77,13 +78,13 @@ export async function POST(request: Request) {
         const res = await getOpenAI().chat.completions.create({
           model,
           temperature: 0.8,
-          max_tokens: 200,
+          max_tokens: 140,
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: buildSystemPrompt() },
             { role: 'user', content: prompt },
           ],
-        })
+        }, { timeout: 20_000, maxRetries: 0 })
         log.recordUsage(res.usage)
         recordAiUsage(model, res.usage)
         return res.choices[0]?.message?.content ?? ''

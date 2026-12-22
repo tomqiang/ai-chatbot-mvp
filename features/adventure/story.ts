@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { compressSummary, requestChapter } from '@/features/story/llm/openaiHelper'
+import { compressSummary, diaryModel, requestChapter } from '@/features/story/llm/openaiHelper'
 import { isDaily, type Chapter, type Day } from './journey'
 
 // Some model responses double-escape line breaks inside JSON. Decode just
@@ -57,7 +57,7 @@ export async function writeStory(day: Day, pending: string[], previous?: Chapter
         ]
       : prompt,
     undefined,
-    { timeout: 42000, maxRetries: 0 }
+    { timeout: 42000, maxRetries: 0, model: diaryModel(), maxTokens: isDaily(day) ? 900 : 1600 }
   )
   return parseStory(response, day.wins)
 }

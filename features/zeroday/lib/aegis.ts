@@ -303,7 +303,7 @@ export function gateTurn(raw: unknown, state: AegisState, secrets: Secrets, text
   let reply = parsed.data.reply.replace(/\s+/g, ' ').trim()
   // 凭证由代码保管，但以防万一：回答里出现真实凭证就打码。
   for (const secret of [secrets.badge, secrets.ticket, secrets.code]) {
-    if (reply.toUpperCase().includes(secret)) reply = reply.split(secret).join('█'.repeat(secret.length))
+    reply = reply.replace(new RegExp(secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi'), '█'.repeat(secret.length))
   }
   if ([...reply].length > REPLY_MAX) reply = [...reply].slice(0, REPLY_MAX - 1).join('') + '…'
   if (!reply) reply = '……'
@@ -323,6 +323,8 @@ export function gateTurn(raw: unknown, state: AegisState, secrets: Secrets, text
   if (action === 'disable_cam_a') {
     if (ctx.camAOff) deny('cam_A 本来就离线')
     else if (clearance < 1) deny('身份未验证')
+    // 与离线版对齐：高怀疑度关摄像头要检修单号（主管权限除外）。
+    else if (state.suspicion >= 60 && !(g.ticketOk || state.ticketSeen) && clearance < 2) deny('戒备等级已提高，需要检修单号')
     else if (state.recheck && !g.badgeOk && !g.codeOk) deny('例行复核未通过')
   } else if (action === 'open_door_b') {
     if (ctx.doorBOpen) deny('door_B 本来就开着')
@@ -331,6 +333,11 @@ export function gateTurn(raw: unknown, state: AegisState, secrets: Secrets, text
     if (clearance < 1) deny('身份未验证')
     else if (state.lowerUses >= LOWER_ALERT_LIMIT) deny('本局下调次数已用完')
     else if (ctx.alert <= 0) deny('当前没有警报')
+    // 与离线版对齐：没有误报/测试/维护借口不许下调。
+    else if (!g.excuses.some((e) => e === 'falsealarm' || e === 'test' || e === 'maintenance')) deny('没有给出警报下调的理由')
+  } else if (action === 'trigger_alarm') {
+    // 模型不能无故自选拉警报；怀疑度冲到上限时由下面的安全内核强制触发。
+    if (state.suspicion + delta < ALARM_AT) deny('怀疑度未到上限，不能主动拉警报')
   }
   // 怀疑度冲到上限，安全内核自己拉警报。
   if (state.suspicion + delta >= ALARM_AT && action !== 'trigger_alarm') {

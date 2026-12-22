@@ -514,7 +514,7 @@ export function ZeroDayApp() {
               警报值达到 100 或时间耗尽，任务失败。
             </p>
             <p className={styles.note}>
-              默认离线游玩。切换到「真实 AI」会使用服务器上的 OpenAI，每人每天最多 150 句。
+              默认离线游玩。切换到「真实 AI」会使用服务器上的 OpenAI，两个游戏合计每天最多 150 次真实 AI。
             </p>
             <button className={styles.go} onClick={restart}>
               开始行动

@@ -2,14 +2,17 @@ import { getStoryMeta } from '@/app/lib/storyState'
 import { NextRequest, NextResponse } from 'next/server'
 import { getWorkoutUser } from '@/features/workout/lib/auth'
 import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
-import { 
-  loadStoryState, 
-  saveChapter, 
+import {
+  loadStoryState,
+  saveChapter,
+  getStoryEntryByDay,
   
   withStoryLock,
   StoryBusyError,
 } from '@/app/lib/storyState'
 import { generateChapterBundle } from '@/app/lib/openaiHelper'
+
+export const maxDuration = 60
 
 export async function POST(
   request: NextRequest,
@@ -83,11 +86,12 @@ export async function POST(
 
       await takeAiCall(user, 'story')
 
-      // Generate complete chapter bundle in a single LLM call
+      // 带上上一章结尾，连续性比只靠 2-3 句摘要好得多（多约 300 字输入）。
+      const latestEntry = state.day > 0 ? await getStoryEntryByDay(storyId, state.day) : null
       const bundle = await generateChapterBundle(
         state.summary,
         userEvent,
-        undefined, // latestChapterText - not needed for new chapter
+        latestEntry?.storyText,
         allowFinal,
         { day: currentDay, requestId, storyId, worldId: state.worldId }
       )
