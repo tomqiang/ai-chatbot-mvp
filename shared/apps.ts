@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski' | 'swing'
 
 export interface AppInfo {
   id: AppId
@@ -13,6 +13,15 @@ export interface AppInfo {
 }
 
 export const APPS: AppInfo[] = [
+  {
+    id: 'swing',
+    name: '挥杆分析',
+    shortName: '挥杆',
+    desc: '选一段挥杆视频，自动找出每一杆，画出骨架，量身体在顶点和击球附近升高了多少，还有节奏。视频只在你的设备上分析，不会上传。',
+    href: '/apps/swing',
+    gradient: 'linear-gradient(135deg, #143a31 0%, #2fa98c 60%, #ffb27f 100%)',
+    accent: 'rgba(126, 224, 200, 0.92)',
+  },
   {
     id: 'ski',
     name: '滑雪 · Summit at Snoqualmie',

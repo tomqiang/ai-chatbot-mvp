@@ -1,6 +1,10 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  // The swing model and its runtime are ~20 MB and sit in versioned folders.
+  async headers() {
+    return [{ source: '/swing/vendor/:path*', headers: [{ key: 'Cache-Control', value: 'private, max-age=31536000, immutable' }] }]
+  },
   // 烬灯 is a plain HTML game served as-is from public/games/ashlight. Its scripts and
   // assets use relative paths, so it has to open at .../index.html, not at /apps/ashlight.
   async redirects() {

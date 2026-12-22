@@ -1,0 +1,12 @@
+// The drawing on the first screen: a golfer at the top of the swing at a range.
+const L = (a, w, c) => `<path d="M${a.join('L')}" stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round" fill="none"/>`
+export function hero() {
+  const teal = '#7ee0c8'
+  return `<svg viewBox="-60 14 320 272" preserveAspectRatio="xMidYMin slice" role="img" aria-label="练习场上，一个人正上杆到顶点"><defs><linearGradient id="sw-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1b2f45"/><stop offset=".55" stop-color="#4b5d6e"/><stop offset="1" stop-color="#c98a62"/></linearGradient><linearGradient id="sw-grass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f6a52"/><stop offset="1" stop-color="#143a31"/></linearGradient></defs>
+  <rect x="-300" width="800" height="200" fill="url(#sw-sky)"/><path d="M-300 172L-80 176Q-30 150 30 165T130 158T290 170L500 176V200H-300Z" fill="#33505a"/><path d="M-300 180L-80 184Q10 168 90 179T290 178L500 182V210H-300Z" fill="#234348"/><rect x="-300" y="190" width="800" height="140" fill="url(#sw-grass)"/>
+  ${[[34, 205, 20, teal], [168, 201, 15, '#ffb27f'], [150, 222, 24, teal], [-30, 218, 22, teal], [232, 214, 20, '#ffb27f']].map(([x, y, r, c]) => `<ellipse cx="${x}" cy="${y}" rx="${r}" ry="${r / 5}" fill="none" stroke="${c}" stroke-width="1.6" opacity=".65"/>`).join('')}
+  ${[-20, 28, 176, 224].map((x) => `<path d="M${x} 0V196" stroke="#0e1c26" stroke-width="2.4"/>`).join('')}<path d="M-300 262H500V330H-300Z" fill="#1a262b"/><path d="M28 268H172L188 294H12Z" fill="#2f7a5e"/><ellipse cx="100" cy="280" rx="46" ry="5" fill="#0b2a21" opacity=".6"/>
+  ${L(['88 162', '80 217', '77 273'], 19, '#26323a')}${L(['109 163', '112 218', '124 273'], 20, '#33414a')}${L(['70 277', '84 277'], 9, '#f4f5f7')}${L(['119 277', '134 277'], 9, '#f4f5f7')}${L(['80 93', '60 101', '56 62'], 10, '#d9a27c')}
+  <path d="M80 93L104 102L109 163L88 162Z" fill="#e9eee9" stroke="#e9eee9" stroke-width="19" stroke-linejoin="round"/><path d="M80 93L89 97L94 162L88 162Z" fill="#bccac5" stroke="#bccac5" stroke-width="10" stroke-linejoin="round" opacity=".75"/>
+  ${L(['80 93', '70 97'], 15, '#bccac5')}${L(['56 62', '108 34'], 2.6, '#cfd6da')}${L(['108 34', '114 40'], 6, '#cfd6da')}${L(['104 102', '79 82', '56 62'], 11, '#d9a27c')}${L(['104 102', '91 92'], 15, '#e9eee9')}<circle cx="56" cy="62" r="7" fill="#fff"/><circle cx="96" cy="65" r="14" fill="#d9a27c"/><path d="M81 62a15 14 0 0 1 30 0l8 2-1 3H81z" fill="#14b8a6"/></svg>`
+}

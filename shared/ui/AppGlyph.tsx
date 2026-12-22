@@ -3,6 +3,14 @@ import type { AppId } from '@/shared/apps'
 // Line icons drawn for each app, so they look the same on every device
 // (emoji differ between Windows, iPhone and Android).
 const PATHS: Record<AppId, JSX.Element> = {
+  swing: (
+    <>
+      <circle cx="13" cy="6.2" r="2.2" />
+      <path d="M12.6 9.6 11.4 15l-2.9 6M11.4 15l3.6 2.4.6 3.6" />
+      <path d="M12.5 10.2 7.4 7.6 14.6 2.4" strokeOpacity="0.85" />
+      <circle cx="19.5" cy="20.5" r="0.9" fill="currentColor" stroke="none" />
+    </>
+  ),
   ski: (
     <>
       <path d="M2.5 19 9 8.5l3.2 5 2.3-3.3L21.5 19Z" />
