@@ -15,6 +15,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '健身周总结更像教练了',
+    kind: '改进',
+    apps: ['workout'],
+    items: [
+      '上周小结换了更强的 AI 模型，现在分三段写：进步、停滞或风险、下周计划。',
+      '它会看每个肌群这周练了多少组、主要动作最近五周的趋势、是不是卡在平台期、哪块完全没练到，还有抱石完成率和高尔夫 carry 稳不稳定。',
+      '下周计划带具体数字，比如某个动作下次试多少重量做几次；数字都是程序算好的，AI 只负责挑和解释，不会自己编。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '全量审计后的一批修复',
     kind: '修复',
     apps: 'all',
