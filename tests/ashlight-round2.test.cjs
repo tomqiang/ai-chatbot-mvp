@@ -85,3 +85,23 @@ test('stage2: foes use new clips; NPC acts and UAL retarget are wired', () => {
   assert.match(anim, /NPC_ACTS/);
   assert.match(read('public/games/ashlight/index.html'), /r2-anim\.js/);
 });
+
+test('stage3: scene pack has stripped GLBs + pastel atlases, scatter uses real keys', () => {
+  const pack = JSON.parse(read('public/games/ashlight/assets/next/scene.json'));
+  assert.deepEqual(Object.keys(pack.atlases).sort(), ['cave', 'forest', 'halloween']);
+  for (const k of ['hw_tree_dead_large', 'hw_gravestone', 'hw_post_lantern', 'hw_arch_gate',
+    'fo_Tree_Bare_2_A', 'fo_Grass_1_A', 'cave_template_wall', 'cave_gate_metal_bars'])
+    assert.ok(pack.models[k], k);
+  for (const [k, m] of Object.entries(pack.models)) {
+    const b = Buffer.from(m.glb, 'base64');
+    assert.equal(b.readUInt32LE(0), 0x46546c67, k + ' glb magic');
+    const j = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)).toString('utf8'));
+    assert.ok(!(j.images || []).some((i) => i.uri), k + ' no external image');
+  }
+  const src = read('public/games/ashlight/js/r2-scene.js');
+  for (const m of src.matchAll(/'(hw|fo|cave)_[a-zA-Z0-9_]+'/g)) {
+    const key = m[0].slice(1, -1);
+    if (key !== 'hw_tree_dead') assert.ok(pack.models[key], 'scatter key ' + m[0]);
+  }
+  assert.match(read('public/games/ashlight/index.html'), /r2-scene\.js/);
+});

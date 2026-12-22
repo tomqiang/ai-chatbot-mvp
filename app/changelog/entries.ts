@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '烬灯：雾林和墓园长出真场景了',
+    kind: '改进',
+    apps: ['ashlight'],
+    items: [
+      '接入 KayKit Halloween Bits、Forest Nature 和 Kenney Modular Cave（都是 CC0）：雾林里有枯树、草丛、灌木、岩石和灯柱，墓园有墓碑、坟墓、铁门和围栏，钟塔前庭有拱门石柱，全部做了 pastel 粉彩化处理和游戏画风统一。',
+      '区域光照分级：篝火边暖光、雾林冷青雾、黑暗区更浓、Boss 房压暗带紫，走到哪氛围跟到哪。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '烬灯：NPC 和敌人动起来了',
     kind: '改进',
     apps: ['ashlight'],
