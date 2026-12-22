@@ -12,7 +12,7 @@
   // ---------------------------------------------------------------- what lives where
   // [room, type, dx, dy (tiles from the room's centre), ambush]
   const SPAWNS = [
-    [1, 'minion', 0, 1, 0], [1, 'minion', -4, 3, 1], [1, 'minion', 4, -2, 1],
+    [1, 'minion', 0, 1, 1], [1, 'minion', 4, -3, 0],
     [2, 'warrior', 1, 0, 0], [2, 'minion', -4, 4, 0], [2, 'minion', 4, -4, 1],
     [3, 'rogue', 4, 3, 0], [3, 'rogue', -4, 3, 0], [3, 'minion', 0, -1, 1],
     [5, 'mage', 0, 3, 0], [5, 'minion', -3, -1, 1], [5, 'minion', 3, -1, 1],
@@ -53,7 +53,7 @@
     P.disposeModel(); P.buildModel(_.scene, 'blade');
     P.shield = null;
     const L = owl ? G.world.generateAstral() : G.world.generateSouls();
-    _.setupLevel(L);
+    SO.clearOcclusion(); SO.clearGuide(); _.setupLevel(L);
     G.heroCtl.dress(_.scene);
     SO.level = L;
     SO.grade();
@@ -660,10 +660,198 @@
     if (!G.ui.blocking()) F.moveCamera(camPos,dt,1);
     cam.position.copyFrom(camPos);
     cam.setTarget(camTgt);
+    updateOcclusion(dt, camPos);
     cam.fov = G.damp(cam.fov, T && T.def.boss ? 0.9 : 0.84, 3, dt);
     C.snap = false;
     const sun = G.scene.getLightByName('sun');
     if (sun) sun.position.set(P.x - sun.direction.x * 60, 1 - sun.direction.y * 60, P.z - sun.direction.z * 60);
+  }
+
+  // ---------------------------------------------------------------- where to go next (settings.soulsGuide)
+  // pillar: a tall warm beam over the next goal, seen from anywhere; wisp: an ember that flies ahead along the path when
+  // Bubu stands still; trail: glowing embers on the ground for the next stretch of the path. The goal is the next unlit
+  // bonfire, then the fog gate; once the boss is down there is none.
+  SO.GUIDES = { pillar: '光柱', wisp: '引路火苗', trail: '地上余烬', off: '关闭' };
+  const guideStyle = () => (SO.GUIDES[G.save.settings.soulsGuide] ? G.save.settings.soulsGuide : 'pillar');
+  function guideGoal() {
+    const D = SO.data();
+    if (SO.trial || !SO.level || SO.level.astral) return null; // boss trials and the sky arena need no guide
+    for (const bf of SO.bonfires) if (bf.room !== 8 && !D.lit.includes(bf.room)) return { x: bf.x, z: bf.z, y: 3.2 };
+    if (!D.bossDead && SO.fog) return { x: SO.fog.x, z: SO.fog.z, y: 1.5 };
+    return null;
+  }
+  function pathTo(L, fx, fz, gx, gz) {
+    const w = W(), sx = w.toTile(fx), sy = w.toTile(fz), tx = w.toTile(gx), ty = w.toTile(gz);
+    const N = L.W * L.H, prev = new Int32Array(N).fill(-1), start = sy * L.W + sx, goal = ty * L.W + tx;
+    const q = [start]; prev[start] = start;
+    let end = -1;
+    for (let h = 0; h < q.length; h++) {
+      const i = q[h], x = i % L.W, y = (i / L.W) | 0;
+      if (Math.abs(x - tx) + Math.abs(y - ty) <= 1) { end = i; break; }
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const xx = x + dx, yy = y + dy, j = yy * L.W + xx;
+        if (xx < 0 || yy < 0 || xx >= L.W || yy >= L.H || prev[j] !== -1 || w.solid(L, xx, yy)) continue;
+        prev[j] = i; q.push(j);
+      }
+    }
+    if (end < 0) return null;
+    const pts = [{ x: gx, z: gz }];
+    for (let i = end; i !== start; i = prev[i]) pts.push({ x: w.toWorld(i % L.W), z: w.toWorld((i / L.W) | 0) });
+    pts.push({ x: fx, z: fz });
+    pts.reverse();
+    // smooth the stair-steps a little
+    for (let k = 0; k < 2; k++) for (let i = 1; i < pts.length - 1; i++) { pts[i].x = (pts[i - 1].x + pts[i].x * 2 + pts[i + 1].x) / 4; pts[i].z = (pts[i - 1].z + pts[i].z * 2 + pts[i + 1].z) / 4; }
+    return pts;
+  }
+  function along(pts, dist) { // the point dist metres along a path
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], l = Math.hypot(b.x - a.x, b.z - a.z);
+      if (dist <= l) { const t = l ? dist / l : 0; return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, a: Math.atan2(b.x - a.x, b.z - a.z) }; }
+      dist -= l;
+    }
+    const e = pts[pts.length - 1]; return { x: e.x, z: e.z, a: 0, end: true };
+  }
+  SO._goal = () => guideGoal(); SO._path = pathTo; SO._along = along;
+  SO.clearGuide = function () { const gd = SO.guide; if (gd) for (const m of gd.meshes) m.dispose(); SO.guide = null; };
+  function makeGuide() {
+    const sc = G.scene, gd = { meshes: [], t: 0, still: 0, wispD: -1, path: null, pathAt: null };
+    // the beam: two open cylinders whose glow fades out toward the top
+    const tex = new BABYLON.DynamicTexture('guideFade', { width: 4, height: 128 }, sc, false);
+    const cx = tex.getContext(), grd = cx.createLinearGradient(0, 0, 0, 128);
+    grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.55, 'rgba(255,255,255,0.35)'); grd.addColorStop(1, 'rgba(255,255,255,1)');
+    cx.fillStyle = grd; cx.fillRect(0, 0, 4, 128); tex.update(); tex.hasAlpha = true;
+    const beam = (d, col, a, name) => {
+      const m = BABYLON.MeshBuilder.CreateCylinder(name, { diameter: d, height: 34, tessellation: 18, cap: BABYLON.Mesh.NO_CAP }, sc);
+      const mt = new BABYLON.StandardMaterial(name + 'M', sc);
+      mt.disableLighting = true; mt.emissiveColor = G.hex(col); mt.diffuseColor = BABYLON.Color3.Black(); mt.specularColor = BABYLON.Color3.Black();
+      mt.opacityTexture = tex; mt.alpha = a; mt.backFaceCulling = false; mt.alphaMode = BABYLON.Engine.ALPHA_ADD; mt.disableDepthWrite = true;
+      m.material = mt; m.isPickable = false; m.applyFog = false; gd.meshes.push(m); return m;
+    };
+    gd.beamO = beam(3.2, '#ff9a4a', 0.42, 'guideBeamO'); gd.beamI = beam(0.8, '#ffe2a8', 0.9, 'guideBeamI');
+    // the wisp: a bright ember with a soft halo
+    gd.wisp = BABYLON.MeshBuilder.CreateSphere('guideWisp', { diameter: 0.4, segments: 10 }, sc);
+    gd.wisp.material = G.glowMat(sc, 'guide_wisp', G.hex('#ffe2a8'), 3.2); gd.wisp.isPickable = false; gd.meshes.push(gd.wisp);
+    const halo = BABYLON.MeshBuilder.CreateSphere('guideHalo', { diameter: 1.25, segments: 10 }, sc);
+    const hm = new BABYLON.StandardMaterial('guideHaloM', sc);
+    hm.disableLighting = true; hm.emissiveColor = G.hex('#ff9a4a'); hm.diffuseColor = BABYLON.Color3.Black(); hm.specularColor = BABYLON.Color3.Black();
+    hm.alpha = 0.28; hm.alphaMode = BABYLON.Engine.ALPHA_ADD; hm.disableDepthWrite = true;
+    halo.material = hm; halo.isPickable = false; halo.parent = gd.wisp; gd.meshes.push(halo);
+    // the trail: ember dots on the ground (thin instances)
+    gd.dot = BABYLON.MeshBuilder.CreateDisc('guideDot', { radius: 0.3, tessellation: 14 }, sc);
+    gd.dot.rotation.x = Math.PI / 2; gd.dot.bakeCurrentTransformIntoVertices();
+    const dm = new BABYLON.StandardMaterial('guideDotM', sc);
+    dm.disableLighting = true; dm.emissiveColor = G.hex('#ff9a3a').scale(1.25); dm.diffuseColor = BABYLON.Color3.Black(); dm.alphaMode = BABYLON.Engine.ALPHA_ADD; dm.alpha = 0.95;
+    gd.dot.material = dm; gd.dot.isPickable = false; gd.meshes.push(gd.dot);
+    gd.dotBuf = new Float32Array(24 * 16); gd.dotCol = new Float32Array(24 * 4);
+    gd.dot.thinInstanceSetBuffer('matrix', gd.dotBuf, 16, false); gd.dot.thinInstanceSetBuffer('color', gd.dotCol, 4, false);
+    gd.dot.thinInstanceCount = 0;
+    return gd;
+  }
+  function updateGuide(dt, fighting) {
+    if (G.TEST) return;
+    const P = H(), L = SO.level, style = guideStyle(), goal = guideGoal();
+    const gd = SO.guide || (SO.guide = makeGuide());
+    gd.t += dt;
+    const show = (st) => style === st && goal;
+    // beam
+    gd.beamO.setEnabled(!!show('pillar')); gd.beamI.setEnabled(!!show('pillar'));
+    if (show('pillar')) {
+      const near = Math.hypot(goal.x - P.x, goal.z - P.z);
+      const a = G.clamp((near - 4) / 10, 0, 1); // fades when Bubu gets close
+      const wide = G.clamp(near / 22, 1, 3.2); // keeps its width on screen from far away
+      for (const [m, k] of [[gd.beamO, 0.42], [gd.beamI, 0.9]]) { m.position.set(goal.x, 17 + 0.2, goal.z); m.scaling.x = m.scaling.z = wide; m.material.alpha = k * a * (0.85 + Math.sin(gd.t * 2.2) * 0.15); }
+    }
+    // a path for the wisp and the trail, refreshed when Bubu has moved
+    const needPath = (style === 'wisp' || style === 'trail') && goal;
+    if (needPath && (!gd.path || !gd.pathAt || Math.hypot(gd.pathAt.x - P.x, gd.pathAt.z - P.z) > 1.5 || gd.pathGoal !== goal.x + ',' + goal.z)) {
+      gd.path = pathTo(L, P.x, P.z, goal.x, goal.z); gd.pathAt = { x: P.x, z: P.z }; gd.pathGoal = goal.x + ',' + goal.z;
+    }
+    // wisp: after a few still seconds out of a fight, an ember rises from Bubu and flies ahead
+    const moving = Math.hypot(P.vx || 0, P.vz || 0) > 0.5;
+    gd.still = moving || fighting ? 0 : gd.still + dt;
+    if (style === 'wisp' && goal && gd.path && gd.wispD < 0 && (gd.still > 3 || gd.force)) { gd.wispD = 0; gd.wispPath = gd.path; gd.force = false; G.audio.play('pickup', 3); }
+    gd.wisp.setEnabled(style === 'wisp' && gd.wispD >= 0);
+    if (gd.wispD >= 0) {
+      gd.wispD += dt * (gd.wispD < 1 ? 2.5 : 6.5);
+      const p = along(gd.wispPath, gd.wispD), rise = Math.min(1, gd.wispD / 1.2);
+      const y = 0.9 + rise * 0.7 + Math.sin(gd.t * 6) * 0.12;
+      gd.wisp.position.set(p.x, y, p.z);
+      if (Math.random() < dt * 60) G.fx.spawn(p.x, y, p.z, (Math.random() - 0.5) * 0.4, 0.3, (Math.random() - 0.5) * 0.4, 0.7, 0.14, 0, G.hex('#ffb35a'), 0, -0.4);
+      if (p.end || gd.wispD > 26) { gd.wispD = -1; gd.still = -2; }
+    }
+    // trail: dots for the next ~16 m, a soft wave running along them toward the goal
+    let n = 0;
+    if (style === 'trail' && goal && gd.path && !fighting) {
+      for (let d = 1.6; d < 17 && n < 24; d += 1.35) {
+        const p = along(gd.path, d); if (p.end) break;
+        const wave = 0.55 + 0.45 * Math.max(0, Math.sin(d * 0.9 - gd.t * 4.5));
+        const s = (0.75 + 0.35 * wave) * G.clamp(1.4 - d / 14, 0.25, 1);
+        const o = n * 16;
+        gd.dotBuf.set([s, 0, 0, 0, 0, 1, 0, 0, 0, 0, s, 0, p.x, 0.14, p.z, 1], o);
+        gd.dotCol.set([wave, wave * 0.8, wave * 0.55, 1], n * 4);
+        n++;
+      }
+    }
+    gd.dot.thinInstanceCount = n;
+    if (n) { gd.dot.thinInstanceBufferUpdated('matrix'); gd.dot.thinInstanceBufferUpdated('color'); }
+    gd.dot.setEnabled(n > 0);
+  }
+
+  // ---------------------------------------------------------------- props between the camera and Bubu fade out
+  // Kit props are thin instances, so an occluding one is hidden in its buffer and a see-through copy stands in for it.
+  SO.occluders = new Map();
+  function setThinVisible(e, on) {
+    const m = e.mesh, st = m._thinInstanceDataStorage, data = st && st.matrixData;
+    if (!data) return;
+    const o = e.i * 16;
+    if (!on) { e.saved = Array.prototype.slice.call(data, o, o + 16); for (let k = 0; k < 16; k++) data[o + k] = 0; }
+    else if (e.saved) { for (let k = 0; k < 16; k++) data[o + k] = e.saved[k]; }
+    m.thinInstanceBufferUpdated('matrix');
+    if (m.inkHull && m.inkHull._thinInstanceDataStorage && m.inkHull._thinInstanceDataStorage.matrixData !== data) { /* separate copy: leave it */ } else if (m.inkHull) m.inkHull.thinInstanceBufferUpdated('matrix');
+  }
+  SO.clearOcclusion = function () {
+    for (const [e, p] of SO.occluders) { if (!e.mesh.isDisposed()) setThinVisible(e, true); p.dispose(); }
+    SO.occluders.clear();
+  };
+  function updateOcclusion(dt, cp) {
+    const P = H(), list = W().occ || [];
+    if (G.TEST || SO.occStyle === 'off') return;
+    const tx = P.x, tz = P.z, ty = 0.95;
+    const dx = tx - cp.x, dz = tz - cp.z, len2 = dx * dx + dz * dz || 1;
+    const want = new Set();
+    for (const e of list) {
+      if (Math.abs(e.x - cp.x) > 14 || Math.abs(e.z - cp.z) > 14) continue;
+      let t = ((e.x - cp.x) * dx + (e.z - cp.z) * dz) / len2;
+      if (t > 0.97) continue;
+      t = Math.max(0, t);
+      const px = cp.x + dx * t, pz = cp.z + dz * t, d = Math.hypot(e.x - px, e.z - pz);
+      const y = cp.y + (ty - cp.y) * t;
+      if (d < e.r + 0.35 && y < e.h + 0.15) want.add(e);
+    }
+    for (const e of want) if (!SO.occluders.has(e)) {
+      const K = G.kit, m = K.clone(e.name, e.mesh.material);
+      if (!m) continue;
+      m.freezeWorldMatrix(BABYLON.Matrix.FromArray(e.mesh._thinInstanceDataStorage.matrixData, e.i * 16));
+      m.alwaysSelectAsActiveMesh = true; m.receiveShadows = true; m.visibility = 1; m.fade = 1;
+      setThinVisible(e, false);
+      SO.occluders.set(e, m);
+    }
+    for (const [e, m] of SO.occluders) {
+      const on = want.has(e);
+      m.fade = G.damp(m.fade, on ? 0.22 : 1, on ? 14 : 8, dt);
+      m.visibility = m.fade;
+      if (!on && m.fade > 0.97) { setThinVisible(e, true); m.dispose(); SO.occluders.delete(e); }
+    }
+    // 一二 too: she fades when the camera is right on top of her or she stands between it and Bubu
+    const B = G.buddy;
+    if (B && B.root) {
+      const bd = Math.hypot(B.x - cp.x, B.z - cp.z);
+      let t = ((B.x - cp.x) * dx + (B.z - cp.z) * dz) / len2, block = false;
+      if (t > 0 && t < 0.9) block = Math.hypot(B.x - (cp.x + dx * t), B.z - (cp.z + dz * t)) < 0.6;
+      const v = bd < 2.4 || block ? 0.25 : 1;
+      B.fade = G.damp(B.fade == null ? 1 : B.fade, v, 10, dt);
+      if (Math.abs((B.lastFade || 1) - B.fade) > 0.01) { B.lastFade = B.fade; for (const m of B.root.getChildMeshes()) m.visibility = B.fade; }
+    }
   }
 
   // ---------------------------------------------------------------- per frame
@@ -691,6 +879,7 @@
       rooms();
       if (gm.state === 'soulsDead') { SO.deadT += realDt; if (SO.deadT > 3.6 && !gm.transitioning) afterDeath(); }
       ambient(dt);
+      updateGuide(dt, G.foes.list.some((f) => f.alive && f.aggro && f.state !== 'home' && f.state !== 'buried' && Math.hypot(f.x - P.x, f.z - P.z) < 14));
       G.audio.intensity = G.damp(G.audio.intensity || 0, SO.inBoss ? 1 : G.foes.list.some((f) => f.alive && f.aggro && f.state !== 'home') ? 0.7 : 0.2, 1.5, dt);
       F.update(dt);
     }
@@ -760,7 +949,7 @@
   };
   SO.leave = function () {
     SO.fireKey = null; SO.flameMats = null;
-    SO.active = false; SO.inBoss = false; SO.trial = null;
+    SO.active = false; SO.inBoss = false; SO.trial = null; SO.clearOcclusion(); SO.clearGuide();
     SO.ungrade(); G.camera.fov = 0.72;
     G.foes.clear();
     SO.hud(false);
@@ -768,7 +957,7 @@
     G.input.mouse.drag = false;
     if (G.buddy) G.buddy.campSpot = null;
   };
-  SO.showControls = function (first) {
+  SO.showControls = function (first, fromTitle) {
     const U = G.ui, h = U.h;
     G.input.unlock();
     U.open('help', (p, o) => {
@@ -788,6 +977,7 @@
           <div><b>方向键</b><span>也可以转动镜头</span></div>
         </div>
         <p class="muted">攻击、翻滚、举盾都消耗绿色的耐力条。敌人被弹反或失去平衡时，靠近按攻击可以处决。倒下会把身上的余烬留在原地，回去捡起来就不会丢。</p>`;
+      if (fromTitle) { p.querySelector('h2').textContent = '操作说明 · 灯火墓园'; p.appendChild(h.btn('看经典模式的操作', 'small', () => { U.close(o); U.showHelp(); })); }
       p.appendChild(h.btn(first ? '出发' : '知道了', 'primary', () => U.close(o)));
     }, { onClose: () => G.heroCtl.swallowClick() });
   };
@@ -1000,6 +1190,9 @@
     const hint = SO.q('.hint');
     const tip = G.input.pad?.active ? '右摇杆转动视角 · 按下锁定敌人 · 菜单键暂停' : '点一下画面，用鼠标转动镜头';
     if (hint.textContent !== tip) hint.textContent = tip;
-    hint.classList.toggle('hidden', SO.inBoss || G.input.locked || G.ui.blocking() || D.time > 90);
+    // the mouse hint goes away once the mouse has been locked, and every hint after 25 seconds of play
+    if (G.input.locked) SO.everLocked = true;
+    SO.hintT = (SO.hintT || 0) + (G.ui.blocking() ? 0 : dt);
+    hint.classList.toggle('hidden', SO.inBoss || G.input.locked || (SO.everLocked && !G.input.pad?.active) || G.ui.blocking() || SO.hintT > 25 || D.time > 90);
   };
 })();

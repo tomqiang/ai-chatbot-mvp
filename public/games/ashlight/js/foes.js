@@ -15,30 +15,30 @@
       name: '骷髅兵', body: 'Skeleton_Minion', right: 'Skeleton_Blade', scale: 1.0, hp: 75, poise: 18, souls: 40, r: 0.55,
       walk: 1.9, run: 4.4, sight: 13, armor: false,
       attacks: [
-        A({ clip: '1H_Melee_Attack_Chop', spd: 1.0, dmg: 17, hit: [0.42, 0.55], reach: 2.2, arc: 70, lunge: 1.6, weight: 3 }),
-        A({ clip: '1H_Melee_Attack_Slice_Diagonal', spd: 1.05, dmg: 15, hit: [0.36, 0.5], reach: 2.2, arc: 100, lunge: 1.2, weight: 2 }),
-        A({ clip: '1H_Melee_Attack_Stab', spd: 1.15, dmg: 20, hit: [0.4, 0.5], reach: 2.6, arc: 40, range: 3.6, lunge: 2.8, weight: 1 }),
+        A({ clip: '1H_Melee_Attack_Chop', spd: 0.92, dmg: 12, hit: [0.42, 0.55], reach: 2.2, arc: 70, lunge: 1.6, weight: 3 }),
+        A({ clip: '1H_Melee_Attack_Slice_Diagonal', spd: 0.95, dmg: 11, hit: [0.36, 0.5], reach: 2.2, arc: 100, lunge: 1.2, weight: 2 }),
+        A({ clip: '1H_Melee_Attack_Stab', spd: 1.05, dmg: 15, hit: [0.4, 0.5], reach: 2.6, arc: 40, range: 3.6, lunge: 2.8, weight: 1, cd: 3 }),
       ],
     },
     warrior: {
       name: '骷髅战士', body: 'Skeleton_Warrior', right: 'Skeleton_Axe', left: 'Skeleton_Shield_Large_A', scale: 1.12, hp: 170, poise: 44, souls: 120, r: 0.65,
       walk: 1.7, run: 3.6, sight: 13, armor: true, block: 0.5,
       attacks: [
-        A({ clip: '1H_Melee_Attack_Chop', spd: 0.88, dmg: 26, hit: [0.43, 0.56], reach: 2.5, arc: 70, lunge: 1.8, weight: 3 }),
-        A({ clip: '1H_Melee_Attack_Slice_Horizontal', spd: 0.9, dmg: 22, hit: [0.4, 0.56], reach: 2.6, arc: 150, lunge: 1.2, weight: 2 }),
+        A({ clip: '1H_Melee_Attack_Chop', spd: 0.85, dmg: 22, hit: [0.43, 0.56], reach: 2.5, arc: 70, lunge: 1.8, weight: 3 }),
+        A({ clip: '1H_Melee_Attack_Slice_Horizontal', spd: 0.88, dmg: 19, hit: [0.4, 0.56], reach: 2.6, arc: 150, lunge: 1.2, weight: 2 }),
         A({ clip: 'Block_Attack', spd: 1.0, dmg: 14, hit: [0.3, 0.45], reach: 2.0, arc: 70, range: 2.2, knock: 13, weight: 1 }),
-        A({ clip: '1H_Melee_Attack_Jump_Chop', spd: 0.9, dmg: 32, hit: [0.5, 0.62], reach: 2.6, arc: 60, range: 6.5, min: 3.5, lunge: 4.5, lungeAt: [0.2, 0.5], weight: 1.2, cd: 5 }),
+        A({ clip: '1H_Melee_Attack_Jump_Chop', spd: 0.9, dmg: 28, hit: [0.5, 0.62], reach: 2.6, arc: 60, range: 6.5, min: 3.5, lunge: 4.5, lungeAt: [0.2, 0.5], weight: 1.2, cd: 5 }),
       ],
     },
     rogue: {
       name: '骷髅弩手', body: 'Skeleton_Rogue', right: 'Skeleton_Crossbow', scale: 1.0, hp: 60, poise: 14, souls: 70, r: 0.55,
-      walk: 2.0, run: 4.0, sight: 18, armor: false, ranged: { keep: [6, 12], clip: '1H_Ranged_Shoot', at: 0.4, dmg: 16, speed: 19, cd: 2.2 },
+      walk: 2.0, run: 4.0, sight: 18, armor: false, ranged: { keep: [6, 12], clip: '1H_Ranged_Shoot', at: 0.4, dmg: 12, speed: 17, cd: 3.0 },
       attacks: [A({ clip: 'Unarmed_Melee_Attack_Kick', spd: 1.0, dmg: 12, hit: [0.35, 0.5], reach: 2.0, arc: 70, knock: 14, weight: 1 })],
       dodge: 0.45,
     },
     mage: {
       name: '骷髅术士', body: 'Skeleton_Mage', right: 'Skeleton_Staff', scale: 1.0, hp: 65, poise: 14, souls: 110, r: 0.55,
-      walk: 1.6, run: 3.2, sight: 17, armor: false, ranged: { keep: [7, 13], clip: 'Spellcast_Shoot', at: 0.5, dmg: 22, speed: 8.5, cd: 2.8, orb: true },
+      walk: 1.6, run: 3.2, sight: 17, armor: false, ranged: { keep: [7, 13], clip: 'Spellcast_Shoot', at: 0.5, dmg: 18, speed: 8.5, cd: 3.4, orb: true },
       summon: { clip: 'Spellcast_Summon', every: 16, n: 2 },
       attacks: [A({ clip: '1H_Melee_Attack_Chop', spd: 1.0, dmg: 14, hit: [0.42, 0.55], reach: 2.2, arc: 70, weight: 1 })],
     },
@@ -363,6 +363,17 @@
     F.shots = F.shots.filter((s) => s.life > 0);
   }
 
+  // ---------------------------------------------------------------- attack tokens
+  F.maxAttackers = 1;
+  function busy(q) { return q.alive && !q.def.boss && (q.state === 'attack' || q.restT > 0); }
+  function hasToken(f) {
+    if (busy(f)) return true;
+    let n = 0;
+    for (const q of F.list) if (q !== f && busy(q)) n++;
+    return n < F.maxAttackers;
+  }
+  F.hasToken = hasToken;
+
   // ---------------------------------------------------------------- the brain
   F.update = function (dt, L) {
     const H = G.hero;
@@ -399,6 +410,7 @@
     }
     if (f.crown) f.crown(dt);
     for (const k in f.cd) f.cd[k] -= dt;
+    if (f.restT > 0) f.restT -= dt;
     f.poiseT += dt; if (f.poiseT > 4) f.poise = Math.min(def.poise, f.poise + def.poise * dt * 0.5);
     if (f.type === 'owl') return G.owl.update(f,dt,L,H);
     if (f.state === 'dead') {
@@ -462,14 +474,17 @@
           vx += Math.sin(toH) * sp; vz += Math.cos(toH) * sp;
           break;
         }
-        // melee foes: close in, sometimes circle, then commit
-        const a = f.thinkT <= 0 ? chooseAttack(f, d) : null;
+        // melee foes: close in, sometimes circle, then commit. Only F.maxAttackers swing at once (not counting the boss):
+        // the others hang back a step and circle, so a crowd comes at Bubu one at a time, like the real thing
+        const mine = def.boss || hasToken(f);
+        const a = f.thinkT <= 0 && mine ? chooseAttack(f, d) : null;
         if (a && (f.state === 'chase' || f.t > 0.5)) { startAttack(f, a); break; }
+        if (!mine && d < 4.2 && f.state === 'chase') { f.state = 'strafe'; f.t = 0; f.strafeFor = 0.8 + Math.random(); f.strafeDir = Math.random() < 0.5 ? -1 : 1; f.waiting = true; }
         if (f.state === 'strafe') {
-          if (f.t > f.strafeFor || d > 6) { f.state = 'chase'; f.t = 0; break; }
+          if (f.t > f.strafeFor || d > 6) { f.state = 'chase'; f.t = 0; f.waiting = false; break; }
           const sa = toH + f.strafeDir * Math.PI / 2;
           vx = Math.sin(sa) * def.walk; vz = Math.cos(sa) * def.walk;
-          if (d < 2.6) { vx -= Math.sin(toH) * def.walk; vz -= Math.cos(toH) * def.walk; }
+          if (d < (f.waiting ? 3.6 : 2.6)) { vx -= Math.sin(toH) * def.walk; vz -= Math.cos(toH) * def.walk; }
           setLoco(f, f.strafeDir > 0 ? 'Running_Strafe_Right' : 'Running_Strafe_Left', 0.6);
         } else {
           const close = d < (def.boss ? 3.6 : 2.0);
@@ -513,7 +528,8 @@
           f.chain = 0;
           if (!def.boss && Math.random() < 0.55) { f.state = 'strafe'; f.strafeFor = 0.6 + Math.random() * 1.2; f.strafeDir = Math.random() < 0.5 ? -1 : 1; }
           else f.state = 'chase';
-          f.t = 0; f.thinkT = def.boss ? 0.5 + Math.random() * 0.7 : 0.3 + Math.random() * 0.8;
+          f.t = 0; f.thinkT = def.boss ? 0.5 + Math.random() * 0.7 : (f.type === 'minion' ? 1.0 : 0.7) + Math.random() * 0.9;
+          f.restT = def.boss ? 0 : 0.9; // keeps the token a moment after the swing so the next foe does not step in at once
         }
         break;
       }

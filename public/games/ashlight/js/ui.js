@@ -211,7 +211,7 @@
   U.handleKeys = function (I) {
     const o = U.top();
     if (!o) return;
-    if (I.hit('pause')) { if (o.closable) U.close(o); return; }
+    if (I.hit('pause')) { if (o.closable) { U.close(o); I.pressed.pause = false; } return; } // consumed, so the game does not reopen the pause menu
     if (o.keys) o.keys(I);
   };
   function btn(label, cls, fn) {
@@ -280,6 +280,7 @@
         <p>每层由几座浮岛房间组成。走进房间后门会封住，打完所有小怪才会打开。清完房间会出现奖励：遗物、星星糖或爱心。找到出口房间并清理它，传送门会带你去下一层。每三层的最后一层是区域之主。</p>
         <p>一二会一直跟着布布：她会朝小怪丢爱心，布布血少时给他一个抱抱回血，布布倒下时（还有复活次数）会把他抱起来。</p>
         <p>星星糖可以在商人那里买东西。旅程结束后会换成星尘，在营地里买永久强化、解锁新武器，也可以找一二换装。</p>`;
+      if (G.souls && G.game.state === 'title') p.appendChild(btn('看灯火墓园的操作', 'small', () => { U.close(o); G.souls.showControls(false, true); }));
       p.appendChild(btn('知道了', 'primary', () => U.close(o)));
     });
   };
@@ -288,41 +289,59 @@
   U.showSettings = function () {
     const S = G.save.settings;
     U.open('settings', (p, o) => {
-      p.innerHTML = `<h2>设置</h2><div class="form"></div>`;
-      const f = $('.form', p);
-      const slider = (label, key) => {
-        const row = el('label', 'row', `<span>${label}</span><input type="range" min="0" max="1" step="0.05"><em></em>`);
-        const inp = $('input', row), out = $('em', row);
+      p.classList.add('set-panel');
+      p.innerHTML = `<h2>设置</h2><div class="sgrid"></div>`;
+      const grid = $('.sgrid', p);
+      const card = (title, cls) => { const c = el('div', 'scard' + (cls ? ' ' + cls : ''), `<h4>${title}</h4>`); grid.appendChild(c); return c; };
+      const row = (c, label, ctl) => { const r = el('div', 'srow', `<span>${label}</span>`); r.appendChild(ctl); c.appendChild(r); return r; };
+      const slider = (c, label, key) => {
+        const w = el('div', 'sctl', `<input type="range" min="0" max="1" step="0.05"><em></em>`);
+        const inp = $('input', w), out = $('em', w);
         inp.value = S[key]; out.textContent = Math.round(S[key] * 100);
         inp.addEventListener('input', () => { S[key] = +inp.value; out.textContent = Math.round(S[key] * 100); G.audio.applyVolumes(); });
         inp.addEventListener('change', () => G.save.write());
-        f.appendChild(row);
+        row(c, label, w);
       };
-      const toggle = (label, key, after) => {
-        const row = el('label', 'row', `<span>${label}</span><input type="checkbox">`);
-        const inp = $('input', row); inp.checked = !!S[key];
+      const toggle = (c, label, key, after) => {
+        const w = el('div', 'sctl'), inp = el('input'); inp.type = 'checkbox'; inp.checked = !!S[key]; w.appendChild(inp);
         inp.addEventListener('change', () => { S[key] = inp.checked; G.save.write(); after && after(); });
-        f.appendChild(row);
+        row(c, label, w).addEventListener('click', (e) => { if (e.target !== inp) { inp.checked = !inp.checked; inp.dispatchEvent(new Event('change')); } });
       };
-      slider('总音量', 'master'); slider('音乐', 'music'); slider('音效', 'sfx');
-      const q = el('label', 'row', `<span>画质</span><select><option value="low">流畅</option><option value="medium">均衡</option><option value="high">精美</option></select>`);
-      const sel = $('select', q); sel.value = S.quality;
-      sel.addEventListener('change', () => { S.quality = sel.value; G.save.write(); G.game.applyQuality(); });
-      f.appendChild(q);
-      const vw = el('label', 'row', `<span>视角</span><select><option value="low">低（更近、更立体）</option><option value="mid">中（推荐）</option><option value="high">高（看得更远）</option></select>`);
-      const vs = $('select', vw); vs.value = S.view || 'mid';
-      vs.addEventListener('change', () => { S.view = vs.value; G.save.write(); });
-      f.appendChild(vw);
-      const df = el('label', 'row', `<span>难度</span><select><option value="normal">普通</option><option value="easy">轻松（受到伤害 -40%，小怪血量 -20%）</option></select>`);
-      const ds = $('select', df); ds.value = S.difficulty || 'normal';
-      ds.addEventListener('change', () => { S.difficulty = ds.value; G.save.write(); if (G.game.state === 'run') G.game.applyDifficulty(); });
-      f.appendChild(df);
-      toggle('屏幕与手柄震动', 'shake'); toggle('显示伤害数字', 'numbers'); toggle('显示帧率', 'fps', () => $('.fps', U.root).classList.toggle('hidden', !S.fps));
-      p.appendChild(el('p','pad-status',esc(G.input.pad?.status || '支持键鼠')));
-      const danger = el('div', 'danger');
-      danger.appendChild(confirmBtn('清除全部存档', '再点一次确认清除', 'small', () => { G.save.reset(); U.close(o); G.game.toTitle(); U.toast('存档已清除'); }));
-      p.appendChild(danger);
-      p.appendChild(btn('完成', 'primary', () => U.close(o)));
+      const seg = (c, label, key, opts, def, after) => {
+        const w = el('div', 'seg');
+        const cur = () => (S[key] != null && opts.some((x) => x[0] === S[key]) ? S[key] : def);
+        for (const [v, name] of opts) {
+          const b = el('button', cur() === v ? 'on' : '', name);
+          b.addEventListener('click', (e) => { e.stopPropagation(); G.audio.resume(); G.audio.play('ui'); S[key] = v; G.save.write(); for (const x of w.children) x.classList.toggle('on', x === b); after && after(); });
+          w.appendChild(b);
+        }
+        row(c, label, w);
+      };
+      const select = (c, label, key, opts, def, after) => {
+        const sel = el('select'); sel.innerHTML = opts.map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+        sel.value = S[key] || def;
+        sel.addEventListener('change', () => { S[key] = sel.value; G.save.write(); after && after(); });
+        const w = el('div', 'sctl'); w.appendChild(sel); row(c, label, w);
+      };
+      const snd = card('声音');
+      slider(snd, '总音量', 'master'); slider(snd, '音乐', 'music'); slider(snd, '音效', 'sfx');
+      const gfx = card('画面');
+      select(gfx, '画质', 'quality', [['low', '流畅'], ['medium', '均衡'], ['high', '精美']], 'medium', () => G.game.applyQuality());
+      toggle(gfx, '屏幕与手柄震动', 'shake');
+      toggle(gfx, '显示帧率', 'fps', () => $('.fps', U.root).classList.toggle('hidden', !S.fps));
+      const play = card('游戏', 'full');
+      seg(play, '难度', 'difficulty', [['normal', '普通'], ['easy', '轻松']], 'normal', () => { if (G.game.state === 'run') G.game.applyDifficulty(); });
+      toggle(play, '伤害数字', 'numbers');
+      seg(play, '引路', 'soulsGuide', [['pillar', '光柱'], ['wisp', '火苗'], ['trail', '余烬'], ['off', '关闭']], 'pillar');
+      seg(play, '经典视角', 'view', [['low', '低'], ['mid', '中'], ['high', '高']], 'mid');
+      $('.srow:nth-child(2)', play).title = '难度「轻松」：受到伤害 -40%，小怪血量 -20%';
+      const pst = el('div', 'srow', `<span class="muted">手柄</span>`); pst.appendChild(el('span', 'pad-status', esc(G.input.pad?.status || '支持键鼠'))); play.appendChild(pst);
+      const sv = card('存档', 'full save');
+      const line = el('div', 'srow', `<span class="muted">清除前会再确认一次</span>`);
+      line.appendChild(confirmBtn('清除全部存档', '再点一次确认清除', 'small dangerbtn', () => { G.save.reset(); U.close(o); G.game.toTitle(); U.toast('存档已清除'); }));
+      sv.appendChild(line);
+      const done = btn('完成', 'primary', () => U.close(o)); done.classList.add('set-done');
+      p.appendChild(done);
     });
   };
 

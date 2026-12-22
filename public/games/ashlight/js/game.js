@@ -58,9 +58,10 @@
     if (!G.TEST) {
       window.addEventListener('resize', () => engine.resize());
       engine.runRenderLoop(() => {
-        const dt = Math.min(engine.getDeltaTime() / 1000, 0.05);
+        const raw = engine.getDeltaTime() / 1000, dt = Math.min(raw, 0.05);
         g.step(dt);
         scene.render();
+        adaptRes(raw);
       });
     }
     // the pastel kit loads before the first island is built; without it the game keeps its procedural look
@@ -74,10 +75,26 @@
       .then((ok) => { g.toTitle(); return ok; });
   };
 
+  // dynamic resolution: when the frame rate stays low while playing, render fewer pixels (up to 3 steps), and give
+  // them back once it has been smooth for a while
+  const RES = { base: 1, step: 0, slow: 0, fast: 0, told: false };
+  function adaptRes(raw) {
+    if (G.save.settings.quality === 'low' || !(g.state === 'souls' || g.state === 'run') || G.ui.blocking() || raw > 0.25 || document.hidden) { RES.slow = RES.fast = 0; return; }
+    if (raw > 1 / 40) { RES.slow += raw; RES.fast = 0; } else if (raw < 1 / 56) { RES.fast += raw; RES.slow = Math.max(0, RES.slow - raw); }
+    if (RES.slow > 4 && RES.step < 3) {
+      RES.step++; RES.slow = 0;
+      engine.setHardwareScalingLevel(RES.base * Math.pow(1.18, RES.step));
+      if (!RES.told) { RES.told = true; G.ui.toast('画面有点卡，已自动降低一点分辨率'); }
+    } else if (RES.fast > 12 && RES.step > 0) {
+      RES.step--; RES.fast = 0;
+      engine.setHardwareScalingLevel(RES.base * Math.pow(1.18, RES.step));
+    }
+  }
   g.applyQuality = function () {
     const q = G.save.settings.quality;
     const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
-    if (!G.TEST) engine.setHardwareScalingLevel(q === 'low' ? 1.35 : q === 'medium' ? 1 / Math.min(dpr, 1.25) : 1 / Math.min(dpr, 2));
+    RES.base = q === 'low' ? 1.35 : q === 'medium' ? 1 : 1 / Math.min(dpr, 2); RES.step = 0;
+    if (!G.TEST) engine.setHardwareScalingLevel(RES.base);
     G.fx.quality = q === 'low' ? 0.5 : q === 'medium' ? 0.8 : 1;
     // shadows
     if (shadow) { shadow.dispose(); shadow = null; }

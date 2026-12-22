@@ -627,7 +627,7 @@
 
   W_.build = function (L, scene, opts) {
     W_.dispose();
-    W_.level = L; W_.kitOn = false; W_.blobs = []; W_.flowers = new Map();
+    W_.level = L; W_.kitOn = false; W_.blobs = []; W_.occ = []; W_.flowers = new Map();
     const kitOn = !!(G.kit && G.kit.ready);
     const B = kitOn ? G.lookBiome(L.biome) : L.biome, rng = G.makeRng(L.floor * 977 + 13);
     const mk = (m) => { W_.meshes.push(m); return m; };
@@ -908,8 +908,13 @@
   function buildKit(L, scene, B, rng, o) {
     const K = G.kit, mat = K.material(scene, B.look || 'ash'), floorMat = K.material(scene, (B.look || 'ash') + '_floor');
     const bufs = {}, cols = {};
+    // tall props the third-person camera can get stuck behind: remembered so souls.js can fade them out of the way
+    const OCC = /^(barrier|torch_lit|column|crates_stacked|barrel_large|box_large|keg|barrel_small_stack|trunk_medium_A|table_small_decorated_A|banner_)/;
+    const occ = [];
     const add = (name, sx, sy, sz, ry, x, y, z, c) => {
-      (bufs[name] = bufs[name] || []); pushM(bufs[name], sx, sy, sz, ry, x, y, z);
+      (bufs[name] = bufs[name] || []);
+      if (OCC.test(name)) occ.push({ name, i: bufs[name].length / 16, x, y, z, sx, sy, sz });
+      pushM(bufs[name], sx, sy, sz, ry, x, y, z);
       if (c) { (cols[name] = cols[name] || []); pushC(cols[name], c); }
     };
     const addU = (name, s, ry, x, y, z) => add(name, s, s, s, ry, x, y, z);
@@ -999,6 +1004,16 @@
       o.mk(m);
       setThin(m, new Float32Array(bufs[name]), cols[name] ? new Float32Array(cols[name]) : null);
       if (!/^floor/.test(name)) W_.shadowCasters.push(m);
+      for (const e of occ) if (e.name === name) e.mesh = m;
+    }
+    // size of each remembered prop from its model's bounds
+    W_.occ = [];
+    for (const e of occ) {
+      if (!e.mesh) continue;
+      const bb = e.mesh.getBoundingInfo ? K.tmpl[e.name].getBoundingInfo().boundingBox : null;
+      const ext = bb ? Math.max(Math.abs(bb.minimum.x), Math.abs(bb.maximum.x), Math.abs(bb.minimum.z), Math.abs(bb.maximum.z)) : 1;
+      e.r = Math.max(0.3, ext * e.sx); e.h = e.y + (bb ? bb.maximum.y * e.sy : 1.5);
+      W_.occ.push(e);
     }
     // little warm flames (they glow and catch the bloom)
     if (lamps.length) {

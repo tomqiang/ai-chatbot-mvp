@@ -92,6 +92,8 @@
     squeak() { const t = A.ctx.currentTime; osc('sine', 1100, 1600, t, 0.06, 0.05); osc('sine', 1600, 1200, t + 0.06, 0.06, 0.04); },
     hug() { const t = A.ctx.currentTime; [392, 523, 659, 784].forEach((f, i) => osc('sine', f, f, t + i * 0.08, 0.45, 0.07, null, { verb: true })); },
     deny() { const t = A.ctx.currentTime; osc('square', 200, 140, t, 0.12, 0.06); },
+    // shield block: a metallic clang (two inharmonic partials ringing out) over a short thud
+    block() { const t = A.ctx.currentTime; osc('triangle', 1530, 1480, t, 0.32, 0.09, null, { verb: true }); osc('sine', 2370, 2300, t, 0.22, 0.05); osc('square', 640, 560, t, 0.06, 0.05); osc('sine', 140, 60, t, 0.12, 0.3); noise(t, 0.06, 0.25, 'bandpass', 3500, 2000, 2); },
     zap() { const t = A.ctx.currentTime; noise(t, 0.15, 0.25, 'highpass', 3000, 6000, 1); osc('square', 1200, 300, t, 0.12, 0.05); },
     telegraph() { const t = A.ctx.currentTime; osc('sine', 300, 600, t, 0.35, 0.05, null, { a: 0.1 }); },
     step() { const t = A.ctx.currentTime; noise(t, 0.05, 0.04, 'lowpass', 500, 200, 1); },

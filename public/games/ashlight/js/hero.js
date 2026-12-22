@@ -205,11 +205,12 @@
     return best;
   }
   function attackFacing(dir) {
-    if (H.lock && H.lock.alive) return G.angTo(H.x, H.z, H.lock.x, H.lock.z);
-    if (dir) return dir.ang;
-    // no lock and no direction: turn toward the nearest foe close in front
-    const f = G.foes.nearest(H.x, H.z, 4.5, (q) => Math.abs(G.angDiff(H.facing, G.angTo(H.x, H.z, q.x, q.z))) < 1.0);
-    return f ? G.angTo(H.x, H.z, f.x, f.z) : H.facing;
+    if (H.lock && H.lock.alive) { H.aimAt = H.lock; return G.angTo(H.x, H.z, H.lock.x, H.lock.z); }
+    // no lock: snap to the nearest foe close in the direction Bubu is pushing (or facing), so swings rarely whiff
+    const base = dir ? dir.ang : H.facing;
+    const f = G.foes.nearest(H.x, H.z, 5, (q) => q.state !== 'buried' && Math.abs(G.angDiff(base, G.angTo(H.x, H.z, q.x, q.z))) < (dir ? 0.75 : 1.0));
+    H.aimAt = f || null;
+    return f ? G.angTo(H.x, H.z, f.x, f.z) : base;
   }
   function tryAction(a, dir) {
     if (a === 'roll') return startRoll(dir);
@@ -252,7 +253,7 @@
       if (k >= H.roll.iframes[0] && k <= H.roll.iframes[1]) { perfectDodge(o); return 'dodged'; }
     }
     const from = G.angTo(H.x, H.z, o.x, o.z);
-    const front = Math.abs(G.angDiff(H.facing, from)) < 1.25;
+    const front = Math.abs(G.angDiff(H.facing, from)) < 1.75; // the shield covers a wide half-circle in front
     if (H.guard && front && H.act === 'free') {
       if (o.parryable !== false && H.guardT < 0.2) { parry(o, from); return 'parried'; }
       // blocked: stamina takes the hit; a broken guard staggers
@@ -261,9 +262,11 @@
       const chip = Math.round(o.dmg * (o.heavy ? 0.2 : 0.08));
       if (chip > 0) H.hp -= chip;
       const sx = H.x + Math.sin(from) * 0.7, sz = H.z + Math.cos(from) * 0.7;
-      G.fx.spray(sx, 1.0, sz, from, 1.2, G.hex('#ffd36b'), { n: 12, speed: 7, life: 0.25, size: 0.2, grav: 8 });
-      G.audio.play('zap', 0.6);
-      G.fx.hitstop(0.05); G.fx.shake(0.18);
+      G.fx.spray(sx, 1.0, sz, from, 1.2, G.hex('#ffd36b'), { n: 22, speed: 9, life: 0.3, size: 0.24, grav: 8 });
+      G.fx.spawn(sx, 1.0, sz, 0, 0, 0, 0.16, 0.5, 2.2, G.hex('#fff3c4'), 0, 0);
+      G.audio.play('block', 1); G.audio.play('zap', 0.35);
+      G.fx.hitstop(o.heavy ? 0.1 : 0.075); G.fx.shake(o.heavy ? 0.35 : 0.22);
+      G.fx.number(H.x, 2.3, H.z, '格挡', 'block');
       kb(from, (o.knock || 6) * 0.6);
       H.blockFx = 0.18;
       if (H.st <= 0) {
@@ -416,9 +419,12 @@
         const sp = H.guard ? 2.5 : H.sprint ? 7.4 : H.lock ? 4.2 : 4.8;
         if (dir) { vx = dir.x * sp; vz = dir.z * sp; }
         let want = H.facing;
-        if (H.lock && !H.sprint) want = G.angTo(H.x, H.z, H.lock.x, H.lock.z);
+        // guarding with no lock: turn the shield toward whoever is swinging at Bubu
+        const threat = H.guard && !H.lock ? G.foes.nearest(H.x, H.z, 5, (q) => q.state === 'attack' || q.state === 'cast') : null;
+        if (threat) want = G.angTo(H.x, H.z, threat.x, threat.z);
+        else if (H.lock && !H.sprint) want = G.angTo(H.x, H.z, H.lock.x, H.lock.z);
         else if (dir) want = dir.ang;
-        H.facing += G.clamp(G.angDiff(H.facing, want), -14 * dt, 14 * dt);
+        H.facing += G.clamp(G.angDiff(H.facing, want), -(threat ? 9 : 14) * dt, (threat ? 9 : 14) * dt);
         break;
       }
       case 'roll': {
@@ -440,7 +446,10 @@
         // lunge forward during the swing, less when already close to the target
         if (k > 0.12 && k < m.hit[1]) {
           let lunge = m.lunge;
-          if (H.lock && H.lock.alive) { const d = Math.hypot(H.lock.x - H.x, H.lock.z - H.z) - H.lock.r - 1.2; lunge = Math.min(lunge, Math.max(0, d) * 2.5 + 0.4); }
+          // aim assist: a locked target (or the one the swing picked) up to a few steps away pulls the lunge in so the blade
+          // reaches it; one already close gets a shorter step so Bubu does not run through it
+          const t = H.lock && H.lock.alive ? H.lock : H.aimAt && H.aimAt.alive ? H.aimAt : null;
+          if (t) { const d = Math.hypot(t.x - H.x, t.z - H.z) - t.r - m.reach * 0.55; lunge = d > lunge ? Math.min(d, lunge + 2.6) : Math.max(0, d) * 1.2 + 0.4; }
           const sp = lunge / ((m.hit[1] - 0.12) * m.dur);
           vx = Math.sin(H.facing) * sp; vz = Math.cos(H.facing) * sp;
         }
@@ -555,6 +564,8 @@
           byaw = (0.45 * sg * w - 0.95 * sg * s) * (1 - r);
           bx = 0.1 + 0.18 * s * (1 - r); bpz = 0.06 * s;
           lx = -0.4; ly = 0.9 - 0.6 * s * sg;
+          // carry the sword hand out in front while it sweeps across, so the blade passes the belly instead of through it
+          ppz = 0.1 + 0.42 * Math.max(w, s) * (1 - r);
         } else if (m.kind === 'chop' || m.kind === 'heavy') {
           const hi = m.kind === 'heavy' ? -2.9 : -2.5;
           px = G.lerp(G.lerp(-0.35, hi, w), 0.75, s); px = G.lerp(px, -0.35, r);
