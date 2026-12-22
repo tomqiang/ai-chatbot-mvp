@@ -15,6 +15,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '烬灯：修复 iPhone 打不开游戏',
+    kind: '修复',
+    apps: ['ashlight'],
+    items: [
+      '修复 iPhone 等触屏设备打开烬灯就报错进不去的问题（触屏控件初始化顺序错误）。现在手机横屏打开即可正常游玩，虚拟摇杆和按钮照常。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '烬灯：登钟塔、探树洞、双结局',
     kind: '新功能',
     apps: ['ashlight'],

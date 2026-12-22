@@ -147,3 +147,41 @@ test('clear() resets touch state too', () => {
   assert.ok(!I.down('attack') && !I.down('up') && !I.code('ShiftLeft'));
   assert.equal(T.mag, 0);
 });
+
+test('coarse-pointer attach does not TDZ-crash (iPhone startup)', () => {
+  // Regression: show() fires during attach on (pointer: coarse) devices and calls
+  // syncVisibility(), which reads SLOT_LABELS/TOUCH_HELP. Those consts used to be
+  // declared after show() was invoked -> "Cannot access 'SLOT_LABELS' before
+  // initialization" and the game never booted on iPhone.
+  const G = { emit() {}, game: { state: 'title' } };
+  const el = () => ({
+    children: [], style: {}, dataset: {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false },
+    set innerHTML(v) { this._html = v; }, get innerHTML() { return this._html; },
+    querySelector: () => el(), querySelectorAll: () => [],
+    addEventListener() {}, appendChild() {},
+  });
+  const window = {
+    G, innerWidth: 844, innerHeight: 390,
+    addEventListener() {},
+    matchMedia: () => ({ matches: true }), // iPhone: coarse pointer
+  };
+  const document = {
+    addEventListener() {}, hidden: false,
+    createElement: () => el(),
+    body: { appendChild() {}, classList: { add() {}, remove() {}, toggle() {}, contains: () => false } },
+    // syncVisibility reads SLOT_LABELS/TOUCH_HELP only when these nodes exist —
+    // return real stubs so the TDZ path actually executes
+    querySelectorAll: (sel) => sel.includes('.slot')
+      ? [{ textContent: 'Space' }, { textContent: 'F' }, { textContent: 'G' }, { textContent: 'R' }]
+      : sel.includes('.keys')
+        ? [{ parentElement: { querySelector: () => null, insertBefore() {} } }]
+        : [],
+  };
+  const dir = path.join(__dirname, '../public/games/ashlight/js');
+  const ctx = vm.createContext({ window, document, console, setInterval: () => 0, navigator: {} });
+  vm.runInContext(fs.readFileSync(path.join(dir, 'input.js'), 'utf8'), ctx);
+  vm.runInContext(fs.readFileSync(path.join(dir, 'touch.js'), 'utf8'), ctx);
+  const canvas = { addEventListener() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }) };
+  assert.doesNotThrow(() => G.input.touch.attach(canvas));
+  assert.equal(G.input.touch.shown, true); // show() really ran during attach
+});

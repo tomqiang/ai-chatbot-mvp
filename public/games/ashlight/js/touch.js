@@ -83,6 +83,13 @@
     const stickEl = layer.querySelector('.tstick'), knob = layer.querySelector('.tknob');
     const pointers = new Map(); // pointerId -> { role: 'stick'|'drag'|'btn', id?, cx, cy, lx, ly }
     const RADIUS = 52;
+    // declared before show() can run: on coarse-pointer devices show() fires during attach,
+    // and syncVisibility() reads these — const does not hoist (TDZ crash on iPhone)
+    const SLOT_LABELS = ['翻滚', '重击', '新星', '回血'];
+    const TOUCH_HELP = [['左摇杆', '移动（推到边缘奔跑）'], ['攻击 / 重击', '轻攻击 / 重攻击·灯火弹'], ['翻滚', '翻滚 / 冲刺'],
+      ['格挡（按住）', '举盾'], ['锁定', '锁定敌人'], ['互动', '互动'], ['回血', '喝药'], ['新星', '灯焰新星（经典）'],
+      ['拖动右半屏', '转动镜头'], ['暂停', '暂停 / 关闭菜单']]
+      .map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join('');
 
     const show = () => {
       if (T.shown) return;
@@ -191,11 +198,6 @@
     // (pause closes the overlay). Also swaps keyboard/gamepad copy for touch copy on the
     // title screen, in help overlays and on the HUD skill slots — ui.js/gamepad.js are not
     // ours to edit, so the text is overridden here while touch is the active input.
-    const SLOT_LABELS = ['翻滚', '重击', '新星', '回血'];
-    const TOUCH_HELP = [['左摇杆', '移动（推到边缘奔跑）'], ['攻击 / 重击', '轻攻击 / 重攻击·灯火弹'], ['翻滚', '翻滚 / 冲刺'],
-      ['格挡（按住）', '举盾'], ['锁定', '锁定敌人'], ['互动', '互动'], ['回血', '喝药'], ['新星', '灯焰新星（经典）'],
-      ['拖动右半屏', '转动镜头'], ['暂停', '暂停 / 关闭菜单']]
-      .map(([k, v]) => `<div><b>${k}</b><span>${v}</span></div>`).join('');
     function syncVisibility() {
       const state = G.game && G.game.state;
       const inPlay = ['run', 'camp', 'souls', 'soulsDead', 'dying'].includes(state);
