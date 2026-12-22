@@ -7,10 +7,13 @@ export async function middleware(request: NextRequest) {
 
   // 跨站请求不许打 API：挡住诱导点击触发的 GET 副作用和跨站写请求。
   // 同源 fetch 的 sec-fetch-site 是 same-origin；cron 有自己的密钥且不带这个头。
-  if (pathname.startsWith('/api/') && request.headers.get('sec-fetch-site') === 'cross-site') {
+  // /api/auth/ 除外：Google 登录完跳回 /api/auth/callback/google 本来就是跨站请求，
+  // 挡掉就谁也登不进来；next-auth 自己用 state 和 CSRF token 防跨站。
+  const guarded = pathname.startsWith('/api/') && !pathname.startsWith('/api/auth/')
+  if (guarded && request.headers.get('sec-fetch-site') === 'cross-site') {
     return NextResponse.json({ error: '跨站请求已被拒绝。' }, { status: 403 })
   }
-  if (pathname.startsWith('/api/') && request.method !== 'GET' && request.method !== 'HEAD') {
+  if (guarded && request.method !== 'GET' && request.method !== 'HEAD') {
     const origin = request.headers.get('origin')
     if (origin && origin !== request.nextUrl.origin) {
       return NextResponse.json({ error: '跨站请求已被拒绝。' }, { status: 403 })

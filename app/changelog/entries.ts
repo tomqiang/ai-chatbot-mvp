@@ -15,6 +15,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '修复退出后登不回来',
+    kind: '修复',
+    apps: 'all',
+    items: [
+      '今天上午加的跨站请求检查，把 Google 登录后跳回网站的那一步也拦住了，新设备或退出后就登不进来。现在登录这一步放行，其他接口照样拦外站请求。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '故事书：找回分账号之前的旧故事',
     kind: '新功能',
     apps: ['story'],
