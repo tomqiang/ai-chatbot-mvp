@@ -74,7 +74,7 @@ async function connectRedis(): Promise<ReturnType<typeof createClient>> {
   return client
 }
 
-async function getRedisClient() {
+export async function getRedisClient() {
   // In serverless, we reuse the connection if it exists and is connected
   if (redisClient && redisClient.isOpen) {
     return redisClient

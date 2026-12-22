@@ -1700,3 +1700,38 @@ body {
 .settings-danger-btn:hover {
   background: #c0392b;
 }
+
+/* Stories from before accounts were split */
+.old-stories {
+  margin-bottom: 24px;
+  padding: 20px;
+  border: 1px solid #c7d2fe;
+  border-radius: 12px;
+  background: #f5f7ff;
+  color: #2c3e50;
+}
+
+.old-stories h3 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.old-stories ul {
+  margin: 12px 0 16px;
+  padding-left: 20px;
+  font-size: 14px;
+  line-height: 1.8;
+  color: #555;
+}
+
+.old-stories p {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: #b42318;
+}
+
+.old-stories-note {
+  margin: 0 0 16px;
+  font-size: 14px;
+  color: #2f6f5e;
+}

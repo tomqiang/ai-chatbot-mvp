@@ -7,6 +7,7 @@ import Link from 'next/link'
 import { WORLDS, type World } from '@/features/story/lib/worlds'
 import { startNewStory, continueStory } from '@/app/actions/storyActions'
 import type { StoryMeta } from '@/app/lib/storyState'
+import { OldStories } from '@/features/story/components/OldStories'
 import { WorldDetails } from '@/features/story/components/WorldDetails'
 
 // Get vibe tags for a world
@@ -278,6 +279,7 @@ function CreateStoryContent() {
             <h2 style={{ fontSize: '24px', fontWeight: 700, color: '#2c3e50', marginBottom: '24px' }}>
               历史故事
             </h2>
+            <OldStories onTaken={loadPastStories} />
             {isLoadingStories ? (
               <div style={{ textAlign: 'center', padding: '40px', color: '#888' }}>
                 加载中...

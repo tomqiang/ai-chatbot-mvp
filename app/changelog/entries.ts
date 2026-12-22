@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '故事书：找回分账号之前的旧故事',
+    kind: '新功能',
+    apps: ['story'],
+    items: [
+      '数据库里如果还有 12 月 20 日之前写的故事，故事库的「历史故事」上面会列出来，点「放进我的账号」就能接着看、接着写。',
+      '只能放进一个账号，谁先点归谁。放进去后别的账号就看不到了，原来的那份仍留在数据库里。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '烬灯：捷径门与围巾外观修复',
     kind: '修复',
     apps: ['ashlight'],
