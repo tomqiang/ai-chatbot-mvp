@@ -53,7 +53,7 @@ test('dirty souls record is cleaned per field', () => {
   eq(s.lit, [0, 4]) // 8 dropped: boss not dead; junk/dupes gone
   assert.equal(s.bonfire, 4) // 11 was not lit, fall back to last lit bonfire
   eq(s.items, ['ring', 'emberheart'])
-  eq(s.seen, [0, 10, 11])
+  eq(s.seen, [0, 10, 11, 12]) // 12 = 雾林入口 (expansion rooms 12..20)
   assert.equal(s.souls, 0)
   eq(s.lv, { vit: 0, end: 4, str: 0 })
   assert.equal(s.flasksMax, 8) // clamped to 3..8

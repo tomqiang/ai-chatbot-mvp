@@ -13,9 +13,9 @@
   // Souls-mode progression. Kept here (not only in souls.js) so defaults()
   // carries the full shape and merge() can fill a partial/old save field by
   // field instead of souls.js having to throw the whole record away.
-  const BONFIRE_ROOMS = [0, 4, 8, 11]; // 灯火营地 / 钟楼篝火 / 守灯人之庭 / 余烬祭坛
+  const BONFIRE_ROOMS = [0, 4, 8, 11, 12, 16, 17]; // + 雾林入口 / 钟塔前庭 / 雾钟之庭 (next.js region)
   const SOULS_ITEMS = ['note', 'shard', 'bag', 'ring', 'note2', 'note3', 'emberheart'];
-  const SOULS_ROOM_COUNT = 12; // rooms 0..11 in world.js SOULS_ROOMS
+  const SOULS_ROOM_COUNT = 21; // rooms 0..11 + 雾林钟塔 12..20 (next-data.js)
   function soulsDefaults() {
     return { v: 1, bonfire: 0, lit: [0], gate: false, items: [], bossDead: false, souls: 0,
       lv: { vit: 0, end: 0, str: 0 }, drop: null, flasksMax: 3, deaths: 0, kills: 0, time: 0, seen: [0] };
@@ -30,6 +30,7 @@
     const lit = Array.isArray(s.lit) ? s.lit.filter((r) => BONFIRE_ROOMS.includes(r)) : [];
     d.lit = [...new Set([0, ...lit])];
     if (!d.bossDead) d.lit = d.lit.filter((r) => r !== 8); // boss bonfire cannot be lit before the boss
+    if (!(plain(s.ext) && s.ext.bellDead)) d.lit = d.lit.filter((r) => r !== 17);
     d.bonfire = BONFIRE_ROOMS.includes(s.bonfire) && d.lit.includes(s.bonfire) ? s.bonfire : d.lit[d.lit.length - 1];
     d.items = Array.isArray(s.items) ? [...new Set(s.items.filter((id) => SOULS_ITEMS.includes(id)))] : [];
     d.seen = Array.isArray(s.seen)
@@ -44,6 +45,7 @@
     const dr = s.drop;
     d.drop = plain(dr) && Number.isFinite(dr.x) && Number.isFinite(dr.z) && fin(dr.n, 0) > 0
       ? { x: dr.x, z: dr.z, n: Math.floor(dr.n) } : null;
+    if (plain(s.ext)) d.ext = s.ext; // expansion fields validated by next-data ensureExt
     return d;
   }
 
