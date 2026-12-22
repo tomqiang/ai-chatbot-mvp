@@ -7,8 +7,8 @@
 - **KayKit Halloween Bits** — CC0 — https://kaylousberg.itch.io/halloween-bits — 用途：墓园外围道具
 - **KayKit Forest Nature** — CC0 — https://kaylousberg.itch.io/kaykit-forest — 用途：雾林植被
 - **Quaternius Ultimate Monsters** — CC0 — https://quaternius.com/packs/ultimatemonsters.html — 用途：新敌人模型池
-- **Quaternius Universal Animation Library 1** — CC0 — https://quaternius.itch.io/universal-animation-library — 用途：备用动作（需重定向，未直接入库）
-- **Quaternius Universal Animation Library 2** — CC0 — https://quaternius.itch.io/universal-animation-library-2 — 用途：备用动作（需重定向，未直接入库）
+- **Quaternius Universal Animation Library 1** — CC0 — https://quaternius.itch.io/universal-animation-library — 用途：动作 clip 子集 animations.json（AnimatorAvatar 重定向）
+- **Quaternius Universal Animation Library 2** — CC0 — https://quaternius.itch.io/universal-animation-library-2 — 用途：动作 clip 子集 animations.json（AnimatorAvatar 重定向）
 - **Kenney Graveyard Kit** — CC0 — https://kenney.nl/assets/graveyard-kit — 用途：墓园补充件
 - **Kenney Castle Kit** — CC0 — https://kenney.nl/assets/castle-kit — 用途：钟塔建筑件
 - **Kenney Modular Cave Kit** — CC0 — https://kenney.nl/assets/modular-cave-kit — 用途：矿洞/侧廊件

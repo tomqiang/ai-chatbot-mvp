@@ -32,7 +32,7 @@
     },
     rogue: {
       name: '骷髅弩手', body: 'Skeleton_Rogue', right: 'Skeleton_Crossbow', scale: 1.0, hp: 60, poise: 14, souls: 70, r: 0.55,
-      walk: 2.0, run: 4.0, sight: 18, armor: false, ranged: { keep: [6, 12], clip: '1H_Ranged_Shoot', at: 0.4, dmg: 12, speed: 17, cd: 3.0 },
+      walk: 2.0, run: 4.0, sight: 18, armor: false, ranged: { keep: [6, 12], clip: 'Ranged_Bow_Release', at: 0.4, dmg: 12, speed: 17, cd: 3.0 },
       attacks: [A({ clip: 'Unarmed_Melee_Attack_Kick', spd: 1.0, dmg: 12, hit: [0.35, 0.5], reach: 2.0, arc: 70, knock: 14, weight: 1 })],
       dodge: 0.45,
     },
@@ -57,7 +57,7 @@
       name: '影刺骷髅', body: 'Skeleton_Rogue', right: 'Skeleton_Blade', left: 'Skeleton_Blade', scale: 0.95, hp: 85, poise: 16, souls: 150, r: 0.5,
       walk: 2.4, run: 5.6, sight: 15, armor: false, turn: 3.4, dodge: 0.5,
       attacks: [
-        A({ clip: '1H_Melee_Attack_Slice_Diagonal', spd: 1.5, dmg: 13, hit: [0.32, 0.46], reach: 2.3, arc: 100, lunge: 1.4, weight: 3 }),
+        A({ clip: 'Melee_Dualwield_Attack_Slice', spd: 1.75, dmg: 13, hit: [0.32, 0.46], reach: 2.3, arc: 100, lunge: 1.4, weight: 3 }),
         A({ clip: '1H_Melee_Attack_Slice_Horizontal', spd: 1.45, dmg: 12, hit: [0.34, 0.48], reach: 2.3, arc: 130, lunge: 1.2, weight: 2 }),
         A({ clip: '1H_Melee_Attack_Stab', spd: 1.35, dmg: 18, hit: [0.36, 0.48], reach: 3.0, arc: 40, range: 5.5, min: 2, lunge: 4.5, lungeAt: [0.15, 0.4], weight: 2, cd: 2.5, track: 0.2 }),
       ],
@@ -112,7 +112,7 @@
     };
     f.inst.root.position.set(f.x, 0, f.z); f.inst.root.rotation.y = f.facing;
     if (f.state === 'buried') { f.inst.play('Skeletons_Awaken_Floor', { speed: 0.0001, blend: 0 }); f.inst.speed(0); }
-    else if (o.summoned) { f.state = 'rise'; f.t = 0; f.inst.play('Skeletons_Awaken_Floor', { speed: 1.3, blend: 0 }); f.aggro = true; }
+    else if (o.summoned) { f.state = 'rise'; f.t = 0; f.inst.play('Skeletons_Death_Resurrect', { speed: 1.6, blend: 0 }); f.aggro = true; }
     else setLoco(f, 'Idle');
     if (!G.TEST) dressFoe(f);
     F.list.push(f);

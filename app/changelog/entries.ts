@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '烬灯：NPC 和敌人动起来了',
+    kind: '改进',
+    apps: ['ashlight'],
+    items: [
+      '接入 KayKit 角色动作包和 Quaternius 动作库（都是 CC0）：铁匠学徒会敲打干活，游商护卫会抱着东西待机，守望骑士站岗，你走近时他们会向你挥手。',
+      '影刺骷髅改用双刀连斩动作，弩手改用拉弓放箭动作，被召唤的骷髅从土里复活爬起。布布出招有蓄力拉伸、命中和翻滚落地有压扁回弹，动作更有重量。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '烬灯：人物道具比例朝向修正，左手触屏与拍照模式修好',
     kind: '修复',
     apps: ['ashlight'],

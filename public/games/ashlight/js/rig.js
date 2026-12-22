@@ -17,6 +17,16 @@
     Block_Attack: 1.07, Hit_A: 0.67, Hit_B: 0.87, Death_A: 0.8, Death_B: 2.63, Dodge_Backward: 0.4, Dodge_Left: 0.4, Dodge_Right: 0.4,
     Skeletons_Awaken_Floor: 2.3, Skeletons_Awaken_Standing: 1.0, Spellcast_Shoot: 0.93, Spellcast_Summon: 4.3, Spellcast_Raise: 2.1,
     '1H_Ranged_Shoot': 1.07, '1H_Ranged_Aiming': 1.07, '1H_Ranged_Reload': 1.17, Taunt: 1.03, Unarmed_Melee_Attack_Kick: 0.93,
+    // round-2 animation pack (KayKit Character Animations + UAL, assets/next/animations.json)
+    Idle_A: 1.067, Idle_B: 2.133, Interact: 1.3, PickUp: 1.3, Throw: 1.367, Use_Item: 1.6,
+    Walking_A: 1.067, Walking_B: 1.067, Waving: 2.133, Cheering: 1.667, Sit_Chair_Idle: 3.6,
+    Hammering: 2.667, Working_A: 1.5, Holding_A: 1.0, Skeletons_Death_Resurrect: 2.7,
+    Skeletons_Taunt_Longer: 3.0, Melee_Dualwield_Attack_Slice: 1.167,
+    Melee_Unarmed_Attack_Punch_A: 1.167, Melee_2H_Attack_Spin: 2.4,
+    Ranged_Bow_Draw: 1.333, Ranged_Bow_Release: 1.333,
+    Zombie_Idle_Loop: 1.333, Zombie_Walk_Fwd_Loop: 1.333, Zombie_Scratch: 1.8,
+    Sword_Regular_A: 0.433, Sword_Regular_B: 0.533, Sword_Regular_C: 2.0,
+    Idle_Lantern_Loop: 2.5, Roll: 1.467,
   };
   R.BODIES = ['Skeleton_Warrior', 'Skeleton_Minion', 'Skeleton_Rogue', 'Skeleton_Mage'];
   R.WEAPONS = ['Skeleton_Axe', 'Skeleton_Blade', 'Skeleton_Crossbow', 'Skeleton_Shield_Large_A', 'Skeleton_Shield_Small_A', 'Skeleton_Staff', 'Skeleton_Arrow'];

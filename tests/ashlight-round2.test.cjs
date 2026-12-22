@@ -59,3 +59,29 @@ test('stage1: trimmed model pack keeps only idle clips for monsters/ghost', () =
   assert.strictEqual(anims('monster_mushroom').length, 1);
   assert.strictEqual(anims('monster_ghost').length, 1);
 });
+
+test('stage2: animation pack has KayKit + UAL clips, all named in CLIPS table', () => {
+  const pack = JSON.parse(read('public/games/ashlight/assets/next/animations.json'));
+  const names = (b64) => {
+    const b = Buffer.from(b64, 'base64');
+    const len = b.readUInt32LE(12);
+    const j = JSON.parse(b.subarray(20, 20 + len).toString('utf8'));
+    return (j.animations || []).map((a) => a.name);
+  };
+  const kk = names(pack.kaykit), ual = names(pack.ual);
+  assert.ok(kk.includes('Idle_A') && kk.includes('Hammering') && kk.includes('Waving'));
+  assert.ok(kk.includes('Melee_Dualwield_Attack_Slice') && kk.includes('Skeletons_Death_Resurrect'));
+  assert.ok(ual.includes('Zombie_Walk_Fwd_Loop') && ual.includes('Sword_Regular_A'));
+  const src = read('public/games/ashlight/js/r2-anim.js');
+  for (const n of [...kk, ...ual]) assert.ok(src.includes(n + ':'), 'CLIPS missing ' + n);
+});
+
+test('stage2: foes use new clips; NPC acts and UAL retarget are wired', () => {
+  const foes = read('public/games/ashlight/js/foes.js');
+  assert.match(foes, /Melee_Dualwield_Attack_Slice/);
+  assert.match(foes, /Ranged_Bow_Release/);
+  const anim = read('public/games/ashlight/js/r2-anim.js');
+  assert.match(anim, /AnimatorAvatar/);
+  assert.match(anim, /NPC_ACTS/);
+  assert.match(read('public/games/ashlight/index.html'), /r2-anim\.js/);
+});
