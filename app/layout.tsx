@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { IosStandaloneGuard } from '@/shared/ui/IosStandaloneGuard'
+import { RecentAppsTracker } from '@/shared/ui/RecentAppsTracker'
 import { SignOutSync } from '@/features/website-lab/auth/AuthButtons'
 import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
 
@@ -40,6 +41,7 @@ export default async function RootLayout({
       <body>
         <IosStandaloneGuard />
         <SignOutSync />
+        <RecentAppsTracker />
         {children}
       </body>
     </html>

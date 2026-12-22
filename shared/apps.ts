@@ -10,6 +10,8 @@ export interface AppInfo {
   href: string
   gradient: string
   accent: string
+  // Shows a small keyboard mark on the home page. Drop it once the game has touch controls.
+  needsKeyboard?: boolean
 }
 
 export const APPS: AppInfo[] = [
@@ -102,6 +104,7 @@ export const APPS: AppInfo[] = [
     href: '/apps/ashlight',
     gradient: 'linear-gradient(135deg, #7c2d12 0%, #f59e0b 100%)',
     accent: 'rgba(245, 158, 11, 0.9)',
+    needsKeyboard: true,
   },
   {
     id: 'animal-bomb-party',
@@ -111,6 +114,7 @@ export const APPS: AppInfo[] = [
     href: '/apps/animal-bomb-party',
     gradient: 'linear-gradient(135deg, #2f7d4f 0%, #f27ba5 100%)',
     accent: 'rgba(242, 123, 165, 0.9)',
+    needsKeyboard: true,
   },
   {
     id: 'animal-gold-miners',
@@ -163,4 +167,27 @@ export function getApp(id: AppId): AppInfo {
   const app = APPS.find((item) => item.id === id)
   if (!app) throw new Error(`Unknown app: ${id}`)
   return app
+}
+
+export interface AppGroup {
+  name: string
+  apps: AppInfo[]
+}
+
+// The groups on the home page, in order. An app that is not listed here shows up in the last group.
+const GROUPS: { name: string; ids: AppId[] }[] = [
+  { name: '日常', ids: ['workout', 'japanese', 'ski', 'swing'] },
+  { name: '故事', ids: ['story', 'adventure', 'cottage'] },
+  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'zeroday', 'interrogation', 'lianliankan'] },
+  { name: '更多', ids: ['decider', 'website-lab', 'playground'] },
+]
+
+export function groupApps(apps: AppInfo[] = APPS): AppGroup[] {
+  const listed = new Set(GROUPS.flatMap((group) => group.ids))
+  const groups = GROUPS.map((group) => ({
+    name: group.name,
+    apps: group.ids.flatMap((id) => apps.filter((app) => app.id === id)),
+  }))
+  groups[groups.length - 1].apps.push(...apps.filter((app) => !listed.has(app.id)))
+  return groups.filter((group) => group.apps.length > 0)
 }
