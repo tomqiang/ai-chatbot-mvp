@@ -65,6 +65,14 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M12 9.5c1.3 1.3 1.6 2.6 1 3.8-.4.8-1.2 1.2-2 1-.9-.3-1.3-1.2-1-2.1.2-.6.7-1 .9-1.6.1.6.5.9 1.1 1-.2-.8 0-1.5 0-2.1Z" fill="currentColor" stroke="none" />
     </>
   ),
+  'animal-bomb-party': (
+    <>
+      <circle cx="10.5" cy="14" r="6.5" />
+      <path d="M15 9.5l2-2" />
+      <path d="M17.5 4.5v1.6M20.6 7.6H19M19.7 5.3l-1 1" strokeOpacity="0.85" />
+      <path d="M7.5 12.5a3 3 0 0 1 2.5-2" strokeOpacity="0.7" />
+    </>
+  ),
   japanese: (
     <>
       <path d="M5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5H10l-3.5 3v-3H5A2.5 2.5 0 0 1 2.5 13V8A2.5 2.5 0 0 1 5 5.5Z" />

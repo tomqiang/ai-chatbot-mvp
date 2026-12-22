@@ -7,6 +7,10 @@ const nextConfig = {
     return [
       { source: '/apps/ashlight', destination: '/games/ashlight/index.html', permanent: false },
       { source: '/games/ashlight', destination: '/games/ashlight/index.html', permanent: false },
+      // 动物爆爆派对 is Tom's Godot 4.7 project (github.com/tomqiang/animal-bomb-party) exported
+      // for the web without threads, so it needs no special COOP/COEP headers.
+      { source: '/apps/animal-bomb-party', destination: '/games/animal-bomb-party/index.html', permanent: false },
+      { source: '/games/animal-bomb-party', destination: '/games/animal-bomb-party/index.html', permanent: false },
     ]
   },
 }

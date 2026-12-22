@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski'
 
 export interface AppInfo {
   id: AppId
@@ -93,6 +93,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/ashlight',
     gradient: 'linear-gradient(135deg, #7c2d12 0%, #f59e0b 100%)',
     accent: 'rgba(245, 158, 11, 0.9)',
+  },
+  {
+    id: 'animal-bomb-party',
+    name: '动物爆爆派对',
+    shortName: '爆爆派对',
+    desc: '两个人一个键盘：合作闯森林关卡、一起打菇菇王，或者三局两胜炸弹对战。也支持两个手柄。',
+    href: '/apps/animal-bomb-party',
+    gradient: 'linear-gradient(135deg, #2f7d4f 0%, #f27ba5 100%)',
+    accent: 'rgba(242, 123, 165, 0.9)',
   },
   {
     id: 'zeroday',
