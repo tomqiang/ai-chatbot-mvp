@@ -3,6 +3,12 @@ import type { AppId } from '@/shared/apps'
 // Line icons drawn for each app, so they look the same on every device
 // (emoji differ between Windows, iPhone and Android).
 const PATHS: Record<AppId, JSX.Element> = {
+  blender: (
+    <>
+      <path d="m12 3 7.8 4.5v9L12 21l-7.8-4.5v-9Z" />
+      <path d="M4.2 7.5 12 12l7.8-4.5M12 12v9" strokeOpacity="0.85" />
+    </>
+  ),
   swing: (
     <>
       <circle cx="13" cy="6.2" r="2.2" />

@@ -15,6 +15,18 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '新应用：Blender 素材库',
+    kind: '新功能',
+    apps: ['blender'],
+    items: [
+      '材质、贴图、模型和 .blend 文件都能存，电脑上直接拖进页面就能上传。一套材质的几张贴图一起选，会合成一件素材。',
+      '封面自动生成：整套贴图画成材质球，GLB、FBX、OBJ、STL、PLY 模型拍一张图，.blend 用 Blender 存在文件里的小图。没有小图或不满意，可以自己选一张。',
+      '按类型和收藏筛选，搜名字、标签、笔记和文件名。每件素材可以加标签、写笔记、补文件、换封面。',
+      '文件只有登录的本人能看到和下载。用量连健身照片一起算，到 900 MB 会停止上传；最近 31 天的下载到 8 GB、上传到 1500 次也会先停，免得超出免费额度。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '烬灯：修复 iPhone 打不开游戏',
     kind: '修复',
     apps: ['ashlight'],
