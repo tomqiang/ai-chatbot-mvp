@@ -365,7 +365,7 @@ export async function writeAnalysis(facts: string): Promise<string> {
     max_output_tokens: 2500,
     store: false,
   })
-  recordAiUsage(WORKOUT_MODEL, response.usage)
+  await recordAiUsage(WORKOUT_MODEL, response.usage)
   const text = response.output_text?.trim()
   if (!text) throw new Error('AI 没有写出分析')
   return text.slice(0, 1200)

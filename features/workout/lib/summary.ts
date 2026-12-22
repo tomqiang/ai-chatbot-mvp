@@ -9,13 +9,14 @@ import type { Entry, Settings } from './schema'
 import { estimate1rm } from './stats'
 import { convertDistance, convertWeight, round } from './units'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
+import { modelFromEnv } from '@/shared/lib/aiModel'
 
 // The weekly summary. All numbers are worked out here in code and handed to
 // the AI as a fact sheet; the AI only picks what matters and puts it into
-// plain sentences. It runs once a week, so it gets a stronger model and
-// more reasoning than the high-frequency parsing calls; WORKOUT_SUMMARY_MODEL
-// overrides the model without touching the others.
-export const WORKOUT_SUMMARY_MODEL = process.env.WORKOUT_SUMMARY_MODEL?.trim() || 'gpt-5'
+// plain sentences. It runs once a week, so it gets more reasoning than the
+// high-frequency parsing calls; WORKOUT_SUMMARY_MODEL overrides the model
+// without touching the others.
+export const WORKOUT_SUMMARY_MODEL = modelFromEnv('WORKOUT_SUMMARY_MODEL')
 
 function mean(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
@@ -307,10 +308,10 @@ export async function writeSummary(facts: string): Promise<string> {
     instructions: SYSTEM,
     input: facts,
     reasoning: { effort: 'medium' },
-    max_output_tokens: 4000,
+    max_output_tokens: 8000, // reasoning counts toward this too
     store: false,
-  })
-  recordAiUsage(WORKOUT_SUMMARY_MODEL, response.usage)
+  }, { timeout: 50_000, maxRetries: 0 }) // a retry would not fit in the route's 60 seconds
+  await recordAiUsage(WORKOUT_SUMMARY_MODEL, response.usage)
   const text = response.output_text?.trim()
   if (!text) throw new Error('AI 没有写出小结')
   return text.slice(0, 1200)

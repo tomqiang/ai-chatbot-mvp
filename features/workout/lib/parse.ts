@@ -205,7 +205,7 @@ async function callModel(settings: Settings, text: string, images: string[], tod
       format: { type: 'json_schema', name: 'workout_log', strict: true, schema: JSON_SCHEMA as Record<string, unknown> },
     },
   })
-  recordAiUsage(WORKOUT_MODEL, response.usage)
+  await recordAiUsage(WORKOUT_MODEL, response.usage)
   if (response.status === 'incomplete') {
     throw new ParseError(response.incomplete_details?.reason === 'max_output_tokens' ? '输出被截断' : 'AI 没有读完')
   }

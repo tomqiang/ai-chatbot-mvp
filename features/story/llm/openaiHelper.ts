@@ -1,5 +1,6 @@
 import { getOpenAI } from './client'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
+import { chatParams, modelFromEnv } from '@/shared/lib/aiModel'
 import { z } from 'zod'
 import { callLLMWithLog } from '../logging/llmLogger'
 import { generateAnchoredSuggestions } from '../story/anchoredSuggestions'
@@ -8,12 +9,12 @@ import { detectSetPiece, type SetPieceDetection } from '../story/setPiece'
 
 
 // 故事与日记可各自指定 model（低频高价值，值得单独升档）；
-// 默认 gpt-4.1-mini，不再回退 OPENAI_MODEL，免得通用设置把升档盖掉。
+// 不回退 OPENAI_MODEL，免得通用设置把它盖掉。
 export function storyModel(): string {
-  return process.env.STORY_MODEL?.trim() || 'gpt-4.1-mini'
+  return modelFromEnv('STORY_MODEL')
 }
 export function diaryModel(): string {
-  return process.env.DIARY_MODEL?.trim() || 'gpt-4.1-mini'
+  return modelFromEnv('DIARY_MODEL')
 }
 const model = storyModel()
 
@@ -457,16 +458,15 @@ export async function requestChapter(
         content: prompt
       }
     ],
-    temperature: 0.6,
-    max_tokens: options?.maxTokens ?? 3000, // 故事章 700-900 字约需 1400-1800 token 加其他字段；日记短章由调用方收紧
+    ...chatParams(useModel, options?.maxTokens ?? 3000, 0.6), // 故事章 700-900 字约需 1400-1800 token 加其他字段；日记短章由调用方收紧
     response_format: { type: 'json_object' }, // Force JSON output
   }, options ? { timeout: options.timeout, maxRetries: options.maxRetries } : undefined)
   log?.recordUsage(completion.usage)
-  recordAiUsage(useModel, completion.usage)
+  await recordAiUsage(useModel, completion.usage)
 
   const choice = completion.choices[0]
 
-  // finish_reason 'length' means the model hit max_tokens mid-answer, so the
+  // finish_reason 'length' means the model hit the length cap mid-answer, so the
   // JSON is cut off. Fail so the user can retry, instead of saving a stub.
   if (choice?.finish_reason === 'length') {
     throw new Error('故事生成被截断（输出超过长度上限），请重试。')
@@ -701,11 +701,10 @@ export async function generateStory(
             content: prompt
           }
         ],
-        temperature: 0.7,
-        max_tokens: 1200, // Allow more tokens for Chinese text
+        ...chatParams(model, 1200, 0.7), // Allow more tokens for Chinese text
       })
       log.recordUsage(completion.usage)
-      recordAiUsage(model, completion.usage)
+      await recordAiUsage(model, completion.usage)
 
       const storyText = completion.choices[0]?.message?.content?.trim()
 
@@ -749,11 +748,10 @@ export async function updateSummaryTitleAndSuggestions(
             content: prompt
           }
         ],
-        temperature: 0.4, // Slightly higher for more creative suggestions
-        max_tokens: 500, // Increased for suggestions
+        ...chatParams(model, 500, 0.4), // Slightly higher temperature for more creative suggestions
       })
       log.recordUsage(completion.usage)
-      recordAiUsage(model, completion.usage)
+      await recordAiUsage(model, completion.usage)
 
       const responseText = completion.choices[0]?.message?.content?.trim()
 
@@ -1014,11 +1012,10 @@ ${summaryInput}
             content: prompt
           }
         ],
-        temperature: 0.3,
-        max_tokens: 200,
+        ...chatParams(model, 200, 0.3),
       })
       log.recordUsage(completion.usage)
-      recordAiUsage(model, completion.usage)
+      await recordAiUsage(model, completion.usage)
 
       const summary = completion.choices[0]?.message?.content?.trim()
 

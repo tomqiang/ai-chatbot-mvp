@@ -1,9 +1,10 @@
 import { getOpenAI } from '../llm/client'
 import { callLLMWithLog } from '../logging/llmLogger'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
+import { chatParams, modelFromEnv } from '@/shared/lib/aiModel'
 
 
-const model = process.env.STORY_MODEL?.trim() || 'gpt-4.1-mini'
+const model = modelFromEnv('STORY_MODEL')
 
 export interface AnchoredSuggestions {
   anchors: {
@@ -167,11 +168,10 @@ export async function generateAnchoredSuggestions(
               content: prompt,
             },
           ],
-          temperature: 0.5,
-          max_tokens: 600,
+          ...chatParams(model, 600, 0.5),
         })
         log.recordUsage(completion.usage)
-        recordAiUsage(model, completion.usage)
+        await recordAiUsage(model, completion.usage)
 
         const text = completion.choices[0]?.message?.content?.trim()
         if (!text) {

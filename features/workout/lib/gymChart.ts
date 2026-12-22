@@ -53,7 +53,7 @@ export async function readGymChart(image: string): Promise<{ name: string | null
     store: false,
     text: { format: { type: 'json_schema', name: 'gym_chart', strict: true, schema: SCHEMA as Record<string, unknown> } },
   })
-  recordAiUsage(WORKOUT_MODEL, response.usage)
+  await recordAiUsage(WORKOUT_MODEL, response.usage)
   const raw = response.output_text
   if (!raw) throw new Error('AI 没有读出来')
   const result = Result.parse(JSON.parse(raw))

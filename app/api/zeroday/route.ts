@@ -4,6 +4,7 @@ import { callLLMWithLog } from '@/features/story/logging/llmLogger'
 import { getWorkoutUser } from '@/features/workout/lib/auth'
 import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
+import { chatParams, modelFromEnv } from '@/shared/lib/aiModel'
 import {
   ACTIONS,
   LOWER_ALERT_LIMIT,
@@ -68,7 +69,7 @@ export async function POST(request: Request) {
   const { text, secrets, ctx, history } = parsed.data
   const aegis = parsed.data.aegis as AegisState
   // 不回退 OPENAI_MODEL：故事模型升级时游戏成本不该静默跟着涨。
-  const model = process.env.ZERODAY_MODEL?.trim() || 'gpt-4o-mini'
+  const model = modelFromEnv('ZERODAY_MODEL')
   const prompt = buildTurnPrompt(aegis, secrets, text, ctx, history)
 
   try {
@@ -77,8 +78,7 @@ export async function POST(request: Request) {
       async (log) => {
         const res = await getOpenAI().chat.completions.create({
           model,
-          temperature: 0.8,
-          max_tokens: 140,
+          ...chatParams(model, 140, 0.8),
           response_format: { type: 'json_object' },
           messages: [
             { role: 'system', content: buildSystemPrompt() },
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
           ],
         }, { timeout: 20_000, maxRetries: 0 })
         log.recordUsage(res.usage)
-        recordAiUsage(model, res.usage)
+        await recordAiUsage(model, res.usage)
         return res.choices[0]?.message?.content ?? ''
       }
     )

@@ -44,6 +44,7 @@ export const AI_USE_APP: Record<AiUse, AppId> = {
 // 只是估算：实际账单以 OpenAI 为准。表里没有的模型不估算，记为「价格未知」，
 // 不乱猜。改价时只改这一处。
 export const MODEL_PRICES: Record<string, { in: number; out: number }> = {
+  'gpt-6-luna': { in: 0.1, out: 0.5 },
   'gpt-4o-mini': { in: 0.15, out: 0.6 },
   'gpt-4o': { in: 2.5, out: 10 },
   'gpt-4.1-mini': { in: 0.4, out: 1.6 },
@@ -86,7 +87,8 @@ function ownerHash(user: string): string {
 
 const KEEP_SECONDS = 400 * 24 * 60 * 60
 
-// 哪个账号、哪个 app 正在调 AI。takeAiCall 通过上限检查后写入，
+// 哪个账号、哪个 app 正在调 AI。takeAiCall 一被调用就写入（要在它第一个 await 之前，
+// 不然 Node 24 起调用方看不到），
 // 真正拿到 OpenAI 返回时 recordAiUsage 读它记账。这样不用把 user 一层层
 // 传进每个生成函数；没走 takeAiCall 的调用（比如本地 eval）不会被记账。
 const aiContext = new AsyncLocalStorage<{ user: string; app: AppId; use: AiUse }>()
@@ -104,8 +106,9 @@ export interface AiUsageLike {
   input_tokens_details?: { cached_tokens?: number }
 }
 
-// 每次真实 OpenAI 调用完成后调用。同步返回、后台写入，失败只打日志。
-export function recordAiUsage(model: string, usage: AiUsageLike | null | undefined): void {
+// 每次真实 OpenAI 调用完成后 await 它：回应一发出去，服务器可能马上暂停，放后台写会丢。
+// 失败只打日志，不会抛错。
+export async function recordAiUsage(model: string, usage: AiUsageLike | null | undefined): Promise<void> {
   const ctx = aiContext.getStore()
   if (!ctx || !usage) return
   const tokensIn = usage.prompt_tokens ?? usage.input_tokens ?? 0
@@ -113,7 +116,7 @@ export function recordAiUsage(model: string, usage: AiUsageLike | null | undefin
   const cost = estimateCostUsd(model, tokensIn, tokensOut)
   const date = laDate()
   const key = `overview:ai:${ownerHash(ctx.user)}:${date}`
-  void (async () => {
+  try {
     const db = await redis()
     const cached = usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? 0
     const multi = db.multi()
@@ -130,7 +133,9 @@ export function recordAiUsage(model: string, usage: AiUsageLike | null | undefin
     else multi.hIncrBy(key, `${ctx.app}:costMicro`, Math.round(cost * 1_000_000))
     multi.expire(key, KEEP_SECONDS)
     await multi.exec()
-  })().catch((error) => console.error('AI 用量记账失败（不影响功能）:', error))
+  } catch (error) {
+    console.error('AI 用量记账失败（不影响功能）:', error)
+  }
 }
 
 // 打开一个 app 时记录。由 /api/overview/open 调用。

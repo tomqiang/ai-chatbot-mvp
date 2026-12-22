@@ -26,6 +26,17 @@ export const CHANGELOG: ChangelogEntry[] = [
   },
   {
     date: '2026-12-22',
+    title: 'AI 换成 gpt-6-luna，花费统计修好',
+    kind: '修复',
+    apps: ['workout', 'story', 'adventure', 'zeroday', 'interrogation', 'overview'],
+    items: [
+      '健身周总结之前用的 gpt-5 已在 12 月 11 日停用，换成 gpt-6-luna，又能写出来了。',
+      '故事书、日记、双人审讯室和暗网潜行也换成 gpt-6-luna，原来的模型 1 月 14 日停用。',
+      '应用总览的 AI 次数和花费之前一直记不上，现在每次调用都会记，价格表加上了 gpt-6-luna。之前的花费补不回来。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '修复退出后登不回来',
     kind: '修复',
     apps: 'all',

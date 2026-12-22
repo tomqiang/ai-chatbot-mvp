@@ -37,7 +37,14 @@ redis.call("EXPIRE", KEYS[1], 172800)
 return 0`
 
 // 真正要调用 AI 之前调用一次。超过上限就抛 AiLimitError，message 可以直接给用户看。
-export async function takeAiCall(user: string, use: AiUse): Promise<void> {
+// 不能写成 async：记住调用者这一步必须在调用方的同步流程里做，Node 24 起在 await 之后
+// 写入的上下文传不回调用方，应用总览就一笔也记不到。
+export function takeAiCall(user: string, use: AiUse): Promise<void> {
+  rememberAiCaller(user, use)
+  return take(user, use)
+}
+
+async function take(user: string, use: AiUse): Promise<void> {
   const game = (GAMES as readonly string[]).includes(use)
   const result = await (await redis()).eval(TAKE, {
     keys: [aiKey(user)],
@@ -45,6 +52,4 @@ export async function takeAiCall(user: string, use: AiUse): Promise<void> {
   })
   if (result === 2) throw new AiLimitError(`今天游戏里的真实 AI 次数用完了（两个游戏合起来每天 ${AI_GAME_LIMIT} 次），先用离线模式。`)
   if (result === 1) throw new AiLimitError(`今天的 AI 次数用完了（全站每天 ${AI_DAILY_LIMIT} 次），明天再来。`)
-  // 记下是谁在调 AI，之后每次真实 OpenAI 调用按这个账号和 app 记 token 与估算成本（总览用）。
-  rememberAiCaller(user, use)
 }
