@@ -80,8 +80,10 @@
         f.phase = phase2 ? 2 : 1;
         f.bellT = (f.bellT || 6) - dt;
         if (f.bellT <= 0) { out.attack = 'bell'; f.bellT = phase2 ? 7 : 10; f.state = 'recover'; f.recoverDur = 1.4; f.t = 0; }
-        else if (d <= 4.6 && f.cd <= 0) { out.attack = env.rand < 0.5 ? 'sweep' : 'slam'; f.cd = phase2 ? 1.6 : 2.2; f.state = 'recover'; f.recoverDur = 1.0; f.t = 0; }
-        else if (d > 7 && f.cd <= 0) { out.attack = 'leap'; f.cd = 3.2; f.state = 'recover'; f.recoverDur = 1.2; f.t = 0; }
+        // sweep and slam wind up first (a readable tell), then land on the frame the windup ends
+        else if (d <= 4.6 && f.cd <= 0) { f.state = 'windup'; f.pending = env.rand < 0.5 ? 'sweep' : 'slam'; f.windup = phase2 ? 0.72 : 0.88; f.recoverDur = 1.0; f.t = 0; f.cd = phase2 ? 1.6 : 2.2; out.telegraph = true; }
+        // the leap is a real jump (about 1 s in the air) that the runtime flies; recover covers the flight and the landing
+        else if (d > 7 && f.cd <= 0) { out.attack = 'leap'; f.cd = 3.2; f.state = 'recover'; f.recoverDur = 1.75; f.t = 0; }
         else { out.move = 'chase'; out.speed = phase2 ? def.run : def.walk + 0.8; }
         break;
       }

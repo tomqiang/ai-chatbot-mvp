@@ -241,6 +241,16 @@
     for (let i = shots.length - 1; i >= 0; i--) if (shots[i].life <= 0) shots.splice(i, 1);
   }
 
+  // a hit that lands a moment after its swing: check range and facing again when it lands
+  function hitHeroNow(f, dmg, reach, arc, knock) {
+    const H = G.hero;
+    if (!H.alive) return;
+    const dist = Math.hypot(H.x - f.x, H.z - f.z), ang = G.angTo(f.x, f.z, H.x, H.z);
+    if (dist < reach && Math.abs(G.angDiff(f.facing, ang)) < arc)
+      H.takeHit({ dmg: Math.round(dmg * N.ngPlusScale(ext().ng).dmg), x: f.x, z: f.z, knock: knock || 8, src: f });
+  }
+  N.hitHeroNow = hitHeroNow;
+
   function updateNewFoe(f, dt, L) {
     const H = G.hero;
     f.inst.update(dt);
@@ -259,6 +269,11 @@
       summonedAlive: G.foes.list.filter((q) => q.alive && q.summoned).length });
     if (out.telegraph && !f._glinted) {
       f._glinted = true;
+      // the watcher's sweep and slam: a ground circle that fills over the windup shows the reach
+      if (f.type === 'bellkeeper' && (f.pending === 'sweep' || f.pending === 'slam') && G.fx.telegraph) {
+        const cue = G.fx.telegraph({ x: f.x, z: f.z, r: f.pending === 'slam' ? 4.2 : 4.6, time: f.windup, color: G.hex(f.pending === 'slam' ? '#ff712d' : '#ffb35a') });
+        if (cue && cue.root) cue.root.position.y = 0.09;
+      }
       G.fx.spawn(f.x, 2.0 * f.def.scale, f.z, 0, 0, 0, 0.25, 0.5, 1.4, G.hex('#fff3c4'), 0, 0);
       G.audio.play('telegraph', f.def.boss ? 0.7 : 0.4);
     }
@@ -278,6 +293,21 @@
     const bobY = f.def.fly ? 0.55 + Math.sin(performance.now() / 420 + f.homeX) * 0.18 : 0;
     if (f.inst.root.position) f.inst.root.position.set(f.x, bobY, f.z);
     if (f.inst.root.rotation) f.inst.root.rotation.y = f.facing;
+    // the leap in flight: lerp to the mark with an arc; land with a shockwave
+    if (f.leap) {
+      const lp = f.leap; lp.t += dt;
+      const k = Math.min(1, lp.t / lp.dur), e = k * k * (3 - 2 * k);
+      G.world.move(L, f, G.lerp(lp.fx, lp.tx, e) - f.x, G.lerp(lp.fz, lp.tz, e) - f.z);
+      if (f.inst.root.position) f.inst.root.position.set(f.x, Math.sin(Math.PI * k) * 3.2, f.z);
+      if (k >= 1) {
+        f.leap = null;
+        if (f.leapCue) { f.leapCue.alive = false; if (f.leapCue.root) f.leapCue.root.setEnabled(false); f.leapCue = null; }
+        G.fx.ring(lp.tx, lp.tz, 0.3, 4.6, 0.55, G.hex('#ffb35a'), 1); G.fx.shake(0.5); G.audio.play('boom', 0.9);
+        G.fx.burst(lp.tx, 0.3, lp.tz, G.hex('#d9c8b0'), { n: 30, speed: 9, up: 0.6, life: 0.6, size: 0.4, grav: 14 });
+        if (H.alive && Math.hypot(H.x - lp.tx, H.z - lp.tz) < 4.6) H.takeHit({ dmg: 40, x: lp.tx, z: lp.tz, knock: 16, parryable: false, src: f });
+        if (f.inst.root.position) f.inst.root.position.y = 0;
+      }
+    }
     // attacks landing
     const hitHero = (dmg, reach, arc, knock) => {
       if (H.alive && dist < reach && Math.abs(G.angDiff(f.facing, ang)) < arc) {
@@ -287,7 +317,7 @@
     switch (out.attack) {
       case 'bite': hitHero(f.def.bite.dmg, f.def.bite.reach + 0.6, 1.0); G.audio.play('swing', 0.5); break;
       case 'charge': G.audio.play('roar', 0.5); break;
-      case 'dive': G.audio.play('swing', 0.6); setTimeout(() => { if (f.alive) hitHero(f.def.dive.dmg, 2.4, 1.4, 10); }, 260); break;
+      case 'dive': G.audio.play('swing', 0.6); N.later(0.26, () => { if (f.alive) hitHeroNow(f, f.def.dive.dmg, 2.4, 1.4, 10); }); break;
       case 'spit': case 'bolt': shoot(f, out.attack); break;
       case 'summon': {
         G.audio.play('portal', 0.7);
@@ -309,20 +339,24 @@
         }
         break;
       }
-      case 'sweep': G.audio.play('swing', 0.9); setTimeout(() => { if (f.alive) hitHero(34, 4.6, 1.8, 14); }, 320); break;
-      case 'slam': G.audio.play('swing', 0.9); setTimeout(() => {
-        if (!f.alive) return;
+      // the windup already showed the tell (glint, sound and a ground circle), so these land now
+      case 'sweep': {
+        G.audio.play('swing', 0.9); G.fx.shake(0.2);
+        for (let i = -9; i <= 9; i++) { const a = f.facing + i * 0.2; G.fx.spawn(f.x + Math.sin(a) * 4.2, 1.2, f.z + Math.cos(a) * 4.2, Math.sin(a) * 3, 0.6, Math.cos(a) * 3, 0.3, 0.4, 0, G.hex('#ffc976'), 0, 0); }
+        hitHero(34, 4.6, 1.8, 14);
+        break;
+      }
+      case 'slam':
+        G.audio.play('swing', 0.9);
         G.fx.ring(f.x, f.z, 0.3, 4.2, 0.5, G.hex('#ffb35a'), 1); G.fx.shake(0.4); G.audio.play('boom', 0.8);
-        if (H.alive && Math.hypot(H.x - f.x, H.z - f.z) < 4.2) H.takeHit({ dmg: 38, x: f.x, z: f.z, knock: 14, parryable: false, src: f });
-      }, 420); break;
+        if (H.alive && dist < 4.2) H.takeHit({ dmg: 38, x: f.x, z: f.z, knock: 14, parryable: false, src: f });
+        break;
       case 'leap': {
-        const tx = H.x, tz = H.z; G.audio.play('roar', 0.7);
-        setTimeout(() => {
-          if (!f.alive) return;
-          f.x = tx; f.z = tz;
-          G.fx.ring(tx, tz, 0.3, 4.6, 0.55, G.hex('#ffb35a'), 1); G.fx.shake(0.5); G.audio.play('boom', 0.9);
-          if (H.alive && Math.hypot(H.x - tx, H.z - tz) < 4.6) H.takeHit({ dmg: 40, x: tx, z: tz, knock: 16, parryable: false, src: f });
-        }, 620);
+        // a real jump: it rises, flies to where Bubu stood when it left the ground, and lands on a marked circle
+        const tx = H.x, tz = H.z, dur = 0.95;
+        f.leap = { fx: f.x, fz: f.z, tx, tz, t: 0, dur };
+        f.leapCue = G.fx.telegraph ? G.fx.telegraph({ x: tx, z: tz, r: 4.6, time: dur, color: G.hex('#ff712d') }) : null;
+        G.audio.play('roar', 0.7); G.audio.play('telegraph', 0.7);
         break;
       }
     }
@@ -334,8 +368,22 @@
     if (f.state !== 'charge' && f.state !== 'dive') f._contactHit = false;
   }
 
+  // Delayed hits run on game time: they wait while the game is paused, and a hitstop stretches them like everything else.
+  const later = [];
+  N.later = function (sec, fn) { later.push({ t: sec, fn }); };
+  N.clearLater = function () { later.length = 0; };
+  function runLater(dt) {
+    for (let i = 0; i < later.length; i++) later[i].t -= dt;
+    for (let i = 0; i < later.length; i++) {
+      if (later[i].t > 0) continue;
+      const fn = later[i].fn; later.splice(i--, 1);
+      try { fn(); } catch (err) { if (G.TEST) throw err; }
+    }
+  }
+
   const _foesUpdate = G.foes.update;
   G.foes.update = function (dt, L) {
+    runLater(dt);
     const mine = G.foes.list.filter((f) => f._next);
     if (mine.length) G.foes.list = G.foes.list.filter((f) => !f._next);
     _foesUpdate(dt, L);
@@ -632,18 +680,18 @@
     e.consumables[id]--; save();
     if (id === 'firepot') {
       const tx = P.x + Math.sin(P.facing) * 5, tz = P.z + Math.cos(P.facing) * 5;
-      setTimeout(() => {
+      N.later(0.38, () => {
         G.fx.ring(tx, tz, 0.3, c.r, 0.5, G.hex('#ff9a3a'), 1);
         G.fx.burst(tx, 0.6, tz, G.hex('#ff9a3a'), { n: 42, speed: 8, up: 2, life: 0.8, size: 0.35, grav: 8 });
         G.audio.play('boom', 0.8); G.fx.shake(0.3);
         for (const f of G.foes.list) if (f.alive && Math.hypot(f.x - tx, f.z - tz) < c.r + f.r) G.foes.damage(f, c.dmg, { poise: 20, knock: 8 });
-      }, 380);
+      });
       G.audio.play('swing', 0.6);
     } else if (id === 'knife') {
       G.audio.play('swing', 0.7);
       const t = G.foes.nearest(P.x, P.z, 13, (q) => q.state !== 'buried');
       if (t && Math.abs(G.angDiff(P.facing, G.angTo(P.x, P.z, t.x, t.z))) < 0.9) {
-        setTimeout(() => { if (t.alive) G.foes.damage(t, c.dmg, { poise: 8, knock: 3 }); }, 220);
+        N.later(0.22, () => { if (t.alive) G.foes.damage(t, c.dmg, { poise: 8, knock: 3 }); });
       } else G.ui.toast('飞刀落空了');
     } else if (id === 'antidote') {
       N.poisonT = 0; P.hp = Math.min(P.maxHp, P.hp + c.heal);
@@ -790,6 +838,7 @@
   // ---------------------------------------------------------------- start hook
   const _start = G.souls.start;
   G.souls.start = function (newGame, trialPhase, owl) {
+    N.clearLater();
     _start(newGame, trialPhase, owl);
     if (owl || trialPhase) return;
     const L = G.souls.level;
@@ -799,10 +848,10 @@
       document.body.classList.toggle('touch-left', e0.a11y.touchLayout === 'left');
       if (e0.photo) { e0.photo = false; document.body.classList.remove('photo-mode'); }
     }
-    N.ghostRec = []; N.inBoss2 = false; N.poisonT = 0;
+    N.ghostRec = []; N.inBoss2 = false; N.poisonT = 0; N.clearLater();
     if (L && L._region2) buildRegion2Interactables(L);
     if (G.souls.refreshShadows) G.souls.refreshShadows();
   };
   const _leave = G.souls.leave;
-  if (_leave) G.souls.leave = function () { N.inBoss2 = false; N.bossRush = null; return _leave(); };
+  if (_leave) G.souls.leave = function () { N.inBoss2 = false; N.bossRush = null; N.clearLater(); return _leave(); };
 })();

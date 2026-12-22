@@ -49,7 +49,12 @@ test('bellkeeper phases and bell attack; safe zone de-aggroes', () => {
   assert.equal(out.attack, 'bell'); assert.equal(b.phase, 1)
   b.hp = b.maxHp * 0.4; b.state = 'chase'; b.t = 0; b.bellT = 99; b.cd = 0
   out = N.foes.step(b, env({ dist: 3 }))
-  assert.equal(b.phase, 2); assert.ok(['sweep', 'slam'].includes(out.attack))
+  // close up it winds up first (a readable tell) and the swing lands when the windup ends
+  assert.equal(b.phase, 2); assert.equal(b.state, 'windup'); assert.ok(out.telegraph)
+  assert.ok(['sweep', 'slam'].includes(b.pending)); assert.ok(b.windup >= 0.7)
+  let frames = 0
+  for (; frames < 120 && b.state === 'windup'; frames++) out = N.foes.step(b, env({ dist: 3 }))
+  assert.ok(['sweep', 'slam'].includes(out.attack)); assert.ok(frames / 60 >= 0.7, 'at least 0.7 s to react')
   const c = mk(N, 'charger'); c.aggro = true
   N.foes.step(c, env({ dist: 5, safe: true }))
   assert.equal(c.aggro, false)
