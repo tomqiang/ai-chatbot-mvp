@@ -7,13 +7,13 @@ import { getWorldById, type World } from '../lib/worlds'
 import { detectSetPiece, type SetPieceDetection } from '../story/setPiece'
 
 
-// 故事与日记可各自指定 model（低频高价值，值得单独升档）；未设置时
-// 回退 OPENAI_MODEL，再回退 gpt-4o-mini，默认行为与从前一致。
+// 故事与日记可各自指定 model（低频高价值，值得单独升档）；
+// 默认 gpt-4.1-mini，不再回退 OPENAI_MODEL，免得通用设置把升档盖掉。
 export function storyModel(): string {
-  return process.env.STORY_MODEL?.trim() || process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini'
+  return process.env.STORY_MODEL?.trim() || 'gpt-4.1-mini'
 }
 export function diaryModel(): string {
-  return process.env.DIARY_MODEL?.trim() || process.env.OPENAI_MODEL?.trim() || 'gpt-4o-mini'
+  return process.env.DIARY_MODEL?.trim() || 'gpt-4.1-mini'
 }
 const model = storyModel()
 

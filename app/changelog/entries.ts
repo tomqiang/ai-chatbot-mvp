@@ -15,6 +15,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '故事书和日记换了更强的模型',
+    kind: '改进',
+    apps: ['story', 'adventure'],
+    items: [
+      '故事生成、续写建议和日记章节改用 gpt-4.1-mini，文笔和前后连贯性应该更好。每天写得不多，成本增加很少。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '全站 AI 检查了一遍',
     kind: '改进',
     apps: 'all',
