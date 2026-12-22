@@ -1,8 +1,10 @@
 import { NextResponse } from 'next/server'
+import { takeAiCall } from '@/shared/lib/aiLimit'
 import { z } from 'zod'
 import { badRequest, withUser } from '@/features/workout/lib/api'
 import { MAX_IMAGE_CHARS, MAX_IMAGES, MAX_INPUT_CHARS, MAX_TOTAL_IMAGE_CHARS } from '@/features/workout/lib/constants'
 import { parseWorkout } from '@/features/workout/lib/parse'
+import { DateString } from '@/features/workout/lib/schema'
 import { getSettings } from '@/features/workout/lib/storage'
 
 export const dynamic = 'force-dynamic'
@@ -18,6 +20,7 @@ const Body = z.object({
   images: z.array(Picture).max(MAX_IMAGES).default([]),
   // older pages send one picture
   image: Picture.nullable().default(null),
+  today: DateString.optional(), // the user's own date
 })
 
 export async function POST(request: Request) {
@@ -30,8 +33,9 @@ export async function POST(request: Request) {
     if (!text.trim() && images.length === 0) return badRequest('先写点什么，或者传一张截图。')
     if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'OPENAI_API_KEY 没有设置。' }, { status: 500 })
     const settings = await getSettings(user)
+    await takeAiCall(user, 'parse')
     try {
-      const result = await parseWorkout(settings, text, images)
+      const result = await parseWorkout(settings, text, images, body.data.today)
       return NextResponse.json(result)
     } catch (error) {
       console.error('Workout parse failed:', error)

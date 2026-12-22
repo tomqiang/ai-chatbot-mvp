@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { takeAiCall } from '@/shared/lib/aiLimit'
 import { z } from 'zod'
 import { getOpenAI } from '@/features/story/llm/client'
 import { withUser } from '@/features/workout/lib/api'
@@ -36,6 +37,7 @@ export function POST(request: Request) {
     const targets = goals.map((g) => goalProgress(g, entries, settings, today).title)
     if (!process.env.OPENAI_API_KEY)
       return NextResponse.json({ error: 'AI 教练还没有配置，暂时可以查看训练摘要。', facts }, { status: 503 })
+    await takeAiCall(user, 'coach')
     try {
       const response = await getOpenAI().responses.create({
         model: WORKOUT_MODEL,

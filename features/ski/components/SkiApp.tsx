@@ -1,7 +1,7 @@
 'use client'
 
 import { accountKey, accountFetch } from '@/shared/lib/accountClient'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Conditions } from '../lib/conditions'
 import {
   LINKS,
@@ -112,7 +112,9 @@ export function SkiApp() {
     return () => clearInterval(t)
   }, [])
 
+  const loadedAt = useRef(0)
   const loadConditions = useCallback(async () => {
+    loadedAt.current = Date.now()
     setCondError('')
     try {
       const res = await accountFetch('/api/ski/conditions', { cache: 'no-store' })
@@ -132,6 +134,15 @@ export function SkiApp() {
         setLog(data)
       })
       .catch((error) => setLogError(error instanceof Error ? error.message : String(error)))
+  }, [loadConditions])
+
+  // 页面在后台放久了，切回来时重新抓一次，不让旧路况一直挂着。
+  useEffect(() => {
+    const onReturn = () => {
+      if (document.visibilityState === 'visible' && Date.now() - loadedAt.current > 5 * 60_000) loadConditions()
+    }
+    document.addEventListener('visibilitychange', onReturn)
+    return () => document.removeEventListener('visibilitychange', onReturn)
   }, [loadConditions])
 
   const change = useCallback(async (body: Record<string, unknown>) => {
@@ -216,7 +227,7 @@ export function SkiApp() {
           {dayLabel(selected)}
         </h1>
         <p className={styles.verdict}>
-          {plan.status === 'closed' ? '雪场不营业' : plan.status === 'full' ? '可以去，全天' : '15:00 以后可以去'}
+          {plan.status === 'closed' ? '雪场不营业' : plan.status === 'full' ? '雪票全天能用' : '雪票 15:00 起能用'}
         </p>
         {plan.status !== 'closed' && (
           <>
@@ -228,6 +239,12 @@ export function SkiApp() {
           </>
         )}
         <p className={styles.heroTip}>{departureTip(plan)}</p>
+        {plan.status !== 'closed' && (
+          <a className={styles.heroCheck} href={LINKS.report} target="_blank" rel="noreferrer">
+            <b>出门前先看雪场公告 ↗</b>
+            <span>这里只按雪票规则和平时的营业时间算，不知道当天停电、关缆车或少开区域。</span>
+          </a>
+        )}
       </section>
 
       {/* 四个小卡片 */}
@@ -255,7 +272,8 @@ export function SkiApp() {
       </section>
 
       {/* 各区域 */}
-      <section className={styles.areaChips}>
+      <section className={styles.areaChips} aria-label="平时的营业时间">
+        <small>平时的时间，当天以雪场为准</small>
         {plan.areas.map((a) => (
           <span key={a.area.id} className={a.open ? styles.areaOn : ''}>
             {a.area.short} {a.open ? `${a.until === '21:00' ? '到 21:00 夜场' : `到 ${a.until}`}` : '不开'}
@@ -347,7 +365,9 @@ export function SkiApp() {
               </p>
               {road.directions.map((d) => (
                 <p key={d.dir} className={styles.small}>
-                  <b>{d.dir === 'Eastbound' ? '往东（去雪场）' : d.dir === 'Westbound' ? '往西（回家）' : d.dir}</b>：{d.message || '无'}
+                  <b>{d.dir === 'Eastbound' ? '往东（去雪场）' : d.dir === 'Westbound' ? '往西（回家）' : d.dir}</b>：{d.myCar.title}
+                  <br />
+                  {d.message || 'WSDOT 没写限制'}
                 </p>
               ))}
             </>
@@ -445,6 +465,7 @@ export function SkiApp() {
         ) : (
           <p className={styles.small}>{cond ? '天气预报暂时拿不到。' : condError ? `读取失败：${condError}` : '读取中…'}</p>
         )}
+        {condError && cond && <p className={styles.error}>没刷新成功，下面还是之前的数据：{condError}</p>}
         {cond && <p className={styles.small}>数据更新于 {new Date(cond.fetchedAt).toLocaleTimeString('zh-CN', { timeZone: 'America/Los_Angeles', hour: '2-digit', minute: '2-digit' })}</p>}
       </section>
 

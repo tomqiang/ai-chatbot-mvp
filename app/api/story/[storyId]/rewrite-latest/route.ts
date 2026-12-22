@@ -1,5 +1,7 @@
 import { getStoryMeta } from '@/app/lib/storyState'
 import { NextRequest, NextResponse } from 'next/server'
+import { getWorkoutUser } from '@/features/workout/lib/auth'
+import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
 import { 
   loadStoryState, 
   saveStoryState, 
@@ -19,6 +21,8 @@ export async function POST(
   { params }: { params: { storyId: string } }
 ) {
   try {
+    const user = await getWorkoutUser()
+    if (!user) return NextResponse.json({ error: '请先登录。' }, { status: 401 })
     const { storyId } = params
     if (!(await getStoryMeta(storyId))) {
       return NextResponse.json({ error: 'Story not found' }, { status: 404 })
@@ -97,6 +101,8 @@ export async function POST(
       // Generate request ID for logging
       const requestId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
 
+      await takeAiCall(user, 'story')
+
       // Generate summary up to previous day (for authoritative context)
       const allEntries = await loadStoryEntries(storyId)
       const summaryUpToPrevDay = await generateSummaryUpToDay(
@@ -161,6 +167,8 @@ export async function POST(
     })
   } catch (error: unknown) {
     console.error('Error rewriting story:', error)
+
+    if (error instanceof AiLimitError) return NextResponse.json({ error: error.message }, { status: 429 })
 
     if (error instanceof StoryBusyError) {
       return NextResponse.json(

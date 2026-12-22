@@ -79,6 +79,7 @@ export function EntryItem({
   }
 
   const problems = editing ? draftProblems(editing) : []
+  const unsaved = !!editing && (date !== entry.date || JSON.stringify(editing) !== JSON.stringify(entryToDraft(entry)))
   // Editing happens in a sheet over the page, so the list stays where it was.
   const editorEl = confirmDelete ? (
     <Sheet key="delete" plain title="删除这条记录？" close={() => setConfirmDelete(false)}>
@@ -112,7 +113,7 @@ export function EntryItem({
       </div>
     </Sheet>
   ) : editing && (
-    <Sheet key="edit" plain title="修改记录" close={() => setEditing(null)}>
+    <Sheet key="edit" plain title="修改记录" unsaved={unsaved} close={() => setEditing(null)}>
       <DraftEditor
         draft={editing}
         settings={settings}

@@ -18,3 +18,27 @@ test('named weekdays cross month and year boundaries without shifting unrelated 
   assert.equal(workoutDate('前天抱石', '2026-12-21', -2), '2026-12-19')
   assert.equal(workoutDate('80个球', '2026-12-21', 0), '2026-12-21')
 })
+
+test('a plain weekday or a written date is that day, not today', () => {
+  const today = '2026-12-22' // Tuesday
+  const cases: [string, string][] = [
+    ['星期天爬了两小时', '2026-12-20'],
+    ['周二练腿 深蹲 5x5', '2026-12-22'],
+    ['周三练腿', '2026-12-16'],
+    ['这周一卧推', '2026-12-21'],
+    ['上周二练腿', '2026-12-15'],
+    ['12月20日 卧推', '2026-12-20'],
+    ['12月20号抱石', '2026-12-20'],
+    ['12月30日 卧推', '2025-12-30'],
+    ['2026年11月3日打球', '2026-11-03'],
+    // not a day of the week
+    ['一周三次卧推', today],
+    ['这周三次了，练腿', today],
+    ['每周二都练，今天深蹲', today],
+    ['周六要比赛，今天先练腿', today],
+    ['7号铁 20 球', today],
+    ['2月30日 卧推', today],
+  ]
+  for (const [text, day] of cases) assert.equal(workoutDate(text, today, 0), day, text)
+  assert.equal(workoutDate('昨天练的，周五休息', today, -1), '2026-12-21')
+})

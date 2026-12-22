@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { takeAiCall } from '@/shared/lib/aiLimit'
 import { z } from 'zod'
 import { badRequest, withUser } from '@/features/workout/lib/api'
 import { MAX_IMAGE_CHARS } from '@/features/workout/lib/constants'
@@ -16,10 +17,11 @@ const Body = z.object({
 
 // POST { image } -> { name, circuits }: a gym's colour table read from its grade chart.
 export async function POST(request: Request) {
-  return withUser(async () => {
+  return withUser(async (user) => {
     const body = Body.safeParse(await request.json().catch(() => null))
     if (!body.success) return badRequest('图片太大，或者格式不对。')
     if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'OPENAI_API_KEY 没有设置。' }, { status: 500 })
+    await takeAiCall(user, 'gym-chart')
     try {
       return NextResponse.json(await readGymChart(body.data.image))
     } catch (error) {

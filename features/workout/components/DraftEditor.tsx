@@ -95,6 +95,18 @@ function Remove({ onClick, label }: { onClick: () => void; label: string }) {
   )
 }
 
+// What is filled in for the sport itself. Switching the sport or the way it is
+// recorded clears that, so ask first when there is something to lose.
+function hasNumbers(d: Draft): boolean {
+  if (d.sport === 'gym') return d.gym.exercise.trim() !== '' || d.gym.sets.some((x) => x.weight !== null || x.reps !== null)
+  if (d.sport === 'climb') return d.climb.problems.some((p) => p.grade || p.color || p.attempts !== null || p.sent !== null || p.project)
+  const g = d.golf
+  if (g.mode === 'range') return g.shots.some((shot) => Object.values(shot).some((v) => v !== null && v !== undefined))
+  if (g.mode === 'session') return g.balls !== null || !!g.place || g.clubs.length > 0
+  return g.score !== null || !!g.course
+}
+const okToClear = (filled: boolean) => !filled || window.confirm('切换后，这里已经填的内容会清空。要切换吗？')
+
 export function DraftEditor({
   draft,
   settings,
@@ -113,7 +125,7 @@ export function DraftEditor({
   const exerciseNames = settings.exercises.map((e) => e.name)
 
   const setSport = (sport: Sport) => {
-    if (sport === draft.sport) return
+    if (sport === draft.sport || !okToClear(hasNumbers(draft))) return
     onChange({ ...emptyDraft(sport, settings), key: draft.key, note: draft.note, minutes: draft.minutes })
   }
 
@@ -152,7 +164,7 @@ export function DraftEditor({
                   type="button"
                   className={draft.golf.mode === mode ? s.toggleOn : ''}
                   onClick={() => {
-                    if (mode === draft.golf.mode) return
+                    if (mode === draft.golf.mode || !okToClear(hasNumbers(draft))) return
                     onChange({
                       ...draft,
                       golf:
@@ -400,14 +412,14 @@ function GymEditor({
       <button
         type="button"
         className={!gym.session ? s.toggleOn : ''}
-        onClick={() => gym.session && onChange({ ...draft, gym: { ...gym, session: undefined, exercise: '', sets: [{ reps: null, weight: null }] } })}
+        onClick={() => gym.session && okToClear(gym.exercise.trim() !== '') && onChange({ ...draft, gym: { ...gym, session: undefined, exercise: '', sets: [{ reps: null, weight: null }] } })}
       >
         按组记
       </button>
       <button
         type="button"
         className={gym.session ? s.toggleOn : ''}
-        onClick={() => !gym.session && onChange({ ...draft, unknownExercise: null, resolution: undefined, gym: { ...gym, session: true, sets: [] } })}
+        onClick={() => !gym.session && okToClear(gym.sets.some((x) => x.weight !== null || x.reps !== null)) && onChange({ ...draft, unknownExercise: null, resolution: undefined, gym: { ...gym, session: true, sets: [] } })}
       >
         只记练了什么
       </button>

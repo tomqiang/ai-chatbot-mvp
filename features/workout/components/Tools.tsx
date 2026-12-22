@@ -10,15 +10,18 @@ export function Sheet({
   close,
   children,
   plain = false,
+  unsaved = false,
 }: {
   title: string
   close: () => void
   children: ReactNode
   plain?: boolean
+  unsaved?: boolean // there are changes that closing would lose: ask first
 }) {
   const ref = useRef<HTMLDialogElement>(null)
   const drag = useRef<{ y: number; dy: number } | null>(null)
   const leaving = useRef(false)
+  const pressed = useRef(false) // the press began on the dimmed area, not inside
   useEffect(() => {
     const el = ref.current!
     el.showModal()
@@ -29,6 +32,11 @@ export function Sheet({
   const dismiss = () => {
     const el = ref.current
     if (!el || leaving.current) return
+    if (unsaved && !window.confirm('改动还没保存，关掉就没了。要关掉吗？')) {
+      el.style.transition = 'transform 0.18s ease-out'
+      el.style.transform = ''
+      return
+    }
     leaving.current = true
     const phone = window.matchMedia('(max-width: 600px)').matches
     const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -50,8 +58,17 @@ export function Sheet({
         e.preventDefault()
         dismiss()
       }}
+      onClose={() => {
+        // some browsers close a dialog on a second Esc without asking
+        const el = ref.current
+        if (el?.isConnected && !el.open && !leaving.current) el.showModal()
+      }}
+      onPointerDown={(e) => {
+        pressed.current = e.target === ref.current
+      }}
       onClick={(e) => {
-        if (e.target === ref.current) dismiss()
+        // selecting text and letting go outside is not a tap outside
+        if (e.target === ref.current && pressed.current) dismiss()
       }}
     >
       <div

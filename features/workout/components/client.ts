@@ -3,6 +3,7 @@
 import type { Draft, Entry, EntryBody, GoalInput, ParseResponse, SaveRequest, Settings, WeightUnit } from '../lib/schema'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Stats } from '../lib/stats'
+import { localDay } from '../lib/dates'
 import type { CalendarDay } from '../lib/calendar'
 import type { NextPlan } from '../lib/next'
 import type { GoalProgress } from '../lib/goals'
@@ -111,7 +112,7 @@ export const cached = {
 
 export const api = {
   parse: (text: string, images: string[]) =>
-    call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, images }) }),
+    call<ParseResponse>('/api/workout/parse', { method: 'POST', body: JSON.stringify({ text, images, today: localDay() }) }),
   list: (from: string, to: string) => get<ListResult>(urls.list(from, to)),
   save: (body: SaveRequest) =>
     call<{ entries: Entry[]; records: RecordMap; photoError?: string | null; goalHits?: string[] }>('/api/workout/entries', { method: 'POST', body: JSON.stringify(body) }),

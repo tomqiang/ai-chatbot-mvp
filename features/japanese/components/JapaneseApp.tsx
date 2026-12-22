@@ -9,19 +9,12 @@ import { Shadow } from './Shadow'
 import { REGISTER } from '../lib/audio'
 import { emptyRewards, reward } from '../lib/rewards'
 import { Journey } from './Journey'
-import { scoreAnswer, type Study } from '../lib/journey'
+import { scoreAnswer } from '../lib/journey'
+import { applyWords, keep, kept, mergeProgress, type Progress, type WordOp } from '../lib/sync'
 import { KanaSection } from './KanaSection'
 import { VocabSection, type VocabCards } from './VocabSection'
 import type { Card, Rating } from '../lib/srs'
 import styles from './japanese.module.css'
-
-interface Progress extends Study {
-  learned: string[]
-  listen: Record<string, { level: number; at: number }>
-  vocabNew?: number
-  vocabStar?: string[] // 生词本
-  vocabGoal?: string // 目标学完日期 YYYY-MM-DD
-}
 
 type Tab = 'today' | 'phrases' | 'kana' | 'vocab'
 
@@ -63,7 +56,7 @@ async function loadVocab(): Promise<VocabCards> {
 
 // 听词打分时只存这一个词，词库再大也不用整份重写。
 // rating 4 是标熟知，0 是撤销熟知（写回原来的状态）；card 是 undefined 时删掉这个词的记录。
-async function storeWord(id: string, card: Card | undefined, rating: Rating | 0 | 4, at: number, correction: boolean): Promise<void> {
+async function storeWord({ id, card, rating, at, correction }: WordOp): Promise<void> {
   const res = await accountFetch('/api/japanese/vocab', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -71,9 +64,13 @@ async function storeWord(id: string, card: Card | undefined, rating: Rating | 0 
   })
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
+    if (res.status === 400) throw new Refused(data?.error || '这个词的数据不对')
     throw new Error(data?.error || `保存失败（${res.status}）`)
   }
 }
+
+// 服务器明确说数据不对：再试也不会成功。
+class Refused extends Error {}
 
 async function storeProgress(progress: Progress): Promise<void> {
   const res = await accountFetch('/api/japanese/progress', {
@@ -120,18 +117,20 @@ export function JapaneseApp() {
   const [view, setView] = useState<View>({ kind: 'home' })
   const [filter, setFilter] = useState<Filter>('all')
   const [shadow, setShadow] = useState<Phrase | null>(null)
-  const pending = useRef(Promise.resolve())
   const [tab, setTab] = useState<Tab>('today')
   const [progress, setProgress] = useState<Progress>({ learned: [], listen: {}, kana: {} })
   const progressRef = useRef(progress)
+  const baseRef = useRef(progress) // 确认已经在服务器上的那份；和 progressRef 不是同一个，就是有没存上的
+  const words = useRef<WordOp[]>([]) // 还没存上的打分，按顺序
+  const syncing = useRef(false)
+  const recheck = useRef(false) // 存之前要先看服务器：上次没存上，或页面刚从后台回来
   const [loaded, setLoaded] = useState(false)
   const [vocab, setVocab] = useState<VocabCards>({})
   const [vocabLoaded, setVocabLoaded] = useState(false)
   const [vocabFocus, setVocabFocus] = useState(false) // 听词的专注模式：只显示背词
-  const vocabSaving = useRef(Promise.resolve())
-  const unsavedWords = useRef(new Set<string>())
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const [offline, setOffline] = useState('') // 有进度还没存上时的提示
 
   useEffect(() => {
     let cancelled = false
@@ -140,9 +139,13 @@ export function JapaneseApp() {
     loadProgress()
       .then((p) => {
         if (cancelled) return
+        // 上次没存上就关了页面：把留在这台设备上的补回来。
+        const left = kept<{ base: Progress; local: Progress }>(accountKey('jp-unsaved'))
+        const next = left ? mergeProgress(left.base, left.local, p) : p
         setLoaded(true)
-        progressRef.current = p
-        setProgress(p)
+        baseRef.current = p
+        progressRef.current = next
+        setProgress(next)
       })
       .catch((e: Error) => {
         if (!cancelled) setError('进度未加载，暂不保存新成绩。请刷新重试。' + e.message)
@@ -150,7 +153,8 @@ export function JapaneseApp() {
       .then(() => loadVocab())
       .then((cards) => {
         if (cancelled || !cards) return
-        setVocab(cards)
+        words.current = kept<WordOp[]>(accountKey('jp-unsaved-words')) ?? []
+        setVocab(applyWords(cards, words.current))
         setVocabLoaded(true)
       })
       .catch((e: Error) => {
@@ -164,59 +168,91 @@ export function JapaneseApp() {
     }
   }, [])
 
-  // 换设备：在笔记本上背了词，切到 iPad 上这个页面时，先等本机没存完的写完，再从服务器拉最新进度。
-  // 以服务器快照为准，保留刷新期间本地变动和未保存的词。
+  // 存没存上的，需要时先和服务器上的合并。同一时间只跑一个，跑的时候又有新改动就接着存。
+  const sync = useCallback(async () => {
+    if (syncing.current) return
+    syncing.current = true
+    try {
+      for (;;) {
+        const local = progressRef.current
+        const dirty = local !== baseRef.current
+        const refreshed = recheck.current
+        const saved = words.current.length
+        if (!dirty && !refreshed && !saved) break
+        recheck.current = false
+
+        // 听词一条一条补存；服务器不收的那条跳过，免得挡住后面的。
+        while (words.current.length) {
+          const op = words.current[0]
+          try {
+            await storeWord(op)
+          } catch (e) {
+            if (!(e instanceof Refused)) throw e
+            setError('有一个词的进度没存上：' + e.message)
+          }
+          words.current = words.current.slice(1)
+          keep(accountKey('jp-unsaved-words'), words.current.length ? words.current : undefined)
+        }
+
+        const [server, cards] = refreshed ? await Promise.all([loadProgress(), loadVocab()]) : [null, null]
+        let next = server ?? local
+        if (dirty) {
+          if (server) next = mergeProgress(baseRef.current, local, server)
+          await storeProgress(next)
+        }
+        // 存的时候又改了：把新改动接到刚存好的那份上，下一轮再存。
+        const newer = progressRef.current
+        baseRef.current = next
+        progressRef.current = newer === local ? next : mergeProgress(local, newer, next)
+        setProgress(progressRef.current)
+        keep(accountKey('jp-unsaved'), newer === local ? undefined : { base: next, local: progressRef.current })
+        if (cards) setVocab(applyWords(cards, words.current))
+      }
+      setOffline('')
+    } catch (e) {
+      recheck.current = true
+      if (progressRef.current !== baseRef.current || words.current.length) {
+        setOffline('有进度还没存到账号，先留在这台设备上，联网后会自动补存。' + (e instanceof Error ? `（${e.message}）` : ''))
+      }
+    } finally {
+      syncing.current = false
+    }
+  }, [])
+
+  // 换设备：在笔记本上背了词，切到 iPad 上这个页面时，先补存本机的，再拉最新进度。
   useEffect(() => {
     if (!loaded || !vocabLoaded) return
-    let busy = false
     const refresh = () => {
-      if (document.visibilityState !== 'visible' || busy) return
-      busy = true
-      const before = progressRef.current
-      const saving = vocabSaving.current
-      Promise.all([pending.current, vocabSaving.current])
-        .then(() => Promise.all([loadProgress(), loadVocab()]))
-        .then(([p, cards]) => {
-          // 拉取期间本机又改了，就保留本机的，免得盖掉刚做的。
-          if (progressRef.current === before) {
-            progressRef.current = p
-            setProgress(p)
-          }
-          // A full snapshot also reflects cards removed or restored by undo on another device.
-          if (saving === vocabSaving.current) {
-            setVocab((local) => {
-              const next = { ...cards }
-              for (const id of unsavedWords.current) {
-                if (local[id]) next[id] = local[id]
-                else delete next[id]
-              }
-              return next
-            })
-          }
-        })
-        .catch(() => {})
-        .finally(() => {
-          busy = false
-        })
+      if (document.visibilityState !== 'visible') return
+      recheck.current = true
+      void sync()
     }
+    const retry = window.setInterval(() => {
+      if (progressRef.current !== baseRef.current || words.current.length) void sync()
+    }, 30_000)
+    void sync() // 上次留下的
     document.addEventListener('visibilitychange', refresh)
     window.addEventListener('focus', refresh)
+    window.addEventListener('online', refresh)
     return () => {
+      window.clearInterval(retry)
       document.removeEventListener('visibilitychange', refresh)
       window.removeEventListener('focus', refresh)
+      window.removeEventListener('online', refresh)
     }
-  }, [loaded, vocabLoaded])
+  }, [loaded, vocabLoaded, sync])
 
-  // 改进度：页面上马上变，同时存到服务器。
+  // 改进度：页面上马上变，先留一份在这台设备上，再存到服务器。
   const update = useCallback(
     (change: (p: Progress) => Progress) => {
       if (!loaded) return
       const next = change(progressRef.current)
       progressRef.current = next
       setProgress(next)
-      pending.current = pending.current.then(() => storeProgress(next)).catch((e: Error) => setError('进度没存上：' + e.message))
+      keep(accountKey('jp-unsaved'), { base: baseRef.current, local: next })
+      void sync()
     },
-    [loaded],
+    [loaded, sync],
   )
 
   const markPhrase = (id: string, level: number) =>
@@ -253,16 +289,9 @@ export function JapaneseApp() {
       else delete next[id]
       return next
     })
-    const at = Date.now()
-    vocabSaving.current = vocabSaving.current
-      .then(() => storeWord(id, card, rating, at, correction))
-      .then(() => {
-        unsavedWords.current.delete(id)
-      })
-      .catch((e: Error) => {
-        unsavedWords.current.add(id)
-        setError('这个词的进度没存上：' + e.message)
-      })
+    words.current = [...words.current, { id, card, rating, at: Date.now(), correction }]
+    keep(accountKey('jp-unsaved-words'), words.current)
+    void sync()
   }
 
   const rateWord = (id: string, card: Card, rating: Rating, correction = false) => {
@@ -305,6 +334,12 @@ export function JapaneseApp() {
           <button type="button" onClick={() => setError(null)} className={styles.errorClose} aria-label="关闭">
             ×
           </button>
+        </div>
+      )}
+
+      {offline && (
+        <div className={styles.offline} role="status">
+          {offline}
         </div>
       )}
 

@@ -173,6 +173,7 @@ export interface Diary {
   days: (Omit<Day, 'facts'> & { title?: string })[]
   selected: Day | null
   story: string | null
+  changed: boolean // records changed after this chapter was written
   start: string
   due: string | null
 }

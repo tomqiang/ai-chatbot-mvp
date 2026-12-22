@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getOpenAI } from '@/features/story/llm/client'
 import { ANGLES, CLUB_HINTS, CLUBS, GRADES, HOLD_COLORS } from './constants'
 import { circuitLabel, findGym } from './climb'
+import { parseDay } from './dates'
 import { convertDistance, convertWeight, round, toSmallUnit } from './units'
 import { matchExercise } from './storage'
 import type { Draft, Settings } from './schema'
@@ -174,9 +175,16 @@ function systemPrompt(settings: Settings): string {
 
 export class ParseError extends Error {}
 
+// The model can't know the user's date. With it, "12/20" or "last weekend" gets the right dayOffset.
+function todayLine(today?: string): string {
+  if (!today) return ''
+  const weekday = parseDay(today).toLocaleDateString('en-US', { weekday: 'long' })
+  return `\n\nToday is ${today} (${weekday}) for the user. If the text names another day, count dayOffset back from today.`
+}
+
 // Uses the Responses API with Structured Outputs: the model's reply has to
 // match JSON_SCHEMA exactly, and zod checks it again before we use it.
-async function callModel(settings: Settings, text: string, images: string[]): Promise<z.infer<typeof AiResult>> {
+async function callModel(settings: Settings, text: string, images: string[], today?: string): Promise<z.infer<typeof AiResult>> {
   const content: Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string; detail: 'auto' }> = []
   content.push({ type: 'input_text', text: text.trim() || (images.length > 1 ? '(no text; read the pictures)' : '(no text; read the picture)') })
   images.forEach((url, i) => {
@@ -186,7 +194,7 @@ async function callModel(settings: Settings, text: string, images: string[]): Pr
 
   const response = await getOpenAI().responses.create({
     model: WORKOUT_MODEL,
-    instructions: systemPrompt(settings),
+    instructions: systemPrompt(settings) + todayLine(today),
     input: [{ role: 'user', content }],
     reasoning: { effort: 'low' },
     max_output_tokens: 6000,
@@ -341,13 +349,14 @@ function mergeRange(drafts: Draft[]): Draft[] {
 export async function parseWorkout(
   settings: Settings,
   text: string,
-  images: string[]
+  images: string[],
+  today?: string
 ): Promise<{ drafts: Draft[]; dayOffset: number; unparsed: string | null }> {
   let lastError: unknown
   // Try twice: a second answer usually fixes a malformed first one.
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
-      const result = await callModel(settings, text, images)
+      const result = await callModel(settings, text, images, today)
       const dayOffset = Math.max(-30, Math.min(0, result.dayOffset))
       return { drafts: toDrafts(result, settings, images.length), dayOffset, unparsed: result.unparsed?.trim() || null }
     } catch (error) {

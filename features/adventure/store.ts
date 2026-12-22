@@ -4,6 +4,7 @@ import { getGoals, getSettings, listUpTo, redis } from '@/features/workout/lib/s
 import { weekStart } from '@/features/workout/lib/dates'
 import { isDaily, journey, localTime, type Chapter, type Day, type Diary, type Journey } from './journey'
 import { normalizeChapter, writeStory } from './story'
+import { takeAiCall } from '@/shared/lib/aiLimit'
 import type { MomentEdit } from './photo'
 
 const key = (user: string) => 'adventure:' + ownerKey(user)
@@ -76,16 +77,19 @@ async function read(user: string, profile: Profile, now: Date) {
   ])
   const trip = journey(rows, goals, settings, today, profile.zone, moments, photoIds)
   const chapters = new Map<string, Chapter>()
+  // Records can change after a chapter was written. The chapter stays as it is
+  // until the reader asks for a new one; the page only says that it is older.
+  const changed = new Set<string>()
   for (const day of trip.days) {
     if (!saved[day.date]) continue
     const chapter: Chapter = JSON.parse(saved[day.date])
-    if (chapter.fingerprint !== fingerprint(day)) continue
+    if (chapter.fingerprint !== fingerprint(day)) changed.add(day.date)
     // Repair older entries for both reading and continuation without rewriting Redis.
     chapter.chapter = normalizeChapter(chapter.chapter)
     chapters.set(day.date, chapter)
   }
   const next = trip.days.find((d) => d.date >= profile.start && d.date <= due && !chapters.has(d.date))
-  return { trip, chapters, today, due: next?.date ?? null }
+  return { trip, chapters, changed, today, due: next?.date ?? null }
 }
 
 function opponents(trip: Journey, day: Day) {
@@ -102,7 +106,7 @@ function opponents(trip: Journey, day: Day) {
 }
 
 export async function diary(user: string, profile: Profile, now: Date, date?: string): Promise<Diary> {
-  const { trip, chapters, today, due } = await read(user, profile, now)
+  const { trip, chapters, changed, today, due } = await read(user, profile, now)
   const selected = trip.days.find((d) => d.date === date) ?? trip.days.at(-1) ?? null
   return {
     start: profile.start,
@@ -124,12 +128,14 @@ export async function diary(user: string, profile: Profile, now: Date, date?: st
       title: chapters.get(date)?.title,
     })),
     story: selected ? (chapters.get(selected.date)?.chapter ?? null) : null,
+    changed: selected ? changed.has(selected.date) : false,
   }
 }
 
 // Serialize chapter creation per book, including cron and manual requests. Expired
 // workers cannot publish over a newer lease or release another worker's lock.
-export async function generate(user: string, profile: Profile, now: Date, date?: string) {
+// A finished chapter is replaced only with rewrite, which only the reader's own button sends.
+export async function generate(user: string, profile: Profile, now: Date, date?: string, rewrite = false) {
   const db = await redis()
   const lock = key(user) + ':lock'
   const token = randomUUID()
@@ -137,7 +143,7 @@ export async function generate(user: string, profile: Profile, now: Date, date?:
   try {
     const { trip, chapters, due } = await read(user, profile, now)
     const day = trip.days.find((d) => d.date === (date ?? due))
-    if (!day || chapters.has(day.date)) return 'skip'
+    if (!day || (chapters.has(day.date) && !rewrite)) return 'skip'
     // Real-life entries must not replace the last adventure's cliffhanger.
     const prior = trip.days
       .slice()
@@ -145,6 +151,7 @@ export async function generate(user: string, profile: Profile, now: Date, date?:
       .find((d) => d.date < day.date && !isDaily(d) && chapters.has(d.date))
     const previous = prior ? chapters.get(prior.date) : undefined
     const photo = day.photoId ? await getPhoto(user, day.photoId) : undefined
+    await takeAiCall(user, 'diary')
     const text = await writeStory(day, opponents(trip, day), previous, photo)
     const chapter: Chapter = { ...text, fingerprint: fingerprint(day) }
     const saved = await db.eval(

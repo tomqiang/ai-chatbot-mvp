@@ -312,7 +312,7 @@ export default function Journal() {
   const [error, setError] = useState('')
   const load = useCallback(
     async (
-      action: 'read' | 'write' | 'night' | 'moment',
+      action: 'read' | 'write' | 'rewrite' | 'night' | 'moment',
       date?: string,
       signal?: AbortSignal,
       edit?: MomentEdit
@@ -470,6 +470,20 @@ export default function Journal() {
                     <p key={i}>{f}</p>
                   ))}
                 </section>
+                {book.story && book.changed && (
+                  <div className={s.changed}>
+                    <small>这天的记录或目标后来改过，这一章还是改之前写的。</small>
+                    <button
+                      className={s.secondary}
+                      disabled={busy}
+                      onClick={() => {
+                        if (confirm('按现在的记录重写这一章？原来的内容会被替换，找不回来。')) void load('rewrite', day.date)
+                      }}
+                    >
+                      按新记录重写
+                    </button>
+                  </div>
+                )}
                 {!book.story && (
                   <button className={s.cta} disabled={busy} onClick={() => load('write', day.date)}>
                     {busy ? '正在翻开日记…' : day.date === book.today ? '现在写这一章' : '补写这一章'}
@@ -484,7 +498,7 @@ export default function Journal() {
                 </Link>
               </>
             )}
-            {(loading === 'write' || loading === 'night') && <p role="status">一二正在写日记，请稍候…</p>}
+            {(loading === 'write' || loading === 'rewrite' || loading === 'night') && <p role="status">一二正在写日记，请稍候…</p>}
             {book.days.length > 1 && (
               <nav>
                 <button disabled={busy || index <= 0} onClick={() => turn(book.days[index - 1].date)}>

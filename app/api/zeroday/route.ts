@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { getOpenAI } from '@/features/story/llm/client'
 import { callLLMWithLog } from '@/features/story/logging/llmLogger'
 import { getWorkoutUser } from '@/features/workout/lib/auth'
-import { DAILY_LLM_LIMIT, takeLLMCall } from '@/features/zeroday/lib/quota'
+import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
 import {
   ACTIONS,
   LOWER_ALERT_LIMIT,
@@ -58,11 +58,9 @@ export async function POST(request: Request) {
   if (!parsed.success) return Response.json({ error: '请求格式不正确。' }, { status: 400 })
 
   try {
-    const quota = await takeLLMCall(user)
-    if (!quota.ok) {
-      return Response.json({ error: `今天的真实 AI 次数用完了（每天 ${DAILY_LLM_LIMIT} 句），先用离线模式。` }, { status: 429 })
-    }
-  } catch {
+    await takeAiCall(user, 'zeroday')
+  } catch (error) {
+    if (error instanceof AiLimitError) return Response.json({ error: error.message }, { status: 429 })
     return Response.json({ error: '暂时没法记录调用次数，这句改用离线模式。' }, { status: 503 })
   }
 

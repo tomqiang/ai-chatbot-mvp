@@ -63,6 +63,25 @@
   color: rgba(255, 255, 255, 0.9);
 }
 
+.heroCheck {
+  display: block;
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(7, 8, 12, 0.34);
+  color: #fff;
+  text-decoration: none;
+  font-size: 14px;
+}
+.heroCheck span {
+  display: block;
+  margin-top: 3px;
+  font-size: 12px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.78);
+}
+
 .timeline {
   margin-top: 14px;
 }
@@ -161,6 +180,11 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.areaChips small {
+  width: 100%;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.6);
 }
 .areaChips span {
   font-size: 12px;

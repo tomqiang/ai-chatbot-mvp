@@ -160,7 +160,7 @@ export function departureTip(plan: DayPlan): string {
     if (plan.night) return `雪票 15:00 起能用，夜场开到 ${plan.until}。大约 13:30 从西雅图出门，正好赶上。`
     return '雪票 15:00 起能用，但这天没有夜场，只能滑到 16:00 左右，不太值得跑一趟。'
   }
-  if (weekend) return '周末或假期人多，停车场早上很快满，建议 7:30 前出门。'
+  if (weekend) return `${plan.holiday ? '假期' : '周末'}人多，停车场早上很快满，建议 7:30 前出门。`
   if (plan.night) return `平日人少，白天随时去都行；下班后也能去，夜场开到 ${plan.until}。`
   return '平日人少，9 点前到就能早点上缆车。'
 }

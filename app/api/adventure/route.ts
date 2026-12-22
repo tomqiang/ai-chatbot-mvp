@@ -3,6 +3,7 @@ import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
 import { DateString } from '@/features/workout/lib/schema'
 import { localTime } from '@/features/adventure/journey'
 import { isDiaryPhoto } from '@/features/adventure/photo'
+import { AiLimitError } from '@/shared/lib/aiLimit'
 import { diary, enroll, generate, saveMoment } from '@/features/adventure/store'
 
 export const maxDuration = 60
@@ -21,7 +22,7 @@ const input = z
           return false
         }
       }),
-    action: z.enum(['read', 'write', 'night', 'moment']),
+    action: z.enum(['read', 'write', 'rewrite', 'night', 'moment']),
     date: DateString.optional(),
     moment: z.string().trim().max(1200).optional(),
     previous: z.string().max(1200).optional(),
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
   if (!parsed.success && parsed.error.issues.some((issue) => issue.path[0] === 'photo')) {
     return Response.json({ error: '照片太大或格式不正确，请换一张。' }, { status: 400 })
   }
-  if (!parsed.success || (parsed.data.action === 'write' && !parsed.data.date)) {
+  if (!parsed.success || ((parsed.data.action === 'write' || parsed.data.action === 'rewrite') && !parsed.data.date)) {
     return Response.json({ error: '日期或时区不正确。' }, { status: 400 })
   }
   const { action, date, zone } = parsed.data
@@ -79,11 +80,12 @@ export async function POST(request: Request) {
           { status: 409 }
         )
     } else if (action !== 'read') {
-      const state = await generate(user, profile, now, action === 'write' ? date : undefined)
+      const state = await generate(user, profile, now, action === 'night' ? undefined : date, action === 'rewrite')
       if (state === 'busy') return Response.json({ error: '正在写这一章，请稍后刷新。' }, { status: 409 })
     }
     return Response.json(await diary(user, profile, now, date), { headers: { 'Cache-Control': 'private, no-store' } })
-  } catch {
+  } catch (error) {
+    if (error instanceof AiLimitError) return Response.json({ error: error.message }, { status: 429 })
     return Response.json(
       {
         error:

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { takeAiCall } from '@/shared/lib/aiLimit'
 import { badRequest, withUser } from '@/features/workout/lib/api'
 import { addDays, weekStart } from '@/features/workout/lib/dates'
 import { DateString } from '@/features/workout/lib/schema'
@@ -22,6 +23,7 @@ async function handle(request: Request, refresh: boolean) {
     const [all, settings] = await Promise.all([listUpTo(user, addDays(week.data, 6)), getSettings(user)])
     const { facts, count } = buildFacts(all, settings, week.data)
     if (count === 0) return NextResponse.json({ week: week.data, text: null, entries: 0, createdAt: null })
+    await takeAiCall(user, 'summary')
     let text: string
     try {
       text = await writeSummary(facts)

@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Routine, routineFrom } from '../lib/training'
 import type { Entry, WeightUnit } from '../lib/schema'
@@ -50,8 +50,22 @@ function blank() {
     ],
   }
 }
-function Editor({ initial, save, cancel }: { initial: Routine; save: (v: Routine) => Promise<void>; cancel: () => void }) {
+function Editor({
+  initial,
+  save,
+  cancel,
+  onChanged,
+}: {
+  initial: Routine
+  save: (v: Routine) => Promise<void>
+  cancel: () => void
+  onChanged: (changed: boolean) => void
+}) {
   const [form, set] = useState(initial)
+  useEffect(() => {
+    onChanged(JSON.stringify(form) !== JSON.stringify(initial))
+    return () => onChanged(false)
+  }, [form, initial, onChanged])
   const { settings } = useSettings()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -180,11 +194,13 @@ export function RoutineLibrary({ start, seed, close }: { start?: (plan: Plan) =>
   const { data, setData, status } = useView<Routine[]>('routines')
   const [error, setError] = useState('')
   const [form, setForm] = useState<Routine | null>(() => (seed ? { ...seed, name: '', id: crypto.randomUUID() } : null))
+  const [changed, setChanged] = useState(false)
   return (
-    <Sheet title={form ? '编辑模板' : '训练模板'} close={close}>
+    <Sheet title={form ? '编辑模板' : '训练模板'} unsaved={!!form && changed} close={close}>
       {form ? (
         <Editor
           initial={form}
+          onChanged={setChanged}
           cancel={() => (seed ? close() : setForm(null))}
           save={async (v) => {
             setData(await edit('routines', v))

@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { getOpenAI } from '@/features/story/llm/client'
 import { callLLMWithLog } from '@/features/story/logging/llmLogger'
 import { getWorkoutUser } from '@/features/workout/lib/auth'
+import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
 import {
   MAX_TURNS,
   buildSystemPrompt,
@@ -56,6 +57,13 @@ export async function POST(request: Request) {
   }
   const parsed = input.safeParse(await request.json().catch(() => null))
   if (!parsed.success) return Response.json({ error: '请求格式不正确。' }, { status: 400 })
+
+  try {
+    await takeAiCall(user, 'interrogation')
+  } catch (error) {
+    if (error instanceof AiLimitError) return Response.json({ error: error.message }, { status: 429 })
+    return Response.json({ error: '暂时没法记录调用次数，这一回合改用离线模式。' }, { status: 503 })
+  }
 
   const { question, state: s } = parsed.data
   const state: GameState = {

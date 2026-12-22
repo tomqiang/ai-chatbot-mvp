@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { takeAiCall } from '@/shared/lib/aiLimit'
 import { analysisFingerprint, buildAnalysisFacts, writeAnalysis } from '@/features/workout/lib/analysis'
 import { withUser } from '@/features/workout/lib/api'
 import { getAnalysis, getEntry, getSettings, listUpTo, saveAnalysis } from '@/features/workout/lib/storage'
@@ -20,6 +21,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
     }
     const [all, settings] = await Promise.all([listUpTo(user, entry.date), getSettings(user)])
     const facts = buildAnalysisFacts(entry, all, settings)
+    await takeAiCall(user, 'analysis')
     let text: string
     try {
       text = await writeAnalysis(facts)

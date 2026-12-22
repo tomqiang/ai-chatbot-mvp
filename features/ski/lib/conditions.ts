@@ -7,7 +7,7 @@
 const LAT = 47.4245
 const LON = -121.4137
 const UA = 'bubuqishi.com ski app (personal use)'
-const REVALIDATE = 600 // 10 分钟
+const FRESH_MS = 5 * 60 * 1000 // 同一份数据最多用 5 分钟
 
 export interface Fail {
   ok: false
@@ -20,7 +20,7 @@ export interface RoadReport {
   weather: string
   road: string
   updated: string | null
-  directions: { dir: string; message: string }[]
+  directions: { dir: string; message: string; myCar: CarVerdict }[]
   level: 'ok' | 'traction' | 'chains' | 'closed'
   summary: string
   myCar: CarVerdict
@@ -74,69 +74,102 @@ export interface Conditions {
   snow: Snow | Fail
 }
 
-async function getJson(url: string): Promise<unknown> {
+// 不用 Next 的 revalidate：它过期后会先把旧数据给出去，隔几小时再打开，看到的就是几小时前的路况。
+// 这里自己记抓取时间，超过 5 分钟就等新的，拿不到就报错，绝不拿旧的顶上。
+const recent = new Map<string, { at: number; data: unknown }>()
+
+async function getJson(url: string): Promise<{ at: number; data: unknown }> {
+  const hit = recent.get(url)
+  if (hit && Date.now() - hit.at < FRESH_MS) return hit
   const res = await fetch(url, {
     headers: { 'User-Agent': UA, Accept: 'application/json, application/geo+json' },
-    next: { revalidate: REVALIDATE },
+    cache: 'no-store',
     signal: AbortSignal.timeout(8000),
   })
   if (!res.ok) throw new Error(`HTTP ${res.status}`)
-  return res.json()
+  const fresh = { at: Date.now(), data: await res.json() }
+  recent.set(url, fresh)
+  return fresh
 }
 
 function fail(error: unknown): Fail {
   return { ok: false, error: error instanceof Error ? error.message : String(error) }
 }
 
-/** 四驱车（Tom 的 Model Y）在这些限制下要做什么。 */
-export function verdictForAwd(texts: string[]): CarVerdict {
-  const all = texts.join(' ').toLowerCase()
-  if (/\bclosed\b|closure/.test(all) && !/no closures?/.test(all)) {
-    return { level: 'closed', title: '山口封路，走不了', detail: '等 WSDOT 重新开放再出发，看实时页面。' }
+// 只说匝道、单条车道、某个出口关闭的话先去掉，剩下的还提到关闭，才算封路。
+// 「All lanes closed」「closed at exit 34」是真的封路，不会被去掉。
+const LOCAL_CLOSURE =
+  /\b(?:exit \d+|(?:exit \d+ )?(?:on|off)?-?\s?ramps?|(?:right|left|center|one|single|hov) lanes?|shoulders?|rest areas?|parking (?:lots?|areas?)|trailheads?|chain[- ]?up areas?)(?: (?:is|are|will be|remains?))? closed\b|\b(?:ramp|lane|shoulder) closures?\b|\bno closures?\b|\bnot closed\b|\bclosed to (?:oversize|trucks?|commercial)\b/g
+// 只管超过 10,000 磅的大车的链条要求，和 Model Y 无关。
+const HEAVY_CHAINS =
+  /chains required (?:on|for) (?:all )?(?:vehicles|trucks)[^.;]*?\b(?:over|above) 10,?000[^.;]*|vehicles (?:over|above) 10,?000[^.;]*?chains required/g
+const AWD_EXEMPT = /except(?: for| on)? (?:all|four|4)[- ]?wheel[- ]?drive|except(?: for| on)? (?:awd|4wd)/
+
+function restrictions(text: string) {
+  const all = text.toLowerCase()
+  const chains = /chains required/.test(all.replace(HEAVY_CHAINS, ' '))
+  return {
+    closed: /\bclosed\b|\bclosures?\b/.test(all.replace(LOCAL_CLOSURE, ' ')),
+    chains,
+    awdExempt: chains && AWD_EXEMPT.test(all),
+    tires: /traction tires required/.test(all),
+    advised: /traction tires advised/.test(all),
   }
-  if (/chains required/.test(all)) {
-    const awdExempt = /except (all|four|4)[- ]?wheel[- ]?drive|except awd|except 4wd/.test(all)
-    if (awdExempt) {
-      return {
-        level: 'carry',
-        title: '四驱可以走，但车上必须带链条',
-        detail: 'WSDOT：这一级四驱车不用装链，但必须随车携带，没带会被罚款。',
-      }
+}
+
+const CAR_ORDER: CarVerdict['level'][] = ['go', 'tires', 'carry', 'chains', 'closed']
+
+function verdictForOne(text: string): CarVerdict {
+  const r = restrictions(text)
+  if (r.closed) return { level: 'closed', title: '山口封路，走不了', detail: '等 WSDOT 重新开放再出发，看实时页面。' }
+  if (r.chains && r.awdExempt) {
+    return {
+      level: 'carry',
+      title: '四驱可以走，但车上必须带链条',
+      detail: 'WSDOT：这一级四驱车不用装链，但必须随车携带，没带会被罚款。',
     }
+  }
+  if (r.chains) {
     return {
       level: 'chains',
       title: '四驱也必须装链条',
       detail: 'WSDOT：这一级所有车都要装链，包括四驱。Tesla 官方链只装后轮（19、20 寸轮），装上后限速 30 mph。',
     }
   }
-  if (/traction tires required/.test(all)) {
+  if (r.tires) {
     return {
       level: 'tires',
       title: '要有雪地胎才能走',
       detail: 'WSDOT：所有乘用车（四驱也一样）都要认可的雪地胎：侧面标 M+S、All Season 或雪山雪花标志，胎纹至少 1/8 英寸。',
     }
   }
-  if (/traction tires advised/.test(all)) {
-    return { level: 'go', title: '可以照常走', detail: '只是建议用雪地胎，不强制。路上有雪，开慢一点。' }
-  }
+  if (r.advised) return { level: 'go', title: '可以照常走', detail: '只是建议用雪地胎，不强制。路上有雪，开慢一点。' }
   return { level: 'go', title: '可以照常走', detail: '现在没有轮胎或链条要求。' }
 }
 
-/** 把 WSDOT 的英文限制归成四档，并给一句中文。 */
+/** 四驱车（Tom 的 Model Y）在这些限制下要做什么。每段话（每个方向）分开判断，取最严的一个。 */
+export function verdictForAwd(texts: string[]): CarVerdict {
+  const all = texts.filter((t) => t.trim()).map(verdictForOne)
+  const strict = Math.max(0, ...all.map((v) => CAR_ORDER.indexOf(v.level)))
+  // 都没有要求时，优先留下「建议用雪地胎」那一句。
+  const same = all.filter((v) => CAR_ORDER.indexOf(v.level) === strict)
+  return same.find((v) => v.detail.startsWith('只是建议')) ?? same[0] ?? verdictForOne('')
+}
+
+/** 把 WSDOT 的英文限制归成四档，并给一句中文。两个方向不一样时，说最严的那个。 */
 export function classifyRoad(texts: string[]): { level: RoadReport['level']; summary: string } {
-  const all = texts.join(' ').toLowerCase()
-  if (/\bclosed\b|closure/.test(all) && !/no closures?/.test(all)) return { level: 'closed', summary: '山口封路中' }
-  if (/chains required/.test(all)) {
-    const awd = /except all wheel drive/.test(all)
-    return { level: 'chains', summary: awd ? '需要上链（四驱除外）' : '所有车都要上链' }
-  }
-  if (/traction tires (advised|required)/.test(all)) {
-    return { level: 'traction', summary: /required/.test(all) ? '必须用雪地胎' : '建议用雪地胎' }
-  }
+  const all = texts.map(restrictions)
+  if (all.some((r) => r.closed)) return { level: 'closed', summary: '山口封路中' }
+  const chains = all.filter((r) => r.chains)
+  if (chains.length) return { level: 'chains', summary: chains.every((r) => r.awdExempt) ? '需要上链（四驱除外）' : '所有车都要上链' }
+  if (all.some((r) => r.tires)) return { level: 'traction', summary: '必须用雪地胎' }
+  if (all.some((r) => r.advised)) return { level: 'traction', summary: '建议用雪地胎' }
   return { level: 'ok', summary: '没有限制' }
 }
 
-async function getRoad(): Promise<RoadReport | Fail> {
+type Timed<T> = { at: number; value: T | Fail }
+
+async function getRoad(): Promise<Timed<RoadReport>> {
   try {
     const q = new URLSearchParams({
       where: "PassName LIKE '%Snoqualmie%'",
@@ -144,21 +177,24 @@ async function getRoad(): Promise<RoadReport | Fail> {
       returnGeometry: 'false',
       f: 'json',
     })
-    const data = (await getJson(
+    const { at, data: json } = await getJson(
       `https://data.wsdot.wa.gov/arcgis/rest/services/TravelInformation/TravelInfoMtPassReports/FeatureServer/0/query?${q}`,
-    )) as { features?: { attributes: Record<string, unknown> }[] }
+    )
+    const data = json as { features?: { attributes: Record<string, unknown> }[] }
     const a = data.features?.[0]?.attributes
     if (!a) throw new Error('WSDOT 没有返回 Snoqualmie 的数据')
     const str = (k: string) => (typeof a[k] === 'string' ? (a[k] as string).trim() : '')
     const directions = [
       { dir: str('TravelDirection1'), message: str('PublicMessage1') },
       { dir: str('TravelDirection2'), message: str('PublicMessage2') },
-    ].filter((d) => d.dir || d.message)
+    ]
+      .filter((d) => d.dir || d.message)
+      .map((d) => ({ ...d, myCar: verdictForAwd([d.message]) }))
     const texts = [str('RoadCondition'), ...directions.map((d) => d.message)]
     const { level, summary } = classifyRoad(texts)
     const myCar = verdictForAwd(texts)
     const date = typeof a.DisplayDate === 'number' ? new Date(a.DisplayDate).toISOString() : null
-    return {
+    const value: RoadReport = {
       ok: true,
       pass: str('PassName') || 'Snoqualmie Pass I-90',
       weather: str('Weather'),
@@ -169,19 +205,21 @@ async function getRoad(): Promise<RoadReport | Fail> {
       summary,
       myCar,
     }
+    return { at, value }
   } catch (error) {
-    return fail(error)
+    return { at: Date.now(), value: fail(error) }
   }
 }
 
-async function getForecast(): Promise<Forecast | Fail> {
+async function getForecast(): Promise<Timed<Forecast>> {
   try {
-    const point = (await getJson(`https://api.weather.gov/points/${LAT},${LON}`)) as {
+    const point = (await getJson(`https://api.weather.gov/points/${LAT},${LON}`)).data as {
       properties?: { forecast?: string }
     }
     const url = point.properties?.forecast
     if (!url) throw new Error('NWS 没有给预报地址')
-    const data = (await getJson(url)) as {
+    const { at, data: json } = await getJson(url)
+    const data = json as {
       properties?: { periods?: Record<string, unknown>[] }
     }
     const periods = (data.properties?.periods ?? []).slice(0, 6).map((p) => ({
@@ -194,13 +232,13 @@ async function getForecast(): Promise<Forecast | Fail> {
       isDay: Boolean(p.isDaytime),
     }))
     if (!periods.length) throw new Error('NWS 预报是空的')
-    return { ok: true, periods }
+    return { at, value: { ok: true, periods } }
   } catch (error) {
-    return fail(error)
+    return { at: Date.now(), value: fail(error) }
   }
 }
 
-async function getSnow(today: string): Promise<Snow | Fail> {
+async function getSnow(today: string): Promise<Timed<Snow>> {
   try {
     const q = new URLSearchParams({
       latitude: String(LAT),
@@ -212,7 +250,8 @@ async function getSnow(today: string): Promise<Snow | Fail> {
       forecast_days: '7',
       timezone: 'America/Los_Angeles',
     })
-    const data = (await getJson(`https://api.open-meteo.com/v1/forecast?${q}`)) as {
+    const { at, data: json } = await getJson(`https://api.open-meteo.com/v1/forecast?${q}`)
+    const data = json as {
       daily?: { time: string[]; snowfall_sum: (number | null)[]; temperature_2m_max: (number | null)[]; temperature_2m_min: (number | null)[] }
       hourly?: { time: string[]; snowfall: (number | null)[]; snow_depth: (number | null)[] }
     }
@@ -242,19 +281,22 @@ async function getSnow(today: string): Promise<Snow | Fail> {
       .filter((day) => day.date >= today)
       .slice(0, 7)
 
-    return {
+    const value: Snow = {
       ok: true,
       past24Cm: Math.round(sum(idx - 23) * 10) / 10,
       past48Cm: Math.round(sum(idx - 47) * 10) / 10,
       depthCm: typeof depthM === 'number' ? Math.round(depthM * 100) : null,
       days,
     }
+    return { at, value }
   } catch (error) {
-    return fail(error)
+    return { at: Date.now(), value: fail(error) }
   }
 }
 
 export async function getConditions(today: string): Promise<Conditions> {
   const [road, forecast, snow] = await Promise.all([getRoad(), getForecast(), getSnow(today)])
-  return { fetchedAt: new Date().toISOString(), road, forecast, snow }
+  // 页面写的更新时间取三份里最早抓的那份，不拿「现在」充数。
+  const fetchedAt = new Date(Math.min(road.at, forecast.at, snow.at)).toISOString()
+  return { fetchedAt, road: road.value, forecast: forecast.value, snow: snow.value }
 }
