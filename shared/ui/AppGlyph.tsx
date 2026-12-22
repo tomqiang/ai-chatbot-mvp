@@ -73,6 +73,14 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M7.5 12.5a3 3 0 0 1 2.5-2" strokeOpacity="0.7" />
     </>
   ),
+  'animal-gold-miners': (
+    <>
+      <path d="M12 3v6" />
+      <path d="M9.5 11.5 12 9l2.5 2.5" />
+      <path d="M10 11.5c-.6 1.2-.4 2.2.5 2.6M14 11.5c.6 1.2.4 2.2-.5 2.6" strokeOpacity="0.85" />
+      <path d="M6 20.5l1.6-3.6 3.4-.9 2.6 1.3 3.2-.4 1.2 3.6Z" />
+    </>
+  ),
   japanese: (
     <>
       <path d="M5 5.5h11a2.5 2.5 0 0 1 2.5 2.5v5a2.5 2.5 0 0 1-2.5 2.5H10l-3.5 3v-3H5A2.5 2.5 0 0 1 2.5 13V8A2.5 2.5 0 0 1 5 5.5Z" />

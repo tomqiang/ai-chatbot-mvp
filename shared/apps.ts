@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski'
+export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski'
 
 export interface AppInfo {
   id: AppId
@@ -102,6 +102,15 @@ export const APPS: AppInfo[] = [
     href: '/apps/animal-bomb-party',
     gradient: 'linear-gradient(135deg, #2f7d4f 0%, #f27ba5 100%)',
     accent: 'rgba(242, 123, 165, 0.9)',
+  },
+  {
+    id: 'animal-gold-miners',
+    name: '一二布布：黄金矿洞',
+    shortName: '黄金矿洞',
+    desc: '两个人一起放钩挖金子：七座矿洞、商店和四档难度。键盘 S 和 ↓ 放钩，iPad 上点屏幕左右两边。',
+    href: '/apps/animal-gold-miners',
+    gradient: 'linear-gradient(135deg, #6b3f1d 0%, #f4c94d 100%)',
+    accent: 'rgba(244, 201, 77, 0.92)',
   },
   {
     id: 'zeroday',

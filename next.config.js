@@ -11,6 +11,10 @@ const nextConfig = {
       // for the web without threads, so it needs no special COOP/COEP headers.
       { source: '/apps/animal-bomb-party', destination: '/games/animal-bomb-party/index.html', permanent: false },
       { source: '/games/animal-bomb-party', destination: '/games/animal-bomb-party/index.html', permanent: false },
+      // 一二布布：黄金矿洞 is Tom's Godot 4.7 project (github.com/tomqiang/animal-gold-miners),
+      // also a single-threaded web export.
+      { source: '/apps/animal-gold-miners', destination: '/games/animal-gold-miners/index.html', permanent: false },
+      { source: '/games/animal-gold-miners', destination: '/games/animal-gold-miners/index.html', permanent: false },
     ]
   },
 }
