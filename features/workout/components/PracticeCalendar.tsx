@@ -18,7 +18,7 @@ interface CalendarProps {
 }
 
 export function PracticeCalendar({ today, selected, onSelect, onPeriod, sport, onSport, revision }: CalendarProps) {
-  const [month, setMonth] = useState(() => monthStart(today))
+  const [month, setMonth] = useState(() => monthStart(selected ?? today))
   const [annual, setAnnual] = useState(false)
   const [days, setDays] = useState<CalendarDay[] | null>(null)
   const [error, setError] = useState('')

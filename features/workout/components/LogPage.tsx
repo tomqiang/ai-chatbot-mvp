@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SPORTS, MAX_IMAGES, MAX_INPUT_CHARS, MAX_TOTAL_IMAGE_CHARS, type Sport } from '../lib/constants'
-import { addDays, formatDay, localDay, relativeDayName } from '../lib/dates'
+import { formatDay, localDay, relativeDayName, workoutDate } from '../lib/dates'
 import type { RecordMap } from '../lib/records'
 import type { Draft, Entry } from '../lib/schema'
 import { ApiError, api, cached, draftBody, shrinkForStorage, shrinkImage } from './client'
@@ -76,6 +76,8 @@ export function LogPage() {
   const [error, setError] = useState<{ message: string; manual: boolean } | null>(null)
   const [saving, setSaving] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
+  const [savedDay, setSavedDay] = useState<string | null>(null)
+  const receiptRef = useRef<HTMLParagraphElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
   const pendingRef = useRef<HTMLDivElement>(null)
@@ -109,16 +111,23 @@ export function LogPage() {
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`
   }, [text])
 
+  const editing = !!pending
   useEffect(() => {
-    if (pending) pendingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }, [pending])
+    if (editing) pendingRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }, [editing])
+
+  useEffect(() => {
+    if (savedDay) receiptRef.current?.scrollIntoView({ block: 'nearest' })
+  }, [savedDay])
 
   const submit = async () => {
     if (parsing || reading || (!text.trim() && images.length === 0)) return
     setParsing(true)
     setError(null)
     setNotice(null)
+    setSavedDay(null)
     const raw = text.trim()
+    const submittedOn = localDay()
     try {
       // body weight and other measurements are read here, without the AI
       const measure = images.length === 0 ? readMeasureText(raw, settings.weightUnit) : null
@@ -134,7 +143,7 @@ export function LogPage() {
       } else {
         setPending({
           drafts: res.drafts,
-          date: addDays(localDay(), res.dayOffset),
+          date: workoutDate(raw, submittedOn, res.dayOffset),
           raw: raw || (images.length > 1 ? `[${images.length} 张图]` : '[截图]'),
           source: images.length ? 'image' : 'text',
           unparsed: res.unparsed,
@@ -152,10 +161,11 @@ export function LogPage() {
 
   const addManual = (sport: Sport) => {
     setError(null)
+    setSavedDay(null)
     setPending((p) =>
       p
         ? { ...p, drafts: [...p.drafts, emptyDraft(sport, settings)] }
-        : { drafts: [emptyDraft(sport, settings)], date: localDay(), raw: text.trim(), source: 'manual', unparsed: null, images: [] }
+        : { drafts: [emptyDraft(sport, settings)], date: workoutDate(text, localDay(), 0), raw: text.trim(), source: 'manual', unparsed: null, images: [] }
     )
   }
 
@@ -194,6 +204,8 @@ export function LogPage() {
       if (pending.date === today) {
         setEntries((old) => [...(old ?? []), ...saved])
         setRecords((old) => ({ ...old, ...(hits ?? {}) }))
+      } else if (saved.length) {
+        setSavedDay(saved[0].date)
       }
     } catch (e) {
       setError({ message: e instanceof Error ? e.message : String(e), manual: false })
@@ -213,6 +225,12 @@ export function LogPage() {
           {formatDay(today)}
           {entries && entries.length > 0 ? ` · ${entries.length} 条记录` : ''}
         </p>
+        {savedDay && (
+          <p className={`${s.noticeOk} ${s.receipt}`} role="status" ref={receiptRef}>
+            已保存到 {formatDay(savedDay)}
+            <Link href={`/apps/workout/history?date=${savedDay}`}>查看当天记录 →</Link>
+          </p>
+        )}
       </div>
 
       {liveSets !== null && !pending && (
@@ -274,7 +292,7 @@ export function LogPage() {
                 max={localDay()}
                 onChange={(e) => e.target.value && setPending({ ...pending, date: e.target.value })}
               />
-              <span className={s.muted}>{relativeDayName(pending.date, today) === formatDay(pending.date) ? '' : relativeDayName(pending.date, today)}</span>
+              <span className={s.muted}>{relativeDayName(pending.date, today)}</span>
             </label>
           </div>
           {pending.drafts.map((draft, i) => (

@@ -1898,6 +1898,18 @@
 .summaryCard > .burnLine {
   padding: 0;
 }
+.noticeOk.receipt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  scroll-margin-top: 76px;
+}
+.receipt a {
+  color: inherit;
+  text-underline-offset: 3px;
+}
 .noticeOk {
   margin: 0 0 12px;
   padding: 12px 14px;
@@ -2101,6 +2113,11 @@
 
   .logPage .composerSpacer {
     flex: 1;
+  }
+
+  /* Let the history calendar stick to the viewport as records scroll. */
+  :global(body):has(.historyPage) {
+    overflow-x: clip;
   }
 
   /* progress uses the wider screen: chart left, numbers right */

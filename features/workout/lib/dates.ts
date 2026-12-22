@@ -45,6 +45,24 @@ export function weekStart(day: string): string {
   return localDay(date)
 }
 
+// Resolve named weekdays on the user's calendar. The parser's relative offset
+// has no knowledge of the browser's current weekday or time zone.
+export function workoutDate(text: string, today: string, dayOffset: number): string {
+  const fallback = addDays(today, dayOffset)
+  const previousWeek = text.match(/(?:^|[^上])上个?(?:周|星期|礼拜)\s*([一二三四五六日天])/)
+  if (previousWeek) {
+    const weekday = '一二三四五六日'.indexOf(previousWeek[1].replace('天', '日'))
+    return addDays(weekStart(today), weekday - 7)
+  }
+  const last = text.match(/\blast\s+(mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)\b/i)
+  if (last) {
+    const weekday = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(last[1].slice(0, 3).toLowerCase())
+    const ago = (parseDay(today).getDay() - weekday + 7) % 7
+    return addDays(today, -(ago || 7))
+  }
+  return fallback
+}
+
 // Whole days from a to b (b later gives a positive number).
 export function daysBetween(a: string, b: string): number {
   return Math.round((parseDay(b).getTime() - parseDay(a).getTime()) / 86400000)

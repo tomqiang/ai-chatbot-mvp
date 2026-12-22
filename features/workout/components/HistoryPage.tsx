@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { monthStart } from '../lib/calendar'
 import { sportName, type Sport } from '../lib/constants'
-import { addDays, formatDay, localDay, relativeDayName } from '../lib/dates'
+import { addDays, formatDay, localDay, parseDay, relativeDayName } from '../lib/dates'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Entry } from '../lib/schema'
 import { PracticeCalendar } from './PracticeCalendar'
@@ -15,10 +15,13 @@ import c from './calendar.module.css'
 
 const WINDOW_DAYS = 30
 
-export function HistoryPage() {
+export function HistoryPage({ initialDay }: { initialDay?: string }) {
   const [today] = useState(() => localDay())
-  const [selected, setSelected] = useState<string | null>(null)
-  const [period, setPeriod] = useState(today.slice(0, 7))
+  const [selected, setSelected] = useState<string | null>(() =>
+    initialDay && /^\d{4}-\d{2}-\d{2}$/.test(initialDay) && initialDay >= '1970-01-01' &&
+    initialDay <= today && localDay(parseDay(initialDay)) === initialDay ? initialDay : null
+  )
+  const [period, setPeriod] = useState((selected ?? today).slice(0, 7))
   const [sport, setSport] = useState<Sport | null>(null)
   const [revision, setRevision] = useState(0)
   const listHead = useRef<HTMLDivElement>(null)

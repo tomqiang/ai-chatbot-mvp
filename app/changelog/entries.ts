@@ -11,6 +11,15 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-21',
+    title: '恢复历史页滚动，修正「上周日」的补录日期',
+    kind: '修复',
+    items: [
+      '鼠标在日历、记录卡片和空白处都能滚动历史页。',
+      '「上周日」和「last Sun」根据本地日期计算。补录成功后显示实际保存的日期，点一下就能看当天的记录。',
+    ],
+  },
+  {
+    date: '2026-12-21',
     title: '月度回顾的日历也能点了',
     kind: '修复',
     items: ['在「回顾」点日期就能查看当天的训练和备注，关闭后留在原来的月份。'],
