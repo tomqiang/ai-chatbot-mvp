@@ -368,7 +368,7 @@
 
     // ---------------------------------------------------------------- grander horizons (settings.soulsVista)
     // Far silhouettes beyond the fog: unlit, tinted toward the horizon by distance, no fog, so they read at any range.
-    const vistaStyle = (G.save && G.save.settings && G.save.settings.soulsVista) || 'base';
+    const vistaStyle = (G.save && G.save.settings && G.save.settings.soulsVista) || 'ranges'; // Tom picked the mountains and walls (2026-12-22)
     if (L.souls && !L.astral && vistaStyle !== 'base') {
       const far = {}, Wd = L.W * G.TILE, Hd = L.H * G.TILE, cx = Wd / 2, cz = Hd / 2;
       // The sky dome is 450 m from the camera, so these giants sit inside it and drift with the camera by a part of
@@ -452,23 +452,86 @@
           }
         }
       } else if (vistaStyle === 'ranges') {
-        // mountain ranges in three layers around the graveyard, and a ring of castle walls in front of them
-        for (const [rad, k, hMin, hMax, n] of [[150, 0.45, 40, 80, 34], [230, 0.62, 60, 120, 30], [330, 0.8, 90, 170, 26]]) {
-          for (let i = 0; i < n; i++) {
-            const a = (i + rng() * 0.6) / n * Math.PI * 2, r = Math.max(Wd, Hd) * 0.5 + rad + rng.range(-20, 20), h = rng.range(hMin, hMax);
-            fp('peak', cx + Math.sin(a) * r, h / 2 - 40, cz + Math.cos(a) * r, h * 1.1, h, h * 1.1, tint(k), a + rng());
+        // Three ridgelines of mountains around the graveyard, each a single mesh with a jagged, noisy crest that is
+        // lit by the moon along the top and sinks into the horizon haze at the foot; in front of them, broken arcs of
+        // castle wall with crenellations and round towers whose windows are still lit. Heights keep most of the sky.
+        const h1 = (n) => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
+        const vnoise = (t) => { const i = Math.floor(t), f = t - i, u = f * f * (3 - 2 * f); return h1(i) * (1 - u) + h1(i + 1) * u; };
+        const ridge = (t, seed) => { // ridged multi-octave noise: sharp crests, soft valleys
+          let v = 0, amp = 0.55, fr = 1;
+          for (let o = 0; o < 5; o++) { const n = 1 - Math.abs(vnoise(t * fr + seed * 13.7) * 2 - 1); v += n * n * amp; amp *= 0.5; fr *= 2.1; }
+          return v;
+        };
+        const ringMesh = (name, rx, rz, yBase, hMin, hMax, freq, seed, cTop, cBody, cFoot) => {
+          const N = 420, pos = [], col = [], ind = [];
+          for (let i = 0; i <= N; i++) {
+            const a = i / N * Math.PI * 2, t = i / N * freq;
+            const crest = hMin + (hMax - hMin) * G.clamp(ridge(t, seed) / 0.95, 0, 1);
+            const x = cx + Math.sin(a) * rx, z = cz + Math.cos(a) * rz;
+            // crest, shoulder (a little lower, darker), foot (lost in the haze)
+            pos.push(x, crest, z, x, crest * 0.62 + yBase * 0.38, z, x, yBase, z);
+            col.push(cTop.r, cTop.g, cTop.b, 1, cBody.r, cBody.g, cBody.b, 1, cFoot.r, cFoot.g, cFoot.b, 1);
+            if (i < N) { const k = i * 3; ind.push(k, k + 3, k + 1, k + 1, k + 3, k + 4, k + 1, k + 4, k + 2, k + 2, k + 4, k + 5); }
           }
+          const m = mk(new B.Mesh(name, scene));
+          const vd = new B.VertexData(); vd.positions = pos; vd.colors = col; vd.indices = ind; vd.applyToMesh(m, false);
+          m.material = farVC; m.isPickable = false; m.parent = farRoot; m.alwaysSelectAsActiveMesh = true;
+          return m;
+        };
+        const farVC = mk(new B.StandardMaterial('farRidgeM', scene));
+        farVC.disableLighting = true; farVC.emissiveColor = B.Color3.White(); farVC.diffuseColor = B.Color3.Black(); farVC.specularColor = B.Color3.Black();
+        farVC.fogEnabled = false; farVC.backFaceCulling = false;
+        const moonRim = G.hex('#8d93c6'), haze = G.hex('#5f638f');
+        // far, mid and near ridges: each nearer one darker, with a fainter moonlit crest
+        ringMesh('ridgeFar', 392, 328, -70, 52, 108, 9, 1, B.Color3.Lerp(tint(0.62), moonRim, 0.6), tint(0.6), haze);
+        ringMesh('ridgeMid', 345, 282, -70, 34, 80, 13, 2, B.Color3.Lerp(tint(0.46), moonRim, 0.45), tint(0.45), haze);
+        ringMesh('ridgeNear', 300, 236, -70, 16, 50, 17, 3, B.Color3.Lerp(tint(0.3), moonRim, 0.3), tint(0.3), B.Color3.Lerp(tint(0.3), haze, 0.6));
+        // haze bands between the layers: opaque at the foot, clear above, so each ridge sits in air
+        const fadeTex = new B.DynamicTexture('ridgeHaze', { width: 4, height: 128 }, scene, false);
+        { const g2 = fadeTex.getContext(), grd = g2.createLinearGradient(0, 0, 0, 128);
+          grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.55, 'rgba(255,255,255,0.35)'); grd.addColorStop(1, 'rgba(255,255,255,0.95)');
+          g2.fillStyle = grd; g2.fillRect(0, 0, 4, 128); fadeTex.update(); fadeTex.hasAlpha = true; }
+        mk(fadeTex);
+        const hazeM = mk(new B.StandardMaterial('ridgeHazeM', scene));
+        hazeM.disableLighting = true; hazeM.emissiveColor = haze; hazeM.diffuseColor = B.Color3.Black(); hazeM.specularColor = B.Color3.Black();
+        hazeM.opacityTexture = fadeTex; hazeM.fogEnabled = false; hazeM.backFaceCulling = false; hazeM.disableDepthWrite = true;
+        for (const [rx, rz, top] of [[318, 255, 16], [368, 302, 32]]) {
+          const c = mk(MB.CreateCylinder('ridgeHazeBand', { diameter: 2, height: 1, tessellation: 64, cap: B.Mesh.NO_CAP }, scene));
+          c.scaling.set(rx, top + 70, rz); c.position.set(cx, (top - 70) / 2, cz); c.material = hazeM; c.isPickable = false; c.parent = farRoot; c.alwaysSelectAsActiveMesh = true;
         }
-        const wr = Math.max(Wd, Hd) * 0.5 + 95;
-        for (let i = 0; i < 40; i++) {
-          const a = i / 40 * Math.PI * 2, b = (i + 1) / 40 * Math.PI * 2, x = cx + Math.sin(a) * wr, z = cz + Math.cos(a) * wr;
-          const seg = 2 * wr * Math.sin(Math.PI / 40);
-          fp('block', cx + Math.sin((a + b) / 2) * wr, -6, cz + Math.cos((a + b) / 2) * wr, seg, 52, 6, tint(0.3), (a + b) / 2 + Math.PI / 2);
-          if (i % 2 === 0) {
-            fp('block', x, 0, z, 10, 70, 10, tint(0.26), a);
-            fp('spire', x, 40, z, 12, 12, 12, tint(0.22), a + Math.PI / 4);
-            glow(x, 24, z, 1.2, 3, 10.4, a);
+        // the castle walls: broken arcs on an ellipse outside the islands, crenellated, with round towers
+        const wrx = 262, wrz = 182, wallC = tint(0.27), capC = tint(0.34), roofC = tint(0.2);
+        const onRing = (a, k = 1) => [cx + Math.sin(a) * wrx * k, cz + Math.cos(a) * wrz * k];
+        const towerAt = (a, hTop, rad) => {
+          const [x, z] = onRing(a);
+          fp('drum', x, (hTop - 45) / 2, z, rad * 2, hTop + 45, rad * 2, wallC);
+          fp('drum', x, hTop + 0.8, z, rad * 2.3, 1.6, rad * 2.3, capC);
+          for (let m = 0; m < 10; m++) { const b = m / 10 * Math.PI * 2; fp('block', x + Math.sin(b) * rad * 1.08, hTop + 2.4, z + Math.cos(b) * rad * 1.08, 1.4, 1.8, 1.4, capC, b); }
+          fp('cone', x, hTop + 2 + rad * 1.1, z, rad * 2.2, rad * 2.6, rad * 2.2, roofC);
+          fp('block', x, hTop + 2 + rad * 2.6, z, 0.25, 4, 0.25, roofC);
+          const toC = Math.atan2(cx - x, cz - z);
+          for (const [y, off] of [[hTop * 0.42, -0.35], [hTop * 0.42, 0.35], [hTop * 0.7, 0], [hTop * 0.18, 0]]) {
+            if (rng() < 0.25) continue;
+            glow(x + Math.sin(toC + off) * rad * 1.01, y, z + Math.cos(toC + off) * rad * 1.01, 0.9, 2.6, 0.5, toC + off);
           }
+        };
+        for (const [a0, a1] of [[0.25, 1.15], [1.55, 2.5], [2.85, 3.65], [4.05, 5.0], [5.35, 6.0]]) {
+          const n = Math.ceil((a1 - a0) * Math.max(wrx, wrz) / 11);
+          const hWall = rng.range(2.5, 5);
+          for (let i = 0; i < n; i++) {
+            const u = a0 + (a1 - a0) * (i + 0.5) / n, [x, z] = onRing(u), [xa, za] = onRing(a0 + (a1 - a0) * i / n), [xb, zb] = onRing(a0 + (a1 - a0) * (i + 1) / n);
+            const len = Math.hypot(xb - xa, zb - za), yaw = Math.atan2(xb - xa, zb - za);
+            const top = hWall + Math.sin(u * 7) * 1.5;
+            fp('block', x, (top - 45) / 2, z, 4, top + 45, len + 0.3, wallC, yaw);
+            fp('block', x, top + 0.3, z, 4.8, 0.6, len + 0.3, capC, yaw);
+            for (let m = 0; m < Math.floor(len / 2.4); m++) {
+              const t = (m + 0.5) / Math.floor(len / 2.4) - 0.5;
+              fp('block', x + Math.sin(yaw) * t * len, top + 1.3, z + Math.cos(yaw) * t * len, 4.6, 1.6, 1.2, capC, yaw);
+            }
+          }
+          towerAt(a0, hWall + rng.range(7, 11), rng.range(4, 5.5));
+          towerAt(a1, hWall + rng.range(7, 11), rng.range(4, 5.5));
+          if (a1 - a0 > 0.8) towerAt((a0 + a1) / 2, hWall + rng.range(11, 16), rng.range(5, 6.5));
         }
       }
       const farStone = mk(new B.StandardMaterial('farStone', scene));
@@ -478,6 +541,8 @@
       for (const [kind, batch] of Object.entries(far)) {
         const mesh = mk(kind === 'spire' ? MB.CreateCylinder('farSpire', { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 4 }, scene)
           : kind === 'peak' ? MB.CreateCylinder('farPeak', { diameterTop: 0.08, diameterBottom: 1, height: 1, tessellation: 6 }, scene)
+          : kind === 'drum' ? MB.CreateCylinder('farDrum', { diameter: 1, height: 1, tessellation: 14 }, scene)
+          : kind === 'cone' ? MB.CreateCylinder('farCone', { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 14 }, scene)
           : MB.CreateBox('far_' + kind, { size: 1 }, scene));
         mesh.isPickable = false; mesh.material = kind === 'glow' ? farGlow : farStone; mesh.parent = farRoot;
         mesh.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16, true);

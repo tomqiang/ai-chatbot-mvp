@@ -332,6 +332,7 @@
       const play = card('游戏', 'full');
       seg(play, '难度', 'difficulty', [['normal', '普通'], ['easy', '轻松']], 'normal', () => { if (G.game.state === 'run') G.game.applyDifficulty(); });
       toggle(play, '伤害数字', 'numbers');
+      seg(play, '远景', 'soulsVista', [['ranges', '群山城墙'], ['base', '关闭']], 'ranges', () => G.ui.toast('下次进入墓园时生效'));
       seg(play, '引路', 'soulsGuide', [['pillar', '光柱'], ['wisp', '火苗'], ['trail', '余烬'], ['off', '关闭']], 'pillar');
       seg(play, '经典视角', 'view', [['low', '低'], ['mid', '中'], ['high', '高']], 'mid');
       $('.srow:nth-child(2)', play).title = '难度「轻松」：受到伤害 -40%，小怪血量 -20%';
