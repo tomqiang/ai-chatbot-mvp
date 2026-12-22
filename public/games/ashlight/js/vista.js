@@ -481,26 +481,26 @@
         const farVC = mk(new B.StandardMaterial('farRidgeM', scene));
         farVC.disableLighting = true; farVC.emissiveColor = B.Color3.White(); farVC.diffuseColor = B.Color3.Black(); farVC.specularColor = B.Color3.Black();
         farVC.fogEnabled = false; farVC.backFaceCulling = false;
-        const moonRim = G.hex('#8d93c6'), haze = G.hex('#5f638f');
+        const moonRim = G.hex('#b4b9e6'), haze = G.hex('#7a7eac'); // brighter haze: the horizon keeps the old sky's soft glow
         // far, mid and near ridges: each nearer one darker, with a fainter moonlit crest
-        ringMesh('ridgeFar', 392, 328, -70, 52, 108, 9, 1, B.Color3.Lerp(tint(0.62), moonRim, 0.6), tint(0.6), haze);
-        ringMesh('ridgeMid', 345, 282, -70, 34, 80, 13, 2, B.Color3.Lerp(tint(0.46), moonRim, 0.45), tint(0.45), haze);
-        ringMesh('ridgeNear', 300, 236, -70, 16, 50, 17, 3, B.Color3.Lerp(tint(0.3), moonRim, 0.3), tint(0.3), B.Color3.Lerp(tint(0.3), haze, 0.6));
+        ringMesh('ridgeFar', 392, 328, -70, 52, 108, 9, 1, B.Color3.Lerp(tint(0.86), moonRim, 0.6), tint(0.82), haze);
+        ringMesh('ridgeMid', 345, 282, -70, 34, 80, 13, 2, B.Color3.Lerp(tint(0.72), moonRim, 0.5), tint(0.68), haze);
+        ringMesh('ridgeNear', 300, 236, -70, 16, 50, 17, 3, B.Color3.Lerp(tint(0.58), moonRim, 0.4), tint(0.55), B.Color3.Lerp(tint(0.55), haze, 0.7));
         // haze bands between the layers: opaque at the foot, clear above, so each ridge sits in air
         const fadeTex = new B.DynamicTexture('ridgeHaze', { width: 4, height: 128 }, scene, false);
         { const g2 = fadeTex.getContext(), grd = g2.createLinearGradient(0, 0, 0, 128);
-          grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.55, 'rgba(255,255,255,0.35)'); grd.addColorStop(1, 'rgba(255,255,255,0.95)');
+          grd.addColorStop(0, 'rgba(255,255,255,0)'); grd.addColorStop(0.5, 'rgba(255,255,255,0.45)'); grd.addColorStop(1, 'rgba(255,255,255,0.95)');
           g2.fillStyle = grd; g2.fillRect(0, 0, 4, 128); fadeTex.update(); fadeTex.hasAlpha = true; }
         mk(fadeTex);
         const hazeM = mk(new B.StandardMaterial('ridgeHazeM', scene));
         hazeM.disableLighting = true; hazeM.emissiveColor = haze; hazeM.diffuseColor = B.Color3.Black(); hazeM.specularColor = B.Color3.Black();
         hazeM.opacityTexture = fadeTex; hazeM.fogEnabled = false; hazeM.backFaceCulling = false; hazeM.disableDepthWrite = true;
-        for (const [rx, rz, top] of [[318, 255, 16], [368, 302, 32]]) {
+        for (const [rx, rz, top] of [[262 + 18, 182 + 18, 8], [318, 255, 18], [368, 302, 36]]) {
           const c = mk(MB.CreateCylinder('ridgeHazeBand', { diameter: 2, height: 1, tessellation: 64, cap: B.Mesh.NO_CAP }, scene));
           c.scaling.set(rx, top + 70, rz); c.position.set(cx, (top - 70) / 2, cz); c.material = hazeM; c.isPickable = false; c.parent = farRoot; c.alwaysSelectAsActiveMesh = true;
         }
         // the castle walls: broken arcs on an ellipse outside the islands, crenellated, with round towers
-        const wrx = 262, wrz = 182, wallC = tint(0.27), capC = tint(0.34), roofC = tint(0.2);
+        const wrx = 262, wrz = 182, wallC = tint(0.5), capC = tint(0.6), roofC = tint(0.42);
         const onRing = (a, k = 1) => [cx + Math.sin(a) * wrx * k, cz + Math.cos(a) * wrz * k];
         const towerAt = (a, hTop, rad) => {
           const [x, z] = onRing(a);

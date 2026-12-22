@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '烬灯：群山和城墙调亮了',
+    kind: '设计',
+    items: ['墓园远处的山、山脚的雾和城墙都亮了一些，天边又有了柔和的光。暮色和近处的地面、布布都没变。'],
+  },
+  {
+    date: '2026-12-22',
     title: '全站检查后的第一批修复',
     kind: '修复',
     items: [
