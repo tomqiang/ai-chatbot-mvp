@@ -17,7 +17,8 @@
     lock:     { label: '锁定', keys: ['KeyQ'] },                // code only: 'nova' action would fire classic nova
     interact: { label: '互动', keys: ['interact', 'KeyE'] },
     flask:    { label: '回血', keys: ['flask', 'KeyR'] },
-    nova:     { label: '新星', keys: ['nova'] },                 // action only: KeyQ code would toggle souls lock-on
+    nova:     { label: '新星', keys: ['nova'] },
+    skill:    { label: '战技', keys: ['KeyT'] },                 // action only: KeyQ code would toggle souls lock-on
     pause:    { label: '暂停', keys: ['pause'] },
   };
   const DIR_KEYS = { up: ['up', 'KeyW'], down: ['down', 'KeyS'], left: ['left', 'KeyA'], right: ['right', 'KeyD'] };

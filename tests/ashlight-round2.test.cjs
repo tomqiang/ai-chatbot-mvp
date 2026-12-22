@@ -105,3 +105,15 @@ test('stage3: scene pack has stripped GLBs + pastel atlases, scatter uses real k
   }
   assert.match(read('public/games/ashlight/index.html'), /r2-scene\.js/);
 });
+
+test('stage4: five weapon skills, backstab/status logic, boss rush arena', () => {
+  const src = read('public/games/ashlight/js/r2-combat.js');
+  for (const n of ['灯刃旋斩', '双钩连舞', '重锤地震', '长矛冲锋', '双匕瞬步']) assert.ok(src.includes(n), n);
+  assert.match(src, /isBackstab/);
+  assert.match(src, /RESIST/);
+  assert.match(src, /charm_rush/);
+  assert.match(src, /蚀月天鸮/);
+  assert.match(read('public/games/ashlight/js/touch.js'), /skill:.*KeyT/);
+  assert.match(read('public/games/ashlight/index.html'), /r2-combat\.js/);
+  assert.match(read('public/games/ashlight/index.html'), /\.tb-skill/);
+});
