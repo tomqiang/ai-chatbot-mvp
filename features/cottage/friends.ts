@@ -3,6 +3,41 @@ import { cocoa, cream, gold, type Kit } from './toys'
 
 type Prop = 'book' | 'cup' | undefined
 
+// The merged Blender surface spans both the torso and face. The shoulders
+// follow the nod gradually while the feet and book stay in the body's frame.
+function bindCoat(k: Kit, coat: T.Mesh, face: T.Object3D) {
+  const geo = coat.geometry as T.BufferGeometry
+  const pivot = face.position.y - 0.225
+  if (!geo.hasAttribute('skinWeight')) {
+    const pos = geo.getAttribute('position')
+    const indices = new Uint16Array(pos.count * 4)
+    const weights = new Float32Array(pos.count * 4)
+    for (let i = 0; i < pos.count; i++) {
+      const w = T.MathUtils.smootherstep(pos.getY(i), 0.27, pivot - 0.1)
+      indices[i * 4 + 1] = 1
+      weights[i * 4] = 1 - w
+      weights[i * 4 + 1] = w
+    }
+    geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(indices, 4))
+    geo.setAttribute('skinWeight', new T.Float32BufferAttribute(weights, 4))
+  }
+  const skin = new T.SkinnedMesh(geo, coat.material)
+  skin.name = coat.name
+  skin.castShadow = true
+  coat.parent!.add(skin)
+  coat.removeFromParent()
+  const torso = new T.Bone()
+  const head = new T.Bone()
+  head.position.y = pivot
+  face.position.y -= pivot
+  head.add(face)
+  torso.add(head)
+  skin.add(torso)
+  skin.bind(new T.Skeleton([torso, head]))
+  k.skeletons.add(skin.skeleton)
+  return head
+}
+
 // The Blender portraits have asymmetric arms and raised feet. Fit each limb to
 // the in-room stance using its own local radii, including the shorter winter paws.
 function fitLimb(part: T.Mesh, x: number, y: number, z: number) {
@@ -66,16 +101,20 @@ export function friend(k: Kit, parent: T.Group, panda: boolean, prop: Prop, mode
     const character = model.clone()
     const eyes: T.Object3D[] = []
     let head: T.Object3D | undefined
+    let coat: T.Mesh | undefined
     character.traverse((part) => {
       const name = part.userData.name as string | undefined
       if (name?.endsWith('.Head')) head = part
       if (name?.includes('.Eye.')) eyes.push(part)
       if (!name || !(part instanceof T.Mesh)) return
       const side = name.endsWith('.L') ? 1 : -1
-      if (name.endsWith('.Belly')) {
-        part.rotation.z = 0
-        part.position.x = 0
-      } else if (name.includes('.Step.')) {
+      if (name.endsWith('.Coat')) coat = part
+      if (name.includes('.Bow')) {
+        part.position.x -= 0.046
+        part.position.y -= 0.031
+        part.position.z += 0.044
+      }
+      if (name.includes('.Step.')) {
         fitLimb(part, 0.155, 0.149, 0.19)
         part.position.set(side * 0.213, panda ? 0.195 : 0.147, 0.17)
         shadow(root, part.position.x, 0.17, 0.51, 0.55, 0.006)
@@ -101,9 +140,7 @@ export function friend(k: Kit, parent: T.Group, panda: boolean, prop: Prop, mode
           eyes.push(pivot)
         }
       }
-      head.scale.y *= 0.91
-      head.scale.z *= 0.84
-      head.position.y -= 0.05
+      if (coat) head = bindCoat(k, coat, head)
       root.scale.setScalar(1)
       body.add(character)
       return { root, body, head, eyes }

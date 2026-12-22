@@ -26,7 +26,7 @@ def part_for(tag, obj):
         return
     if tag == "rug" and name not in ("Hand stitch", "Bound edge"):
         return
-    if name in ("China rim", "Gilt trim", "Latte art", "Cream"):
+    if name in ("China rim", "Gilt trim", "Latte art", "Cream", "Cup band", "Cup blossom"):
         return "cups" if tag == "oak" else None
     parent = obj.parent
     while parent:

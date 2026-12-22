@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { shade } from './art'
+import { maple, shade } from './art'
 
 export const wood = '#ab6140',
   dark = '#72402d',
@@ -12,7 +12,19 @@ export function toys(soft: T.Texture = shade()) {
   const geometries = new Map<string, T.BufferGeometry>()
   const materials = new Map<string, T.Material>()
   const textures = new Set<T.Texture>()
+  const skeletons = new Set<T.Skeleton>()
   textures.add(soft)
+  let grain: T.Texture | undefined
+  function timber(color: string) {
+    if (!grain && typeof document !== 'undefined') {
+      grain = maple()
+      textures.add(grain)
+    }
+    const key = 'wood:' + color
+    if (!materials.has(key))
+      materials.set(key, new T.MeshStandardMaterial({ color, map: grain ?? null, roughness: 0.57 }))
+    return materials.get(key)!
+  }
   function geometry(id: string, build: () => T.BufferGeometry) {
     if (!geometries.has(id)) geometries.set(id, build())
     return geometries.get(id)!
@@ -39,6 +51,36 @@ export function toys(soft: T.Texture = shade()) {
   function box(p: T.Object3D, c: string, x: number, y: number, z: number, w: number, h: number, d: number, r = 0.035) {
     const geo = geometry([w, h, d, r].join(), () => new RoundedBoxGeometry(w, h, d, r > 0.08 ? 3 : 1, r))
     return mesh(p, geo, c, x, y, z)
+  }
+  function board(
+    p: T.Object3D,
+    c: string,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    r = 0.035,
+  ) {
+    const geo = geometry('board:' + [w, h, d, r].join(), () => new RoundedBoxGeometry(w, h, d, 2, r))
+    const plank = put(p, new T.Mesh(geo, timber(c)), x, y, z)
+    plank.castShadow = plank.receiveShadow = true
+    return plank
+  }
+  function tabletop(p: T.Object3D, color: string) {
+    const top = put(
+      p,
+      new T.Mesh(
+        geometry('tabletop', () => new T.CylinderGeometry(0.763, 0.763, 0.059, 72)),
+        timber(color),
+      ),
+      0,
+      0.464,
+      0,
+    )
+    top.scale.z = 0.721
+    top.castShadow = top.receiveShadow = true
   }
   function ball(p: T.Object3D, c: string, x: number, y: number, z: number, w: number, h = w, d = w) {
     const geo =
@@ -138,7 +180,8 @@ export function toys(soft: T.Texture = shade()) {
     })
     for (const [geo, objects] of groups) {
       if (objects.length < 2) continue
-      const inst = new T.InstancedMesh(geo, mat('#ffffff'), objects.length)
+      const textured = (objects[0].material as T.MeshStandardMaterial).map
+      const inst = new T.InstancedMesh(geo, textured ? timber('#ffffff') : mat('#ffffff'), objects.length)
       objects.forEach((o, i) => {
         inst.setMatrixAt(i, new T.Matrix4().multiplyMatrices(inverse, o.matrixWorld))
         inst.setColorAt(i, (o.material as T.MeshStandardMaterial).color)
@@ -150,9 +193,25 @@ export function toys(soft: T.Texture = shade()) {
     }
   }
   function dispose() {
-    for (const bag of [geometries, materials, textures, batches])
+    for (const bag of [geometries, materials, textures, batches, skeletons])
       for (const resource of bag.values()) resource.dispose()
   }
-  return { box, group, ball, line, tube, shadow, glow, flat, batch, mesh, geometry, dispose }
+  return {
+    box,
+    board,
+    tabletop,
+    group,
+    ball,
+    line,
+    tube,
+    shadow,
+    glow,
+    flat,
+    batch,
+    mesh,
+    geometry,
+    skeletons,
+    dispose,
+  }
 }
 export type Kit = ReturnType<typeof toys>

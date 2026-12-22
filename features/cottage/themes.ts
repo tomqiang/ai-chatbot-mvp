@@ -51,7 +51,7 @@ export function theme(k: Kit, zone: Zone, wall: Group, main: Group, fabric: stri
   }
   if (zone === 'bedroom') {
     shadow(main, 0, 0, 3.68, 3.16)
-    box(main, trim, 0, 0.34, 0, 2.64, 0.53, 2.217, 0.14)
+    k.board(main, trim, 0, 0.34, 0, 2.64, 0.53, 2.217, 0.14)
     box(main, cream, 0, 0.682, 0, 2.58, 0.389, 2.163, 0.16)
     box(main, fabric, 0, 1, -0.992, 2.65, 1.31, 0.226, 0.112)
     for (const s of [-1, 1]) {
@@ -99,7 +99,7 @@ export function theme(k: Kit, zone: Zone, wall: Group, main: Group, fabric: stri
   } else {
     shadow(main, 0, 0, 3.78, 2.69)
     for (const x of [-1.242, 1.242]) for (const z of [-0.669, 0.056]) tube(main, trim, x, 0.548, z, 0.086, 1.056, 0.059)
-    box(main, fabric, 0, 1.118, -0.331, 2.91, 0.161, 1.154, 0.072)
+    k.board(main, fabric, 0, 1.118, -0.331, 2.91, 0.161, 1.154, 0.072)
     box(main, cream, 0, 1.215, -0.305, 1.041, 0.024, 0.808)
     for (let i = 0; i < 5; i++)
       ball(

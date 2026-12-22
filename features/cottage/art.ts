@@ -14,6 +14,30 @@ export function paint(draw: (c: CanvasRenderingContext2D) => void, size = 512) {
 }
 
 export type Light = 'day' | 'dusk' | 'night'
+
+// A lightly figured maple pattern tinted by the furniture's existing finish.
+export function maple() {
+  return paint((c) => {
+    c.fillStyle = '#fffdf9'
+    c.fillRect(0, 0, 512, 512)
+    for (let i = -3; i < 79; i++) {
+      const y = i * 7 + 3 * Math.sin(9 * i)
+      c.beginPath()
+      for (let x = 0; x <= 512; x += 4) {
+        const knot = Math.exp(-(((x - 162) / 93) ** 2 + ((y - 276) / 58) ** 2))
+        c.lineTo(x, y + (y - 276) * knot * 1.3 + 5 * Math.sin(x / 74 + y / 36) + 2 * Math.sin(x / 28 + i))
+      }
+      c.strokeStyle = i % 3 ? '#9953251a' : '#aa65252e'
+      c.lineWidth = 1.7 + Math.sin(i * 5.4)
+      c.stroke()
+    }
+    for (const r of [8, 19, 30]) {
+      c.beginPath()
+      c.ellipse(162, 275, r, r * 0.29, -0.045, 0, 2 * Math.PI)
+      c.stroke()
+    }
+  })
+}
 export type Weather = 'clear' | 'rain' | 'snow'
 
 export function landscape(time: Light, weather: Weather, place = '') {

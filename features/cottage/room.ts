@@ -52,10 +52,8 @@ export function furnishScene(
   for (let i = 0; i < 16; i++) {
     const split = ((i * 1.39) % 3.6) - 1.8
     const z = -3.15 + (i + 0.5) * 0.394
-    box(house, plank[i % 5], (split - 3.15) / 2, -0.043, z, split + 3.147, 0.09, 0.392, 0.014)
-    box(house, plank[(i + 2) % 5], (3.15 + split) / 2, -0.043, z, 3.147 - split, 0.09, 0.392, 0.014)
-    for (let j = 0; j < 3; j++)
-      ball(house, '#cb884b', ((i * 2.15 + j * 1.8) % 5.4) - 2.7, 0.002, z - 0.1 + j * 0.09, 0.14, 0.002, 0.009)
+    k.board(house, plank[i % 5], (split - 3.15) / 2, -0.043, z, split + 3.147, 0.09, 0.392, 0.014)
+    k.board(house, plank[(i + 2) % 5], (3.15 + split) / 2, -0.043, z, 3.147 - split, 0.09, 0.392, 0.014)
   }
   const left = group(house, 0, 0, 0, Math.PI / 2)
   for (const side of [house, left]) {
@@ -207,10 +205,10 @@ export function furnishScene(
   const shelf = parts.shelf
   shadow(shelf, 0, 0.05, 2.6, 1.4)
   box(shelf, dark, 0, 1.127, -0.172, 1.346, 2.177, 0.114)
-  for (const a of [-1, 1]) box(shelf, wood, a * 0.686, 1.15, 0, 0.114, 2.257, 0.585)
+  for (const a of [-1, 1]) k.board(shelf, wood, a * 0.686, 1.15, 0, 0.114, 2.257, 0.585)
   for (let i = 0; i < 5; i++) {
     const y = i * 0.533 + 0.116
-    box(shelf, trim, 0, y, 0, 1.484, 0.094, 0.609)
+    k.board(shelf, trim, 0, y, 0, 1.484, 0.094, 0.609)
     if (i % 2) books(shelf, -0.543, y + 0.05, 0.097, i === 1 ? 10 : 7)
     else
       for (let j = -1; j < 2; j++) {
@@ -234,7 +232,7 @@ export function furnishScene(
     for (let i = 0; i < 6; i++)
       box(fire, i % 2 ? '#ad5637' : '#d47c54', (i - 2.5) * 0.346, 1.411, 0.337, 0.335, 0.221, 0.246)
     box(fire, dark, 0, 1.566, 0, 2.32, 0.137, 1.055)
-    box(fire, trim, 0, 1.635, 0, 2.397, 0.104, 1.085)
+    k.board(fire, trim, 0, 1.635, 0, 2.397, 0.104, 1.085)
     box(fire, '#a85839', 0, 0.105, 0.209, 2.18, 0.17, 1.044)
     for (const t of [-1, 1]) {
       const log = tube(fire, '#62301f', 0, 0.323, 0.599, 0.092, 1.14)
@@ -385,7 +383,7 @@ export function furnishScene(
   shadow(table, 0, 0, 1.939, 1.466)
   for (const x of [-0.399, 0.399]) for (const z of [-0.235, 0.235]) tube(table, dark, x, 0.193, z, 0.06, 0.382, 0.046)
   tube(table, layout.tea === 'radio' ? dark : wood, 0, 0.403, 0, 0.755, 0.112).scale.z = 0.721
-  tube(table, layout.tea === 'radio' ? wood : trim, 0, 0.464, 0, 0.763, 0.059).scale.z = 0.721
+  k.tabletop(table, layout.tea === 'radio' ? wood : trim)
   for (const s of [-1, 1]) {
     const cup = group(table, s * 0.391, 0.498, -0.067)
     tube(cup, cream, 0, 0.02, 0, 0.17, 0.038)
