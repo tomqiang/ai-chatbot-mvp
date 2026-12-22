@@ -473,10 +473,13 @@
         }
         // chain the next attack, or cancel the end of the swing into a roll
         const nxt = S.buf && S.buf.act;
-        if (k >= m.stop && nxt) {
+        // a swing that connected can be chained a little sooner (light attacks only): hitting feels like it drives the combo
+        const stopAt = H.hitSet.size && !m.heavy && !m.riposte && m.kind !== 'chop' ? m.stop - 0.1 : m.stop;
+        if (k >= stopAt && nxt) {
           if (nxt === 'roll' || ((nxt === 'light' || nxt === 'heavy') && H.st > 1)) { take(); H.slam = false; H.ripoDone = false; H.ripo = null; if (tryAction(nxt, dir)) break; }
         }
-        if (k >= 1) { H.act = 'free'; H.swingT = -1; H.slam = false; H.ripoDone = false; H.ripo = null; H.comboWin = 0.45; }
+        // pushing the stick in the last part of the swing walks out of it instead of waiting out the pose
+        if (k >= 1 || (k >= 0.84 && dir && !nxt && !m.riposte)) { H.act = 'free'; H.swingT = -1; H.slam = false; H.ripoDone = false; H.ripo = null; H.comboWin = 0.45; }
         break;
       }
       case 'drink': {

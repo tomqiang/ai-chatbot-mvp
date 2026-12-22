@@ -285,6 +285,7 @@
     G.fx.number(c.x, c.y + 0.9 * f.def.scale, c.z, String(Math.round(dmg)), crit ? 'crit' : '');
     // bone chips and sparks fly away from Bubu
     const away = G.angTo(H.x, H.z, f.x, f.z);
+    f.shakeT = o.heavy || crit ? 0.2 : 0.13; f.shakeYaw = away; f.shakeAmp = o.heavy || crit ? 0.11 : 0.07;
     G.fx.spray(c.x, c.y, c.z, away, 0.9, G.hex('#fff1d8'), { n: crit ? 26 : 12, speed: crit ? 11 : 8, life: 0.45, size: 0.2, grav: 14 });
     G.fx.spray(c.x, c.y, c.z, away, 0.6, G.hex('#ffb35a'), { n: crit ? 14 : 6, speed: 12, life: 0.22, size: 0.16, grav: 0 });
     if (!f.def.boss) { const kb = (o.knock || 5) / Math.max(1, f.def.scale); f.kx += Math.sin(away) * kb; f.kz += Math.cos(away) * kb; }
@@ -596,6 +597,11 @@
     moveFoe(f, vx, vz, dt);
     f.speed = Math.hypot(vx, vz);
     f.inst.root.position.x = f.x; f.inst.root.position.z = f.z;
+    if (f.shakeT > 0) { // a struck foe shivers along the blow while the hit freezes the frame
+      f.shakeT -= Math.max(dt, 1 / 240); f.shakeS = -(f.shakeS || 1);
+      const a = f.shakeS * Math.min(1, f.shakeT / 0.08) * (f.shakeAmp || 0.07);
+      f.inst.root.position.x += Math.sin(f.shakeYaw) * a; f.inst.root.position.z += Math.cos(f.shakeYaw) * a;
+    }
     f.inst.root.rotation.y = f.facing;
     // the boss's weapon trails embers
     if (def.boss && f.state === 'attack' && Math.random() < dt * 40) { const h = handPos(f); G.fx.spawn(h.x, h.y, h.z, 0, 0.5, 0, 0.5, 0.4, 0, G.hex(f.phase === 2 ? '#ff7a3a' : '#ffd08a'), 0, -1); }

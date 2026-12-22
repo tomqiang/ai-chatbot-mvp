@@ -526,7 +526,7 @@ void main(void) {
     const mat = new BABYLON.StandardMaterial('trailM', scene);
     mat.disableLighting = true; mat.emissiveColor = BABYLON.Color3.White(); mat.diffuseColor = BABYLON.Color3.Black();
     mat.alphaMode = BABYLON.Engine.ALPHA_ADD; mat.alpha = 0.999; mat.backFaceCulling = false; mat.disableDepthWrite = true; mat.fogEnabled = false;
-    m.material = mat; m.isPickable = false; m.renderingGroupId = 1; m.alwaysSelectAsActiveMesh = true; m.hasVertexAlpha = true;
+    m.material = mat; m.isPickable = false; m.renderingGroupId = 0; m.alphaIndex = 1000; m.alwaysSelectAsActiveMesh = true; m.hasVertexAlpha = true; // group 0: the body hides the part of the swing behind it
     const len = W.id === 'maul' ? 0.35 + W.len : 0.42 + W.len;
     PL.rib = { mesh: m, owner: P.root, pos, col, samples: [], c: G.hex(W.color), tip: new BABYLON.Vector3(0, 0, len), base: new BABYLON.Vector3(0, 0, Math.max(0.4, len * 0.45)) };
     return PL.rib;

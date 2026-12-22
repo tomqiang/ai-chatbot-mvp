@@ -366,6 +366,126 @@
       for (let i=-1;i<=1;i++) arch(c+i*8,c+19,0,4,4.5,i===-1);
     }
 
+    // ---------------------------------------------------------------- grander horizons (settings.soulsVista)
+    // Far silhouettes beyond the fog: unlit, tinted toward the horizon by distance, no fog, so they read at any range.
+    const vistaStyle = (G.save && G.save.settings && G.save.settings.soulsVista) || 'base';
+    if (L.souls && !L.astral && vistaStyle !== 'base') {
+      const far = {}, Wd = L.W * G.TILE, Hd = L.H * G.TILE, cx = Wd / 2, cz = Hd / 2;
+      // The sky dome is 450 m from the camera, so these giants sit inside it and drift with the camera by a part of
+      // its movement: they read as several times further away than they are.
+      const farRoot = mk(new B.TransformNode('farRoot', scene)), PAR = 0.72, decks = [];
+      const follow = scene.onBeforeRenderObservable.add(() => {
+        const c = scene.activeCamera; if (!c) return;
+        farRoot.position.set((c.position.x - cx) * PAR, 0, (c.position.z - cz) * PAR);
+        for (const d of decks) { d.position.x = c.position.x; d.position.z = c.position.z; }
+      });
+      farRoot.onDisposeObservable.add(() => scene.onBeforeRenderObservable.remove(follow));
+      const hz = G.hex('#666a96'), ink = G.hex('#1d1b2e');
+      const tint = (k) => B.Color3.Lerp(ink, hz, k); // k: 0 near and dark, 1 lost in the haze
+      const fp = (kind, x, y, z, w, h, d, c, yaw = 0, pitch = 0, roll = 0) => {
+        const g = far[kind] || (far[kind] = { matrices: [], colors: [] });
+        g.matrices.push(...B.Matrix.Compose(new V(w, h, d), B.Quaternion.RotationYawPitchRoll(yaw, pitch, roll), new V(x, y, z)).m);
+        g.colors.push(c.r, c.g, c.b, 1);
+      };
+      const glow = (x, y, z, w, h, d, yaw = 0) => fp('glow', x, y, z, w, h, d, B.Color3.White(), yaw);
+      if (vistaStyle === 'cathedral') {
+        // a cathedral the size of a mountain behind the boss arena, its windows still lit
+        const build1 = (x, z, s, k, yaw) => {
+          const c = tint(k), cd = tint(k * 0.8), U = (u, v) => [x + u * Math.cos(yaw) + v * Math.sin(yaw), z - u * Math.sin(yaw) + v * Math.cos(yaw)];
+          const at = (u, y, v, w, h, d, col) => { const [px, pz] = U(u, v); fp('block', px, y, pz, w, h, d, col, yaw); };
+          const sp = (u, y, v, w, h, col) => { const [px, pz] = U(u, v); fp('spire', px, y, pz, w, h, w, col, yaw + Math.PI / 4); };
+          const win = (u, y, v, w, h) => { const [px, pz] = U(u, v); glow(px, y, pz, w, h, 0.4 * s, yaw); };
+          at(0, -30 * s, 0, 64 * s, 150 * s, 150 * s, c);                 // nave and the rock it stands on
+          at(0, 52 * s, 0, 52 * s, 16 * s, 140 * s, cd);                   // roof ridge
+          for (const side of [-1, 1]) {
+            at(side * 44 * s, 0, -60 * s, 26 * s, 180 * s, 26 * s, c);      // west towers
+            sp(side * 44 * s, 118 * s, -60 * s, 30 * s, 56 * s, cd);
+            for (let j = 0; j < 7; j++) {
+              at(side * 42 * s, 18 * s, (-36 + j * 16) * s, 5 * s, 70 * s, 8 * s, cd); // buttress piers
+              const [bx, bz] = U(side * 37 * s, (-36 + j * 16) * s); fp('block', bx, 46 * s, bz, 4 * s, 24 * s, 3 * s, cd, yaw, 0, side * 0.7); // flying arms
+              win(side * 32.4 * s, 30 * s, (-28 + j * 16) * s, 0.4 * s, 22 * s);
+            }
+            for (let r = 0; r < 4; r++) win(side * 44 * s, (30 + r * 18) * s, -73.2 * s, 3 * s, 9 * s);
+          }
+          sp(0, 120 * s, 10 * s, 26 * s, 110 * s, cd);                     // crossing spire
+          win(0, 52 * s, -75.2 * s, 14 * s, 14 * s);                         // rose window
+          for (const u of [-7, 0, 7]) win(u * s, 26 * s, -75.2 * s, 3.4 * s, 26 * s);
+        };
+        // one on every side, so a cathedral always stands on the horizon whichever way the camera looks
+        const R0 = Math.max(Wd, Hd) * 0.5 + 120;
+        build1(cx, cz + R0 + 40, 1.15, 0.4, 0);
+        build1(cx - R0 - 30, cz, 0.95, 0.5, -Math.PI / 2);
+        build1(cx + R0 + 30, cz, 0.95, 0.5, Math.PI / 2);
+        build1(cx, cz - R0 - 40, 1.05, 0.45, Math.PI);
+      } else if (vistaStyle === 'clouds') {
+        // a sea of cloud far below the islands, and broken islands drifting in it
+        const deck = mk(MB.CreateGround('cloudDeck', { width: 860, height: 860, subdivisions: 1 }, scene));
+        const dm = mk(new B.StandardMaterial('cloudDeckM', scene));
+        const nt = G.tex.get(scene, 'noise', 256).clone(); nt.uScale = nt.vScale = 26;
+        dm.disableLighting = true; dm.emissiveColor = G.hex('#8a87b8'); dm.diffuseColor = B.Color3.Black(); dm.specularColor = B.Color3.Black();
+        dm.opacityTexture = nt; dm.alpha = 0.92; dm.fogEnabled = false; dm.backFaceCulling = false;
+        deck.material = dm; deck.position.set(cx, -16, cz); deck.isPickable = false;
+        const deck2 = mk(deck.clone('cloudDeck2')); deck2.position.y = -26; deck2.material = mk(dm.clone('cloudDeck2M')); deck2.material.emissiveColor = G.hex('#5d5b8a');
+        decks.push(deck, deck2);
+        nt.uScale = nt.vScale = 12;
+        // cloud tops rolling in at the horizon all around
+        const puff = mk(new B.StandardMaterial('cloudPuffM', scene));
+        puff.disableLighting = true; puff.emissiveColor = G.hex('#9592c2'); puff.diffuseColor = B.Color3.Black(); puff.specularColor = B.Color3.Black(); puff.fogEnabled = false; puff.alpha = 0.9;
+        const puffs = [];
+        for (let i = 0; i < 90; i++) {
+          const a = i / 90 * Math.PI * 2 + rng() * 0.05, r = Math.max(Wd, Hd) * 0.5 + rng.range(60, 170), w = rng.range(30, 70);
+          const m = B.Matrix.Compose(new V(w, w * rng.range(0.22, 0.4), w * 0.8), B.Quaternion.RotationYawPitchRoll(a, 0, 0), new V(cx + Math.sin(a) * r, rng.range(-14, -5), cz + Math.cos(a) * r));
+          puffs.push(...m.m);
+        }
+        const pm = mk(MB.CreateSphere('cloudPuff', { diameter: 1, segments: 8 }, scene));
+        pm.material = puff; pm.isPickable = false; pm.parent = farRoot; pm.thinInstanceSetBuffer('matrix', new Float32Array(puffs), 16, true); pm.thinInstanceRefreshBoundingInfo(); pm.alwaysSelectAsActiveMesh = true;
+        for (let i = 0; i < 26; i++) {
+          const a = rng() * Math.PI * 2, r = rng.range(Math.max(Wd, Hd) * 0.62, Math.max(Wd, Hd) * 1.25), s = rng.range(10, 34);
+          const x = cx + Math.sin(a) * r, z = cz + Math.cos(a) * r, y = rng.range(-6, 34), k = G.clamp(0.45 + (r - 200) / 500, 0.5, 0.85);
+          fp('spire', x, y - s * 1.2, z, s * 1.7, s * 2.4, s * 1.7, tint(k), rng() * 6, Math.PI);  // rocky underside
+          fp('block', x, y - s * 0.05, z, s * 1.25, s * 0.5, s * 1.25, tint(k * 0.92), rng() * 6, 0, 0.0);
+          for (let t = 0; t < 3; t++) if (rng() < 0.75) {
+            const h = rng.range(0.5, 1.6) * s, ox = rng.range(-0.5, 0.5) * s, oz = rng.range(-0.5, 0.5) * s;
+            fp('block', x + ox, y + h / 2, z + oz, s * 0.18, h, s * 0.18, tint(k * 0.85));
+            fp('spire', x + ox, y + h + s * 0.2, z + oz, s * 0.26, s * 0.4, s * 0.26, tint(k * 0.8), Math.PI / 4);
+            if (rng() < 0.5) glow(x + ox, y + h * 0.7, z + oz, s * 0.05, s * 0.12, s * 0.2);
+          }
+        }
+      } else if (vistaStyle === 'ranges') {
+        // mountain ranges in three layers around the graveyard, and a ring of castle walls in front of them
+        for (const [rad, k, hMin, hMax, n] of [[150, 0.45, 40, 80, 34], [230, 0.62, 60, 120, 30], [330, 0.8, 90, 170, 26]]) {
+          for (let i = 0; i < n; i++) {
+            const a = (i + rng() * 0.6) / n * Math.PI * 2, r = Math.max(Wd, Hd) * 0.5 + rad + rng.range(-20, 20), h = rng.range(hMin, hMax);
+            fp('peak', cx + Math.sin(a) * r, h / 2 - 40, cz + Math.cos(a) * r, h * 1.1, h, h * 1.1, tint(k), a + rng());
+          }
+        }
+        const wr = Math.max(Wd, Hd) * 0.5 + 95;
+        for (let i = 0; i < 40; i++) {
+          const a = i / 40 * Math.PI * 2, b = (i + 1) / 40 * Math.PI * 2, x = cx + Math.sin(a) * wr, z = cz + Math.cos(a) * wr;
+          const seg = 2 * wr * Math.sin(Math.PI / 40);
+          fp('block', cx + Math.sin((a + b) / 2) * wr, -6, cz + Math.cos((a + b) / 2) * wr, seg, 52, 6, tint(0.3), (a + b) / 2 + Math.PI / 2);
+          if (i % 2 === 0) {
+            fp('block', x, 0, z, 10, 70, 10, tint(0.26), a);
+            fp('spire', x, 40, z, 12, 12, 12, tint(0.22), a + Math.PI / 4);
+            glow(x, 24, z, 1.2, 3, 10.4, a);
+          }
+        }
+      }
+      const farStone = mk(new B.StandardMaterial('farStone', scene));
+      farStone.disableLighting = true; farStone.emissiveColor = B.Color3.White(); farStone.diffuseColor = B.Color3.Black(); farStone.specularColor = B.Color3.Black(); farStone.fogEnabled = false;
+      const farGlow = mk(new B.StandardMaterial('farGlow', scene));
+      farGlow.disableLighting = true; farGlow.emissiveColor = G.hex('#ffb35a'); farGlow.fogEnabled = false;
+      for (const [kind, batch] of Object.entries(far)) {
+        const mesh = mk(kind === 'spire' ? MB.CreateCylinder('farSpire', { diameterTop: 0, diameterBottom: 1, height: 1, tessellation: 4 }, scene)
+          : kind === 'peak' ? MB.CreateCylinder('farPeak', { diameterTop: 0.08, diameterBottom: 1, height: 1, tessellation: 6 }, scene)
+          : MB.CreateBox('far_' + kind, { size: 1 }, scene));
+        mesh.isPickable = false; mesh.material = kind === 'glow' ? farGlow : farStone; mesh.parent = farRoot;
+        mesh.thinInstanceSetBuffer('matrix', new Float32Array(batch.matrices), 16, true);
+        if (kind !== 'glow') mesh.thinInstanceSetBuffer('color', new Float32Array(batch.colors), 4, true);
+        mesh.thinInstanceRefreshBoundingInfo(); mesh.alwaysSelectAsActiveMesh = true;
+      }
+    }
+
     for (const [kind,batch] of Object.entries(groups)) {
       const mesh = mk(kind==='glass' ? lancetMesh(scene) : kind==='spire' ? MB.CreateCylinder('spire',{diameterTop:0,diameterBottom:1,height:1,tessellation:4},scene)
         : MB.CreateBox('abbey_'+kind,{size:1},scene));

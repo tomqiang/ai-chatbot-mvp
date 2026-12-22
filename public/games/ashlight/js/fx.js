@@ -270,8 +270,8 @@
   const ember=G.hex('#ffac52'), spark=G.hex('#ffedb9');
   F.impact = function (target,yaw,weight) {
     const heavy=weight>=2;
-    F.shake(heavy ? (weight===3 ? .62 : .39) : .18);
-    F.hitstop(heavy ? (weight===3 ? .145 : .088) : .035);
+    F.shake(heavy ? (weight===3 ? .62 : .39) : .22);
+    F.hitstop(heavy ? (weight===3 ? .145 : .088) : .056); // about 3 frames on a light hit: enough to feel it land
     if (G.save.settings.shake) {
       kickX=.41*Math.sin(yaw); kickZ=.41*Math.cos(yaw);
     }
