@@ -193,6 +193,7 @@
     ng: 0, bossRushBest: 0, parries: 0, messages: [], bloodstains: [], ghost: null,
     a11y: { dmgTaken: 1, shake: true, autoLock: false, touchLayout: 'right' },
     weather: 'auto', photo: false,
+    towerTop: false, caveLoot: false, ending: '', npcCamp: false,
   });
   N.ensureExt = function (D) {
     if (!D.ext || typeof D.ext !== 'object') D.ext = N.freshExt();

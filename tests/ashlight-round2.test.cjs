@@ -117,3 +117,16 @@ test('stage4: five weapon skills, backstab/status logic, boss rush arena', () =>
   assert.match(read('public/games/ashlight/index.html'), /r2-combat\.js/);
   assert.match(read('public/games/ashlight/index.html'), /\.tb-skill/);
 });
+
+test('stage5: tower/cave/camp/ending wired, ext fields migrate, local font subsets', () => {
+  const src = read('public/games/ashlight/js/r2-world.js');
+  for (const n of ['登上钟塔', '捷径电梯', '树洞深处', '长夜无灯', '雾散之夜']) assert.ok(src.includes(n), n);
+  const data = read('public/games/ashlight/js/next-data.js');
+  for (const f of ['towerTop', 'caveLoot', 'ending', 'npcCamp']) assert.ok(data.includes(f), f);
+  const html = read('public/games/ashlight/index.html');
+  assert.match(html, /r2-world\.js/);
+  assert.match(html, /assets\/next\/fonts\.css/);
+  assert.ok(!html.includes('family=Cinzel'), 'Cinzel no longer from Google Fonts');
+  const fs = require('node:fs');
+  assert.ok(fs.statSync('public/games/ashlight/assets/next/fonts.css').size < 700000);
+});
