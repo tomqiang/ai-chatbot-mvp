@@ -154,10 +154,18 @@
   UI.photo = function () {
     const e = ext();
     e.photo = !e.photo; N.save();
-    const shud = document.getElementById('shud');
-    if (shud) shud.classList.toggle('hidden', e.photo);
+    // hide every HUD layer (classic #hud, souls #shud, touch controls, prompts/toasts/banner/
+    // world labels) via body.photo-mode CSS; a small exit chip stays so touch users can leave
+    document.body.classList.toggle('photo-mode', e.photo);
+    let exit = document.getElementById('photo-exit');
+    if (!exit) {
+      exit = document.createElement('button');
+      exit.id = 'photo-exit'; exit.type = 'button'; exit.textContent = '退出拍照';
+      exit.addEventListener('click', () => UI.photo());
+      document.body.appendChild(exit);
+    }
     U().closeAll();
-    U().toast(e.photo ? '拍照模式：HUD 已隐藏（暂停菜单可恢复）' : 'HUD 已恢复');
+    if (!e.photo) U().toast('HUD 已恢复');
   };
 
   UI.credits = function () {

@@ -66,13 +66,13 @@
     }
     // the pastel kit loads before the first island is built; without it the game keeps its procedural look
     if (G.TEST || !G.kit || opts.noKit) { g.toTitle(); return Promise.resolve(false); }
-    return G.kit.load(scene, opts.kitIO || G.kit.browserIO(opts.onProgress))
-      .catch((e) => { console.warn('kit not loaded, using the procedural look', e); G.kit.ready = false; return false; })
-      // the skeletons (rigged and animated) come second; without them the souls mode uses stand-ins
-      .then((ok) => (G.rig ? G.rig.load(scene, opts.rigIO || G.rig.browserIO()) : false)
-        .catch((e) => { console.warn('skeletons not loaded', e); G.rig.ready = false; return false; })
-        .then(() => ok))
-      .then((ok) => { g.toTitle(); return ok; });
+    // kit and skeletons load in parallel (each falls back on its own): the title screen
+    // used to wait for both packs serially, ~5.7MB of base64 plus 47 GLB imports
+    const kitP = G.kit.load(scene, opts.kitIO || G.kit.browserIO(opts.onProgress))
+      .catch((e) => { console.warn('kit not loaded, using the procedural look', e); G.kit.ready = false; return false; });
+    const rigP = (G.rig ? G.rig.load(scene, opts.rigIO || G.rig.browserIO()) : Promise.resolve(false))
+      .catch((e) => { console.warn('skeletons not loaded', e); G.rig.ready = false; return false; });
+    return Promise.all([kitP, rigP]).then(([ok]) => { g.toTitle(); return ok; });
   };
 
   // dynamic resolution: when the frame rate stays low while playing, render fewer pixels (up to 3 steps), and give

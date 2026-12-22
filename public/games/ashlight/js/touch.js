@@ -94,7 +94,7 @@
     window.addEventListener('touchstart', show, { capture: true, passive: true });
 
     function knobTo(dx, dy) { knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`; }
-    function stickHome() { stickEl.style.left = ''; stickEl.style.top = ''; stickEl.style.bottom = ''; knobTo(0, 0); }
+    function stickHome() { stickEl.style.left = ''; stickEl.style.right = ''; stickEl.style.top = ''; stickEl.style.bottom = ''; knobTo(0, 0); }
     T._domReset = () => {
       pointers.clear();
       layer.querySelectorAll('.tbtn.on').forEach((el) => el.classList.remove('on'));
@@ -144,8 +144,13 @@
       if (!['run', 'camp', 'souls', 'soulsDead', 'dying'].includes(state) || (G.ui && G.ui.blocking())) return;
       e.preventDefault();
       try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
-      if (e.clientX < window.innerWidth * 0.45 && ![...pointers.values()].some((p) => p.role === 'stick')) {
-        const cx = Math.max(76, Math.min(window.innerWidth * 0.45, e.clientX));
+      // left-hand layout mirrors everything: stick zone on the right, camera drag on the left
+      const lefty = document.body.classList.contains('touch-left');
+      const inStickZone = lefty ? e.clientX > window.innerWidth * 0.55 : e.clientX < window.innerWidth * 0.45;
+      if (inStickZone && ![...pointers.values()].some((p) => p.role === 'stick')) {
+        const cx = lefty
+          ? Math.max(window.innerWidth * 0.55, Math.min(window.innerWidth - 76, e.clientX))
+          : Math.max(76, Math.min(window.innerWidth * 0.45, e.clientX));
         const cy = Math.max(window.innerHeight * 0.35, Math.min(window.innerHeight - 76, e.clientY));
         stickEl.style.left = (cx - 66) + 'px';
         stickEl.style.top = (cy - 66) + 'px';

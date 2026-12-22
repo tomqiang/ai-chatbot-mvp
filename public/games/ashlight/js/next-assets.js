@@ -59,26 +59,46 @@
   };
 
   A.load = async function () {
-    if (G.TEST || A.ready) return;
-    A.ready = true;
-    const icons = await fetchJson('icons.json');
-    if (icons) A.icons = icons;
-    const models = await fetchJson('models.json');
-    if (models) A.models = models;
-    const sfxPack = await fetchJson('sfx.json');
-    if (sfxPack && G.audio.ctx) {
-      for (const name in sfxPack) {
-        try {
-          const bin = atob(sfxPack[name]);
-          const buf = new Uint8Array(bin.length);
-          for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
-          A.sfx[name] = await G.audio.ctx.decodeAudioData(buf.buffer);
-        } catch (e) { /* skip bad sample */ }
+    if (G.TEST) return;
+    if (!A.ready) {
+      A.ready = true;
+      const icons = await fetchJson('icons.json');
+      if (icons) A.icons = icons;
+      const models = await fetchJson('models.json');
+      if (models) A.models = models;
+    }
+    // sampled SFX need the audio context, which only exists after the first gesture's
+    // audio.init — retry on later gestures instead of giving up for the whole session
+    if (!A._sfxDone && G.audio.ctx) {
+      A._sfxDone = true;
+      const sfxPack = await fetchJson('sfx.json');
+      if (sfxPack) {
+        for (const name in sfxPack) {
+          try {
+            const bin = atob(sfxPack[name]);
+            const buf = new Uint8Array(bin.length);
+            for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i);
+            A.sfx[name] = await G.audio.ctx.decodeAudioData(buf.buffer);
+          } catch (e) { /* skip bad sample */ }
+        }
       }
     }
   };
-  // GLB subset (KayKit Adventurers NPCs + Kenney props), pastel-tinted, placed in region 2 / camp.
+  // GLB subset (KayKit Adventurers NPCs + Kenney props + Quaternius monsters), pastel-tinted.
+  // Scale/rotY from the round-2 GLB audit (bind-pose bounding boxes vs TILE=2, hero 1.76):
+  // NPCs/monsters were 1.4-2x too tall, Kenney props (1-unit grid) a size too small, and
+  // plane props (banner/gate/fence) showed edge-on. rotY follows the foes facing convention
+  // (0 = facing +z, toward the room centre) after the loader-mirror correction in spawnModel.
   A.spawned = false;
+  A.roots = [];
+  A.disposeProps = function () {
+    for (const e of A.roots) {
+      for (const g of e.groups || []) { try { g.stop(); g.dispose(); } catch (err) {} }
+      if (e.borrowed) { try { e.borrowed.stop(); e.borrowed.dispose(); } catch (err) {} }
+      try { e.root.dispose(false, false); } catch (err) {}
+    }
+    A.roots = []; A.spawned = false;
+  };
   A.spawnModel = async function (key, x, z, scale, rotY) {
     const b64 = A.models[key];
     if (!b64 || !window.BABYLON || !BABYLON.ImportMeshAsync || !G.scene) return null;
@@ -88,21 +108,44 @@
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       const res = await BABYLON.ImportMeshAsync(bytes, G.scene, { pluginExtension: '.glb' });
       const root = new BABYLON.TransformNode('nxmodel_' + key, G.scene);
-      root.position.set(x, 0, z); root.rotation.y = rotY || 0; root.scaling.setAll(scale || 1);
+      // glTF fronts face +z; Babylon's loader mirrors z, so without the +PI the model faces
+      // -z (same correction rig.js applies to skeletons)
+      root.position.set(x, 0, z); root.rotation.y = (rotY || 0) + Math.PI; root.scaling.setAll(scale || 1);
+      const nodes = new Map();
       for (const m of res.meshes) {
         if (!m.parent) m.parent = root;
         m.isPickable = false;
+        if (m.getTotalVertices && m.getTotalVertices() > 0) {
+          m.receiveShadows = true;
+          if (G.renderer && G.renderer.shadow) G.renderer.shadow.addShadowCaster(m);
+        }
         if (m.material && m.material.emissiveColor && m.material.diffuseColor) {
           m.material = m.material.clone(m.material.name + '_nx');
           m.material.emissiveColor = m.material.diffuseColor.scale(0.45);
         }
       }
+      for (const n of root.getDescendants(false)) nodes.set(n.name, n);
+      const entry = { key, root, groups: res.animationGroups || [], meshes: res.meshes, nodes, x, z };
       // idle animation if the GLB carries one
-      if (res.animationGroups && res.animationGroups.length) {
-        const idle = res.animationGroups.find((g) => /idle/i.test(g.name)) || res.animationGroups[0];
+      if (entry.groups.length) {
+        const idle = entry.groups.find((g) => /idle/i.test(g.name)) || entry.groups[0];
         idle.start(true);
+        entry.playing = idle;
+      } else if (/^npc_/.test(key) && G.rig && G.rig.lib && G.rig.lib.Idle) {
+        // Adventurers GLBs carry no animation (T-pose statues); they share Rig_Medium with
+        // the skeletons, so borrow the skeleton Idle clip by bone name like rig.make does
+        const g = G.rig.lib.Idle.clone(key + '_idle', (t) => nodes.get(t.name) || null);
+        g.targetedAnimations.slice().forEach((ta) => { if (!ta.target) g.removeTargetedAnimation(ta.animation); });
+        g.enableBlending = true; g.blendingSpeed = 0.14;
+        g.start(true);
+        entry.borrowed = g; entry.playing = g;
+      } else {
+        // static prop: freeze matrices so it costs no per-frame transform work
+        root.computeWorldMatrix(true);
+        for (const m of res.meshes) if (m.freezeWorldMatrix) m.freezeWorldMatrix();
       }
-      return root;
+      A.roots.push(entry);
+      return entry;
     } catch (e) { return null; }
   };
   A.placeProps = async function () {
@@ -111,26 +154,44 @@
     const L = G.world.level, tw = (t) => G.world.toWorld(t);
     const at = (room, dx, dy) => { const r = L.rooms[room]; return r ? [tw(r.cx + dx), tw(r.cy + dy)] : null; };
     const jobs = [
-      ['npc_mage', at(0, -3.2, -3.5), 1.0, 0.6],      // 铁匠老炉旁的学徒法师
-      ['npc_rogue', at(12, 3.2, -3), 1.0, -0.6],       // 游商阿雾的护卫
-      ['npc_knight', at(16, -4, -3), 1.05, 0.4],       // 钟塔前庭的守望骑士像
-      ['coffin', at(15, -5, 3), 1.4, 0.5],
-      ['crypt', at(15, 5, 3.5), 1.6, -0.4],
-      ['candles', at(17, -4.5, -4.5), 1.6, 0],
-      ['altar', at(11, 0, -4), 1.5, 0],
-      ['banner', at(16, 4.5, -4), 1.4, 0],
-      ['gate', at(20, 0, -4.5), 1.3, 0],
+      ['npc_mage', at(0, -3.2, -3.5), 0.68, 0.74],      // 铁匠老炉旁的学徒法师
+      ['npc_rogue', at(12, 3.2, -3), 0.8, -0.82],       // 游商阿雾的护卫
+      ['npc_knight', at(16, -4, -3), 0.72, 0.93],       // 钟塔前庭的守望骑士
+      ['coffin', at(15, -5, 3), 2.2, 0.5],
+      ['crypt', at(15, 5, 3.5), 2.0, -0.4],
+      ['candles', at(17, -4.5, -4.5), 2.5, 0],
+      ['altar', at(11, 0, -4), 1.8, 0],
+      ['banner', at(16, 4.5, -4), 1.2, 1.57],
+      ['gate', at(20, 0, -4.5), 3.2, 1.57],
       ['rocks', at(13, -5, 4), 1.2, 1.1],
-      ['cart', at(12, -5, 3.5), 1.2, 0.8],
-      ['fence', at(14, 5, -4), 1.4, 0.3],
-      ['kenney_ghost', at(18, 4, 3), 1.1, -0.8],
-      ['monster_ghost', at(13, 5, -4), 1.0, -0.5],
-      ['monster_demon', at(17, 4.5, -4.5), 1.1, -0.6],
-      ['monster_mushroom', at(14, -5, 4), 1.0, 0.7],
+      ['cart', at(12, -5, 3.5), 1.6, 0.8],
+      ['fence', at(14, 5, -4.46), 2.0, 1.57],           // dy compensates the off-centre origin
+      ['kenney_ghost', at(18, 4, 3), 2.4, -2.21],
+      ['monster_ghost', at(13, 5, -4), 0.58, -0.9],
+      ['monster_demon', at(17, 4.5, -4.5), 0.68, -0.79],
+      ['monster_mushroom', at(14, -5, 4), 0.55, 2.25],
+      ['bridge_stone', at(20, -3, 2), 1.92, 0],
+      ['bridge_stone', at(20, 3, 2), 1.92, 0.4],
     ];
-    for (const [key, pos, scale, rot] of jobs) if (pos) A.spawnModel(key, pos[0], pos[1], scale, rot);
+    // stagger imports a few per frame instead of one 18-model hitch
+    let i = 0;
+    const step = () => {
+      for (let n = 0; n < 3 && i < jobs.length; n++, i++) {
+        const [key, pos, scale, rot] = jobs[i];
+        if (pos) A.spawnModel(key, pos[0], pos[1], scale, rot);
+      }
+      if (i < jobs.length) setTimeout(step, 50);
+    };
+    step();
   };
   G.on('gesture', () => { A.load(); A.startAmbient(); });
+  // the level (and its meshes) is rebuilt on every souls entry: props must respawn with it
+  const _start = G.souls.start;
+  G.souls.start = function (newGame, trialPhase, owl) {
+    A.disposeProps();
+    _start(newGame, trialPhase, owl);
+    A.load();
+  };
   G.on('parry', () => A.playSample('impactMetal_heavy_000', 0.5));
   G.on('foeKilled', () => A.playSample('impactPunch_heavy_000', 0.35));
   G.on('roomCleared', () => A.playSample('confirm_001', 0.5));
@@ -146,6 +207,12 @@
       const rid = L ? G.world.roomAt(L, G.hero.x, G.hero.z) : -1;
       A.setAmbient(G.souls.active && rid >= 12 ? 0.16 : G.souls.active ? 0.05 : 0);
       A.placeProps();
+      for (const e of A.roots) {
+        if (!e.playing) continue;
+        const near = Math.hypot(G.hero.x - e.x, G.hero.z - e.z) < 42;
+        if (near && e._paused) { e.playing.play(); e._paused = false; }
+        else if (!near && !e._paused) { e.playing.pause(); e._paused = true; }
+      }
     }
   };
 })();

@@ -784,7 +784,12 @@
     _start(newGame, trialPhase, owl);
     if (owl || trialPhase) return;
     const L = G.souls.level;
-    ext(); N.applyWeapon();
+    const e0 = ext(); N.applyWeapon();
+    // saved a11y DOM state must apply on entry, not only when toggled in the menu
+    if (typeof document !== 'undefined') {
+      document.body.classList.toggle('touch-left', e0.a11y.touchLayout === 'left');
+      if (e0.photo) { e0.photo = false; document.body.classList.remove('photo-mode'); }
+    }
     N.ghostRec = []; N.inBoss2 = false; N.poisonT = 0;
     if (L && L._region2) buildRegion2Interactables(L);
     if (G.souls.refreshShadows) G.souls.refreshShadows();

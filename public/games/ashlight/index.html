@@ -373,6 +373,28 @@
   #touch-ui .tb-pause { left:calc(14px + var(--sal)); top:calc(104px + var(--sat)); width:46px; height:46px; font-size:13px; }
   /* an open overlay hides the controls but keeps pause (it closes the overlay) */
   #touch-ui.overlay-open .tstick, #touch-ui.overlay-open .tbtn:not(.tb-pause) { display:none; }
+  /* left-hand layout: stick on the right, buttons mirrored to the left (touch.js mirrors the
+     floating-stick zone to match; pause moves to the right so it stays clear of the buttons) */
+  body.touch-left #touch-ui .tstick { left:auto; right:calc(22px + var(--sar)); }
+  body.touch-left #touch-ui .tb-attack { right:auto; left:calc(16px + var(--sal)); }
+  body.touch-left #touch-ui .tb-roll { right:auto; left:calc(104px + var(--sal)); }
+  body.touch-left #touch-ui .tb-heavy { right:auto; left:calc(24px + var(--sal)); }
+  body.touch-left #touch-ui .tb-guard { right:auto; left:calc(108px + var(--sal)); }
+  body.touch-left #touch-ui .tb-lock { right:auto; left:calc(182px + var(--sal)); }
+  body.touch-left #touch-ui .tb-interact { right:auto; left:calc(178px + var(--sal)); }
+  body.touch-left #touch-ui .tb-flask { right:auto; left:calc(96px + var(--sal)); }
+  body.touch-left #touch-ui .tb-nova { right:auto; left:calc(164px + var(--sal)); }
+  body.touch-left #touch-ui .tb-skill { right:auto; left:calc(196px + var(--sal)); }
+  body.touch-left #touch-ui .tb-pause { left:auto; right:calc(14px + var(--sar)); }
+  /* photo mode: every HUD layer goes, only a small exit chip remains */
+  body.photo-mode #hud, body.photo-mode #shud, body.photo-mode #touch-ui,
+  body.photo-mode #prompt, body.photo-mode #toasts, body.photo-mode #banner,
+  body.photo-mode #worldlayer, body.photo-mode #portrait-hint { display:none !important; }
+  #photo-exit { display:none; position:fixed; right:calc(14px + env(safe-area-inset-right,0px));
+    top:calc(14px + env(safe-area-inset-top,0px)); z-index:9; padding:8px 16px; border-radius:16px;
+    border:2.5px solid rgba(90,53,36,.6); background:rgba(255,246,232,.75); color:#4a2c1d;
+    font-family:var(--fun); font-size:15px; }
+  body.photo-mode #photo-exit { display:block; }
   body.using-touch .keys.keyboard-keys, body.using-touch:not(.using-pad) .keys.pad-keys { display:none !important; }
   #portrait-hint { display:none; }
   @media (orientation:portrait) and (pointer:coarse) {
