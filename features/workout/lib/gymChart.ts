@@ -3,6 +3,7 @@ import { getOpenAI } from '@/features/story/llm/client'
 import { GRADES, HOLD_COLORS, gradeValue } from './constants'
 import { WORKOUT_MODEL } from './parse'
 import type { ClimbGym } from './constants'
+import { recordAiUsage } from '@/shared/lib/aiUsage'
 
 // Reads a climbing gym's grade chart (a photo or screenshot of its colour
 // circuits) into a colour table. The user checks it before it is saved.
@@ -52,6 +53,7 @@ export async function readGymChart(image: string): Promise<{ name: string | null
     store: false,
     text: { format: { type: 'json_schema', name: 'gym_chart', strict: true, schema: SCHEMA as Record<string, unknown> } },
   })
+  recordAiUsage(WORKOUT_MODEL, response.usage)
   const raw = response.output_text
   if (!raw) throw new Error('AI 没有读出来')
   const result = Result.parse(JSON.parse(raw))

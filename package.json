@@ -7,13 +7,15 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "eval:workout": "npx tsx evals/workout-parse/run.ts"
+    "eval:workout": "npx tsx evals/workout-parse/run.ts",
+    "test": "tsx --test tests/*.test.ts tests/*.test.cjs",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@vercel/blob": "^2.9.0",
     "next": "^14.2.35",
     "next-auth": "^4.24.15",
-    "openai": "^4.47.1",
+    "openai": "^4.104.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "redis": "^4.7.1",
@@ -26,7 +28,11 @@
     "@types/react-dom": "^18.3.0",
     "@types/three": "^0.180.0",
     "eslint": "^8.57.0",
-    "eslint-config-next": "14.2.5",
+    "eslint-config-next": "^14.2.35",
+    "tsx": "^4.23.16",
     "typescript": "^5.5.4"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

@@ -1,6 +1,7 @@
-import { createClient } from 'redis'
+import { createClient, WatchError } from 'redis'
 import { z } from 'zod'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
+import { DateString } from '@/shared/lib/dateString'
 
 // Redis layout, under one signed-in user:
 //   ski:{user}:log   JSON：滑过的日子（日期和一句备注）和设置（雪票价格、出发地）。
@@ -37,7 +38,7 @@ async function redis(): Promise<Client> {
   return connecting
 }
 
-const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+const DateStr = DateString
 
 export const SkiDay = z.object({
   date: DateStr,
@@ -69,24 +70,44 @@ const key = (user: string) => `ski:${user}:log`
 export async function getLog(user: string): Promise<SkiLog> {
   const raw = await (await redis()).get(key(user))
   if (!raw) return SkiLog.parse({})
-  try {
-    return SkiLog.parse(JSON.parse(raw))
-  } catch {
-    return SkiLog.parse({})
+  // 读不懂就抛错，不要当空日志：下一次 changeLog 会把原记录整份覆盖掉。
+  return SkiLog.parse(JSON.parse(raw))
+}
+
+export function applyLogChange(log: SkiLog, change: LogChange): SkiLog {
+  const next: SkiLog = { days: [...log.days], settings: { ...log.settings } }
+  if (change.action === 'add') {
+    const rest = next.days.filter((d) => d.date !== change.date)
+    next.days = [...rest, { date: change.date, note: (change.note ?? '').trim() }].sort((a, b) => a.date.localeCompare(b.date))
+  } else if (change.action === 'remove') {
+    next.days = next.days.filter((d) => d.date !== change.date)
+  } else {
+    if (change.passPrice !== undefined) next.settings.passPrice = change.passPrice
+    if (change.origin !== undefined) next.settings.origin = change.origin.trim() || 'Seattle, WA'
   }
+  return next
 }
 
 export async function changeLog(user: string, change: LogChange): Promise<SkiLog> {
-  const log = await getLog(user)
-  if (change.action === 'add') {
-    const rest = log.days.filter((d) => d.date !== change.date)
-    log.days = [...rest, { date: change.date, note: (change.note ?? '').trim() }].sort((a, b) => a.date.localeCompare(b.date))
-  } else if (change.action === 'remove') {
-    log.days = log.days.filter((d) => d.date !== change.date)
-  } else {
-    if (change.passPrice !== undefined) log.settings.passPrice = change.passPrice
-    if (change.origin !== undefined) log.settings.origin = change.origin.trim() || 'Seattle, WA'
+  const c = await redis()
+  // WATCH 重试：两个页面同时改时不互相覆盖。
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await c.executeIsolated(async (db) => {
+        await db.watch(key(user))
+        try {
+          const raw = await db.get(key(user))
+          const log = raw ? SkiLog.parse(JSON.parse(raw)) : SkiLog.parse({})
+          const next = applyLogChange(log, change)
+          await db.multi().set(key(user), JSON.stringify(next)).exec()
+          return next
+        } finally {
+          await db.unwatch().catch(() => {})
+        }
+      })
+    } catch (error) {
+      if (!(error instanceof WatchError) || attempt === 4) throw error
+    }
   }
-  await (await redis()).set(key(user), JSON.stringify(log))
-  return log
+  throw new Error('保存冲突，请重试。')
 }

@@ -4,6 +4,18 @@ import { isAllowedToken, needsSiteSession, siteLoginRequired } from '@/features/
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl
+
+  // 跨站请求不许打 API：挡住诱导点击触发的 GET 副作用和跨站写请求。
+  // 同源 fetch 的 sec-fetch-site 是 same-origin；cron 有自己的密钥且不带这个头。
+  if (pathname.startsWith('/api/') && request.headers.get('sec-fetch-site') === 'cross-site') {
+    return NextResponse.json({ error: '跨站请求已被拒绝。' }, { status: 403 })
+  }
+  if (pathname.startsWith('/api/') && request.method !== 'GET' && request.method !== 'HEAD') {
+    const origin = request.headers.get('origin')
+    if (origin && origin !== request.nextUrl.origin) {
+      return NextResponse.json({ error: '跨站请求已被拒绝。' }, { status: 403 })
+    }
+  }
   if (!needsSiteSession(pathname) || !siteLoginRequired()) return NextResponse.next()
 
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET })
@@ -18,8 +30,9 @@ export async function middleware(request: NextRequest) {
   return NextResponse.redirect(login, { headers })
 }
 
-// Cover new pages, apps, games and APIs automatically. Leave framework assets
-// available so the login screen can load before the visitor has a session.
+// Cover new pages, apps, games and APIs automatically. _next/image is covered
+// too: otherwise the image optimizer would serve public/ pictures without a
+// session. Only static chunks stay open so the login screen can load.
 export const config = {
-  matcher: ['/((?!_next/static/|_next/image$|_next/webpack-hmr$).*)'],
+  matcher: ['/((?!_next/static/|_next/webpack-hmr$).*)'],
 }

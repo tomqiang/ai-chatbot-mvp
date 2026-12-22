@@ -4,8 +4,8 @@ import { getWorkoutUser } from '@/features/workout/lib/auth'
 import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
 import { 
   loadStoryState, 
-  saveStoryState, 
-  saveStoryEntry,
+  saveChapter, 
+  
   withStoryLock,
   StoryBusyError,
 } from '@/app/lib/storyState'
@@ -107,12 +107,9 @@ export async function POST(
         event_keywords: bundle.event_keywords,
         createdAt: new Date().toISOString(),
       }
-      await saveStoryEntry(storyId, entry)
-
-      // Update and save story state
       state.day = currentDay
       state.summary = bundle.next_story_state_summary
-      await saveStoryState(storyId, state)
+      await saveChapter(storyId, entry, state)
 
       // Return the new story entry with updated state
       return NextResponse.json({
@@ -144,7 +141,7 @@ export async function POST(
     if (error instanceof Error) {
       return NextResponse.json(
         { 
-          error: error.message || 'Failed to generate story',
+          error: '故事没生成出来，请稍后重试。',
         },
         { status: 500 }
       )

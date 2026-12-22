@@ -12,7 +12,12 @@ import { Journey } from './Journey'
 import { scoreAnswer } from '../lib/journey'
 import { applyWords, keep, kept, mergeProgress, type Progress, type WordOp } from '../lib/sync'
 import { KanaSection } from './KanaSection'
-import { VocabSection, type VocabCards } from './VocabSection'
+import dynamic from 'next/dynamic'
+import type { VocabCards } from './VocabSection'
+
+const VocabSection = dynamic(() => import('./VocabSection').then((m) => m.VocabSection), {
+  loading: () => <p>听词加载中…</p>,
+})
 import type { Card, Rating } from '../lib/srs'
 import styles from './japanese.module.css'
 
@@ -80,6 +85,7 @@ async function storeProgress(progress: Progress): Promise<void> {
   })
   if (!res.ok) {
     const data = await res.json().catch(() => ({}))
+    if (res.status === 400) throw new Refused(data?.error || '进度数据不对')
     throw new Error(data?.error || `保存失败（${res.status}）`)
   }
 }
@@ -124,6 +130,7 @@ export function JapaneseApp() {
   const words = useRef<WordOp[]>([]) // 还没存上的打分，按顺序
   const syncing = useRef(false)
   const recheck = useRef(false) // 存之前要先看服务器：上次没存上，或页面刚从后台回来
+  const refused = useRef(false) // 服务器明确拒绝了这份进度：别每 30 秒无限重试，等下一次改动再试
   const [loaded, setLoaded] = useState(false)
   const [vocab, setVocab] = useState<VocabCards>({})
   const [vocabLoaded, setVocabLoaded] = useState(false)
@@ -170,7 +177,7 @@ export function JapaneseApp() {
 
   // 存没存上的，需要时先和服务器上的合并。同一时间只跑一个，跑的时候又有新改动就接着存。
   const sync = useCallback(async () => {
-    if (syncing.current) return
+    if (syncing.current || refused.current) return
     syncing.current = true
     try {
       for (;;) {
@@ -210,6 +217,11 @@ export function JapaneseApp() {
       }
       setOffline('')
     } catch (e) {
+      if (e instanceof Refused) {
+        refused.current = true
+        setError('进度没存上（服务器拒绝了这份数据，先留在这台设备上）：' + e.message)
+        return
+      }
       recheck.current = true
       if (progressRef.current !== baseRef.current || words.current.length) {
         setOffline('有进度还没存到账号，先留在这台设备上，联网后会自动补存。' + (e instanceof Error ? `（${e.message}）` : ''))
@@ -246,6 +258,7 @@ export function JapaneseApp() {
   const update = useCallback(
     (change: (p: Progress) => Progress) => {
       if (!loaded) return
+      refused.current = false
       const next = change(progressRef.current)
       progressRef.current = next
       setProgress(next)

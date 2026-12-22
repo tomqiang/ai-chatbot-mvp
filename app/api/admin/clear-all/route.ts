@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { clearAllData } from '@/app/lib/admin/clearAllData'
+import { secretsMatch } from '@/shared/lib/secrets'
 
 export async function POST(request: NextRequest) {
   try {
@@ -14,7 +15,7 @@ export async function POST(request: NextRequest) {
       )
     }
 
-    if (!providedSecret || providedSecret !== adminSecret) {
+    if (!secretsMatch(providedSecret, adminSecret)) {
       return NextResponse.json(
         { error: 'Unauthorized' },
         { status: 403 }

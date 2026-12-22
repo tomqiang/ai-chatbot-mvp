@@ -39,8 +39,7 @@ export async function POST(request: Request) {
       return NextResponse.json(result)
     } catch (error) {
       console.error('Workout parse failed:', error)
-      const detail = error instanceof Error ? error.message.slice(0, 200) : ''
-      return NextResponse.json({ error: 'AI 没能整理好，可以手动填。', detail, manual: true }, { status: 502 })
+      return NextResponse.json({ error: 'AI 没能整理好，可以手动填。', manual: true }, { status: 502 })
     }
   })
 }

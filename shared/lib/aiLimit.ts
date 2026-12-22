@@ -1,5 +1,8 @@
 import { createHash } from 'crypto'
 import { redis } from '@/features/workout/lib/storage'
+import { rememberAiCaller, type AiUse } from './aiUsage'
+
+export type { AiUse }
 
 // 整个网站共用的 AI 每日上限，按账号算，免得哪个页面出错或玩过头把 OpenAI 额度刷光。
 // 两个游戏合起来另有一个小一点的上限，这样玩游戏不会把健身、日记和故事的次数占完。
@@ -13,7 +16,6 @@ export const AI_DAILY_LIMIT = limit('AI_DAILY_LIMIT', 300)
 export const AI_GAME_LIMIT = limit('AI_GAME_DAILY_LIMIT', limit('ZERODAY_DAILY_LIMIT', 150))
 
 const GAMES = ['zeroday', 'interrogation'] as const
-export type AiUse = (typeof GAMES)[number] | 'story' | 'diary' | 'parse' | 'coach' | 'analysis' | 'summary' | 'gym-chart'
 
 export class AiLimitError extends Error {}
 
@@ -43,4 +45,6 @@ export async function takeAiCall(user: string, use: AiUse): Promise<void> {
   })
   if (result === 2) throw new AiLimitError(`今天游戏里的真实 AI 次数用完了（两个游戏合起来每天 ${AI_GAME_LIMIT} 次），先用离线模式。`)
   if (result === 1) throw new AiLimitError(`今天的 AI 次数用完了（全站每天 ${AI_DAILY_LIMIT} 次），明天再来。`)
+  // 记下是谁在调 AI，之后每次真实 OpenAI 调用按这个账号和 app 记 token 与估算成本（总览用）。
+  rememberAiCaller(user, use)
 }

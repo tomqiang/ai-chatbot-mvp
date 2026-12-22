@@ -3,6 +3,7 @@ import { getOpenAI } from '@/features/story/llm/client'
 import { callLLMWithLog } from '@/features/story/logging/llmLogger'
 import { getWorkoutUser } from '@/features/workout/lib/auth'
 import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
+import { recordAiUsage } from '@/shared/lib/aiUsage'
 import {
   ACTIONS,
   LOWER_ALERT_LIMIT,
@@ -84,6 +85,7 @@ export async function POST(request: Request) {
           ],
         })
         log.recordUsage(res.usage)
+        recordAiUsage(model, res.usage)
         return res.choices[0]?.message?.content ?? ''
       }
     )

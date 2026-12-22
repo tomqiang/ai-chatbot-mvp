@@ -39,7 +39,7 @@ export interface CarVerdict {
 
 export interface ForecastPeriod {
   name: string
-  temp: number
+  temp: number | null
   unit: string
   wind: string
   short: string
@@ -55,8 +55,8 @@ export interface Forecast {
 export interface SnowDay {
   date: string
   snowCm: number
-  maxC: number
-  minC: number
+  maxC: number | null
+  minC: number | null
 }
 
 export interface Snow {
@@ -105,8 +105,10 @@ const HEAVY_CHAINS =
   /chains required (?:on|for) (?:all )?(?:vehicles|trucks)[^.;]*?\b(?:over|above) 10,?000[^.;]*|vehicles (?:over|above) 10,?000[^.;]*?chains required/g
 const AWD_EXEMPT = /except(?: for| on)? (?:all|four|4)[- ]?wheel[- ]?drive|except(?: for| on)? (?:awd|4wd)/
 
+const NEGATED = /\b(?:no|not|never)\b[^.;]*?\b(?:chains required|traction tires (?:required|advised))\b/g
+
 function restrictions(text: string) {
-  const all = text.toLowerCase()
+  const all = text.toLowerCase().replace(NEGATED, ' ')
   const chains = /chains required/.test(all.replace(HEAVY_CHAINS, ' '))
   return {
     closed: /\bclosed\b|\bclosures?\b/.test(all.replace(LOCAL_CLOSURE, ' ')),
@@ -218,13 +220,15 @@ async function getForecast(): Promise<Timed<Forecast>> {
     }
     const url = point.properties?.forecast
     if (!url) throw new Error('NWS 没有给预报地址')
+    // 上游返回的地址只许指向 NWS 自己，不跟着跳到别的主机。
+    if (new URL(url).hostname !== 'api.weather.gov') throw new Error('NWS 预报地址不对')
     const { at, data: json } = await getJson(url)
     const data = json as {
       properties?: { periods?: Record<string, unknown>[] }
     }
     const periods = (data.properties?.periods ?? []).slice(0, 6).map((p) => ({
       name: String(p.name ?? ''),
-      temp: Number(p.temperature ?? 0),
+      temp: typeof p.temperature === 'number' ? p.temperature : null,
       unit: String(p.temperatureUnit ?? 'F'),
       wind: String(p.windSpeed ?? ''),
       short: String(p.shortForecast ?? ''),
@@ -265,8 +269,9 @@ async function getSnow(today: string): Promise<Timed<Snow>> {
     )
     const pad = (n: number) => String(n).padStart(2, '0')
     const nowKey = `${nowHour.getFullYear()}-${pad(nowHour.getMonth() + 1)}-${pad(nowHour.getDate())}T${pad(nowHour.getHours())}:00`
-    let idx = h.time.findIndex((t) => t === nowKey)
-    if (idx < 0) idx = h.time.length - 1
+    const idx = h.time.findIndex((t) => t === nowKey)
+    // 找不到当前小时就报错，绝不拿未来几天的降雪冒充过去 24 小时。
+    if (idx < 0) throw new Error('Open-Meteo 逐小时数据对不上当前时间')
     const sum = (from: number) =>
       h.snowfall.slice(Math.max(0, from), idx + 1).reduce<number>((s, v) => s + (v ?? 0), 0)
     const depthM = h.snow_depth[idx]
@@ -275,8 +280,8 @@ async function getSnow(today: string): Promise<Timed<Snow>> {
       .map((date, i) => ({
         date,
         snowCm: Math.round((d.snowfall_sum[i] ?? 0) * 10) / 10,
-        maxC: Math.round(d.temperature_2m_max[i] ?? 0),
-        minC: Math.round(d.temperature_2m_min[i] ?? 0),
+        maxC: d.temperature_2m_max[i] == null ? null : Math.round(d.temperature_2m_max[i]),
+        minC: d.temperature_2m_min[i] == null ? null : Math.round(d.temperature_2m_min[i]),
       }))
       .filter((day) => day.date >= today)
       .slice(0, 7)

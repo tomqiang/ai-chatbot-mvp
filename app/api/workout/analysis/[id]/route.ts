@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { takeAiCall } from '@/shared/lib/aiLimit'
-import { analysisFingerprint, buildAnalysisFacts, writeAnalysis } from '@/features/workout/lib/analysis'
+import { buildAnalysisFacts, writeAnalysis } from '@/features/workout/lib/analysis'
+import { createHash } from 'crypto'
 import { withUser } from '@/features/workout/lib/api'
 import { getAnalysis, getEntry, getSettings, listUpTo, saveAnalysis } from '@/features/workout/lib/storage'
 
@@ -13,14 +14,15 @@ export async function POST(request: Request, { params }: { params: { id: string 
   return withUser(async (user) => {
     const entry = await getEntry(user, params.id)
     if (!entry) return NextResponse.json({ error: '这条记录已经不在了。' }, { status: 404 })
-    const fingerprint = analysisFingerprint(entry)
     const refresh = new URL(request.url).searchParams.get('refresh') === '1'
+    const [all, settings] = await Promise.all([listUpTo(user, entry.date), getSettings(user)])
+    const facts = buildAnalysisFacts(entry, all, settings)
+    // 指纹算在 facts 上：历史记录或设置变了，缓存分析自动失效。
+    const fingerprint = createHash('sha256').update(facts).digest('hex').slice(0, 16)
     if (!refresh) {
       const saved = await getAnalysis(user, entry.id)
       if (saved && saved.fingerprint === fingerprint) return NextResponse.json({ ...saved, cached: true })
     }
-    const [all, settings] = await Promise.all([listUpTo(user, entry.date), getSettings(user)])
-    const facts = buildAnalysisFacts(entry, all, settings)
     await takeAiCall(user, 'analysis')
     let text: string
     try {

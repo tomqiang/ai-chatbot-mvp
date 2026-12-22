@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { secretsMatch } from '@/shared/lib/secrets'
 import { getLogs } from '@/app/lib/logging/llmLogger'
 
 // Check if admin key is required and valid
@@ -12,7 +13,7 @@ function checkAdminAccess(request: NextRequest): boolean {
   const adminKey = process.env.ADMIN_KEY
   if (adminKey) {
     const providedKey = request.headers.get('x-admin-key')
-    return providedKey === adminKey
+    return secretsMatch(providedKey, adminKey)
   }
 
   // In production without ADMIN_KEY, deny access

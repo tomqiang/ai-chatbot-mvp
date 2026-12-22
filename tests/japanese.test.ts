@@ -193,3 +193,12 @@ test('a target date that has passed stops rushing new words', async () => {
   assert.equal(goalPassed('2026-12-22', now), false)
   assert.equal(goalPassed('2026-12-23', now), false)
 })
+
+test('after every kana is learned, a new day builds a review-only session', async () => {
+  const { buildSession, course } = await import('../features/japanese/lib/journey')
+  const now = new Date(2026, 11, 18, 9).getTime()
+  const kana = Object.fromEntries(course.map((c) => [c.key, { score: 3, at: now - 86400000, due: now - 1 }]))
+  const s = buildSession({ kana } as never, now)
+  assert.ok(s.steps.length > 0)
+  assert.ok(s.steps.every((step) => step.kind !== 'learn'))
+})

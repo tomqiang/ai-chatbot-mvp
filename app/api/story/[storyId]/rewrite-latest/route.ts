@@ -180,7 +180,7 @@ export async function POST(
     if (error instanceof Error) {
       return NextResponse.json(
         { 
-          error: error.message || 'Failed to rewrite story',
+          error: '这一章没重写出来，请稍后重试。',
         },
         { status: 500 }
       )

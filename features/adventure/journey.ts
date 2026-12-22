@@ -65,7 +65,7 @@ const guardians = { gym: '熔炉巨像', climb: '岩壁守卫', carry: '逆风�
 
 // Derive the first crossing from evidence, never from the date someone opened the goals page.
 // Weekly goals reset on Monday. A rolling average must actually cross on a shot day.
-function victories(goal: Goal, rows: Entry[], settings: Settings) {
+function victories(goal: Goal, rows: Entry[], settings: Settings, created: string) {
   const dates = new Set<string>()
   if (goal.kind === 'days') {
     const weeks = new Map<string, number>()
@@ -90,13 +90,14 @@ function victories(goal: Goal, rows: Entry[], settings: Settings) {
       window = window.filter((e) => e.date >= from)
       const before = goalProgress(goal, window, settings, date).done
       while (shots[i]?.date === date) window.push(shots[i++])
-      if (!before && goalProgress(goal, window, settings, date).done) {
+      // 创建前就达标不算胜利，但也不能把创建后的再次达标吞掉：继续往后找。
+      if (!before && date >= created && goalProgress(goal, window, settings, date).done) {
         dates.add(date)
         break
       }
     }
   } else {
-    const first = rows.find((e) => e.sport === goal.kind && goalProgress(goal, [e], settings, e.date).done)
+    const first = rows.find((e) => e.date >= created && e.sport === goal.kind && goalProgress(goal, [e], settings, e.date).done)
     if (first) dates.add(first.date)
   }
   return dates
@@ -123,7 +124,7 @@ export function journey(
       done,
       created,
       kind: goal.kind,
-      wins: victories(goal, rows, settings),
+      wins: victories(goal, rows, settings, created),
     }
   })
   const groups = new Map<string, Entry[]>()

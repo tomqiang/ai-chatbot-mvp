@@ -14,7 +14,13 @@ export async function enroll(user: string, zone: string, now: Date) {
   const db = await redis()
   const profile = key(user) + ':profile'
   await db.set(profile, JSON.stringify({ zone, start: localTime(now, zone).today }), { NX: true })
-  return JSON.parse((await db.get(profile))!) as Profile
+  const saved = JSON.parse((await db.get(profile))!) as Profile
+  // 旅行/搬家换了时区就跟着更新（start 不变），不然「今天」和夜间生成一直按旧时区算。
+  if (saved.zone !== zone) {
+    saved.zone = zone
+    await db.set(profile, JSON.stringify(saved))
+  }
+  return saved
 }
 
 export async function getPhoto(user: string, id: string) {

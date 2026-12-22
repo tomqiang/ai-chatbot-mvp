@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { listStories } from '@/app/lib/storyState'
+import { getWorkoutUser } from '@/features/workout/lib/auth'
 
 // Without this, Next.js treats this GET handler as static (it reads no
 // request data) and freezes the story list at build time, so stories created
@@ -7,6 +8,7 @@ import { listStories } from '@/app/lib/storyState'
 export const dynamic = 'force-dynamic'
 
 export async function GET() {
+  if (!(await getWorkoutUser())) return NextResponse.json({ error: '请先登录。' }, { status: 401 })
   try {
     const stories = await listStories()
     return NextResponse.json({ stories })

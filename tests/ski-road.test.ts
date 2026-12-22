@@ -53,3 +53,10 @@ test('conditions hours later are fetched again, and a failure never shows old da
   down = true
   assert.equal(road(await getConditions('2026-12-22')), 'fail')
 })
+
+test('negated chain and tire requirements are not requirements', () => {
+  assert.equal(verdictForAwd(['No chains required']).level, 'go')
+  assert.equal(verdictForAwd(['No traction tires required']).level, 'go')
+  assert.equal(verdictForAwd(['Chains are not required at this time']).level, 'go')
+  assert.equal(verdictForAwd(['No chains required eastbound. Chains required westbound']).level, 'chains')
+})

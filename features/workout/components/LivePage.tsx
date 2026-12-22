@@ -420,7 +420,8 @@ export function LivePage() {
     setError(null)
     try {
       const lastAt = Math.max(...done.flatMap((e) => e.sets.map((x) => x.at)))
-      const minutes = Math.max(1, Math.round((lastAt - live.startedAt) / 60000))
+      // 跨天恢复的训练时长封顶 1440，不然超过 schema 上限整次存不上。
+      const minutes = Math.min(1440, Math.max(1, Math.round((lastAt - live.startedAt) / 60000)))
       const entries: EntryBody[] = done.map((e, i) => ({
         sport: 'gym' as const,
         gym: { exercise: e.name, sets: e.sets.map(({ weight: w, reps: r }) => ({ weight: w, reps: r })), weightUnit: live.unit },

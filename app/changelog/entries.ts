@@ -1,17 +1,32 @@
-// 更新日志：每次更新往最上面加一条。
+// 更新日志：每次更新往最上面加一条。apps 写这条更新属于哪个 app
+// （应用总览靠它找每个 app 的最近更新）；全站更新写 'all'。
+import type { AppId } from '@/shared/apps'
+
 export type ChangeKind = '新功能' | '改进' | '修复' | '设计'
 
 export interface ChangelogEntry {
   date: string // YYYY-MM-DD
   title: string
   kind: ChangeKind
+  apps: AppId[] | 'all'
   items: string[]
 }
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
+    title: '新应用：应用总览',
+    kind: '新功能',
+    apps: ['overview'],
+    items: [
+      '「更多」分组里多了「应用总览」：每个应用上次什么时候打开、最近 7 天和 30 天打开了多少次、AI 调用了多少次用了多少 token 估算花了多少钱、最近一次更新是什么，都在一页里。',
+      '打开应用和 AI 调用的记录从今天开始记，只记你自己账号的；以前没有记录的地方会写「尚无记录」，不会编数字。AI 成本是按公开价格估算的，实际账单以 OpenAI 为准。',
+    ],
+  },
+  {
+    date: '2026-12-22',
     title: '首页换成图标桌面',
+    apps: 'all',
     kind: '设计',
     items: [
       '所有应用排成图标，分成日常、故事、游戏和更多，手机上不用再翻很久。电脑上把鼠标停在图标上，会显示这个应用的介绍。',
@@ -22,6 +37,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '新应用：挥杆分析',
+    apps: ['swing'],
     kind: '新功能',
     items: [
       '选一段挥杆视频，自动找出里面的每一杆，在画面上画出骨架和起杆时的高度线。手机和电脑都能用。',
@@ -32,6 +48,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '全站检查后的第二批修复',
+    apps: 'all',
     kind: '修复',
     items: [
       '故事书：数据库连不上时会直接说明，并给「重新读取」，不再显示成一个故事都没有。生成失败时，你写的那句话还留在输入框里。',
@@ -44,12 +61,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '烬灯：群山和城墙调亮了',
+    apps: ['ashlight'],
     kind: '设计',
     items: ['墓园远处的山、山脚的雾和城墙都亮了一些，天边又有了柔和的光。暮色和近处的地面、布布都没变。'],
   },
   {
     date: '2026-12-22',
     title: '全站检查后的第一批修复',
+    apps: 'all',
     kind: '修复',
     items: [
       '滑雪：天气和路况最多用 5 分钟，隔几小时再打开不会先看到旧数据。往东和往西的路况分开判断，按更严的那边提醒。页面写明只按雪票规则和平时的营业时间算，并直接链到雪场当天公告。',
@@ -63,6 +82,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '烬灯：墓园四周多了群山和城墙',
+    apps: ['ashlight'],
     kind: '设计',
     items: [
       '灯火墓园的远处多了三层起伏的山脊，山脚隐在雾里，山顶有月光；山前有一圈带垛口的城墙和圆塔，塔窗里还亮着灯。天空大部分还留着。',
@@ -72,6 +92,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '动物爆爆派对：可以打电脑，战绩存进账号，打开快很多',
+    apps: ['animal-bomb-party'],
     kind: '新功能',
     items: [
       '对战设置里新增「P2 对手」，选「电脑」就能一个人玩。电脑会躲火焰、炸木箱、捡道具、追着你放炸弹。',
@@ -83,6 +104,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '烬灯：挥砍更有分量，出招更跟手',
+    apps: ['ashlight'],
     kind: '改进',
     items: [
       '轻攻击打中时多停顿一小下，被打中的骷髅会顺着刀的方向抖一下，看得出这一刀砍实了。',
@@ -93,6 +115,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '一二布布：黄金矿洞搬进应用中心',
+    apps: ['animal-gold-miners'],
     kind: '新功能',
     items: [
       '你的 Godot 挖金子游戏导出成了网页版，在应用中心多了一张卡片，和其他应用一样要先登录。',
@@ -105,6 +128,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '动物爆爆派对搬进应用中心',
+    apps: ['animal-bomb-party'],
     kind: '新功能',
     items: [
       '你的 Godot 游戏导出成了网页版，在应用中心多了一张卡片，和其他应用一样要先登录。',
@@ -116,6 +140,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-22',
     title: '烬灯：开局更友好，格挡更有手感，篝火有光柱指路',
+    apps: ['ashlight'],
     kind: '改进',
     items: [
       '灯火墓园开局只有两只小骷髅，一群骷髅也会轮流出手，小怪伤害降低约三成。',
@@ -128,12 +153,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-21',
     title: '删除训练前可以核对记录',
+    apps: ['workout'],
     kind: '改进',
     items: ['确认删除时会显示已保存的日期、时间、运动和训练内容。点取消可以回到编辑界面。'],
   },
   {
     date: '2026-12-21',
     title: '恢复历史页滚动，修正「上周日」的补录日期',
+    apps: ['workout'],
     kind: '修复',
     items: [
       '鼠标在日历、记录卡片和空白处都能滚动历史页。',
@@ -143,12 +170,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-21',
     title: '月度回顾的日历也能点了',
+    apps: ['workout'],
     kind: '修复',
     items: ['在「回顾」点日期就能查看当天的训练和备注，关闭后留在原来的月份。'],
   },
   {
     date: '2026-12-20',
     title: '健身历史可以点日历查记录了',
+    apps: ['workout'],
     kind: '改进',
     items: [
       '打开历史就能看到大格月历，点日期查看当天训练。选「全年」可以按月份回看，也能切换年份。',
@@ -158,6 +187,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     title: '决策转盘：填好两个方案就能开转',
+    apps: ['decider'],
     kind: '设计',
     items: [
       '两个方案旁边直接显示概率。偏向调节、三局两胜和再聊 10 分钟都收进了「更多玩法」。',
@@ -167,6 +197,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     title: '每个账号有自己的故事库和本机存档',
+    apps: ['story'],
     kind: '修复',
     items: [
       '故事、章节、最近续写和生成日志按登录账号分别保存。没有账号归属的旧故事和旧存档保留在原处，暂不展示。',
@@ -176,6 +207,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     title: '滑雪：I-90 按你的四驱 Model Y 给结论',
+    apps: ['ski'],
     kind: '改进',
     items: [
       'I-90 卡片现在直接说你的四驱 Model Y 能不能走：照常走、要有雪地胎、四驱可以走但车上必须带链条、四驱也必须装链，或者封路。规则按 WSDOT 冬季驾驶指南：「除四驱外都要装链」时四驱也必须随车带链，否则会被罚款；「所有车都要装链」时四驱也要装。',
@@ -186,6 +218,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     title: '新应用：滑雪 · Summit at Snoqualmie',
+    apps: ['ski'],
     kind: '新功能',
     items: [
       '首页最上面多了一张「滑雪」卡片：打开第一眼就是今天能不能去，按 Off-Peak 雪票的规则算（12/26–1/1、1 月和 2 月的周末、1/18、2/15 这些高峰日 9:00–15:00 不能用，15:00 以后可以），下面一条 9 点到 21 点的时间条标出能滑的时段和现在几点。',
@@ -199,6 +232,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     title: '应用中心统一登录',
+    apps: 'all',
     kind: '改进',
     items: [
       '在网站入口用受邀的 Google 账号登录一次，就能打开所有应用。直接打开收藏的应用链接，登录后会回到原页面。',
@@ -208,6 +242,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     title: '新游戏：暗网潜行：Zero-Day Duo',
+    apps: ['zeroday'],
     kind: '新功能',
     items: [
       '首页多了一张「暗网潜行」卡片：两个人左右分屏合作，5 分钟内潜入机房拷走核心数据。战术夜视风格：左边是特工的夜视平面图，右边是琥珀色的黑客终端。',
@@ -221,6 +256,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     title: '新游戏：双人审讯室：失落的怀表',
+    apps: ['interrogation'],
     kind: '新功能',
     items: [
       '首页多了一张「双人审讯室」卡片：两个人分演好警察 A（温和共情）和坏警察 B（高压质询），轮流审讯庄园管家老陈，10 个回合内让他说出那晚的真相。',
@@ -233,6 +269,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-20',
     title: '新游戏：连连看',
+    apps: ['lianliankan'],
     kind: '新功能',
     items: [
       '首页多了一张「连连看」卡片：深蓝牌桌、米色立体牌，30 种图案都是原创画的。点两块一样的牌，能用最多拐两个弯的线连上就消掉，线可以从棋盘外面绕。',
@@ -244,6 +281,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '听词的新词先学再考，没有「忘记」',
+    apps: ['japanese'],
     kind: '改进',
     items: [
       '新词第一次出现直接给意思和例句，连着读词和例句，点「记住了，下一个」继续，没有「认识 / 模糊 / 忘记」。',
@@ -254,6 +292,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '词表按话题分类',
+    apps: ['japanese'],
     kind: '改进',
     items: [
       '词表搜索框下面排着全部话题，每个按钮上写学过几个；点一下只看这一类，再点一下回到全部。',
@@ -263,6 +302,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '听词的专注模式只显示背词',
+    apps: ['japanese'],
     kind: '改进',
     items: [
       '专注模式里不再显示「背词 / 词表 / 数据」分页，顶上的声音速度条和「动漫常用句 / 五十音 / 听词」也藏起来，整屏只留背词。',
@@ -272,6 +312,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     title: '健身记录：消耗的热量、体重图',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '这周、上周小结和月度回顾都多了一行「消耗约多少千卡」，按体重 × 时长 × 运动强度（MET）估算：健身 3.5，抱石 5.8，高尔夫下场 4.5、练习场 3.5（2024 年版《身体活动能量消耗手册》）。抱石和高尔夫没写时长按 1 小时算，健身没写时长按每组 3 分钟算。',
@@ -283,6 +324,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '听词加了词表、学习数据、熟知和目标日期，可以加到 iPad 主屏幕',
+    apps: ['japanese'],
     kind: '新功能',
     items: [
       '听词顶上多了「背词 / 词表 / 数据」三个分页。',
@@ -297,6 +339,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '听词再加 505 个常用词，一共 1015 个',
+    apps: ['japanese'],
     kind: '新功能',
     items: [
       '新加的词是第 2 级，比如猪肉、毛巾、邮局、台风、加班、借、方便、恭喜，还有忍者村、推理、温泉、烟花这类词，分在原来的 14 个话题里。',
@@ -307,6 +350,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '听词加了专注模式，iPad 上默认打开',
+    apps: ['japanese'],
     kind: '改进',
     items: [
       '专注模式整屏只显示当前的词：播放按钮更大，「认识 / 模糊 / 忘记」和「下一个」放在最下面，按钮加大，适合手指点。',
@@ -317,6 +361,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '听词换成 VOICEVOX 真人感语音，进度在不同设备间自动同步',
+    apps: ['japanese'],
     kind: '改进',
     items: [
       '510 个词和例句都换成了 VOICEVOX 的沉稳男声（玄野武宏），和常用句用的是同一套声音。还没生成语音的新词会继续用浏览器自带的声音。',
@@ -327,6 +372,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '听词：词库以后可以扩到几千个词，进度不会丢',
+    apps: ['japanese'],
     kind: '改进',
     items: [
       '听词的进度改成每个词单独存一条，打分时只存这一个词。词库以后加到 2000 个以上也不用每次重写整份进度，同时开两个页面也不会互相覆盖。之前存下的记录会自动搬过来。',
@@ -338,6 +384,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '动漫日语加了「听词」：按记忆曲线背 510 个常用词',
+    apps: ['japanese'],
     kind: '新功能',
     items: [
       '新的「听词」页：510 个最常用的日语词，分成吃的喝的、人和家庭、时间、地方、常用动作、动漫常见词等 14 个话题。只听声音，不用会写。',
@@ -350,6 +397,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '动漫日语：真人感语音、跟读和每日目标',
+    apps: ['japanese'],
     kind: '新功能',
     items: [
       '发音换成事先生成好的 VOICEVOX 日语语音，有清晰女声、沉稳男声、轻快女声、活泼男声四种可以换，五十音和所有句子都有。语速可以选 0.65、0.8、1、1.15 倍。',
@@ -361,6 +409,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-18',
     title: '动漫日语加了五十音',
+    apps: ['japanese'],
     kind: '新功能',
     items: [
       '动漫日语顶上多了「动漫常用句 | 五十音」两个标签。五十音表有清音、浊音半浊音、拗音三组，可以切换平假名、片假名或两个对照，罗马字能开关。点一个字听发音，点行首的 ▶ 连读一整行，可以慢速。',
@@ -371,6 +420,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     title: '健身记录：今天练什么',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '记录页多了一行「今天练」：挑出这周练得最少、昨天和今天也没练的两个部位，配上你最近八周最常做的对应动作，每个动作按你的记录给出这次的重量、次数和组数。不用 AI，全在代码里算。',
@@ -380,6 +430,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     title: '新应用：动漫日语',
+    apps: ['japanese'],
     kind: '新功能',
     items: [
       '应用中心多了第七张卡「动漫日语」。从火影、柯南、一拳超人、全职猎人、海贼王、鬼灭之刃、咒术回战、间谍过家家里常听到的 44 句日语开始学，按打招呼、谢谢道歉、惊讶、战斗打气、称呼、情绪和名台词七个场景分组，上面一排按钮可以只看某部动漫。',
@@ -390,6 +441,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     title: '健身记录更像手机 App',
+    apps: ['workout'],
     kind: '改进',
     items: [
       '切换底部标签不再每次先闪灰块：看过的页面先直接显示上次的内容，再在后台更新。只存在这次打开的内存里，不写进手机；一改记录就清掉重读。',
@@ -401,6 +453,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     title: '烬灯搬进应用中心',
+    apps: ['ashlight'],
     kind: '新功能',
     items: [
       '应用中心多了第六张卡「烬灯 ASHLIGHT」，点开就是原来的 3D 游戏，魂类模式「灯火墓园」和经典模式都在，代码和素材一字未改。和故事书、健身记录一样，要先用同一个 Google 账号登录才能玩，游戏文件本身也在登录后面。',
@@ -410,6 +463,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     title: '照上次练、离线记录和训练回顾',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '记录页可以直接手动填，电脑上训练建议和本周摘要放在右边。相同的连续组数合并显示。',
@@ -422,6 +476,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-17',
     title: '训练输入和高尔夫球数修正',
+    apps: ['workout'],
     kind: '修复',
     items: [
       '手机上重量和次数都能看见。训练中切换偏好单位，当前训练仍按开始时的单位给建议。移除已经记过组的动作前先确认。',
@@ -431,6 +486,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '同一次训练放进一张卡',
+    apps: ['workout'],
     kind: '改进',
     items: [
       '历史页和今天页里，同一天、同一项运动、前后不超过 3 小时存的记录合成一张卡。卡片上写总数，比如“健身 · 5 个动作 · 18 组”“抱石 · 6 条 · 完成 4”“高尔夫 · 2 支杆 · 120 球”，下面按先后列出每一条，每条还是用 ⋯ 修改。',
@@ -440,6 +496,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '人体图里抱石算多了',
+    apps: ['workout'],
     kind: '修复',
     items: [
       '抱石之前是每条记录算一次，传几张路线照片就会存成几条，前臂、背阔肌、二头、腹肌的组数跟着翻倍。现在改成一天算一次（前臂 4、背阔肌 4、上背 2、二头 2、腹肌 2，都是估算），和高尔夫一样。',
@@ -448,6 +505,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '健身记录：这周的人体图，界面更好用',
+    apps: ['workout'],
     kind: '改进',
     items: [
       '今天页上多了一行“这周”：练了几天、练到几块肌肉，还没练的部位直接写出来，点开是这周的人体图。今天新存的记录会马上算进去。',
@@ -462,6 +520,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '人体图颜色更好分',
+    apps: ['workout'],
     kind: '设计',
     items: [
       '肌群人体图的颜色从一种绿色的深浅，改成从冷到热：1–2 组蓝色，3–5 组青色，6–8 组橙色，9 组以上黄色，没练是暗灰色。手机上也能一眼分出来。',
@@ -470,6 +529,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '月度回顾也有肌群人体图',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '回顾页的小日历下面多了同一张人体图，算的是这个月的组数。',
@@ -479,6 +539,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '每周小结里的肌群人体图',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '记录页上方的“上周小结”里多了一张正面和背面的人体图，分 18 块肌肉，按上周练的组数上色，越亮练得越多，没练的是暗灰色。',
@@ -489,6 +550,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '月度回顾',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '底部多了“回顾”页，一页看完一个月：练了几天（和上月比）、总时长、打了多少球、每项运动练了几天，还有一张小日历，每天用颜色圆点标出练了什么。',
@@ -499,6 +561,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '可以定目标了',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '进度页最上面多了“目标”：可以定健身重量（比如卧推 185 lb 做 5 个）、球杆平均 carry（按最近 30 天，至少 5 球）、抱石完成某个 V 级（按颜色记的按中间值算）、每周练几天。',
@@ -509,6 +572,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '训练中模式和“下次练什么”',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '底部多了“训练”页：开始训练后选动作，每做完一组填重量和次数点“完成一组”，组间休息自动倒计时，到时间震动并响一声，可以加减 15 秒或跳过，休息时长可选 60 秒到 3 分钟。',
@@ -521,6 +585,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '健身记录可以加到手机主屏幕',
+    apps: ['workout'],
     kind: '改进',
     items: [
       '在健身记录页面用 Safari 的“分享 → 添加到主屏幕”（安卓 Chrome 是“添加到主屏幕”），会出现一个单独的“健身记录”图标，点开直接进记录页，全屏打开，没有浏览器地址栏。',
@@ -531,6 +596,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '抱石可以按颜色记，换馆也能用',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '写“粉色两条都完成了”就行，AI 按馆里的颜色表记难度，卡片上显示成“粉 V6–V8”，旁边带颜色圆点。拍岩点的照片也会读出颜色。',
@@ -542,6 +608,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-16',
     title: '只记了球数或时长的训练也能记',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '同一个输入框里写“昨天在 Topgolf 打了 100 球”“练了一小时腿”“抱石两小时”，AI 会记成一条简单记录：高尔夫记地点、球数、用了哪些杆和时长，健身记练了什么和时长，抱石记时长。',
@@ -554,6 +621,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     title: '每条记录可以 AI 分析，练习场能看每一球',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '每条记录下面多了“AI 分析”按钮。数字都由程序算好（高尔夫的平均、散布、打薄的球、左右倾向、球杆间隔；健身的训练量、估算 1RM、和上次比；抱石的完成率、按难度和墙角度、最高完成），AI 只根据这些数写三四句结论和一个练法。',
@@ -564,6 +632,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     title: '健身记录解析加了 eval',
+    apps: ['workout'],
     kind: '改进',
     items: [
       '新增 22 条标准样例（健身、高尔夫、抱石、非训练内容），用 npm run eval:workout 检查 AI 读记录读得对不对，网站功能没有变化。',
@@ -572,6 +641,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     title: '健身记录改用 Responses API',
+    apps: ['workout'],
     kind: '改进',
     items: [
       '读训练记录和写每周小结改用 OpenAI 的 Responses API，读记录仍然按固定格式输出，用法上没有变化。',
@@ -581,6 +651,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     title: '高尔夫落点分布图',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '进度页高尔夫多了一张落点分布图：从发球点往前看，左右和远近按同样比例画，虚线弧每 50 码一圈。',
@@ -591,6 +662,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     title: '高尔夫左右散布可以按弯曲算',
+    apps: ['workout'],
     kind: '改进',
     items: [
       'Topgolf 这类屏幕没有“偏左右”，只有弯曲。某支杆一直没记偏左右时，进度页的左右散布和落点图会改用弯曲来算，并标明“按弯曲”。',
@@ -599,6 +671,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     title: '高尔夫多记高度、滞空和弯曲，同一支杆的图合成一条',
+    apps: ['workout'],
     kind: '改进',
     items: [
       '高尔夫练习场每一球多了高度、滞空时间和弯曲三格，Topgolf 屏幕上的 HEIGHT、HANG TIME、CURVE 会自动读进来。',
@@ -609,6 +682,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     title: '健身记录可以一次传多张照片',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '点相机按钮可以一次选好几张照片或截图（最多 6 张），也可以分几次加，每张都能单独去掉。',
@@ -619,6 +693,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-14',
     title: '抱石路线照片会保存下来',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '用路线照片记抱石时，照片会和那条记录一起保存，卡片上显示小图，点一下放大。',
@@ -629,6 +704,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     title: '健身记录：新纪录、距离表、难度分布、日历和每周小结',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '保存后如果重量、估算 1RM、某支杆的最远 carry、下场杆数或抱石最高完成难度破了之前的纪录，卡片下面会标“新纪录”，并写出之前的最好成绩。',
@@ -642,12 +718,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     title: '健身记录显示重量单位',
+    apps: ['workout'],
     kind: '改进',
     items: ['已保存的健身记录每组重量后面会写上单位，比如“40 lb × 8”。'],
   },
   {
     date: '2026-12-13',
     title: '新应用：健身记录',
+    apps: ['workout'],
     kind: '新功能',
     items: [
       '首页多了第五个应用“健身记录”，需要登录才能用。',
@@ -661,6 +739,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     title: '统一风格，首页可以接着写故事',
+    apps: 'all',
     kind: '改进',
     items: [
       '浏览器标签和添加到主屏幕的名字改成“应用中心”，页面语言改成中文。',
@@ -673,6 +752,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     title: '故事书需要登录',
+    apps: ['story'],
     kind: '改进',
     items: [
       '故事书和网站实验室用同一个 Google 登录，只有受邀的账号能用。',
@@ -682,6 +762,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     title: '应用中心改版，新增更新日志',
+    apps: 'all',
     kind: '设计',
     items: [
       '首页换成深色玻璃风格，四个应用两两并排。',
@@ -692,6 +773,7 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     title: '故事书：开始新故事失败时显示真实原因',
+    apps: ['story'],
     kind: '修复',
     items: [
       '数据库连不上时，不再只显示“Could not acquire lock”，而是显示具体错误。',
@@ -701,12 +783,14 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-13',
     title: '故事书：代码检查后的一批修复',
+    apps: ['story'],
     kind: '修复',
     items: ['修复代码检查中发现的 13 个问题。'],
   },
   {
     date: '2026-09-07',
     title: '网站实验室上线，决策转盘升级',
+    apps: ['website-lab', 'decider'],
     kind: '新功能',
     items: [
       '新增网站实验室：改文字、颜色和布局，即时预览。',
@@ -717,31 +801,44 @@ export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-01-17',
     title: '一二宝宝的游乐场',
+    apps: ['playground'],
     kind: '新功能',
     items: ['新增游乐场页面。'],
   },
   {
     date: '2026-01-14',
     title: '一二布布决策转盘',
+    apps: ['decider'],
     kind: '新功能',
     items: ['新增决策转盘。', '故事书新增一个世界。'],
   },
   {
     date: '2026-01-13',
     title: '可以添加到手机主屏幕',
+    apps: 'all',
     kind: '改进',
     items: ['支持作为 App 添加到手机主屏幕。'],
   },
   {
     date: '2026-01-12',
     title: '故事书：保存故事和设置',
+    apps: ['story'],
     kind: '新功能',
     items: ['故事保存到数据库。', '新增设置，故事生成效果更好。'],
   },
   {
     date: '2026-01-11',
     title: '故事书上线',
+    apps: ['story'],
     kind: '新功能',
     items: ['第一个应用：AI 奇幻故事生成器。'],
   },
 ]
+
+// 某个 app 最近的一条更新（全站更新不算到单个 app 头上）。
+// 条目不保证按日期排好，所以按日期取最大。
+export function latestChangeFor(appId: AppId): ChangelogEntry | undefined {
+  return CHANGELOG
+    .filter((entry) => entry.apps !== 'all' && entry.apps.includes(appId))
+    .sort((a, b) => b.date.localeCompare(a.date))[0]
+}

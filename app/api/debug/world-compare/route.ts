@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { generateChapterBundle } from '@/app/lib/openaiHelper'
 import { getWorldById } from '@/app/lib/worlds'
+import { getWorkoutUser } from '@/features/workout/lib/auth'
+import { AiLimitError, takeAiCall } from '@/shared/lib/aiLimit'
 
 // Action verb keywords (Chinese)
 const ACTION_VERBS = [
@@ -114,6 +116,10 @@ export async function POST(request: NextRequest) {
     )
   }
 
+  // 即使开了 DEBUG_TOOLS，也要登录、也要算进 AI 每日上限：它一次做两次真实生成。
+  const user = await getWorkoutUser()
+  if (!user) return NextResponse.json({ error: '请先登录。' }, { status: 401 })
+
   try {
     // Parse request body
     let body
@@ -137,6 +143,14 @@ export async function POST(request: NextRequest) {
     }
 
     const userEvent = today_user_event.trim()
+    if (userEvent.length > 2000) {
+      return NextResponse.json({ error: 'today_user_event 太长了。' }, { status: 400 })
+    }
+    for (const [name, value] of [['authoritativeSummary', authoritativeSummary], ['latestChapterText', latestChapterText]] as const) {
+      if (value !== undefined && (typeof value !== 'string' || value.length > 20000)) {
+        return NextResponse.json({ error: `${name} 格式不对或太长了。` }, { status: 400 })
+      }
+    }
     if (userEvent.length === 0) {
       return NextResponse.json(
         { error: 'today_user_event cannot be empty' },
@@ -159,6 +173,9 @@ export async function POST(request: NextRequest) {
 
     // Generate request ID for logging
     const requestId = `debug-compare-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
+
+    await takeAiCall(user, 'story')
+    await takeAiCall(user, 'story')
 
     // Generate chapter bundle for middle_earth
     const middleEarthBundle = await generateChapterBundle(
@@ -250,11 +267,9 @@ export async function POST(request: NextRequest) {
     })
   } catch (error) {
     console.error('Error in world-compare endpoint:', error)
-    return NextResponse.json(
-      {
-        error: error instanceof Error ? error.message : 'An unexpected error occurred',
-      },
-      { status: 500 }
-    )
+    if (error instanceof AiLimitError) {
+      return NextResponse.json({ error: error.message }, { status: 429 })
+    }
+    return NextResponse.json({ error: '生成失败，请重试。' }, { status: 500 })
   }
 }

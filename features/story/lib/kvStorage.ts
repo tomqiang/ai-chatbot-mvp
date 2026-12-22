@@ -1,4 +1,5 @@
 import { createClient } from 'redis'
+import { randomUUID } from 'crypto'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
 import { storyScope } from './scope'
@@ -100,21 +101,24 @@ async function getRedisClient() {
 // Simple lock implementation using Redis SET with NX and EX.
 // Returns false only when someone else holds the lock; a Redis failure is
 // thrown so the caller can show the real reason.
-async function acquireLock(lockKey: string, ttlSeconds: number): Promise<boolean> {
+async function acquireLock(lockKey: string, ttlSeconds: number): Promise<string | null> {
   const client = await getRedisClient()
+  const token = randomUUID()
   try {
-    const result = await client.set(lockKey, '1', { NX: true, EX: ttlSeconds })
-    return result === 'OK'
+    const result = await client.set(lockKey, token, { NX: true, EX: ttlSeconds })
+    return result === 'OK' ? token : null
   } catch (error) {
     console.error(`Error acquiring lock ${lockKey}:`, describeRedisError(error))
     throw toRedisFailure('Redis 出错', error)
   }
 }
 
-async function releaseLock(lockKey: string): Promise<void> {
+async function releaseLock(lockKey: string, token?: string | null): Promise<void> {
   try {
     const client = await getRedisClient()
-    await client.del(lockKey)
+    // 只释放自己持有的锁，过期后不删别人的。
+    if (token) await client.eval("if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end", { keys: [lockKey], arguments: [token] })
+    else await client.del(lockKey)
   } catch (error) {
     console.error(`Error releasing lock ${lockKey}:`, describeRedisError(error))
   }
@@ -278,34 +282,24 @@ export async function createStory(
       lastSummary: initialSummary,
     }
 
-    await client.hSet(keys.meta(storyId), {
-      storyId: meta.storyId,
-      worldId: meta.worldId,
-      createdAt: meta.createdAt,
-      updatedAt: meta.updatedAt,
-      lastDay: '0',
-      lastSummary: initialSummary,
-    })
-
-    // Create story state
-    await client.hSet(keys.state(storyId), {
-      day: '0',
-      summary: initialSummary,
-      worldId: worldId,
-    })
-
-    // Add to stories index
-    await client.zAdd(keys.index, {
-      score: Date.now(),
-      value: storyId,
-    })
-
-    // Set as active
-    await client.set(keys.active, storyId)
+    await client
+      .multi()
+      .hSet(keys.meta(storyId), {
+        storyId: meta.storyId,
+        worldId: meta.worldId,
+        createdAt: meta.createdAt,
+        updatedAt: meta.updatedAt,
+        lastDay: '0',
+        lastSummary: initialSummary,
+      })
+      .hSet(keys.state(storyId), { day: '0', summary: initialSummary, worldId: worldId })
+      .zAdd(keys.index, { score: Date.now(), value: storyId })
+      .set(keys.active, storyId)
+      .exec()
   } catch (error) {
     throw toRedisFailure('保存新故事时 Redis 出错', error)
   } finally {
-    await releaseLock(lockKey)
+    await releaseLock(lockKey, acquired)
   }
 }
 
@@ -340,19 +334,16 @@ export async function saveStoryState(storyId: string, state: StoryState): Promis
     const client = await getRedisClient()
     const now = new Date().toISOString()
 
-    await client.hSet(keys.state(storyId), {
-      day: String(state.day),
-      summary: state.summary,
-      worldId: state.worldId || '',
-      worldVersion: state.worldVersion || '',
-    })
-
-    // Update story metadata
-    await client.hSet(keys.meta(storyId), {
-      updatedAt: now,
-      lastDay: String(state.day),
-      lastSummary: state.summary,
-    })
+    await client
+      .multi()
+      .hSet(keys.state(storyId), {
+        day: String(state.day),
+        summary: state.summary,
+        worldId: state.worldId || '',
+        worldVersion: state.worldVersion || '',
+      })
+      .hSet(keys.meta(storyId), { updatedAt: now, lastDay: String(state.day), lastSummary: state.summary })
+      .exec()
   } catch (error) {
     console.error(`Error saving story state for ${storyId}:`, error)
     throw error
@@ -394,30 +385,51 @@ export async function loadStoryEntries(storyId: string): Promise<StoryEntry[]> {
   }
 }
 
+function entryFields(entry: StoryEntry): Record<string, string> {
+  return {
+    day: String(entry.day),
+    userEvent: entry.userEvent,
+    storyText: entry.storyText,
+    createdAt: entry.createdAt,
+    revision: String(entry.revision || 1),
+    updatedAt: entry.updatedAt || entry.createdAt,
+    title: entry.title || '',
+    anchors: JSON.stringify(entry.anchors || {}),
+    suggestions: JSON.stringify(entry.suggestions || []),
+    event_keywords: JSON.stringify(entry.event_keywords || []),
+  }
+}
+
+// 章节、状态、元数据一次写入：中途失败不会出现有章节没状态（或反过来）。
+export async function saveChapter(storyId: string, entry: StoryEntry, state: StoryState): Promise<void> {
+  const keys = await storyScope()
+  const client = await getRedisClient()
+  const now = new Date().toISOString()
+  await client
+    .multi()
+    .hSet(keys.entry(storyId, entry.day), entryFields(entry))
+    .zAdd(keys.days(storyId), { score: entry.day, value: String(entry.day) })
+    .hSet(keys.state(storyId), {
+      day: String(state.day),
+      summary: state.summary,
+      worldId: state.worldId || '',
+      worldVersion: state.worldVersion || '',
+    })
+    .hSet(keys.meta(storyId), { updatedAt: now, lastDay: String(state.day), lastSummary: state.summary })
+    .exec()
+}
+
 // Save story entry for a specific storyId
 export async function saveStoryEntry(storyId: string, entry: StoryEntry): Promise<void> {
   try {
     const keys = await storyScope()
     const client = await getRedisClient()
     
-    await client.hSet(keys.entry(storyId, entry.day), {
-      day: String(entry.day),
-      userEvent: entry.userEvent,
-      storyText: entry.storyText,
-      createdAt: entry.createdAt,
-      revision: String(entry.revision || 1),
-      updatedAt: entry.updatedAt || entry.createdAt,
-      title: entry.title || '',
-      anchors: JSON.stringify(entry.anchors || {}),
-      suggestions: JSON.stringify(entry.suggestions || []),
-      event_keywords: JSON.stringify(entry.event_keywords || []),
-    })
-
-    // Add to story index
-    await client.zAdd(keys.days(storyId), {
-      score: entry.day,
-      value: String(entry.day),
-    })
+    await client
+      .multi()
+      .hSet(keys.entry(storyId, entry.day), entryFields(entry))
+      .zAdd(keys.days(storyId), { score: entry.day, value: String(entry.day) })
+      .exec()
   } catch (error) {
     console.error(`Error saving story entry for ${storyId}:`, error)
     throw error

@@ -1,16 +1,20 @@
 import { z } from 'zod'
+import { DateString } from '@/shared/lib/dateString'
 import { ANGLES, CLUBS, DEFAULT_GYMS, GRADES, MAX_IMAGES, MAX_PHOTO_CHARS, MUSCLE_IDS } from './constants'
 
 // The saved shapes. Every number may be empty: the AI leaves out what you
 // didn't say, and the card asks you to fill it in.
 const num = z.number().finite().nullable()
+// 不能为负的量（重量、距离、球速……）和计数（次数、球数、尝试数）。
+const nonNeg = z.number().finite().min(0).nullable()
+const count = z.number().int().min(0).nullable()
 
 export const WeightUnit = z.enum(['lb', 'kg'])
 export type WeightUnit = z.infer<typeof WeightUnit>
 export const DistanceUnit = z.enum(['yd', 'm'])
 export type DistanceUnit = z.infer<typeof DistanceUnit>
 
-export const GymSet = z.object({ reps: num, weight: num })
+export const GymSet = z.object({ reps: count, weight: nonNeg })
 export type GymSet = z.infer<typeof GymSet>
 
 export const GymData = z.object({
@@ -24,16 +28,16 @@ export const GymData = z.object({
 export type GymData = z.infer<typeof GymData>
 
 export const GolfShot = z.object({
-  carry: num,
-  total: num,
-  ballSpeed: num, // mph
+  carry: nonNeg,
+  total: nonNeg,
+  ballSpeed: nonNeg, // mph
   launch: num, // degrees
-  spin: num, // rpm
+  spin: nonNeg, // rpm
   offline: num, // left (-) / right (+), same unit as distance
   // From Toptracer-style screens. Height and curve are in feet when distance is
   // in yards, in metres when distance is in metres. Older entries lack these.
-  height: num.optional(), // highest point of the flight
-  hangTime: num.optional(), // seconds in the air
+  height: nonNeg.optional(), // highest point of the flight
+  hangTime: nonNeg.optional(), // seconds in the air
   curve: num.optional(), // how far the ball bent in the air: left (-) / right (+)
 })
 export type GolfShot = z.infer<typeof GolfShot>
@@ -47,7 +51,7 @@ export const GolfData = z.discriminatedUnion('mode', [
   }),
   z.object({
     mode: z.literal('round'),
-    score: num,
+    score: count,
     holes: z.union([z.literal(9), z.literal(18)]).nullable(),
     course: z.string().trim().max(80).nullable(),
   }),
@@ -55,7 +59,7 @@ export const GolfData = z.discriminatedUnion('mode', [
   // clubs. Counts for practice days and ball totals, never for club distances.
   z.object({
     mode: z.literal('session'),
-    balls: num,
+    balls: count,
     place: z.string().trim().max(80).nullable(),
     clubs: z.array(z.enum(CLUBS)).max(16),
   }),
@@ -65,7 +69,7 @@ export type GolfData = z.infer<typeof GolfData>
 export const ClimbProblem = z.object({
   project: z.string().trim().max(48).optional(),
   grade: z.enum(GRADES).nullable(),
-  attempts: num,
+  attempts: count,
   sent: z.boolean().nullable(),
   angle: z.enum(ANGLES).nullable(),
   // Hold or tag colour. At a gym with colour circuits it stands for a range of
@@ -92,7 +96,7 @@ export const EntryBody = z.discriminatedUnion('sport', [
 ])
 export type EntryBody = z.infer<typeof EntryBody>
 
-export const DateString = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+export { DateString }
 
 export type Entry = EntryBody & {
   id: string

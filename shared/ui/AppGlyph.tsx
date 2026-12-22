@@ -130,6 +130,13 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M4 20h16" />
     </>
   ),
+  overview: (
+    <>
+      <rect x="3" y="3" width="8" height="8" rx="2" />
+      <rect x="13" y="3" width="8" height="8" rx="2" />
+      <path d="M5.5 20.5v-4M10 20.5v-7M14.5 20.5v-2.5M19 20.5v-5.5" strokeOpacity="0.85" />
+    </>
+  ),
 }
 
 export function AppGlyph({ id, size = 26 }: { id: AppId; size?: number }) {

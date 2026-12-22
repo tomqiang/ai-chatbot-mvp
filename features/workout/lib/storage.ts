@@ -1,5 +1,5 @@
 import { randomUUID } from 'crypto'
-import { createClient } from 'redis'
+import { createClient, WatchError } from 'redis'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 import { DEFAULT_EXERCISES, DEFAULT_GYMS, type Exercise } from './constants'
 import { dayScore } from './dates'
@@ -57,11 +57,9 @@ export const DEFAULT_SETTINGS: Settings = { weightUnit: 'lb', distanceUnit: 'yd'
 export async function getSettings(user: string): Promise<Settings> {
   const raw = await (await redis()).get(k.settings(user))
   if (!raw) return DEFAULT_SETTINGS
-  try {
-    return Settings.parse(JSON.parse(raw))
-  } catch {
-    return DEFAULT_SETTINGS
-  }
+  // 读不懂就抛错，不要当默认设置：learnExercises 会把默认设置写回去，
+  // 用户的单位、动作表、攀岩馆就全丢了。
+  return Settings.parse(JSON.parse(raw))
 }
 
 export async function saveSettings(user: string, settings: Settings): Promise<void> {
@@ -127,19 +125,27 @@ export async function addEntries(
   if (!delivery) return write(c)
   // Commit the receipt and its rows together. WATCH runs on a dedicated connection.
   const receipt = 'wk:' + user + ':delivery:' + delivery.id
-  return c.executeIsolated(async (db) => {
-    await db.watch(receipt)
+  // 并发重复提交：WATCH 冲突就重读回执，幂等返回已存的那份，不报 500。
+  for (let attempt = 0; attempt < 5; attempt++) {
     try {
-      const existing = await db.get(receipt)
-      if (existing) {
-        const values = await db.mGet((JSON.parse(existing) as string[]).map((id) => k.entry(user, id)))
-        return values.flatMap((v) => (v ? [JSON.parse(v) as Entry] : []))
-      }
-      return await write(db as Client, receipt)
-    } finally {
-      await db.unwatch()
+      return await c.executeIsolated(async (db) => {
+        await db.watch(receipt)
+        try {
+          const existing = await db.get(receipt)
+          if (existing) {
+            const values = await db.mGet((JSON.parse(existing) as string[]).map((id) => k.entry(user, id)))
+            return values.flatMap((v) => (v ? [JSON.parse(v) as Entry] : []))
+          }
+          return await write(db as Client, receipt)
+        } finally {
+          await db.unwatch().catch(() => {})
+        }
+      })
+    } catch (error) {
+      if (!(error instanceof WatchError) || attempt === 4) throw error
     }
-  })
+  }
+  throw new Error('保存冲突，请重试。')
 }
 
 export async function getEntry(user: string, id: string): Promise<Entry | null> {
@@ -148,26 +154,38 @@ export async function getEntry(user: string, id: string): Promise<Entry | null> 
 }
 
 export async function updateEntry(user: string, id: string, date: string, body: EntryBody): Promise<Entry | null> {
-  const old = await getEntry(user, id)
-  if (!old) return null
-  const entry: Entry = {
-    ...body,
-    id,
-    date,
-    createdAt: old.createdAt,
-    sequence: old.sequence,
-    updatedAt: new Date().toISOString(),
-    raw: old.raw,
-    source: old.source,
-    ...(old.photo ? { photo: old.photo } : {}),
-  }
   const c = await redis()
-  await c
-    .multi()
-    .set(k.entry(user, id), JSON.stringify(entry))
-    .zAdd(k.index(user), { score: dayScore(date), value: id })
-    .exec()
-  return entry
+  // WATCH 这条记录：并发删除后不能把已删的记录写回来复活。
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await c.executeIsolated(async (db) => {
+        await db.watch(k.entry(user, id))
+        try {
+          const raw = await db.get(k.entry(user, id))
+          if (!raw) return null
+          const old = JSON.parse(raw) as Entry
+          const entry: Entry = {
+            ...body,
+            id,
+            date,
+            createdAt: old.createdAt,
+            sequence: old.sequence,
+            updatedAt: new Date().toISOString(),
+            raw: old.raw,
+            source: old.source,
+            ...(old.photo ? { photo: old.photo } : {}),
+          }
+          await db.multi().set(k.entry(user, id), JSON.stringify(entry)).zAdd(k.index(user), { score: dayScore(date), value: id }).exec()
+          return entry
+        } finally {
+          await db.unwatch().catch(() => {})
+        }
+      })
+    } catch (error) {
+      if (!(error instanceof WatchError) || attempt === 4) throw error
+    }
+  }
+  throw new Error('保存冲突，请重试。')
 }
 
 export async function deleteEntry(user: string, id: string): Promise<boolean> {

@@ -46,7 +46,8 @@ export async function POST(request: Request) {
     const [all, settings] = await Promise.all([listUpTo(user, body.date), getSettings(user)])
     const records = pickRecords(findRecords(all, settings), entries.map((e) => e.id))
     // goals this save reached; a goal check that fails must not fail the save
-    const goalHits = await checkGoals(user, body.date)
+    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+    const goalHits = await checkGoals(user, today)
       .then((r) => r.hits.map((h) => h.title))
       .catch((error) => {
         console.error('Workout goal check failed:', error)

@@ -1,0 +1,226 @@
+import { AsyncLocalStorage } from 'async_hooks'
+import { createHash } from 'crypto'
+import { redis } from '@/features/workout/lib/storage'
+import type { AppId } from '@/shared/apps'
+
+// 「总览」app 的数据账本：每个 app 打开了几次、最后一次打开是什么时候、
+// 真实 AI 调用用了多少 token、估算花了多少钱。全部按账号哈希存 Redis，
+// 和健身记录同一套隔离方式（ownerKey 的哈希公式）。
+//
+// Redis 布局（{u} = 账号哈希，日期是洛杉矶日期 YYYY-MM-DD）：
+//   overview:last:{u}          hash，field = appId，value = 最后打开的毫秒时间戳
+//   overview:open:{u}:{日期}   hash，field = appId，value = 当天打开次数（保留 400 天）
+//   overview:ai:{u}:{日期}     hash，field = {appId}:calls / :in / :out /
+//                              :costMicro（估算成本，微美元整数）/
+//                              :unknownCost（价格未知的调用次数）（保留 400 天）
+//
+// 记账失败绝不能影响主功能：所有写入都吞掉错误，只打日志。
+
+export type AiUse =
+  | 'zeroday'
+  | 'interrogation'
+  | 'story'
+  | 'diary'
+  | 'parse'
+  | 'coach'
+  | 'analysis'
+  | 'summary'
+  | 'gym-chart'
+
+// AI 用途归到哪个 app 名下，总览按 app 汇总成本。
+export const AI_USE_APP: Record<AiUse, AppId> = {
+  story: 'story',
+  diary: 'adventure',
+  parse: 'workout',
+  coach: 'workout',
+  analysis: 'workout',
+  summary: 'workout',
+  'gym-chart': 'workout',
+  zeroday: 'zeroday',
+  interrogation: 'interrogation',
+}
+
+// 估算价格（美元 / 100 万 token，输入 / 输出），2026-12 按 OpenAI 公开价记录。
+// 只是估算：实际账单以 OpenAI 为准。表里没有的模型不估算，记为「价格未知」，
+// 不乱猜。改价时只改这一处。
+export const MODEL_PRICES: Record<string, { in: number; out: number }> = {
+  'gpt-4o-mini': { in: 0.15, out: 0.6 },
+  'gpt-4o': { in: 2.5, out: 10 },
+  'gpt-4.1-mini': { in: 0.4, out: 1.6 },
+  'gpt-4.1-nano': { in: 0.1, out: 0.4 },
+  'gpt-4.1': { in: 2, out: 8 },
+  'gpt-5-mini': { in: 0.25, out: 2 },
+  'gpt-5-nano': { in: 0.05, out: 0.4 },
+  'gpt-5': { in: 1.25, out: 10 },
+  'o4-mini': { in: 1.1, out: 4.4 },
+}
+
+// 按最长前缀匹配，带日期后缀的模型名（如 gpt-4o-mini-2024-07-18）也能对上。
+export function estimateCostUsd(model: string, tokensIn: number, tokensOut: number): number | null {
+  const name = model.trim().toLowerCase()
+  const key = Object.keys(MODEL_PRICES)
+    .filter((k) => name === k || name.startsWith(k + '-'))
+    .sort((a, b) => b.length - a.length)[0]
+  if (!key) return null
+  const price = MODEL_PRICES[key]
+  return (tokensIn * price.in + tokensOut * price.out) / 1_000_000
+}
+
+export function laDate(now = new Date()): string {
+  return now.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+}
+
+// 从今天往前数 n 天的洛杉矶日期，最新在前。用 UTC 正午做日期运算避开夏令时边界。
+export function lastLaDates(n: number, now = new Date()): string[] {
+  const [y, m, d] = laDate(now).split('-').map(Number)
+  const base = Date.UTC(y, m - 1, d, 12)
+  return Array.from({ length: n }, (_, i) =>
+    new Date(base - i * 86_400_000).toISOString().slice(0, 10),
+  )
+}
+
+function ownerHash(user: string): string {
+  // 与 features/workout/lib/auth.ts 的 ownerKey 同一公式，保证同一账号对得上。
+  return createHash('sha256').update('workout:' + user).digest('hex').slice(0, 32)
+}
+
+const KEEP_SECONDS = 400 * 24 * 60 * 60
+
+// 哪个账号、哪个 app 正在调 AI。takeAiCall 通过上限检查后写入，
+// 真正拿到 OpenAI 返回时 recordAiUsage 读它记账。这样不用把 user 一层层
+// 传进每个生成函数；没走 takeAiCall 的调用（比如本地 eval）不会被记账。
+const aiContext = new AsyncLocalStorage<{ user: string; app: AppId }>()
+
+export function rememberAiCaller(user: string, use: AiUse): void {
+  aiContext.enterWith({ user, app: AI_USE_APP[use] })
+}
+
+export interface AiUsageLike {
+  prompt_tokens?: number
+  completion_tokens?: number
+  input_tokens?: number
+  output_tokens?: number
+}
+
+// 每次真实 OpenAI 调用完成后调用。同步返回、后台写入，失败只打日志。
+export function recordAiUsage(model: string, usage: AiUsageLike | null | undefined): void {
+  const ctx = aiContext.getStore()
+  if (!ctx || !usage) return
+  const tokensIn = usage.prompt_tokens ?? usage.input_tokens ?? 0
+  const tokensOut = usage.completion_tokens ?? usage.output_tokens ?? 0
+  const cost = estimateCostUsd(model, tokensIn, tokensOut)
+  const date = laDate()
+  const key = `overview:ai:${ownerHash(ctx.user)}:${date}`
+  void (async () => {
+    const db = await redis()
+    const multi = db.multi()
+    multi.hIncrBy(key, `${ctx.app}:calls`, 1)
+    multi.hIncrBy(key, `${ctx.app}:in`, tokensIn)
+    multi.hIncrBy(key, `${ctx.app}:out`, tokensOut)
+    if (cost === null) multi.hIncrBy(key, `${ctx.app}:unknownCost`, 1)
+    else multi.hIncrBy(key, `${ctx.app}:costMicro`, Math.round(cost * 1_000_000))
+    multi.expire(key, KEEP_SECONDS)
+    await multi.exec()
+  })().catch((error) => console.error('AI 用量记账失败（不影响功能）:', error))
+}
+
+// 打开一个 app 时记录。由 /api/overview/open 调用。
+export async function recordAppOpen(user: string, app: AppId, now = new Date()): Promise<void> {
+  const u = ownerHash(user)
+  const dayKey = `overview:open:${u}:${laDate(now)}`
+  const db = await redis()
+  const multi = db.multi()
+  multi.hSet(`overview:last:${u}`, app, String(now.getTime()))
+  multi.hIncrBy(dayKey, app, 1)
+  multi.expire(dayKey, KEEP_SECONDS)
+  await multi.exec()
+}
+
+export interface WindowStat {
+  opens: number
+  aiCalls: number
+  tokensIn: number
+  tokensOut: number
+  costUsd: number
+  unknownCostCalls: number
+}
+
+export interface AppUsage {
+  lastUsedAt: number | null
+  today: WindowStat
+  last7: WindowStat
+  last30: WindowStat
+}
+
+const emptyStat = (): WindowStat => ({
+  opens: 0,
+  aiCalls: 0,
+  tokensIn: 0,
+  tokensOut: 0,
+  costUsd: 0,
+  unknownCostCalls: 0,
+})
+
+function num(value: string | undefined): number {
+  const n = Number(value)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+// 把按日 hash 汇总成今天 / 7 天 / 30 天三档。纯函数，方便测试。
+// openDays / aiDays 与 dates 一一对应（最新在前），缺失的日期传空对象。
+export function summarizeUsage(
+  appIds: readonly string[],
+  last: Record<string, string>,
+  openDays: Record<string, string>[],
+  aiDays: Record<string, string>[],
+): Record<string, AppUsage> {
+  const out: Record<string, AppUsage> = {}
+  for (const id of appIds) {
+    const usage: AppUsage = {
+      lastUsedAt: num(last[id]) || null,
+      today: emptyStat(),
+      last7: emptyStat(),
+      last30: emptyStat(),
+    }
+    const windows: [WindowStat, number][] = [
+      [usage.today, 1],
+      [usage.last7, 7],
+      [usage.last30, 30],
+    ]
+    for (const [stat, days] of windows) {
+      for (let i = 0; i < Math.min(days, openDays.length); i++) {
+        stat.opens += num(openDays[i][id])
+      }
+      for (let i = 0; i < Math.min(days, aiDays.length); i++) {
+        const day = aiDays[i]
+        stat.aiCalls += num(day[`${id}:calls`])
+        stat.tokensIn += num(day[`${id}:in`])
+        stat.tokensOut += num(day[`${id}:out`])
+        stat.costUsd += num(day[`${id}:costMicro`]) / 1_000_000
+        stat.unknownCostCalls += num(day[`${id}:unknownCost`])
+      }
+    }
+    out[id] = usage
+  }
+  return out
+}
+
+// 读一个账号最近 30 天的全部用量。Redis 连不上时抛错，由页面降级展示。
+export async function readUsage(
+  user: string,
+  appIds: readonly AppId[],
+  now = new Date(),
+): Promise<Record<string, AppUsage>> {
+  const u = ownerHash(user)
+  const dates = lastLaDates(30, now)
+  const db = await redis()
+  const multi = db.multi()
+  multi.hGetAll(`overview:last:${u}`)
+  for (const date of dates) multi.hGetAll(`overview:open:${u}:${date}`)
+  for (const date of dates) multi.hGetAll(`overview:ai:${u}:${date}`)
+  const results = (await multi.exec()) as unknown as Record<string, string>[]
+  const last = results[0] ?? {}
+  const openDays = results.slice(1, 1 + dates.length)
+  const aiDays = results.slice(1 + dates.length)
+  return summarizeUsage(appIds, last, openDays, aiDays)
+}

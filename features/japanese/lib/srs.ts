@@ -71,6 +71,14 @@ function startOfDay(ms: number): number {
   return d.getTime()
 }
 
+// 从今天 0 点起加 n 个日历天（夏令时切换日一天不是 24 小时，不能加毫秒）。
+export function startOfDayPlus(now: number, days: number): number {
+  const date = new Date(startOfDay(now))
+  date.setDate(date.getDate() + days)
+  date.setHours(0, 0, 0, 0)
+  return date.getTime()
+}
+
 // 打分以后的新状态。忘记和模糊的词今天还要再听，所以 due 是现在；认识的按记忆曲线排到以后某一天。
 export function review(card: Card | undefined, r: Rating, now = Date.now()): Card {
   let s: number
@@ -89,7 +97,7 @@ export function review(card: Card | undefined, r: Rating, now = Date.now()): Car
     d = nextD(card.d, r)
   }
   s = Math.max(0.01, s)
-  const due = r === 3 ? startOfDay(now) + intervalDays(s) * DAY : now
+  const due = r === 3 ? startOfDayPlus(now, intervalDays(s)) : now
   return {
     s: round(s),
     d: round(d),
@@ -106,7 +114,7 @@ export function markKnown(card: Card | undefined, now = Date.now()): Card {
   return {
     s: MAX_DAYS,
     d: card?.d ?? 1,
-    due: startOfDay(now) + MAX_DAYS * DAY,
+    due: startOfDayPlus(now, MAX_DAYS),
     last: now,
     first: card?.first ?? now,
     reps: card?.reps ?? 0,
@@ -138,7 +146,7 @@ export function goalPerDay(goal: string, remaining: number, learnedToday: number
 export function finishDay(remaining: number, perDay: number, learnedToday: number, now = Date.now()): number {
   const leftToday = Math.max(0, perDay - learnedToday)
   if (remaining <= leftToday) return startOfDay(now)
-  return startOfDay(now) + Math.ceil((remaining - leftToday) / perDay) * DAY
+  return startOfDayPlus(now, Math.ceil((remaining - leftToday) / perDay))
 }
 
 export const isDue = (c: Card, now = Date.now()) => c.due <= now

@@ -2,6 +2,7 @@ import { createClient } from 'redis'
 import { z } from 'zod'
 import { cards } from './journey'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
+import { DateString } from '@/shared/lib/dateString'
 
 // Redis layout, under one signed-in user:
 //   jp:{user}:progress   学习进度，JSON：哪些句子学会了，听力练习每句听懂到什么程度，五十音每个字的分数，每天几个新词
@@ -98,7 +99,7 @@ export const Progress = z.object({
   // 生词本：收藏的词 id
   vocabStar: z.array(z.string().max(64)).max(5000).optional(),
   // 目标日期（YYYY-MM-DD）：设了以后每天新词数按剩下的词和剩下的天数算
-  vocabGoal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  vocabGoal: DateString.optional(),
 })
 export type Progress = z.infer<typeof Progress>
 
@@ -107,14 +108,11 @@ const key = (user: string) => `jp:${user}:progress`
 export async function getProgress(user: string): Promise<Progress> {
   const raw = await (await redis()).get(key(user))
   if (!raw) return { learned: [], listen: {}, kana: {} }
-  try {
-    const data = JSON.parse(raw)
-    // Discard a stale course plan independently if the curriculum changed.
-    if (data.journey && !plan.safeParse(data.journey).success) delete data.journey
-    return Progress.parse(data)
-  } catch {
-    return { learned: [], listen: {}, kana: {} }
-  }
+  // 读不懂是错误不是空进度：返回空的话，下一次保存会把原进度整份覆盖掉。
+  const data = JSON.parse(raw)
+  // Discard a stale course plan independently if the curriculum changed.
+  if (data.journey && !plan.safeParse(data.journey).success) delete data.journey
+  return Progress.parse(data)
 }
 
 export async function saveProgress(user: string, progress: Progress): Promise<Progress> {
@@ -174,6 +172,8 @@ export async function getVocab(user: string): Promise<Record<string, VocabCard>>
 // 旧版本把听词记录放在 jp:{user}:progress 里。读听词或存进度时先搬到 hash：只补 hash 里还没有的词，不覆盖新的。
 async function migrateOldVocab(user: string, cards?: Record<string, VocabCard>) {
   const r = await redis()
+  // 只迁一次：不然删掉的词卡会从 progress 里的旧字段反复复活。
+  if (await r.get(`jp:${user}:vocab-migrated`)) return
   const progress = await r.get(key(user))
   if (!progress) return
   let old: Record<string, unknown> = {}
@@ -194,25 +194,52 @@ async function migrateOldVocab(user: string, cards?: Record<string, VocabCard>) 
       }
     }
   }
+  await r.set(`jp:${user}:vocab-migrated`, '1')
 }
 
 // 存一个词的新状态，并记下这次打分。同一个词有更晚的记录时不覆盖（比如两个页面同时开着）。
 export async function saveVocabCard(user: string, update: VocabUpdate): Promise<VocabCard> {
   const r = await redis()
-  const prevRaw = await r.hGet(vocabKey(user), update.id)
-  if (prevRaw) {
-    try {
-      const prev = VocabCard.safeParse(JSON.parse(prevRaw))
-      // 撤销会写回旧状态，按操作时间比较。
-      if (prev.success && prev.data.last > (update.rating === 0 ? update.at : update.card.last)) return prev.data
-    } catch {
-      // 旧值坏了，直接覆盖
-    }
-  }
-  await r.hSet(vocabKey(user), update.id, JSON.stringify(update.card))
-  await r.lPush(logKey(user), JSON.stringify({ id: update.id, r: update.rating, at: update.at, correction: update.correction || undefined }))
-  await r.lTrim(logKey(user), 0, LOG_MAX - 1)
-  return update.card
+  const day = new Date(update.at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
+  const logEntry = JSON.stringify({
+    id: update.id,
+    r: update.rating,
+    at: update.at,
+    day,
+    correction: update.correction || undefined,
+  })
+  // 检查-写入-记日志一步做完：并发打分旧状态不覆盖新状态；
+  // 保存成功但响应丢失后重试（prev.last 和这次一样）不重复记日志。
+  const result = (await r.eval(
+    `
+    local prev = redis.call("HGET", KEYS[1], ARGV[1])
+    if prev then
+      local ok, decoded = pcall(cjson.decode, prev)
+      if ok and type(decoded) == "table" and type(decoded.last) == "number" then
+        local limit = tonumber(ARGV[4]) == 0 and tonumber(ARGV[5]) or tonumber(ARGV[3])
+        if decoded.last > limit then return {0, prev} end
+        if tonumber(ARGV[4]) ~= 0 and decoded.last == tonumber(ARGV[3]) then return {0, prev} end
+      end
+    end
+    redis.call("HSET", KEYS[1], ARGV[1], ARGV[2])
+    redis.call("LPUSH", KEYS[2], ARGV[6])
+    redis.call("LTRIM", KEYS[2], 0, tonumber(ARGV[7]) - 1)
+    return {1, ARGV[2]}
+    `,
+    {
+      keys: [vocabKey(user), logKey(user)],
+      arguments: [
+        update.id,
+        JSON.stringify(update.card),
+        String(update.card.last),
+        String(update.rating),
+        String(update.at),
+        logEntry,
+        String(LOG_MAX),
+      ],
+    },
+  )) as [number, string]
+  return VocabCard.parse(JSON.parse(result[1]))
 }
 
 // 取消熟知、而且这个词以前没学过：删掉它的记录，当回没学过的新词。
@@ -220,10 +247,12 @@ export async function removeVocabCard(user: string, id: string, at: number): Pro
   const r = await redis()
   const prev = await r.hGet(vocabKey(user), id)
   if (!prev) return
-  const card = VocabCard.parse(JSON.parse(prev))
+  const parsed = VocabCard.safeParse(JSON.parse(prev))
+  if (!parsed.success) return // 坏数据不堵队列，也不误删
+  const card = parsed.data
   if (!card.known || card.reps > 0 || card.last > at) return
   await r.hDel(vocabKey(user), id)
-  await r.lPush(logKey(user), JSON.stringify({ id, r: -1, at }))
+  await r.lPush(logKey(user), JSON.stringify({ id, r: -1, at, day: new Date(at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }) }))
   await r.lTrim(logKey(user), 0, LOG_MAX - 1)
 }
 
@@ -236,20 +265,23 @@ export interface VocabDay {
   known: number // 标为熟知
 }
 
-export async function getVocabStats(user: string, tz: number): Promise<VocabDay[]> {
+export async function getVocabStats(user: string, _tz?: number): Promise<VocabDay[]> {
   const raw = await (await redis()).lRange(logKey(user), 0, -1)
   const seen = new Set<string>()
   const days = new Map<string, VocabDay>()
   // 列表里最新的在前面，倒过来按时间顺序走，才知道哪一次是第一次学
   for (let i = raw.length - 1; i >= 0; i--) {
-    let e: { id?: unknown; r?: unknown; at?: unknown; correction?: boolean }
+    let e: { id?: unknown; r?: unknown; at?: unknown; day?: unknown; correction?: boolean }
     try {
       e = JSON.parse(raw[i])
     } catch {
       continue
     }
     if (typeof e.id !== 'string' || typeof e.r !== 'number' || typeof e.at !== 'number') continue
-    const day = new Date(e.at - tz * 60000).toISOString().slice(0, 10)
+    const day =
+      typeof e.day === 'string'
+        ? e.day
+        : new Date(e.at).toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
     const row = days.get(day) ?? { day, fresh: 0, reviews: 0, again: 0, known: 0 }
     if (e.r === 4) row.known++
     else if (e.r >= 1 && e.r <= 3) {

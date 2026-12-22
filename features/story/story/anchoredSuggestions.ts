@@ -1,5 +1,6 @@
 import { getOpenAI } from '../llm/client'
 import { callLLMWithLog } from '../logging/llmLogger'
+import { recordAiUsage } from '@/shared/lib/aiUsage'
 
 
 const model = process.env.OPENAI_MODEL || 'gpt-4o-mini'
@@ -170,6 +171,7 @@ export async function generateAnchoredSuggestions(
           max_tokens: 600,
         })
         log.recordUsage(completion.usage)
+        recordAiUsage(model, completion.usage)
 
         const text = completion.choices[0]?.message?.content?.trim()
         if (!text) {

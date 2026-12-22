@@ -6,6 +6,7 @@ import { parseDay } from './dates'
 import { convertDistance, convertWeight, round, toSmallUnit } from './units'
 import { matchExercise } from './storage'
 import type { Draft, Settings } from './schema'
+import { recordAiUsage } from '@/shared/lib/aiUsage'
 
 // Turns what the user typed (or a launch monitor screenshot, or a photo of a
 // bouldering route) into draft cards.
@@ -204,6 +205,7 @@ async function callModel(settings: Settings, text: string, images: string[], tod
       format: { type: 'json_schema', name: 'workout_log', strict: true, schema: JSON_SCHEMA as Record<string, unknown> },
     },
   })
+  recordAiUsage(WORKOUT_MODEL, response.usage)
   if (response.status === 'incomplete') {
     throw new ParseError(response.incomplete_details?.reason === 'max_output_tokens' ? '输出被截断' : 'AI 没有读完')
   }
@@ -226,7 +228,7 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
   const drafts: Draft[] = []
   result.entries.forEach((e, i) => {
     const key = `d${Date.now()}-${i}`
-    const note = e.note?.trim() || null
+    const note = e.note?.trim().slice(0, 300) || null
     const at = e.image === null ? null : e.image - 1
     const imageIndex = at !== null && at >= 0 && at < imageCount ? at : imageCount === 1 && e.sport === 'climb' ? 0 : null
     const minutes = e.minutes !== null && e.minutes > 0 ? Math.min(1440, round(e.minutes, 0)) : null
@@ -253,13 +255,13 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
         note,
         minutes,
         gym: {
-          exercise: known?.name ?? raw ?? '',
+          exercise: (known?.name ?? raw ?? '').slice(0, 60),
           weightUnit: settings.weightUnit,
           // A known exercise with no numbers ("今天做了深蹲") gets one empty set to fill in.
           sets: e.sets.length
-            ? e.sets.map((set) => ({
-                reps: set.reps,
-                weight: set.weight === null ? null : round(convertWeight(set.weight, from, settings.weightUnit)),
+            ? e.sets.slice(0, 50).map((set) => ({
+                reps: set.reps === null ? null : Math.max(0, Math.round(set.reps)),
+                weight: set.weight === null ? null : Math.max(0, round(convertWeight(set.weight, from, settings.weightUnit))),
               }))
             : [{ reps: null, weight: null }],
         },
@@ -270,7 +272,7 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
       const isRound = e.golfMode === 'round' || (e.golfMode === null && e.score !== null && e.shots.length === 0)
       const isSession = !isRound && (e.golfMode === 'session' || e.shots.length === 0)
       if (isRound) {
-        drafts.push({ key, sport: 'golf', note, minutes, golf: { mode: 'round', score: e.score, holes: e.holes, course: e.course?.trim() || null }, imageIndex })
+        drafts.push({ key, sport: 'golf', note, minutes, golf: { mode: 'round', score: e.score === null ? null : Math.max(0, Math.round(e.score)), holes: e.holes, course: e.course?.trim().slice(0, 80) || null }, imageIndex })
       } else if (isSession) {
         const clubs = [...new Set([...e.clubs, ...(e.club ? [e.club] : [])])]
         drafts.push({
@@ -278,13 +280,14 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
           sport: 'golf',
           note,
           minutes,
-          golf: { mode: 'session', balls: e.balls === null ? null : Math.round(e.balls), place: e.place?.trim().slice(0, 80) || null, clubs },
+          golf: { mode: 'session', balls: e.balls === null ? null : Math.max(0, Math.round(e.balls)), place: e.place?.trim().slice(0, 80) || null, clubs },
           imageIndex,
         })
       } else {
         const from = e.distanceUnit ?? settings.distanceUnit
         const d = (v: number | null) => (v === null ? null : round(convertDistance(v, from, settings.distanceUnit)))
-        const small = (v: number | null) => (v === null ? null : round(toSmallUnit(v, e.heightUnit ?? (settings.distanceUnit === 'm' ? 'm' : 'ft'), settings.distanceUnit)))
+        // heightUnit 没说时跟截图的距离单位走，不跟设置走：米制截图的高度是米。
+        const small = (v: number | null) => (v === null ? null : round(toSmallUnit(v, e.heightUnit ?? (from === 'm' ? 'm' : 'ft'), settings.distanceUnit)))
         drafts.push({
           key,
           sport: 'golf',
@@ -294,7 +297,7 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
             mode: 'range',
             club: e.club ?? '7号铁',
             distanceUnit: settings.distanceUnit,
-            shots: e.shots.map((shot) => ({
+            shots: e.shots.slice(0, 200).map((shot) => ({
               carry: d(shot.carry),
               total: d(shot.total),
               ballSpeed: speedToMph(shot.ballSpeed, e.speedUnit),
@@ -315,7 +318,7 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
       // Keep the saved spelling of a gym the user already has.
       const said = e.gym?.trim().slice(0, 60) || null
       const gym = said ? findGym(settings, said)?.name ?? said : null
-      drafts.push({ key, sport: 'climb', note, minutes, climb: { problems: e.problems, gym }, imageIndex })
+      drafts.push({ key, sport: 'climb', note, minutes, climb: { problems: e.problems.slice(0, 100).map((pr) => ({ ...pr, attempts: pr.attempts === null ? null : Math.max(0, Math.round(pr.attempts)) })), gym }, imageIndex })
     }
   })
   return mergeRange(drafts)
@@ -334,8 +337,10 @@ function mergeRange(drafts: Draft[]): Draft[] {
       if (first && first.sport === 'golf' && first.golf.mode === 'range') {
         out[at!] = {
           ...first,
-          golf: { ...first.golf, shots: [...first.golf.shots, ...d.golf.shots] },
-          note: [first.note, d.note].filter(Boolean).join('；') || null,
+          golf: { ...first.golf, shots: [...first.golf.shots, ...d.golf.shots].slice(0, 200) },
+          note: [first.note, d.note].filter(Boolean).join('；').slice(0, 300) || null,
+          // 同一次练习的几张卡合并：时长取最大的那个，不相加也不丢。
+          minutes: Math.max(first.minutes ?? 0, d.minutes ?? 0) || null,
         }
         continue
       }

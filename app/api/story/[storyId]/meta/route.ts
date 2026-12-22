@@ -1,10 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getStoryMeta } from '@/app/lib/storyState'
+import { getWorkoutUser } from '@/features/workout/lib/auth'
 
 export async function GET(
   request: NextRequest,
   { params }: { params: { storyId: string } }
 ) {
+  if (!(await getWorkoutUser())) return NextResponse.json({ error: '请先登录。' }, { status: 401 })
   try {
     const { storyId } = params
     const meta = await getStoryMeta(storyId)

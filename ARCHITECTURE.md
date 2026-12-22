@@ -1,120 +1,55 @@
-# Architecture
+# 架构
 
-This document describes the multi-app launcher architecture and file organization conventions.
+bubuqishi.com 应用中心：`/` 是启动器，每个应用在 `/apps/<appId>`，
+注册表 `shared/apps.ts` 是名字/链接/颜色/分组的唯一出处（首页图标、
+各应用顶栏、应用总览都读它）。
 
-## Overview
-
-The application is structured as a multi-app launcher where:
-
-- **`/`** is the launcher page that displays available apps
-- Each app lives under **`/apps/<appId>`** with its own routes and features
-
-## Directory Structure
+## 目录
 
 ```
-├── app/                          # Next.js App Router pages & API routes
-│   ├── page.tsx                  # Launcher page (/)
-│   ├── apps/
-│   │   └── story/                # Story app routes
-│   │       ├── page.tsx          # Story library (/apps/story)
-│   │       └── [storyId]/
-│   │           └── page.tsx      # Story reader (/apps/story/[storyId])
-│   ├── api/                      # API routes (stable URLs, do not change)
-│   │   ├── story/                # Story API endpoints
-│   │   ├── stories/              # Stories list endpoint
-│   │   └── logs/                 # LLM logging endpoints
-│   ├── actions/                  # Server actions
-│   └── lib/                      # Re-exports for backward compatibility
-│
-├── features/                     # Feature-specific code (one folder per app)
-│   └── story/
-│       ├── components/           # Story-specific UI components
-│       │   ├── StoryHeader.tsx
-│       │   ├── StoryComposer.tsx
-│       │   ├── StoryEntry.tsx
-│       │   └── ...
-│       ├── lib/                  # Story data & utilities
-│       │   ├── worlds.ts         # World registry
-│       │   ├── kvStorage.ts      # Redis storage operations
-│       │   └── storyState.ts     # State management re-exports
-│       ├── llm/                  # LLM integration
-│       │   └── openaiHelper.ts   # OpenAI API wrapper
-│       ├── story/                # Story domain utilities
-│       │   ├── setPiece.ts       # Set piece detection
-│       │   └── anchoredSuggestions.ts
-│       └── logging/              # Story-specific logging
-│           └── llmLogger.ts
-│
-└── shared/                       # Cross-app shared utilities
-    └── ui/
-        └── IosStandaloneGuard.tsx
+app/
+  page.tsx              启动器（图标桌面 + 最近用过）
+  apps/<appId>/         每个应用的路由壳（layout 套 AppFrame，page 引 features 组件）
+  api/<...>/route.ts    API 路由（URL 稳定，不要改）
+  changelog/            更新日志页 + entries.ts 数据（每条带 apps 归属）
+  home/                 启动器组件
+features/<appId>/       每个应用自己的组件/逻辑/存储；应用之间不互相 import
+                        （例外：健身/日记复用故事书的 OpenAI client）
+shared/
+  apps.ts               应用注册表与分组
+  lib/aiLimit.ts        全站 AI 每日上限（按账号，游戏另有小上限）
+  lib/aiUsage.ts        应用总览账本：打开次数、最后使用、AI token 与估算成本
+  lib/recentApps.ts     首页「最近用过」cookie（只记顺序，无时间）
+  ui/                   AppFrame、AppGlyph 图标、RecentAppsTracker 等
+public/games/           静态游戏：ashlight（原生 JS）、animal-bomb-party /
+                        animal-gold-miners（Godot 网页导出），next.config.js 重定向进入
+tests/                  node:test，npm test 跑全部
 ```
 
-## Conventions
+## 约定
 
-### Route Structure
+1. **新应用**：`shared/apps.ts` 注册 + 分组、`shared/ui/AppGlyph.tsx` 加图标、
+   `app/apps/<id>/` 路由壳、`features/<id>/` 放实现、更新日志加一条（写 `apps`）。
+2. **登录**：middleware 默认拦所有页面/API（例外见
+   `features/website-lab/auth/access.ts` 的 exceptions）；受邀 Google 账号
+   （`WEBSITE_LAB_ALLOWED_EMAILS`）才放行。本地开发没配 Google 时免登录预览，
+   其他环境没配好就是锁死（fail-closed）。
+3. **账号隔离**：服务端用 `getWorkoutUser()` 拿当前账号，Redis key 里只放
+   `ownerKey` 哈希，不放邮箱原文。每个 API 路由自己再验一次用户，
+   不只靠 middleware。
+4. **AI 调用**：真正调 OpenAI 前先 `takeAiCall(user, use)`
+   （`shared/lib/aiLimit.ts`，全站每天 300 次、两个游戏合计 150 次，可用环境变量改）。
+   它同时记下调用者，之后每次真实调用用 `recordAiUsage(model, usage)` 记账到
+   应用总览（失败不影响功能）。新 AI 功能要选一个 `AiUse` 并在
+   `AI_USE_APP` 里映射到所属应用。
+5. **打开记录**：`RecentAppsTracker` 在进入应用时记 cookie 顺序，
+   并 POST `/api/overview/open` 记服务端打开次数/最后使用（同一次浏览每应用一次；
+   三个静态游戏靠点击计数）。
+6. **Redis key** 按功能加前缀（如 `wk:` 健身、`ai:calls:` 上限、
+   `overview:` 总览账本），带日期的 key 用洛杉矶日期。
+7. **存档格式**只做向后兼容的加字段，不改已有字段含义；改之前先看对应 tests。
 
-| Route | Purpose |
-|-------|---------|
-| `/` | App launcher |
-| `/apps/<appId>` | App entry point |
-| `/apps/<appId>/*` | App-specific routes |
+## 部署
 
-### Feature Boundaries
-
-1. **Each app's code lives under `features/<appId>/`**
-   - Components, utilities, and domain logic specific to that app
-   - No cross-app imports between feature folders
-
-2. **App routes (`app/apps/<appId>/`) should be thin shells**
-   - Import components from `features/<appId>/components/`
-   - Import utilities from `features/<appId>/lib/`
-   - Minimal logic in route files
-
-3. **Shared code goes in `shared/`**
-   - Only truly cross-app utilities
-   - Must be useful for 2+ apps before moving to shared
-
-### API Routes
-
-- API routes remain under `app/api/`
-- URLs are stable - do not change without migration plan
-- Import from `features/<appId>/` modules
-
-### Data Storage (Redis)
-
-Keys are namespaced by feature:
-
-| Prefix | Description |
-|--------|-------------|
-| `story:*` | Story app data |
-| `llm:logs:*` | LLM call logging |
-| `app:*` | Global app state |
-
-## Adding a New App
-
-1. Create route folder: `app/apps/<newAppId>/`
-2. Create feature folder: `features/<newAppId>/`
-3. Add app card to launcher in `app/page.tsx`
-4. Add API routes if needed: `app/api/<newAppId>/`
-5. Namespace Redis keys: `<newAppId>:*`
-
-## Legacy Redirects
-
-For backward compatibility:
-
-- `/create` → `/apps/story`
-- `/story/[storyId]` → `/apps/story/[storyId]`
-
-## Import Conventions
-
-Prefer feature-based imports:
-
-```typescript
-// Good: Import from feature
-import { StoryHeader } from '@/features/story/components'
-import { getWorldById } from '@/features/story/lib/worlds'
-
-// Avoid: Old app/lib paths (kept for backward compatibility)
-import { getWorldById } from '@/app/lib/worlds'
-```
+Vercel（push main 自动部署）。日记夜间任务由 GitHub Actions 每小时
+带 `CRON_SECRET` 调 `/api/cron/adventure`。环境变量见 `.env.example`。

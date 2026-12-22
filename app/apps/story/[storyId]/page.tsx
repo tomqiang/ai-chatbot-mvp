@@ -84,17 +84,19 @@ export default function StoryPage() {
     }
   }, [])
 
-  // Check if story exists and load data
-  useEffect(() => {
-    if (storyId) loadAll()
-  }, [storyId])
-
   const loadAll = () => {
     setLoadError(null)
     checkStoryExists()
     loadStory()
     loadState()
   }
+
+  // Check if story exists and load data. loadAll 只依赖 storyId（内部函数每次渲染重建，
+  // 但都只读 storyId 和 setState），故只在 storyId 变时跑。
+  useEffect(() => {
+    if (storyId) loadAll()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [storyId])
 
   const checkStoryExists = async () => {
     try {

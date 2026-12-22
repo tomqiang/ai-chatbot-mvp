@@ -49,7 +49,17 @@ export function SyncStatus() {
       busy = true
       setOffline(!navigator.onLine)
       try {
+        // 按保存时间顺序同步；解析不了的排最后隔离，不挡后面的。
         const work = keys()
+          .map((key) => {
+            let at = '9999'
+            try {
+              at = JSON.parse(localStorage.getItem(key) || '{}')?.delivery?.at ?? at
+            } catch {}
+            return { key, at }
+          })
+          .sort((a, b) => a.at.localeCompare(b.at))
+          .map((x) => x.key)
         setPending(work.length)
         if (!navigator.onLine || !work.length) return
         setError('')
@@ -65,7 +75,17 @@ export function SyncStatus() {
             localStorage.removeItem(key)
             count++
           } catch (e) {
-            setError(e instanceof Error ? e.message : '同步失败')
+            // 服务器明确拒绝（4xx）或本机数据坏了：隔离到 dead 区，不再无限重试堵队列。
+            const refused = e instanceof ApiError ? e.status >= 400 && e.status < 500 : !(e instanceof TypeError)
+            if (refused) {
+              try {
+                localStorage.setItem('wk-outbox-dead:' + owner + ':' + key.slice(prefix(owner).length), raw)
+              } catch {}
+              localStorage.removeItem(key)
+              setError('有一条记录服务器不收，已隔离在本机，其余继续同步。')
+            } else {
+              setError(e instanceof Error ? e.message : '同步失败')
+            }
           }
         }
         if (count && !stopped) {

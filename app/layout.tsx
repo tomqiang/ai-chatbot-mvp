@@ -10,7 +10,7 @@ export const metadata: Metadata = {
     default: '应用中心',
     template: '%s · 应用中心',
   },
-  description: '故事书、决策转盘、游乐场、网站实验室和健身记录',
+  description: '挥杆分析、滑雪、故事书、健身记录、日记、游戏和动漫日语等 17 个应用',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',

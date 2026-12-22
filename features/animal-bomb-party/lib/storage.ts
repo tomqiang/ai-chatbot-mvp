@@ -86,11 +86,8 @@ export function applyEvent(stats: Stats, event: GameEvent, now = Date.now()): St
 export async function getStats(user: string): Promise<Stats> {
   const raw = await (await redis()).get(key(user))
   if (!raw) return emptyStats()
-  try {
-    return Stats.parse(JSON.parse(raw))
-  } catch {
-    return emptyStats()
-  }
+  // 读不懂就抛错，不要当空战绩：下一次 recordEvent 会把原战绩覆盖掉。
+  return Stats.parse(JSON.parse(raw))
 }
 
 export async function recordEvent(user: string, event: GameEvent): Promise<Stats> {
@@ -103,12 +100,7 @@ export async function recordEvent(user: string, event: GameEvent): Promise<Stats
       return await c.executeIsolated(async (db) => {
         await db.watch(key(user))
         const raw = await db.get(key(user))
-        let current = emptyStats()
-        try {
-          if (raw) current = Stats.parse(JSON.parse(raw))
-        } catch {
-          current = emptyStats()
-        }
+        const current = raw ? Stats.parse(JSON.parse(raw)) : emptyStats()
         const next = applyEvent(current, clean)
         await db.multi().set(key(user), JSON.stringify(next)).exec()
         return next

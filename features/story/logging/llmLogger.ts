@@ -290,56 +290,32 @@ export async function getLogs(options: {
 
     console.log('[LLM Logger] Fetching logs:', { cursor, limit, status, op, cutoffMs, nowMs })
 
-    // Get log IDs from index (most recent first)
-    // Get all items with scores, then filter by range
-    // The cursor is the index score of the last item on the previous page
-    // (exclusive), so the next page starts right after it.
     const minScore = cutoffMs
-    
-    // Get all items with their scores (zRange with WITHSCORES)
-    const allItems = await client.zRangeWithScores(keys.logIndex, 0, -1) as Array<{ value: string; score: number }>
-    
-    // Filter by score range and sort by score descending (newest first)
-    const filteredItems = allItems
+    const allItems = (await client.zRangeWithScores(keys.logIndex, 0, -1)) as Array<{ value: string; score: number }>
+    // 先按分数排序，再逐批取详情并过滤，凑满一页为止：
+    // 先截断后过滤会让筛选结果莫名变少。
+    const candidates = allItems
       .filter(item => item.score >= minScore && (cursor === undefined ? item.score <= nowMs : item.score < cursor))
-      .sort((a, b) => b.score - a.score)
-      .slice(0, limit + 1)
-    
-    const logIds = filteredItems.map(item => item.value)
-    
-    console.log('[LLM Logger] Found log IDs:', logIds.length, 'from', allItems.length, 'total items, filtered by range', { minScore, cursor, indexKey: keys.logIndex })
+      .sort((a, b) => b.score - a.score || b.value.localeCompare(a.value))
 
-    const hasMore = logIds.length > limit
-    const idsToFetch = hasMore ? logIds.slice(0, limit) : logIds
-
-    if (idsToFetch.length === 0) {
-      console.log('[LLM Logger] No log IDs to fetch')
-      return { items: [] }
-    }
-
-    console.log('[LLM Logger] Fetching details for', idsToFetch.length, 'logs')
-
-    // Fetch log details in parallel
-    const pipeline = client.multi()
-    idsToFetch.forEach((id: string) => {
-      pipeline.hGetAll(keys.log(id))
-    })
-    const results = await pipeline.exec()
-    
-    console.log('[LLM Logger] Retrieved', results.length, 'log details')
-
-    // Parse and filter logs
     const items: LLMLogResult[] = []
-    for (let i = 0; i < results.length; i++) {
-      const result = results[i]
-      if (result && typeof result === 'object' && !Array.isArray(result)) {
-        // Convert Buffer values to strings if needed
+    let lastScore: number | undefined
+    let exhausted = true
+    for (let i = 0; i < candidates.length; i += 50) {
+      const chunk = candidates.slice(i, i + 50)
+      const pipeline = client.multi()
+      chunk.forEach((item) => pipeline.hGetAll(keys.log(item.value)))
+      const results = await pipeline.exec()
+      for (let j = 0; j < chunk.length; j++) {
+        const result = results[j]
+        if (!result || typeof result !== 'object' || Array.isArray(result)) continue
         const logData: Record<string, string> = {}
         for (const [key, value] of Object.entries(result)) {
           logData[key] = typeof value === 'string' ? value : String(value)
         }
+        if (Object.keys(logData).length === 0) continue
         const log: LLMLogResult = {
-          id: idsToFetch[i],
+          id: chunk[j].value,
           ts: parseInt(logData.ts || '0'),
           op: logData.op || '',
           route: logData.route || '',
@@ -355,27 +331,21 @@ export async function getLogs(options: {
           tokensIn: logData.tokensIn ? parseInt(logData.tokensIn) : undefined,
           tokensOut: logData.tokensOut ? parseInt(logData.tokensOut) : undefined,
         }
-
-        // Apply filters
         if (status === 'error' && log.status !== 'error') continue
         if (op && log.op !== op) continue
-
+        if (items.length === limit) { exhausted = false; break }
         items.push(log)
+        lastScore = chunk[j].score
       }
+      if (!exhausted) break
     }
-
-    // Sort by timestamp descending
-    items.sort((a, b) => b.ts - a.ts)
-
-    // Determine next cursor from the index score, not the log's start time:
-    // the index score is written when the call ends, so using `ts` here
-    // skipped calls that finished in between.
-    const nextCursor = hasMore ? filteredItems[limit - 1].score : undefined
-
-    return { items, nextCursor }
+    // 同一毫秒多条时 cursor 按分数排他会跳过同分剩余条目；用 score-0.5 让下一页包含同分，
+    // 客户端按 id 去重（LogsList append 时过滤已有 id）。
+    return { items, nextCursor: exhausted ? undefined : lastScore !== undefined ? lastScore + 0.5 : undefined }
   } catch (error) {
+    // 出错就抛给路由返回 500，不要装成空列表。
     console.error('Failed to get logs:', error)
-    return { items: [] }
+    throw error
   }
 }
 

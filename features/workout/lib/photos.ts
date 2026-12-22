@@ -19,6 +19,10 @@ export async function savePhoto(user: string, dataUrl: string): Promise<Photo> {
   const bytes = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1), 'base64')
   if (bytes.length === 0) throw new Error('照片是空的')
   if (bytes.length > MAX_BYTES) throw new Error('照片太大')
+  // 只收真 JPEG（SOI 开头、EOI 结尾），和日记照片同一套校验。
+  if (bytes.length < 4 || bytes.readUInt16BE(0) !== 0xffd8 || bytes.readUInt16BE(bytes.length - 2) !== 0xffd9) {
+    throw new Error('照片格式不对')
+  }
   const body = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer
   const blob = await put(`workout/${folderFor(user)}/${randomUUID()}.jpg`, body, {
     access: 'private',

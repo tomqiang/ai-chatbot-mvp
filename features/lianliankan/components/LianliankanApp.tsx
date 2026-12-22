@@ -28,7 +28,7 @@ import styles from './Lianliankan.module.css'
 
 type Status = 'playing' | 'paused' | 'won' | 'lost'
 type BestScore = { left: number; used: number; at: number }
-type Bests = Partial<Record<DifficultyId, BestScore>>
+type Bests = Record<string, BestScore>
 
 interface Game {
   difficulty: DifficultyId
@@ -178,7 +178,7 @@ export function LianliankanApp() {
 
   const finish = useCallback(async (g: Game) => {
     const left = secondsLeft(g, Date.now())
-    const result = { difficulty: g.difficulty, left, used: g.limit - left }
+    const result = { difficulty: g.difficulty, layout: g.layout, left, used: g.limit - left }
     setGame({ ...g, status: 'won', pausedLeft: left * 1000 })
     sounds.win()
     try {
@@ -290,7 +290,7 @@ export function LianliankanApp() {
           <div className={styles.levels}>
             {DIFFICULTY_IDS.map((id) => {
               const d = DIFFICULTIES[id]
-              const best = bests[id]
+              const best = layoutChoice === 'random' ? bests[id] : bests[`${id}:${layoutChoice}`] ?? bests[id]
               return (
                 <button
                   key={id}

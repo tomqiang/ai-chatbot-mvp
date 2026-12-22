@@ -39,6 +39,8 @@ const dayNumber = (day: string) => {
 }
 
 function mergeRewards(base?: Rewards, local?: Rewards, server?: Rewards): Rewards | undefined {
+  // 保存成功但响应丢失后重试时 server 已经等于 local，再合并会把 XP/答题数翻倍。
+  if (same(local, server)) return server
   if (!local || same(local, base)) return server
   if (!server || same(server, base)) return local
   const latest = dayNumber(local.day) >= dayNumber(server.day) ? local : server
@@ -64,6 +66,7 @@ function mergeJourney(base: Study['journey'], local: Study['journey'], server: S
 
 // base 是上次确认存在服务器上的，local 是本机现在的，server 是服务器现在的。
 export function mergeProgress(base: Progress, local: Progress, server: Progress): Progress {
+  if (same(local, server)) return server
   const pick = <K extends 'vocabNew' | 'vocabGoal'>(k: K) => (local[k] === base[k] ? server[k] : local[k])
   return {
     journey: mergeJourney(base.journey, local.journey, server.journey),

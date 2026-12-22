@@ -1,6 +1,7 @@
-import { createClient } from 'redis'
+import { createClient, WatchError } from 'redis'
 import { z } from 'zod'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
+import { DateString } from '@/shared/lib/dateString'
 
 // Redis layout, under one signed-in user:
 //   swing:{user}:log   JSON：每次保存的挥杆数据。只有数字，没有视频，也没有画面。
@@ -37,7 +38,7 @@ async function redis(): Promise<Client> {
   return connecting
 }
 
-const DateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+const DateStr = DateString
 const Num = z.number().min(-1000).max(1000).nullable()
 
 export const Swing = z.object({
@@ -94,7 +95,24 @@ export async function getLog(user: string): Promise<SwingLog> {
 }
 
 export async function changeLog(user: string, change: LogChange): Promise<SwingLog> {
-  const log = applyChange(await getLog(user), change)
-  await (await redis()).set(key(user), JSON.stringify(log))
-  return log
+  const c = await redis()
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      return await c.executeIsolated(async (db) => {
+        await db.watch(key(user))
+        try {
+          const raw = await db.get(key(user))
+          const log = raw ? SwingLog.parse(JSON.parse(raw)) : { sessions: [] }
+          const next = applyChange(log, change)
+          await db.multi().set(key(user), JSON.stringify(next)).exec()
+          return next
+        } finally {
+          await db.unwatch().catch(() => {})
+        }
+      })
+    } catch (error) {
+      if (!(error instanceof WatchError) || attempt === 4) throw error
+    }
+  }
+  throw new Error('保存冲突，请重试。')
 }

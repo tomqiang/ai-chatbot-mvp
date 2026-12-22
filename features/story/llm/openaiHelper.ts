@@ -1,4 +1,5 @@
 import { getOpenAI } from './client'
+import { recordAiUsage } from '@/shared/lib/aiUsage'
 import { z } from 'zod'
 import { callLLMWithLog } from '../logging/llmLogger'
 import { generateAnchoredSuggestions } from '../story/anchoredSuggestions'
@@ -452,6 +453,7 @@ export async function requestChapter(
     response_format: { type: 'json_object' }, // Force JSON output
   }, options)
   log?.recordUsage(completion.usage)
+  recordAiUsage(model, completion.usage)
 
   const choice = completion.choices[0]
 
@@ -694,6 +696,7 @@ export async function generateStory(
         max_tokens: 1200, // Allow more tokens for Chinese text
       })
       log.recordUsage(completion.usage)
+      recordAiUsage(model, completion.usage)
 
       const storyText = completion.choices[0]?.message?.content?.trim()
 
@@ -741,6 +744,7 @@ export async function updateSummaryTitleAndSuggestions(
         max_tokens: 500, // Increased for suggestions
       })
       log.recordUsage(completion.usage)
+      recordAiUsage(model, completion.usage)
 
       const responseText = completion.choices[0]?.message?.content?.trim()
 
@@ -1005,6 +1009,7 @@ ${summaryInput}
         max_tokens: 200,
       })
       log.recordUsage(completion.usage)
+      recordAiUsage(model, completion.usage)
 
       const summary = completion.choices[0]?.message?.content?.trim()
 

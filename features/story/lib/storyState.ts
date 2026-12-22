@@ -10,6 +10,7 @@ export {
   saveStoryState,
   loadStoryEntries,
   saveStoryEntry,
+  saveChapter,
   updateStoryEntry,
   getStoryEntryByDay,
   withStoryLock,

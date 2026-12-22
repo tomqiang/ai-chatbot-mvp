@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski' | 'swing'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski' | 'swing'
 
 export interface AppInfo {
   id: AppId
@@ -161,6 +161,15 @@ export const APPS: AppInfo[] = [
     gradient: 'linear-gradient(135deg, #ef4444 0%, #f472b6 100%)',
     accent: 'rgba(244, 114, 182, 0.9)',
   },
+  {
+    id: 'overview',
+    name: '应用总览',
+    shortName: '总览',
+    desc: '一眼看完所有应用：每个上次什么时候打开、打开了多少次、AI 调用和估算成本、最近一次更新。只看你自己账号的数据。',
+    href: '/apps/overview',
+    gradient: 'linear-gradient(135deg, #1e293b 0%, #0ea5e9 60%, #a5f3fc 100%)',
+    accent: 'rgba(56, 189, 248, 0.92)',
+  },
 ]
 
 export function getApp(id: AppId): AppInfo {
@@ -179,8 +188,12 @@ const GROUPS: { name: string; ids: AppId[] }[] = [
   { name: '日常', ids: ['workout', 'japanese', 'ski', 'swing'] },
   { name: '故事', ids: ['story', 'adventure', 'cottage'] },
   { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'zeroday', 'interrogation', 'lianliankan'] },
-  { name: '更多', ids: ['decider', 'website-lab', 'playground'] },
+  { name: '更多', ids: ['overview', 'decider', 'website-lab', 'playground'] },
 ]
+
+export function appGroupName(id: AppId): string {
+  return GROUPS.find((group) => group.ids.includes(id))?.name ?? GROUPS[GROUPS.length - 1].name
+}
 
 export function groupApps(apps: AppInfo[] = APPS): AppGroup[] {
   const listed = new Set(GROUPS.flatMap((group) => group.ids))

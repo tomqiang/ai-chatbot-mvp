@@ -1,138 +1,65 @@
-# AI Chatbot MVP
+# 应用中心（bubuqishi.com）
 
-A simple, deployable AI chatbot built with Next.js, React, and OpenAI API.
+布布和一二的私人应用中心：一个 Next.js 站点里装了 17 个小应用，
+用受邀的 Google 账号登录一次就能全部打开。数据按账号隔离存在 Redis，
+AI 功能走 OpenAI，并有全站每日调用上限。
 
-## Features
+## 应用一览
 
-- 🤖 AI-powered conversations using OpenAI GPT
-- 💬 Clean and modern chat interface
-- 📱 Responsive design
-- ⚡ Fast and lightweight
-- 🚀 Easy to deploy
+注册表在 `shared/apps.ts`（名字、链接、颜色、分组的唯一出处），首页按组排图标：
 
-## Prerequisites
+| 分组 | 应用 |
+| --- | --- |
+| 日常 | 健身记录、动漫日语、滑雪 · Summit at Snoqualmie、挥杆分析 |
+| 故事 | 故事书、布布和一二的日记、布布和一二的小屋 |
+| 游戏 | 烬灯 ASHLIGHT、动物爆爆派对、一二布布：黄金矿洞、暗网潜行：Zero-Day Duo、双人审讯室、连连看 |
+| 更多 | 应用总览、一二布布决策转盘、Website Lab · 网站实验室、一二宝宝的游乐场 |
 
-- Node.js 18+ installed
-- OpenAI API key ([Get one here](https://platform.openai.com/api-keys))
-- Redis database (for persistent storage - required for deployment)
+- **应用总览**（`/apps/overview`）：每个应用最后使用时间、打开次数、
+  AI 调用/token/估算成本、最近更新。记录从 2026-12-22 开始，只看自己账号。
+- 烬灯、动物爆爆派对、黄金矿洞是静态游戏（`public/games/`），
+  `/apps/<id>` 由 `next.config.js` 重定向到游戏的 `index.html`。
+- 挥杆分析的视频只在设备上分析，不上传；保存的只是数字。
 
-## Setup
+## 技术栈
 
-1. **Install dependencies:**
-   ```bash
-   npm install
-   ```
+Next.js 14（App Router）+ React 18 + TypeScript，Redis（`redis` 客户端），
+NextAuth v4（Google 登录 + 邀请名单），OpenAI API，Three.js（小屋），
+Vercel Blob（健身照片）。部署在 Vercel，域名 bubuqishi.com。
 
-2. **Configure environment variables:**
-   ```bash
-   cp .env.example .env
-   ```
-   
-   Then edit `.env` and add:
-   ```
-   OPENAI_API_KEY=your_openai_api_key_here
-   REDIS_URL=your_redis_connection_string_here
-   ```
-   
-   **Note:** For local development, you can:
-   1. Install Redis from [Vercel Marketplace](https://vercel.com/marketplace/redis) (recommended)
-   2. Or use any Redis provider and set `REDIS_URL` in your `.env` file
-
-3. **Run the development server:**
-   ```bash
-   npm run dev
-   ```
-
-4. **Open your browser:**
-   Navigate to [http://localhost:3000](http://localhost:3000)
-
-## Deployment
-
-### Deploy to Vercel (Recommended)
-
-1. Push your code to GitHub
-2. Import your repository on [Vercel](https://vercel.com)
-3. Install Redis from Vercel Marketplace:
-   - Go to your project → Marketplace → Search "Redis"
-   - Click "Install" and follow the setup
-   - The `REDIS_URL` environment variable will be automatically added to your project
-4. Add your `OPENAI_API_KEY` in the environment variables section (Settings → Environment Variables)
-5. Deploy!
-
-### Deploy to Other Platforms
-
-This is a standard Next.js application, so it can be deployed to any platform that supports Node.js:
-
-- **Netlify**: Connect your GitHub repo and add environment variables
-- **Railway**: Import your repo and configure environment variables
-- **AWS/Google Cloud/Azure**: Follow their Next.js deployment guides
-
-### Build for Production
+## 本地开发
 
 ```bash
+npm install
+cp .env.example .env.local   # 按注释填；不填 Google 登录时本地预览免登录
+npm run dev                  # http://localhost:3000
+```
+
+没有 Redis 时，依赖数据的页面会报错或降级提示；纯前端应用照常能开。
+
+## 检查
+
+```bash
+npm test          # node:test 全部测试（tsx 跑 tests/*.test.ts 和 *.test.cjs）
+npm run typecheck # tsc --noEmit
+npm run lint
 npm run build
-npm start
+npm run eval:workout  # 健身记录 AI 解析的 eval（要真实 OpenAI key）
 ```
 
-## Project Structure
+CI（`.github/workflows/ci.yml`）在 push main 和 PR 时跑上面前四项。
 
-```
-├── app/
-│   ├── api/
-│   │   └── chat/
-│   │       └── route.ts          # API endpoint for chat
-│   ├── components/
-│   │   ├── ChatMessage.tsx       # Message component
-│   │   └── ChatInput.tsx         # Input component
-│   ├── globals.css               # Global styles
-│   ├── layout.tsx                # Root layout
-│   └── page.tsx                  # Main chat page
-├── .env.example                  # Environment variables template
-├── next.config.js                # Next.js configuration
-├── package.json                  # Dependencies
-└── tsconfig.json                 # TypeScript configuration
-```
+## 环境变量
 
-## Customization
+见 `.env.example`，每项都有注释。生产必填：`OPENAI_API_KEY`、`REDIS_URL`、
+Google 登录五项（`GOOGLE_CLIENT_ID/SECRET`、`NEXTAUTH_SECRET/URL`、
+`WEBSITE_LAB_ALLOWED_EMAILS`）。可选：各模型名、AI 每日上限、
+`CRON_SECRET`（日记夜间任务，GitHub Actions 和 Vercel 两边同值）、
+`LOG_LLM`/`ADMIN_KEY`（LLM 日志）、`ADMIN_CLEAR_SECRET`、`DEBUG_TOOLS`。
 
-### Change the AI Model
+## 更多
 
-Edit `.env` and add:
-```
-OPENAI_MODEL=gpt-4
-```
-
-Available models: `gpt-3.5-turbo`, `gpt-4`, `gpt-4-turbo`, etc.
-
-### Adjust Response Settings
-
-Edit `app/api/chat/route.ts` to modify:
-- `temperature`: Controls randomness (0-2)
-- `max_tokens`: Maximum response length
-
-## iOS Standalone Mode (PWA)
-
-This app is configured to run in standalone mode when added to iPhone Home Screen:
-
-1. **Add to Home Screen:**
-   - Open the app in Safari on iPhone
-   - Tap Share → Add to Home Screen
-   - The app will launch without Safari's navigation bars
-
-2. **Icon Requirements:**
-   - Place icon files in `/public` directory:
-     - `icon-192.png` (192x192 pixels)
-     - `icon-512.png` (512x512 pixels)
-   - These icons are referenced in `app/manifest.ts`
-
-3. **Important Note:**
-   - If you update the manifest or meta tags, users must **remove the existing Home Screen icon and re-add it** for changes to take effect
-   - iOS caches the app configuration, so old settings may persist until re-added
-
-4. **Safe Area Support:**
-   - The app includes CSS safe-area insets to prevent content from being hidden behind the iPhone home indicator
-   - Fixed bottom elements automatically account for safe areas
-
-## License
-
-MIT
+- 架构与约定：`ARCHITECTURE.md`
+- 更新日志：站内 `/changelog`，数据源 `app/changelog/entries.ts`
+  （每条要写 `apps` 归属，应用总览靠它找最近更新）
+- 日记夜间任务：`docs/adventure.md`；登录配置：`docs/website-lab-login.md`

@@ -169,7 +169,7 @@ export function InterrogationApp() {
     }
     // The partner can write notes while waiting. Keep those notes and their IDs.
     setGame((current) => applyTurn(current, q, turn))
-    setDraft('')
+    setDraft((cur) => (cur.trim() === text ? '' : cur))
     setAttached(null)
     setThinking(false)
   }

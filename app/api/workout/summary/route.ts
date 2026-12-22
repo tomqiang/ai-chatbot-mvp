@@ -16,12 +16,13 @@ async function handle(request: Request, refresh: boolean) {
   return withUser(async (user) => {
     const week = DateString.safeParse(new URL(request.url).searchParams.get('week'))
     if (!week.success || weekStart(week.data) !== week.data) return badRequest('周的日期不对。')
-    if (!refresh) {
-      const saved = await getSummary(user, week.data)
-      if (saved) return NextResponse.json(saved)
-    }
     const [all, settings] = await Promise.all([listUpTo(user, addDays(week.data, 6)), getSettings(user)])
     const { facts, count } = buildFacts(all, settings, week.data)
+    if (!refresh) {
+      const saved = await getSummary(user, week.data)
+      // 记录条数变了（补记/删除）就重写，不拿旧小结顶着。
+      if (saved && saved.entries === count) return NextResponse.json(saved)
+    }
     if (count === 0) return NextResponse.json({ week: week.data, text: null, entries: 0, createdAt: null })
     await takeAiCall(user, 'summary')
     let text: string

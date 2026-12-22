@@ -1,5 +1,10 @@
 # LLM Call Analysis & Cost Estimation
 
+> 2026-12-22 注：这份是早期只有故事书时的估算（每章 3 次调用的说法也已过时，
+> 现在故事生成走单次 bundle 调用，健身记录用 WORKOUT_MODEL）。
+> 实际用量看站内「应用总览」：每次真实 OpenAI 调用都记 token 和估算成本，
+> 价格表在 `shared/lib/aiUsage.ts`。下面保留作历史参考。
+
 ## LLM Calls Per User Input
 
 ### 1. New Chapter Generation (POST /api/chat)

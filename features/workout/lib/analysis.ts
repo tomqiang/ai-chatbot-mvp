@@ -1,4 +1,3 @@
-import { createHash } from 'crypto'
 import { getOpenAI } from '@/features/story/llm/client'
 import { ANGLE_NAMES, CLUBS } from './constants'
 import { bestLevel, findGym, problemLabel, problemLevel, type Level } from './climb'
@@ -7,6 +6,7 @@ import { WORKOUT_MODEL } from './parse'
 import type { Entry, Settings } from './schema'
 import { estimate1rm } from './stats'
 import { convertDistance, convertWeight, round, SMALL_LABEL, toSmallUnit } from './units'
+import { recordAiUsage } from '@/shared/lib/aiUsage'
 
 // The AI analysis of one entry. Like the weekly summary, every number is
 // worked out here in code; the AI gets the finished fact sheet and only turns
@@ -345,12 +345,6 @@ export function buildAnalysisFacts(entry: Entry, all: Entry[], settings: Setting
   return lines.join('\n')
 }
 
-// Changes when the entry itself changes, so an edited entry gets a new analysis.
-export function analysisFingerprint(entry: Entry): string {
-  const { id: _id, createdAt: _c, updatedAt: _u, raw: _r, source: _s, photo: _p, ...body } = entry
-  return createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 16)
-}
-
 const SYSTEM = [
   '你帮一个人看一次训练记录（健身、高尔夫或抱石），给一个简短的分析。',
   '只根据给你的事实写。可以引用事实里的数字，但不能算新的数字、不能换算单位、不能编没给你的数字或动作。',
@@ -371,6 +365,7 @@ export async function writeAnalysis(facts: string): Promise<string> {
     max_output_tokens: 8000,
     store: false,
   })
+  recordAiUsage(WORKOUT_MODEL, response.usage)
   const text = response.output_text?.trim()
   if (!text) throw new Error('AI 没有写出分析')
   return text.slice(0, 1200)

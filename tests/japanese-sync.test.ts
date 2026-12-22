@@ -55,3 +55,11 @@ test('unsaved words come back after a reload, but never replace a later review',
   const out = applyWords({ 'v-a': card(100), 'v-b': card(900), 'v-c': card(100) }, [op('v-a', 200), op('v-b', 200), op('v-c'), op('v-d', 300)])
   assert.deepEqual(Object.entries(out).map(([id, c]) => [id, c.last]), [['v-a', 200], ['v-b', 900], ['v-d', 300]])
 })
+
+test('retrying a save whose response was lost does not double rewards', () => {
+  const local: Progress = { ...base, rewards: rewards(93, 9), learned: ['a', 'b', 'c'] }
+  const merged = mergeProgress(base, local, structuredClone(local))
+  assert.equal(merged.rewards?.xp, 93)
+  assert.equal(merged.rewards?.answers, 9)
+  assert.deepEqual(merged.learned, ['a', 'b', 'c'])
+})

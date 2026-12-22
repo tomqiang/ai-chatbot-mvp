@@ -38,7 +38,8 @@ const WEEK_FULL = ['周日', '周一', '周二', '周三', '周四', '周五', '
 
 const GEAR = ['雪票 / 手机', '雪板和雪鞋', '头盔', '雪镜（+阴天镜片）', '手套', '保暖层和雪服', '护脸 / 围脖', '零食和水', '雪链（车里）', '充电宝']
 
-function fcTemp(p: { temp: number; unit: string }) {
+function fcTemp(p: { temp: number | null; unit: string }) {
+  if (p.temp === null) return '—'
   return p.unit === 'F' ? `${Math.round(((p.temp - 32) * 5) / 9)}°C` : `${p.temp}°${p.unit}`
 }
 
@@ -106,22 +107,30 @@ export function SkiApp() {
     setReady(true)
     setGear(loadGear())
     const t = setInterval(() => {
-      setToday(todayInSeattle())
+      const next = todayInSeattle()
+      setToday((prev) => {
+        // 跨午夜：选中的是昨天（旧今天）就跟到新今天；用户选了别的日期不动。
+        if (next !== prev) setSelected((sel) => (sel === prev ? next : sel))
+        return next
+      })
       setTick((n) => n + 1)
     }, 60_000)
     return () => clearInterval(t)
   }, [])
 
   const loadedAt = useRef(0)
+  const condSeq = useRef(0)
   const loadConditions = useCallback(async () => {
+    const seq = ++condSeq.current
     loadedAt.current = Date.now()
     setCondError('')
     try {
       const res = await accountFetch('/api/ski/conditions', { cache: 'no-store' })
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`)
-      setCond(await res.json())
+      const data = await res.json()
+      if (seq === condSeq.current) setCond(data)
     } catch (error) {
-      setCondError(error instanceof Error ? error.message : String(error))
+      if (seq === condSeq.current) setCondError(error instanceof Error ? error.message : String(error))
     }
   }, [])
 
@@ -419,7 +428,7 @@ export function SkiApp() {
                     <div className={styles.bar} style={{ height: `${Math.max(3, (d.snowCm / maxSnow) * 100)}%` }} />
                     <span className={styles.barDay}>{d.date === today ? '今' : WEEK[(weekday(d.date) + 6) % 7]}</span>
                     <span className={styles.barTemp}>
-                      {d.minC}°/{d.maxC}°
+                      {d.minC ?? '—'}°/{d.maxC ?? '—'}°
                     </span>
                   </div>
                 ))}
@@ -455,7 +464,7 @@ export function SkiApp() {
                 <b>{p.name}</b>
                 <span className={styles.fcTemp}>
                   {fcTemp(p)}
-                  <small>{p.unit === 'F' ? ` ${p.temp}°F` : ''}</small>
+                  <small>{p.unit === 'F' && p.temp !== null ? ` ${p.temp}°F` : ''}</small>
                 </span>
                 <span>{p.short}</span>
                 <small>风 {p.wind}</small>

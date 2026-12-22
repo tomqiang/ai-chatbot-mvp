@@ -238,7 +238,7 @@ export function golfStats(entries: Entry[], settings: Settings, item: string | n
       avgCarry: round(mean(d.carries)!),
       maxCarry: round(Math.max(...d.carries)),
       spread: (() => {
-        const sd = stdDev(d.offlines.length >= 2 ? d.offlines : d.carries)
+        const sd = stdDev(d.offlines.length >= 2 ? d.offlines : [])
         return sd === null ? null : round(sd)
       })(),
     }))
@@ -292,15 +292,17 @@ export function climbStats(entries: Entry[], settings: Settings, today: string):
     return [{ date: e.date, problems: e.climb.problems.map((p) => ({ ...p, level: problemLevel(p, gym) })) }]
   })
   const weeks = new Map<string, Level[]>()
-  const byDay = new Map<string, { problems: number; sends: Level[] }>()
+  const byDay = new Map<string, { problems: number; sends: Level[]; sendCount: number }>()
   const attempts: number[] = []
   for (const c of climbs) {
     const sent = c.problems.flatMap((p) => (p.sent === true && p.level ? [p.level] : []))
     const w = weekStart(c.date)
     weeks.set(w, [...(weeks.get(w) ?? []), ...sent])
-    const d = byDay.get(c.date) ?? { problems: 0, sends: [] }
+    const d = byDay.get(c.date) ?? { problems: 0, sends: [], sendCount: 0 }
     d.problems += c.problems.length
     d.sends.push(...sent)
+    // 完成数算所有完成的线，没记等级/颜色的也算（和回顾页口径一致）。
+    d.sendCount += c.problems.filter((p) => p.sent === true).length
     byDay.set(c.date, d)
     for (const p of c.problems) if (p.attempts !== null) attempts.push(p.attempts)
   }
@@ -335,10 +337,10 @@ export function climbStats(entries: Entry[], settings: Settings, today: string):
     weeklyTop,
     sessions: [...byDay.entries()]
       .sort((a, b) => a[0].localeCompare(b[0]))
-      .map(([date, d]) => ({ date, problems: d.problems, sends: d.sends.length, topSent: bestLevel(d.sends)?.label ?? null })),
+      .map(([date, d]) => ({ date, problems: d.problems, sends: d.sendCount, topSent: bestLevel(d.sends)?.label ?? null })),
     tiles: {
       topSent: bestLevel(climbs.flatMap((c) => c.problems.flatMap((p) => (p.sent === true && p.level ? [p.level] : []))))?.label ?? null,
-      weekSends: (weeks.get(weekStart(today)) ?? []).length,
+      weekSends: [...byDay.entries()].filter(([date]) => weekStart(date) === weekStart(today)).reduce((n, [, d]) => n + d.sendCount, 0),
       avgAttempts: avg === null ? null : round(avg),
     },
   }

@@ -8,6 +8,7 @@ import { findRecords } from './records'
 import type { Entry, Settings } from './schema'
 import { estimate1rm } from './stats'
 import { convertDistance, convertWeight, round } from './units'
+import { recordAiUsage } from '@/shared/lib/aiUsage'
 
 // The weekly summary. All numbers are worked out here in code and handed to
 // the AI as a fact sheet; the AI only puts them into a few plain sentences.
@@ -184,6 +185,7 @@ export async function writeSummary(facts: string): Promise<string> {
     max_output_tokens: 4000,
     store: false,
   })
+  recordAiUsage(WORKOUT_MODEL, response.usage)
   const text = response.output_text?.trim()
   if (!text) throw new Error('AI 没有写出小结')
   return text.slice(0, 1200)

@@ -63,7 +63,7 @@ export default function LogsList({ adminKey, onClose }: LogsListProps) {
       const data = await response.json()
       
       if (append) {
-        setLogs(prev => [...prev, ...data.items])
+        setLogs(prev => [...prev, ...data.items.filter((x: { id: string }) => !prev.some((y) => y.id === x.id))])
       } else {
         setLogs(data.items)
       }

@@ -1,14 +1,8 @@
 'use server'
 
-import { timingSafeEqual } from 'crypto'
 import { clearAllData as performClear } from '@/app/lib/admin/clearAllData'
 import { isSiteSignedIn, SIGN_IN_REQUIRED_MESSAGE } from '@/features/website-lab/auth/server'
-
-function secretsMatch(provided: string, expected: string): boolean {
-  const a = Buffer.from(provided)
-  const b = Buffer.from(expected)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
+import { secretsMatch } from '@/shared/lib/secrets'
 
 // Server actions are public HTTP endpoints: anyone who can load the app can
 // call them, not only the Settings drawer. So the caller has to prove they

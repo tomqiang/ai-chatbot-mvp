@@ -97,8 +97,8 @@ export function buildSession(p: Study, now: number): Session {
   const steps: Exercise[] = due.slice(0, 12).map((key) => ({ kind: 'review', key }))
   const unseen = course.filter((c) => !p.kana[c.key])
   const first = unseen[0]
-  const fresh = unseen
-    .filter((c) => c.group === first.group && c.script === first.script)
+  // 全部学完后 unseen 为空：只复习，不再有新字。
+  const fresh = (first ? unseen.filter((c) => c.group === first.group && c.script === first.script) : [])
     .slice(0, due.length > 12 ? 5 : 10)
     .map((c) => c.key)
   for (let start = 0; start < fresh.length; start += 5) {

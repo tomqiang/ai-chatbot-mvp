@@ -46,9 +46,14 @@ test('first actual send wins, independently of the cached achievement date', () 
     book(rows).days.map((d) => d.wins.length),
     [0, 0, 1, 0]
   )
+  // 创建前达标不算，但创建后再次达标要算（不能被创建前那次吞掉）。
   assert.deepEqual(
-    book(rows, [{ ...goal, createdAt: '2026-12-17T00:00Z' }]).days.flatMap((d) => d.wins),
+    book(rows, [{ ...goal, createdAt: '2026-12-18T00:00Z' }]).days.flatMap((d) => d.wins),
     []
+  )
+  assert.equal(
+    book(rows, [{ ...goal, createdAt: '2026-12-17T00:00Z' }]).days.flatMap((d) => d.wins).length,
+    1
   )
 })
 

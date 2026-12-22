@@ -26,7 +26,7 @@ export default function DeciderApp() {
 
   // Spin state
   const [appState, setAppState] = useState<AppState>('idle')
-  const [rotation, setRotation] = useState(0)
+  const [rotation, setRotation] = useState(18)
   const [spinDuration, setSpinDuration] = useState(0)
   const [result, setResult] = useState<OutcomeId | null>(null)
   const [bo3Results, setBo3Results] = useState<OutcomeId[]>([])
@@ -98,7 +98,7 @@ export default function DeciderApp() {
   function resetResult() {
     if (appState === 'spinning') return
     setAppState('idle')
-    setRotation(0)
+    setRotation(allowDiscuss ? 18 : 0)
     setResult(null)
     setBo3Results([])
   }
@@ -135,7 +135,7 @@ export default function DeciderApp() {
         />
       </div>
       <div className={s.stage} ref={stage}>
-        <Wheel bias={bias} allowDiscuss={allowDiscuss} rotation={rotation || (allowDiscuss ? 18 : 0)}
+        <Wheel bias={bias} allowDiscuss={allowDiscuss} rotation={rotation}
           isSpinning={spinning} spinDuration={spinDuration} />
         <div ref={controls} className={s.controls} aria-live="polite">
           {result ? (
