@@ -3,6 +3,7 @@
   const G = window.G;
   const A = (G.audio = { ctx: null, ready: false, last: {}, intensity: 0, targetIntensity: 0, musicOn: false });
   let master, sfxBus, musicBus, musicLP, comp, noiseBuf, verb, verbSend;
+  let duckFactor = 1; // death-silence ducking, multiplied into the music volume
 
   A.init = function () {
     if (A.ctx || G.TEST) return;
@@ -33,7 +34,7 @@
     const s = G.save.settings, t = A.ctx.currentTime;
     master.gain.setTargetAtTime(s.master, t, 0.05);
     sfxBus.gain.setTargetAtTime(s.sfx, t, 0.05);
-    musicBus.gain.setTargetAtTime(s.music * 0.55, t, 0.05);
+    musicBus.gain.setTargetAtTime(s.music * 0.55 * duckFactor, t, 0.05);
   };
 
   function env(g, t, a, peak, d, end) {
@@ -83,7 +84,7 @@
     relic() { const t = A.ctx.currentTime; [392, 494, 587, 784, 988].forEach((f, i) => osc('triangle', f, f, t + i * 0.07, 0.5, 0.09, null, { verb: true })); },
     nova() { const t = A.ctx.currentTime; noise(t, 0.6, 0.35, 'bandpass', 200, 4000, 1.5, { verb: true }); osc('sine', 80, 400, t, 0.4, 0.3); },
     door(open) { const t = A.ctx.currentTime; osc('sawtooth', open ? 80 : 120, open ? 160 : 60, t, 0.5, 0.12, null, { verb: true }); osc('sine', open ? 330 : 220, open ? 440 : 165, t, 0.5, 0.08, null, { verb: true }); },
-    die() { const t = A.ctx.currentTime; osc('triangle', 300, 60, t, 0.25, 0.12); noise(t, 0.2, 0.12, 'lowpass', 1200, 200); },
+    die(p) { const t = A.ctx.currentTime, k = Math.max(0.2, Math.min(2.5, p || 1)); osc('triangle', 300 / Math.sqrt(k), 60, t, 0.25 * k, 0.12 * k); noise(t, 0.2 * k, 0.12 * k, 'lowpass', 1200, 200); },
     roar() { const t = A.ctx.currentTime; for (let i = 0; i < 4; i++) osc('sawtooth', 55 + i * 3, 38, t, 1.4, 0.12, null, { detune: i * 9, a: 0.15, verb: true }); noise(t, 1.2, 0.25, 'lowpass', 600, 120, 2, { a: 0.1 }); },
     ui() { const t = A.ctx.currentTime; osc('sine', 660, 990, t, 0.07, 0.06); osc('sine', 1320, 1320, t + 0.03, 0.05, 0.025); },
     pop() { const t = A.ctx.currentTime; osc('sine', 700, 1500, t, 0.09, 0.07); osc('triangle', 1800, 2400, t + 0.02, 0.05, 0.03); },
@@ -95,7 +96,7 @@
     // shield block: a metallic clang (two inharmonic partials ringing out) over a short thud
     block() { const t = A.ctx.currentTime; osc('triangle', 1530, 1480, t, 0.32, 0.09, null, { verb: true }); osc('sine', 2370, 2300, t, 0.22, 0.05); osc('square', 640, 560, t, 0.06, 0.05); osc('sine', 140, 60, t, 0.12, 0.3); noise(t, 0.06, 0.25, 'bandpass', 3500, 2000, 2); },
     zap() { const t = A.ctx.currentTime; noise(t, 0.15, 0.25, 'highpass', 3000, 6000, 1); osc('square', 1200, 300, t, 0.12, 0.05); },
-    telegraph() { const t = A.ctx.currentTime; osc('sine', 300, 600, t, 0.35, 0.05, null, { a: 0.1 }); },
+    telegraph() { const t = A.ctx.currentTime; osc('sine', 300, 600, t, 0.35, 0.09, null, { a: 0.1 }); },
     step() { const t = A.ctx.currentTime; noise(t, 0.05, 0.04, 'lowpass', 500, 200, 1); },
     portal() { const t = A.ctx.currentTime; [262, 330, 392, 523, 659].forEach((f, i) => osc('sine', f, f * 2, t + i * 0.05, 0.8, 0.07, null, { verb: true })); },
     flaskEmpty() { SFX.deny(); },
@@ -149,6 +150,14 @@
     old.bus.gain.exponentialRampToValueAtTime(0.0001, t + 1.2);
     setTimeout(() => { old.drones.forEach((o) => o.stop()); old.lfo.stop(); old.bus.disconnect(); }, 1400);
   };
+  // death silence: pull the music down (factor 0..1) without stopping the scheduler, so
+  // respawning is just restoreMusic(). Souls mode should call duckMusic(0.08) when Bubu dies
+  // and restoreMusic() on respawn (or stopMusic() for a full stop; setMusic then restarts it).
+  A.duckMusic = function (factor) {
+    duckFactor = Math.max(0, Math.min(1, factor == null ? 0.1 : factor));
+    if (A.ctx && musicBus) A.applyVolumes();
+  };
+  A.restoreMusic = function () { A.duckMusic(1); };
   function schedule() {
     if (!mus || !A.ctx) return;
     const c = A.ctx;
@@ -158,6 +167,10 @@
     mus.percBus.gain.setTargetAtTime(inten * 0.9, c.currentTime, 0.3);
     mus.lp.frequency.setTargetAtTime(700 + inten * 1600, c.currentTime, 0.5);
     const spb = 60 / (mus.m.tempo * (boss ? 1.25 : 1)) / 2; // eighth notes
+    if (mus.next < c.currentTime - spb) { // fell behind (hitch, background tab): drop the backlog, don't burst-schedule it
+      mus.step += Math.floor((c.currentTime - mus.next) / spb);
+      mus.next = c.currentTime + 0.06;
+    }
     while (mus.next < c.currentTime + 0.3) {
       const t = mus.next, s = mus.step, sc = mus.m.scale;
       // bell arpeggio

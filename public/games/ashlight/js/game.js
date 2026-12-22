@@ -79,9 +79,14 @@
   // them back once it has been smooth for a while
   const RES = { base: 1, step: 0, slow: 0, fast: 0, told: false };
   function adaptRes(raw) {
-    if (G.save.settings.quality === 'low' || !(g.state === 'souls' || g.state === 'run') || G.ui.blocking() || raw > 0.25 || document.hidden) { RES.slow = RES.fast = 0; return; }
-    if (raw > 1 / 40) { RES.slow += raw; RES.fast = 0; } else if (raw < 1 / 56) { RES.fast += raw; RES.slow = Math.max(0, RES.slow - raw); }
-    if (RES.slow > 4 && RES.step < 3) {
+    if (G.save.settings.quality === 'low' || !['souls', 'soulsDead', 'run', 'camp'].includes(g.state) || G.ui.blocking() || document.hidden) { RES.slow = RES.fast = 0; return; }
+    // a single huge hitch counts as a capped slice of slow time instead of resetting the
+    // accumulator (a device that hitches every frame is exactly the one that needs the drop)
+    const frame = Math.min(raw, 0.1);
+    if (raw > 1 / 40) { RES.slow += frame; RES.fast = 0; }
+    else if (raw < 1 / 56) { RES.fast += raw; RES.slow = Math.max(0, RES.slow - raw); }
+    else { RES.slow = Math.max(0, RES.slow - raw * 0.5); RES.fast = Math.max(0, RES.fast - raw * 0.5); } // 40-56fps: neither earn nor keep credit
+    if (RES.slow > 1.75 && RES.step < 3) {
       RES.step++; RES.slow = 0;
       engine.setHardwareScalingLevel(RES.base * Math.pow(1.18, RES.step));
       if (!RES.told) { RES.told = true; G.ui.toast('画面有点卡，已自动降低一点分辨率'); }
@@ -128,7 +133,7 @@
         pipeline.bloomEnabled = true; pipeline.bloomThreshold = 0.95; pipeline.bloomWeight = q === 'high' ? 0.26 : 0.2;
         pipeline.bloomKernel = q === 'high' ? 48 : 32; pipeline.bloomScale = 0.5;
         pipeline.sharpenEnabled = q === 'high'; if (pipeline.sharpenEnabled) pipeline.sharpen.edgeAmount = 0.22;
-        pipeline.chromaticAberrationEnabled = true; pipeline.chromaticAberration.aberrationAmount = 0; pipeline.chromaticAberration.radialIntensity = 1.2;
+        pipeline.chromaticAberrationEnabled = false; pipeline.chromaticAberration.aberrationAmount = 0; // enabled only while fx.ab > 0 (see step) pipeline.chromaticAberration.radialIntensity = 1.2;
       } catch (e) { pipeline = null; }
     }
     G.renderer.pipeline = pipeline;
@@ -718,6 +723,7 @@
     G.audio.play('die', 1.5);
     G.fx.shake(0.8);
     G.audio.targetIntensity = 0;
+    G.audio.duckMusic(0.08); // death silence; restored when the camp menu music starts
     G.ui.banner('灯火熄灭', '', 1.8);
   }
   function endRun(win) {
@@ -732,8 +738,9 @@
     G.save.data.run = null;
     G.save.write();
     g.state = 'end';
-    G.audio.play(win ? 'relic' : 'die');
+    if (win) G.audio.play('relic'); // losing already played 'die' in onPlayerDeath
     G.ui.showEnd(win, { floor: g.floor, biome: g.biome.name, time: rs.time, kills: rs.kills, damage: rs.damage, embers: rs.embers, relics: P.relics.length, stardust, newBest: g.floor > prevBest && !win });
+    G.audio.restoreMusic();
     if (G.audio.ready) G.audio.setMusic(G.CAMP_BIOME, 'menu');
   }
   g.endRun = endRun;
@@ -788,6 +795,11 @@
       F.update(realDt);
     }
     F.updateAberration(realDt);
+    // the chromatic pass costs a full-screen sample even at amount 0: keep it off unless Bubu was just hit
+    if (pipeline) {
+      const wantAberration = F.ab > 0.001;
+      if (pipeline.chromaticAberrationEnabled !== wantAberration) pipeline.chromaticAberrationEnabled = wantAberration;
+    }
     // low health: the music goes muffled, as if heard under water
     const P_ = G.player;
     const danger = (g.state === 'run' && P_.alive && P_.stats) ? G.clamp((0.35 - P_.hp / P_.stats.maxHp) / 0.3, 0, 1) : 0;

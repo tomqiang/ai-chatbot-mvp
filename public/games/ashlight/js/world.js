@@ -328,6 +328,8 @@
   // ------------------------------------------------------------------ souls mode: one hand-made, connected map
   // Rooms are islands linked by bridges. 灯火营地 (hub) → 墓园前庭 → 断碑回廊 → 弩手之桥 → 钟楼篝火 → 骷髅广场 → 雾门前厅 → 守灯人之庭 (boss).
   // 侧室 hangs off the bridge and has a gate back to 墓园前庭 that opens only from its own side (a shortcut).
+  // West of the plaza the 熔火回廊 leads to the 余烬祭坛 (its own bonfire); the altar bridges back down to 侧室,
+  // closing a loop 侧室 → 弩手之桥 → 钟楼篝火 → 骷髅广场 → 熔火回廊 → 余烬祭坛 → 侧室.
   W_.SOULS_ROOMS = [
     // id, cx, cy, w, h, shape, name
     [0, 14, 78, 15, 15, 'oct', '灯火营地'],
@@ -340,6 +342,8 @@
     [7, 110, 30, 11, 9, 'rect', '雾门前厅'],
     [8, 138, 30, 27, 27, 'round', '守灯人之庭'],
     [9, 110, 54, 9, 9, 'oct', '秘密小室'],
+    [10, 62, 30, 15, 13, 'cross', '熔火回廊'],
+    [11, 38, 30, 13, 13, 'oct', '余烬祭坛'],
   ];
   W_.generateAstral = function () {
     const L = newLevel(45,45);
@@ -360,10 +364,10 @@
     const L = newLevel(160, 100);
     L.floor = 1; L.biome = G.SOULS_BIOME || G.BIOMES[0]; L.isBoss = false; L.souls = true;
     for (const [id, cx, cy, w, h, shape, name] of W_.SOULS_ROOMS) {
-      const r = { id, cx, cy, w, h, shape, name, type: id === 8 ? 'boss' : id === 0 || id === 4 ? 'bonfire' : 'souls', links: [], cleared: true, visited: false, seen: false, cell: { x: id, y: 0 } };
+      const r = { id, cx, cy, w, h, shape, name, type: id === 8 ? 'boss' : id === 0 || id === 4 || id === 11 ? 'bonfire' : 'souls', links: [], cleared: true, visited: false, seen: false, cell: { x: id, y: 0 } };
       L.rooms.push(r); carveRoom(L, r, rng);
     }
-    const links = [[0, 1, 1], [1, 2, 1], [2, 3, 0], [3, 4, 1], [3, 5, 1], [5, 1, 0], [4, 6, 0], [6, 7, 1], [7, 8, 1], [4, 9, 1]];
+    const links = [[0, 1, 1], [1, 2, 1], [2, 3, 0], [3, 4, 1], [3, 5, 1], [5, 1, 0], [4, 6, 0], [6, 7, 1], [7, 8, 1], [4, 9, 1], [6, 10, 1], [10, 11, 1], [11, 5, 0]];
     L.edges = [];
     for (const [a, b, hz] of links) {
       const A = L.rooms[a], B = L.rooms[b];
@@ -377,20 +381,20 @@
     }
     findDoors(L);
     // ruins and props: busier rooms where fights happen, calm ones around bonfires
-    const inten = { 1: 0.55, 2: 0.7, 3: 0.35, 5: 0.5, 6: 0.6, 7: 0.3, 9: 0.2 };
+    const inten = { 1: 0.55, 2: 0.7, 3: 0.35, 5: 0.5, 6: 0.6, 7: 0.3, 9: 0.2, 10: 0.85, 11: 0.4 };
     for (const r of L.rooms) {
       if (inten[r.id]) decorateRoom(L, r, rng, inten[r.id]);
       else if (r.id !== 8) decorateProps(L, r, rng, 0.8);
     }
     // keep the middle of each fighting room and of the bonfires clear of obstacles
     for (const r of L.rooms) {
-      const keep = r.id === 8 ? 0 : r.id === 0 || r.id === 4 ? 3 : 2;
+      const keep = r.id === 8 ? 0 : r.id === 0 || r.id === 4 || r.id === 11 ? 3 : 2;
       for (let y = r.cy - keep; y <= r.cy + keep; y++) for (let x = r.cx - keep; x <= r.cx + keep; x++) {
         const i = idx(L, x, y);
         if (L.roomId[i] === r.id && L.tiles[i] === WALL) { L.tiles[i] = FLOOR; L.wallH[i] = 0; L.crystal[i] = 0; }
       }
     }
-    L.decor = L.decor.filter((d) => { const rid = W_.roomAt(L, d.x, d.z); if (rid < 0) return true; const r = L.rooms[rid]; return Math.hypot(d.x - W_.toWorld(r.cx), d.z - W_.toWorld(r.cy)) > (r.id === 0 || r.id === 4 ? 7 : 3); });
+    L.decor = L.decor.filter((d) => { const rid = W_.roomAt(L, d.x, d.z); if (rid < 0) return true; const r = L.rooms[rid]; return Math.hypot(d.x - W_.toWorld(r.cx), d.z - W_.toWorld(r.cy)) > (r.id === 0 || r.id === 4 || r.id === 11 ? 7 : 3); });
     // the boss arena: tall pillars on the rim, nothing in the fighting area
     const C = L.rooms[8];
     for (let k = 0; k < 16; k++) {
@@ -406,6 +410,25 @@
       const x = Math.round(P6.cx + Math.cos(a) * 5.5), y = Math.round(P6.cy + Math.sin(a) * 5.5);
       const i = idx(L, x, y);
       if (L.tiles[i] === FLOOR && !nearDoor(L, P6, x, y, 2)) { L.tiles[i] = WALL; L.wallH[i] = k % 3 === 0 ? 1.2 : rng.range(2.4, 4.2); }
+    }
+    // the molten west: rings of glowing crystal pillars mark 熔火回廊 and the 余烬祭坛,
+    // and four stone lanterns stand around the altar bonfire (warm landmark vs the dusk-blue east)
+    for (const [rid, rx, ry, n, h0, h1] of [[10, 5.2, 4.2, 8, 2.2, 4.6], [11, 5, 5, 8, 2.6, 5]]) {
+      const R = L.rooms[rid];
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2 + Math.PI / n;
+        const x = Math.round(R.cx + Math.cos(a) * rx), y = Math.round(R.cy + Math.sin(a) * ry);
+        const i = idx(L, x, y);
+        if (L.tiles[i] === FLOOR && L.roomId[i] === rid && !nearDoor(L, R, x, y, 2)) {
+          L.tiles[i] = WALL; L.wallH[i] = rng.range(h0, h1); L.crystal[i] = 1;
+        }
+      }
+    }
+    const A11 = L.rooms[11];
+    for (let k = 0; k < 4; k++) {
+      const a = k * Math.PI / 2 + Math.PI / 4;
+      L.decor.push({ type: 'prop', kind: 'lantern', x: W_.toWorld(A11.cx) + Math.cos(a) * 3.4,
+        z: W_.toWorld(A11.cy) + Math.sin(a) * 3.4, r: a, s: 1.25 });
     }
     L.start = { x: W_.toWorld(L.rooms[0].cx), z: W_.toWorld(L.rooms[0].cy) - 3 };
     for (const r of L.rooms) r.visited = r.seen = r.id === 0;

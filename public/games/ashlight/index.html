@@ -7,7 +7,9 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=ZCOOL+KuaiLe&family=Noto+Sans+SC:wght@400;600&display=swap">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<link rel="preload" as="fetch" href="assets/kaykit/models.json" crossorigin>
+<link rel="preload" as="fetch" href="assets/skel/skel.json" crossorigin>
 <style>
   :root { --ink:#4a2c1d; --mute:#8a6a55; --dim:#b39a86; --choc:#5a3524; --cream:#fff6e8; --paper:#fffaf1; --honey:#ffc552; --peach:#ffb38a; --pink:#ff8fae; --rose:#ff6f91; --mint:#7fd8b4; --sky:#8fd0ff; --lav:#b7a2ff; --gold:#e7a21f;
     --fun:"ZCOOL KuaiLe","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
@@ -345,18 +347,58 @@
     .ov-title .btn { padding:6px 4px; margin:6px 0; }
     .ov-title .titlestats { margin-top:12px; }
   }
+
+  /* ---------- touch controls (touch.js) ---------- */
+  #touch-ui { position:fixed; inset:0; z-index:5; pointer-events:none; display:none; touch-action:none;
+    --sal:env(safe-area-inset-left,0px); --sar:env(safe-area-inset-right,0px);
+    --sat:env(safe-area-inset-top,0px); --sab:env(safe-area-inset-bottom,0px); }
+  #touch-ui.show { display:block; }
+  #touch-ui .tstick { position:absolute; left:calc(22px + var(--sal)); bottom:calc(26px + var(--sab)); width:132px; height:132px;
+    border-radius:50%; background:rgba(255,246,232,.16); border:2.5px solid rgba(255,246,232,.45); pointer-events:none; }
+  #touch-ui .tknob { position:absolute; left:50%; top:50%; width:56px; height:56px; border-radius:50%;
+    transform:translate(-50%,-50%); background:rgba(255,246,232,.55); border:2.5px solid rgba(90,53,36,.55);
+    box-shadow:0 3px 0 rgba(90,53,36,.35); }
+  #touch-ui .tbtn { position:absolute; pointer-events:auto; touch-action:none; -webkit-tap-highlight-color:transparent;
+    border-radius:50%; border:2.5px solid rgba(90,53,36,.6); background:rgba(255,246,232,.42); color:#4a2c1d;
+    font-family:var(--fun); font-size:15px; padding:0; box-shadow:0 3px 0 rgba(90,53,36,.35); }
+  #touch-ui .tbtn.on { background:rgba(255,197,82,.85); transform:scale(.93); }
+  #touch-ui .tb-attack { right:calc(16px + var(--sar)); bottom:calc(78px + var(--sab)); width:78px; height:78px; font-size:19px; background:rgba(255,143,174,.55); }
+  #touch-ui .tb-roll { right:calc(104px + var(--sar)); bottom:calc(22px + var(--sab)); width:66px; height:66px; background:rgba(143,208,255,.5); }
+  #touch-ui .tb-heavy { right:calc(24px + var(--sar)); bottom:calc(168px + var(--sab)); width:62px; height:62px; background:rgba(255,179,138,.55); }
+  #touch-ui .tb-guard { right:calc(108px + var(--sar)); bottom:calc(104px + var(--sab)); width:62px; height:62px; background:rgba(127,216,180,.5); }
+  #touch-ui .tb-lock { right:calc(182px + var(--sar)); bottom:calc(44px + var(--sab)); width:54px; height:54px; font-size:13px; }
+  #touch-ui .tb-interact { right:calc(178px + var(--sar)); bottom:calc(116px + var(--sab)); width:58px; height:58px; background:rgba(255,197,82,.55); }
+  #touch-ui .tb-flask { right:calc(96px + var(--sar)); bottom:calc(178px + var(--sab)); width:54px; height:54px; font-size:13px; background:rgba(255,143,174,.45); }
+  #touch-ui .tb-nova { right:calc(164px + var(--sar)); bottom:calc(188px + var(--sab)); width:50px; height:50px; font-size:13px; }
+  #touch-ui .tb-pause { left:calc(14px + var(--sal)); top:calc(104px + var(--sat)); width:46px; height:46px; font-size:13px; }
+  /* an open overlay hides the controls but keeps pause (it closes the overlay) */
+  #touch-ui.overlay-open .tstick, #touch-ui.overlay-open .tbtn:not(.tb-pause) { display:none; }
+  body.using-touch .keys.keyboard-keys, body.using-touch:not(.using-pad) .keys.pad-keys { display:none !important; }
+  #portrait-hint { display:none; }
+  @media (orientation:portrait) and (pointer:coarse) {
+    #portrait-hint { display:block; position:fixed; left:50%; top:calc(10px + env(safe-area-inset-top,0px)); transform:translateX(-50%);
+      z-index:6; pointer-events:none; padding:6px 16px; border-radius:16px; white-space:nowrap;
+      background:rgba(42,29,46,.82); color:#ffeac1; font-size:14px; font-family:var(--fun);
+      animation:portrait-hint-out .6s ease 6s forwards; }
+  }
+  @keyframes portrait-hint-out { to { opacity:0; visibility:hidden; } }
+  #loading .retry { margin-top:18px; padding:10px 34px; font-family:var(--fun); font-size:18px; color:var(--choc);
+    background:#ffe7c4; border:3px solid var(--choc); border-radius:18px; box-shadow:0 5px 0 var(--choc); cursor:pointer; }
 </style>
 </head>
 <body>
 <canvas id="c" tabindex="0"></canvas>
 <div id="ui"></div>
+<div id="portrait-hint">建议横屏游玩，画面更大、按钮更好按</div>
 <div id="loading"><div class="cn">烬灯</div><div class="msg">布布正在点亮小灯笼……</div></div>
-<script src="https://cdn.jsdelivr.net/npm/babylonjs@9.37.2/babylon.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@9.37.2/babylon.min.js"></script>
+<script>if (!window.BABYLON) document.write('<script src="https://cdn.jsdelivr.net/npm/babylonjs@9.37.2/babylon.js"><\/script>');</script>
 <script src="https://cdn.jsdelivr.net/npm/babylonjs-loaders@9.37.2/babylon.glTF2FileLoader.min.js"></script>
 <script src="js/util.js"></script>
 <script src="js/data.js"></script>
 <script src="js/save.js"></script>
 <script src="js/input.js"></script>
+<script src="js/touch.js"></script>
 <script src="js/gamepad.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/textures.js"></script>
@@ -380,16 +422,32 @@
 <script>
 (async function () {
   var load = document.getElementById('loading'), msg = load.querySelector('.msg');
-  function fail(text) { msg.textContent = text; }
-  if (!window.BABYLON) { fail('3D 引擎没能加载。请检查网络后刷新页面。'); return; }
+  function fail(text) {
+    load.classList.remove('done');
+    msg.textContent = text;
+    if (!load.querySelector('.retry')) {
+      var b = document.createElement('button');
+      b.className = 'retry'; b.textContent = '重试';
+      b.addEventListener('click', function () { location.reload(); });
+      load.appendChild(b);
+    }
+  }
+  if (!window.BABYLON) { fail('3D 引擎没能加载。请检查网络后点重试。'); return; }
   try {
     async function currentOwner() {
-      const response = await fetch('/api/account/owner', { cache: 'no-store' });
+      var ctl = ('AbortController' in window) ? new AbortController() : null;
+      var timer = ctl ? setTimeout(function () { ctl.abort(); }, 8000) : null;
+      var response;
+      try {
+        response = await fetch('/api/account/owner', { cache: 'no-store', signal: ctl ? ctl.signal : undefined });
+      } catch (e) {
+        throw new Error(e && e.name === 'AbortError' ? '读取存档账号超时，请检查网络后点重试。' : '无法连接存档账号，请检查网络后点重试。');
+      } finally { if (timer) clearTimeout(timer); }
       if (response.status === 401) {
         location.reload();
         throw new Error('请重新登录。');
       }
-      if (!response.ok) throw new Error('无法读取存档账号，请刷新重试。');
+      if (!response.ok) throw new Error('无法读取存档账号，请点重试。');
       return (await response.json()).owner;
     }
     const owner = await currentOwner();
@@ -409,10 +467,12 @@
     window.addEventListener('online', recheck);
     document.addEventListener('visibilitychange', recheck);
     var ready = G.game.boot({ canvas: document.getElementById('c'), onProgress: function (p) { if (!load.classList.contains('done')) msg.textContent = '正在点亮小灯…… ' + Math.round(p * 100) + '%'; } });
-    Promise.resolve(ready).then(function () { msg.textContent = ''; setTimeout(function () { load.classList.add('done'); setTimeout(function () { if (load.parentNode) load.remove(); }, 380); }, 120); });
+    await Promise.resolve(ready);
+    msg.textContent = '';
+    setTimeout(function () { load.classList.add('done'); setTimeout(function () { if (load.parentNode) load.remove(); }, 380); }, 120);
   } catch (e) {
     console.error(e);
-    fail(String(e && e.message) === 'webgl' ? '你的浏览器没有开启 WebGL，游戏无法运行。' : '启动时出错了：' + (e && e.message));
+    fail(String(e && e.message) === 'webgl' ? '你的浏览器没有开启 WebGL，游戏无法运行。' : '启动时出错了：' + ((e && e.message) || e));
   }
   document.getElementById('c').addEventListener('pointerdown', function () { this.focus(); });
 })();

@@ -100,11 +100,10 @@ export const APPS: AppInfo[] = [
     id: 'ashlight',
     name: '烬灯 ASHLIGHT',
     shortName: '烬灯',
-    desc: '布布提灯，和一二穿过浮岛。挑战「灯火墓园」或经典肉鸽模式，支持手柄和键鼠。',
+    desc: '布布提灯，和一二穿过浮岛。挑战「灯火墓园」或经典肉鸽模式，支持手柄、键鼠和手机触屏。',
     href: '/apps/ashlight',
     gradient: 'linear-gradient(135deg, #7c2d12 0%, #f59e0b 100%)',
     accent: 'rgba(245, 158, 11, 0.9)',
-    needsKeyboard: true,
   },
   {
     id: 'animal-bomb-party',

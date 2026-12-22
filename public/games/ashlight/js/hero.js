@@ -8,13 +8,13 @@
   const V3 = BABYLON.Vector3;
 
   // ---------------------------------------------------------------- tuning
-  const ROLL = { dur: 0.6, iframes: [0.03, 0.4], speed: 16, cost: 18 };
+  const ROLL = { dur: 0.6, iframes: [0.03, 0.34], speed: 16, cost: 15 };
   const BACK = { dur: 0.42, iframes: [0.02, 0.24], speed: 11, cost: 12 };
   const MOVES = {
-    l1: { dur: 0.56, hit: [0.3, 0.45], dmg: 26, stam: 15, arc: 150, reach: 2.75, kind: 'slashR', lunge: 2.3, poise: 12, knock: 5, stop: 0.62 },
-    l2: { dur: 0.56, hit: [0.3, 0.45], dmg: 28, stam: 15, arc: 150, reach: 2.75, kind: 'slashL', lunge: 2.3, poise: 12, knock: 5, stop: 0.62 },
+    l1: { dur: 0.56, hit: [0.3, 0.45], dmg: 26, stam: 13, arc: 120, reach: 2.75, kind: 'slashR', lunge: 2.3, poise: 12, knock: 5, stop: 0.62 },
+    l2: { dur: 0.56, hit: [0.3, 0.45], dmg: 28, stam: 13, arc: 120, reach: 2.75, kind: 'slashL', lunge: 2.3, poise: 12, knock: 5, stop: 0.62 },
     l3: { dur: 0.8, hit: [0.42, 0.55], dmg: 42, stam: 20, arc: 70, reach: 3.0, kind: 'chop', lunge: 3.2, poise: 24, knock: 9, stop: 0.66 },
-    heavy: { dur: 1.08, hit: [0.5, 0.6], dmg: 66, stam: 30, arc: 90, reach: 3.1, kind: 'heavy', lunge: 2.6, poise: 42, knock: 12, heavy: true, stop: 0.72 },
+    heavy: { dur: 1.08, hit: [0.5, 0.6], dmg: 66, stam: 26, arc: 90, reach: 3.1, kind: 'heavy', lunge: 2.6, poise: 42, knock: 12, heavy: true, stop: 0.72 },
     run: { dur: 0.7, hit: [0.24, 0.44], dmg: 34, stam: 22, arc: 60, reach: 2.9, kind: 'thrust', lunge: 7.5, poise: 22, knock: 9, stop: 0.6 },
     roll: { dur: 0.6, hit: [0.22, 0.4], dmg: 30, stam: 18, arc: 110, reach: 2.8, kind: 'slashL', lunge: 3.5, poise: 14, knock: 6, stop: 0.6 },
     riposte: { dur: 1.15, hit: [0.4, 0.5], dmg: 26 * 3.6, stam: 0, arc: 360, reach: 3.2, kind: 'thrust', lunge: 0, poise: 0, knock: 4, riposte: true, stop: 0.75 },
@@ -25,7 +25,7 @@
   H.recomputeSouls = function () {
     const L = H.lv || { vit: 0, end: 0, str: 0 };
     H.maxHp = 100 + L.vit * 14;
-    H.maxSt = 90 + L.end * 9;
+    H.maxSt = 100 + L.end * 9;
     H.dmgMul = 1 + L.str * 0.08;
     H.stats = Object.assign(H.stats || {}, { maxHp: H.maxHp, maxEnergy: 100 });
   };
@@ -86,6 +86,35 @@
     guard.parent = H.wpn; guard.position.z = 0.43; guard.material = rimM; guard.isPickable = false; parts.push(guard);
     const pommel = BABYLON.MeshBuilder.CreateSphere('ppommel',{diameter:0.14,segments:8},scene);
     pommel.parent = H.wpn; pommel.position.z = 0.05; pommel.material = rimM; pommel.isPickable = false; parts.push(pommel);
+    // ---- souls silhouette: a deep-teal cape with an ember hem (unless the wardrobe already gave him one),
+    // a soft halo around the belt lantern, and (high quality only) a cool rim light so he reads against dark rooms.
+    // Low quality drops the halo/rim/ink and keeps just the cape mesh.
+    const quality = (G.save && G.save.settings && G.save.settings.quality) || 'medium';
+    if (!parts.some((m) => m.name === 'pcape')) {
+      const capeMat = G.stdMat(scene, 'p_souls_cape', { diffuse: G.hex('#1e4a4a').scale(0.4), emissive: G.hex('#17403e').scale(0.62), specular: new BABYLON.Color3(0, 0, 0), backFace: false });
+      const cape = G.blob ? G.blob(scene, 'psoulsCape', 0.98, 0.8, 0.13, 2.2, 3, 14)
+        : BABYLON.MeshBuilder.CreateBox('psoulsCape', { width: 0.9, height: 0.78, depth: 0.1 }, scene);
+      cape.material = capeMat; cape.parent = H.body; cape.position.set(0, 0.48, -0.33); cape.rotation.x = 0.16; cape.isPickable = false; parts.push(cape);
+      H.cape = cape;
+      if (quality !== 'low') {
+        const hem = BABYLON.MeshBuilder.CreateBox('psoulsCapeHem', { width: 0.82, height: 0.05, depth: 0.03 }, scene);
+        hem.material = G.glowMat(scene, 'p_cape_hem', G.hex('#ff9a3c'), 0.85); hem.parent = cape; hem.position.set(0, -0.36, -0.05); hem.isPickable = false; parts.push(hem);
+        const clasp = BABYLON.MeshBuilder.CreateSphere('psoulsClasp', { diameter: 0.11, segments: 8 }, scene);
+        clasp.material = G.glowMat(scene, 'p_souls_clasp', G.hex('#ffc94a'), 1.0); clasp.parent = H.body; clasp.position.set(0, 0.72, 0.34); clasp.isPickable = false; parts.push(clasp);
+        if (!G.TEST) { const h = G.inkHull(cape, '#10262a', 0.02); if (h) parts.push(h); }
+      }
+    }
+    if (quality !== 'low' && !H.lanternHalo) {
+      const halo = BABYLON.MeshBuilder.CreateSphere('planternHalo', { diameter: 0.46, segments: 10 }, scene);
+      halo.material = G.stdMat(scene, 'p_lantern_halo', { diffuse: G.hex('#ffb35a'), emissive: G.hex('#ff9a3c').scale(0.9), alpha: 0.16, noLight: true, backFace: false });
+      halo.parent = H.body; halo.position.set(-0.36, 0.33, -0.29); halo.isPickable = false; parts.push(halo);
+      H.lanternHalo = halo;
+    }
+    if (quality === 'high' && !H.rimLight && BABYLON.PointLight) {
+      const rim = new BABYLON.PointLight('primlight', new V3(0, 2.4, 0), scene);
+      rim.diffuse = G.hex('#7fb0ff'); rim.specular = G.hex('#7fb0ff').scale(0.2); rim.intensity = 0.55; rim.range = 9;
+      H.rimLight = rim;
+    }
     H.shield = sh; H.flaskMesh = fl;
     if (H.arcMesh) H.arcMesh.setEnabled(false);
   };
@@ -97,7 +126,7 @@
     H.recomputeSouls();
     H.hp = H.maxHp; H.st = H.maxSt; H.stDelay = 0;
     H.act = 'free'; H.actT = 0; H.move = null; H.combo = 0; H.queued = null; H.hitSet = new Set();
-    H.guard = false; H.guardT = 9; H.iframes = 0; H.swingT = -1; H.dashT = 0; H.hurtFlash = 0;
+    H.guard = false; H.guardT = 9; H.parryCd = 0; H.parryArmed = false; H.lockLosT = 0; H.iframes = 0; H.swingT = -1; H.dashT = 0; H.hurtFlash = 0;
     H.flaskUsed = false; H.lock = null; H.sprint = false; H.deadT = 0; H.walkPhase = 0; H.stepT = 0;
     S.buf = null; S.timeScale = 1; S.slowT = 0;
     if (H.root) { H.root.setEnabled(true); H.body.rotation.set(0, 0, 0); H.body.position.set(0, 0, 0); }
@@ -142,16 +171,18 @@
     H.lock = pickTarget(camYaw, null, 0);
     if (H.lock) G.audio.play('ui');
   };
-  function pickTarget(camYaw, exclude, side) {
+  function pickTarget(camYaw, exclude, side, maxD) {
     let best = null, bs = 1e9;
     for (const f of G.foes.list) {
-      if (!f.alive || f === exclude || f.state === 'buried') continue;
+      if (!f.alive || f === exclude || f.state === 'buried' || f.state === 'rise') continue;
       const d = Math.hypot(f.x - H.x, f.z - H.z);
-      if (d > 20) continue;
+      if (d > (maxD || 20)) continue;
       const a = G.angDiff(camYaw, G.angTo(H.x, H.z, f.x, f.z));
-      if (side && Math.sign(a) !== side && exclude) continue;
-      if (!side && Math.abs(a) > 1.4 && d > 4) continue;
-      if (!G.world.los(G.world.level, H.x, H.z, f.x, f.z) && d > 3) continue;
+      // switching: only foes within 100 degrees to that side of the current target
+      if (side && exclude && (Math.sign(a) !== side || Math.abs(a) > 1.75)) continue;
+      // first lock / re-lock: front 120 degrees (point-blank foes exempt), and a clear line of sight
+      if (!side && Math.abs(a) > 1.05 && d > 3) continue;
+      if (!G.world.los(G.world.level, H.x, H.z, f.x, f.z) && d > 2) continue;
       const s = side ? Math.abs(a) * 6 + d * 0.3 : d + Math.abs(a) * 7;
       if (s < bs) { bs = s; best = f; }
     }
@@ -166,12 +197,13 @@
 
   // ---------------------------------------------------------------- actions
   function spend(n) { H.st -= n; H.stDelay = 0.55; }
-  function canAct(cost) { return H.st > 1 || !cost; }
+  function canAct(cost) { return !cost || H.st >= cost; }
   function startRoll(dir) {
     const back = !dir;
     const R = back ? BACK : ROLL;
     if (!canAct(R.cost)) { G.audio.play('deny', 0.4); return false; }
     spend(R.cost);
+    H.sprint = false; H.sprintT = 0;
     H.landed = false;
     H.act = 'roll'; H.actT = 0; H.roll = R; H.back = back;
     H.rollAng = back ? H.facing + Math.PI : dir.ang;
@@ -185,6 +217,7 @@
     const m = MOVES[key];
     if (!canAct(m.stam)) { G.audio.play('deny', 0.4); return false; }
     spend(m.stam);
+    H.sprint = false; H.sprintT = 0; // a sprint attack spends the sprint: the next light is a normal combo hit
     H.dashT=0; H.impactDone=false;
     H.act = 'atk'; H.actT = 0; H.move = m; H.moveKey = key; H.hitSet = new Set(); H.queued = null; H.swung = false;
     H.dur = m.dur;
@@ -208,13 +241,14 @@
     if (H.lock && H.lock.alive) { H.aimAt = H.lock; return G.angTo(H.x, H.z, H.lock.x, H.lock.z); }
     // no lock: snap to the nearest foe close in the direction Bubu is pushing (or facing), so swings rarely whiff
     const base = dir ? dir.ang : H.facing;
-    const f = G.foes.nearest(H.x, H.z, 5, (q) => q.state !== 'buried' && Math.abs(G.angDiff(base, G.angTo(H.x, H.z, q.x, q.z))) < (dir ? 0.75 : 1.0));
+    const f = G.foes.nearest(H.x, H.z, 3.2, (q) => q.state !== 'buried' && q.state !== 'rise' && Math.abs(G.angDiff(base, G.angTo(H.x, H.z, q.x, q.z))) < (dir ? 0.5 : 0.75));
     H.aimAt = f || null;
     return f ? G.angTo(H.x, H.z, f.x, f.z) : base;
   }
   function tryAction(a, dir) {
     if (a === 'roll') return startRoll(dir);
     if (a === 'flask') {
+      if (H.hp >= H.maxHp) { G.audio.play('deny', 0.4); G.ui.toast('生命已满，不必喝瓶'); return true; }
       if (H.flasks <= 0) { G.audio.play('deny'); G.ui.toast('原素瓶空了，去篝火休息可以补满'); return true; }
       H.act = 'drink'; H.actT = 0; H.flaskUsed = false; H.flasks--;
       G.audio.play('pop', 0.6);
@@ -232,8 +266,8 @@
         G.audio.play('crit');
         return true;
       }
-      if (H.sprint && H.sprintT > 0.35) return startMove('run', attackFacing(dir));
       if (H.act === 'roll' && H.actT > H.roll.dur * 0.6) return startMove('roll', attackFacing(dir));
+      if (H.sprint && H.sprintT > 0.35) return startMove('run', attackFacing(dir));
       const key = H.combo === 0 ? 'l1' : H.combo === 1 ? 'l2' : 'l3';
       const ok = startMove(key, attackFacing(dir));
       if (ok) H.combo = (H.combo + 1) % 3;
@@ -253,13 +287,13 @@
       if (k >= H.roll.iframes[0] && k <= H.roll.iframes[1]) { perfectDodge(o); return 'dodged'; }
     }
     const from = G.angTo(H.x, H.z, o.x, o.z);
-    const front = Math.abs(G.angDiff(H.facing, from)) < 1.75; // the shield covers a wide half-circle in front
+    const front = Math.abs(G.angDiff(H.facing, from)) < 1.3; // the shield covers the front arc only: flank hits land
     if (H.guard && front && H.act === 'free') {
-      if (o.parryable !== false && H.guardT < 0.2) { parry(o, from); return 'parried'; }
+      if (o.parryable !== false && !o.proj && H.parryArmed && H.guardT < 0.14) { parry(o, from); return 'parried'; } // projectiles can only be blocked
       // blocked: stamina takes the hit; a broken guard staggers
-      const cost = o.dmg * (o.heavy ? 1.5 : 1.05);
+      const cost = o.dmg * (o.heavy ? 1.9 : 1.35);
       spend(cost);
-      const chip = Math.round(o.dmg * (o.heavy ? 0.2 : 0.08));
+      const chip = Math.round(o.dmg * (o.heavy ? 0.25 : 0.12));
       if (chip > 0) H.hp -= chip;
       const sx = H.x + Math.sin(from) * 0.7, sz = H.z + Math.cos(from) * 0.7;
       G.fx.spray(sx, 1.0, sz, from, 1.2, G.hex('#ffd36b'), { n: 22, speed: 9, life: 0.3, size: 0.24, grav: 8 });
@@ -280,7 +314,7 @@
     }
     const d = Math.max(1, Math.round(o.dmg * (G.game.difficultyMul || 1)));
     H.hp -= d;
-    H.hurtFlash = 0.3; H.iframes = 0.18;
+    H.hurtFlash = 0.3; H.iframes = 0.35;
     G.fx.number(H.x, 2.3, H.z, '-' + d, 'hurt');
     G.fx.hitstop(o.heavy ? 0.12 : 0.07); G.fx.shake(o.heavy ? 0.6 : 0.35);
     G.fx.aberrate(0.5 + Math.min(0.5, d / H.maxHp * 2.5));
@@ -290,7 +324,9 @@
     G.emit('playerHurt', d);
     if (H.hp <= 0) { die(); return 'hurt'; }
     if (H.act !== 'drink' || !H.flaskUsed) { /* a hit before the heal lands wastes the sip, like the real thing */ }
-    hurtState(o.heavy || d > 30 ? 0.55 : 0.32, o.heavy || d > 30 ? 'stagger' : 'hurt');
+    // a second hit while already reeling does not restart the stun (heavy hits excepted), so crowds cannot stun-lock
+    const big = o.heavy || d > 30;
+    if (big || (H.act !== 'hurt' && H.act !== 'stagger')) hurtState(big ? 0.55 : 0.32, big ? 'stagger' : 'hurt');
     return 'hurt';
   };
   function kb(from, k) { H.kx -= Math.sin(from) * k; H.kz -= Math.cos(from) * k; }
@@ -305,7 +341,7 @@
     G.audio.play('dash', 0.4);
   }
   function parry(o, from) {
-    H.parryFx = 0.3;
+    H.parryFx = 0.3; H.parryArmed = false; H.parryCd = Math.max(H.parryCd || 0, 0.45);
     H.st = Math.min(H.maxSt, H.st + 12);
     const sx = H.x + Math.sin(from) * 0.8, sz = H.z + Math.cos(from) * 0.8;
     G.fx.burst(sx, 1.2, sz, G.hex('#fff3c4'), { n: 40, speed: 11, up: 0.6, life: 0.4, size: 0.28, grav: 6 });
@@ -338,7 +374,7 @@
     const L = G.world.level;
     let any = false;
     for (const f of G.foes.list) {
-      if (!f.alive || H.hitSet.has(f)) continue;
+      if (!f.alive || H.hitSet.has(f) || f.state === 'buried' || f.state === 'rise') continue;
       if (m.riposte && f !== H.ripo) continue;
       const d = Math.hypot(f.x - H.x, f.z - H.z) - f.r;
       if (d > m.reach) continue;
@@ -359,6 +395,7 @@
   function feel(r, m, f) {
     const big = m.riposte ? 3 : m.heavy || m.kind === 'chop' ? 2 : 1;
     if (r === 'blocked') { G.fx.hitstop(0.06); G.fx.shake(0.2); return; }
+    if (r === 'dodged') { G.audio.play('dash', 0.5); return; } // the foe sidestepped: no impact, no freeze
     if (!H.impactDone) {
       G.fx.impact(f,H.facing,big);
       H.impactDone=true;
@@ -391,21 +428,32 @@
     H.perfectCd = (H.perfectCd || 0) - dt;
     H.blockFx = Math.max(0, (H.blockFx || 0) - dt);
     H.parryFx = Math.max(0, (H.parryFx || 0) - dt);
+    H.parryCd = Math.max(0, (H.parryCd || 0) - dt);
     if (H.act === 'dead') { H.deadT += dt; animate(dt, false); return; }
     buffer(dt);
     const dir = moveInput(cam.yaw);
     // lock target sanity
-    if (H.lock && (!H.lock.alive || Math.hypot(H.lock.x - H.x, H.lock.z - H.z) > 24)) {
-      const was = H.lock; H.lock = null;
-      if (!was.alive) H.lock = G.foes.nearest(H.x, H.z, 9);
+    if (H.lock && (!H.lock.alive || H.lock.state === 'buried' || Math.hypot(H.lock.x - H.x, H.lock.z - H.z) > 24)) {
+      const was = H.lock; H.lock = null; H.lockLosT = 0;
+      if (!was.alive) H.lock = pickTarget(H.facing, null, 0, 10); // re-lock only a visible foe in front, never through a wall
+    } else if (H.lock) {
+      // losing sight of the locked foe behind cover for 1.5s drops the lock
+      if (G.world.los(L, H.x, H.z, H.lock.x, H.lock.z)) H.lockLosT = 0;
+      else if ((H.lockLosT = (H.lockLosT || 0) + dt) > 1.5) { H.lock = null; H.lockLosT = 0; }
     }
     // stamina
     H.stDelay -= dt;
-    const regen = H.guard ? 18 : H.act === 'roll' || H.act === 'atk' || H.sprint ? 0 : 52;
+    const regen = H.guard ? 8 : H.act === 'roll' || H.act === 'atk' || H.sprint ? 0 : 52;
     if (H.stDelay <= 0) H.st = Math.min(H.maxSt, H.st + regen * dt);
     // guard
     const wantGuard = guardHeld() && (H.act === 'free');
-    if (wantGuard && !H.guard) { H.guardT = 0; G.audio.play('boop', 0.25); }
+    if (wantGuard && !H.guard) {
+      H.guardT = 0; G.audio.play('boop', 0.25);
+      // raising the shield arms one parry window; re-raising inside the 0.45s cooldown only blocks (no parry spam)
+      H.parryArmed = H.parryCd <= 0;
+      if (H.parryArmed) H.parryCd = 0.45;
+    }
+    if (!wantGuard) H.parryArmed = false;
     H.guard = wantGuard; H.guardT += dt;
 
     let vx = 0, vz = 0;
@@ -449,7 +497,7 @@
           // aim assist: a locked target (or the one the swing picked) up to a few steps away pulls the lunge in so the blade
           // reaches it; one already close gets a shorter step so Bubu does not run through it
           const t = H.lock && H.lock.alive ? H.lock : H.aimAt && H.aimAt.alive ? H.aimAt : null;
-          if (t) { const d = Math.hypot(t.x - H.x, t.z - H.z) - t.r - m.reach * 0.55; lunge = d > lunge ? Math.min(d, lunge + 2.6) : Math.max(0, d) * 1.2 + 0.4; }
+          if (t) { const d = Math.hypot(t.x - H.x, t.z - H.z) - t.r - m.reach * 0.55; lunge = d > lunge ? Math.min(d, lunge + 1.0) : Math.max(0, d) * 1.2 + 0.4; }
           const sp = lunge / ((m.hit[1] - 0.12) * m.dur);
           vx = Math.sin(H.facing) * sp; vz = Math.cos(H.facing) * sp;
         }
@@ -476,7 +524,7 @@
         // a swing that connected can be chained a little sooner (light attacks only): hitting feels like it drives the combo
         const stopAt = H.hitSet.size && !m.heavy && !m.riposte && m.kind !== 'chop' ? m.stop - 0.1 : m.stop;
         if (k >= stopAt && nxt) {
-          if (nxt === 'roll' || ((nxt === 'light' || nxt === 'heavy') && H.st > 1)) { take(); H.slam = false; H.ripoDone = false; H.ripo = null; if (tryAction(nxt, dir)) break; }
+          if (nxt === 'roll' || nxt === 'light' || nxt === 'heavy') { take(); H.slam = false; H.ripoDone = false; H.ripo = null; if (tryAction(nxt, dir)) break; }
         }
         // pushing the stick in the last part of the swing walks out of it instead of waiting out the pose
         if (k >= 1 || (k >= 0.84 && dir && !nxt && !m.riposte)) { H.act = 'free'; H.swingT = -1; H.slam = false; H.ripoDone = false; H.ripo = null; H.comboWin = 0.45; }
@@ -511,7 +559,7 @@
     H.vx = G.damp(H.vx, vx, acc, dt); H.vz = G.damp(H.vz, vz, acc, dt);
     G.world.move(L, H, (H.vx + H.kx) * dt, (H.vz + H.kz) * dt);
     H.kx = G.damp(H.kx, 0, 9, dt); H.kz = G.damp(H.kz, 0, 9, dt);
-    H.st = Math.max(H.act === 'free' ? -10 : -10, H.st);
+    H.st = G.clamp(H.st, -10, H.maxSt);
     // footsteps
     const sp = Math.hypot(H.vx, H.vz);
     if (sp > 1.5 && H.act === 'free') { H.stepT -= dt * (H.sprint ? 1.4 : 1); if (H.stepT <= 0) { H.stepT = 0.33; G.audio.play('step'); } }
@@ -624,6 +672,9 @@
     H.flame.scaling.setAll(0.7 + Math.sin(performance.now() * 0.02) * 0.06 + Math.random() * 0.04);
     H.light.position.set(H.x + Math.sin(H.facing - 1.2) * 0.5, 1.6, H.z + Math.cos(H.facing - 1.2) * 0.5);
     H.light.intensity = 1.0 + Math.sin(performance.now() * 0.013) * 0.05 + (H.hurtFlash > 0 ? 0.4 : 0);
+    if (H.cape) H.cape.rotation.x = 0.16 + (moving ? (H.sprint ? 0.34 : 0.16) : 0) + Math.sin(H.walkPhase * 0.9) * (moving ? 0.05 : 0.015);
+    if (H.lanternHalo) { const pu = 1 + Math.sin(performance.now() * 0.013) * 0.1; H.lanternHalo.scaling.setAll(pu); }
+    if (H.rimLight) H.rimLight.position.set(H.x - Math.sin(H.facing) * 2.6, 2.6, H.z - Math.cos(H.facing) * 2.6);
     const flash = H.hurtFlash > 0 ? H.hurtFlash / 0.3 : 0;
     H.cloakMat.emissiveColor.set(H.furEm.r + flash * 0.9, H.furEm.g + flash * 0.15, H.furEm.b + flash * 0.1);
   }

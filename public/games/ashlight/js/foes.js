@@ -9,7 +9,7 @@
 
   // ---------------------------------------------------------------- definitions
   // hit: [from, to] as fractions of the clip; track: fraction of the clip during which the foe still turns to Bubu
-  const A = (o) => Object.assign({ spd: 1, arc: 80, reach: 2.3, range: 2.6, min: 0, track: 0.35, turn: 5, lunge: 0, lungeAt: [0.25, 0.5], weight: 1, cd: 0, knock: 7 }, o);
+  const A = (o) => Object.assign({ spd: 1, arc: 80, reach: 2.3, range: 2.6, min: 0, track: 0.25, turn: 2.6, lunge: 0, lungeAt: [0.25, 0.5], weight: 1, cd: 0, knock: 7 }, o);
   F.DEFS = {
     minion: {
       name: '骷髅兵', body: 'Skeleton_Minion', right: 'Skeleton_Blade', scale: 1.0, hp: 75, poise: 18, souls: 40, r: 0.55,
@@ -22,7 +22,7 @@
     },
     warrior: {
       name: '骷髅战士', body: 'Skeleton_Warrior', right: 'Skeleton_Axe', left: 'Skeleton_Shield_Large_A', scale: 1.12, hp: 170, poise: 44, souls: 120, r: 0.65,
-      walk: 1.7, run: 3.6, sight: 13, armor: true, block: 0.5,
+      walk: 1.7, run: 3.6, sight: 13, armor: true, block: 0.5, turn: 2.2,
       attacks: [
         A({ clip: '1H_Melee_Attack_Chop', spd: 0.85, dmg: 22, hit: [0.43, 0.56], reach: 2.5, arc: 70, lunge: 1.8, weight: 3 }),
         A({ clip: '1H_Melee_Attack_Slice_Horizontal', spd: 0.88, dmg: 19, hit: [0.4, 0.56], reach: 2.6, arc: 150, lunge: 1.2, weight: 2 }),
@@ -42,13 +42,41 @@
       summon: { clip: 'Spellcast_Summon', every: 16, n: 2 },
       attacks: [A({ clip: '1H_Melee_Attack_Chop', spd: 1.0, dmg: 14, hit: [0.42, 0.55], reach: 2.2, arc: 70, weight: 1 })],
     },
+    // 重型霸体: slow, armoured, huge poise; long recovery after each swing is the opening to circle behind it
+    brute: {
+      name: '蛮力骨卫', body: 'Skeleton_Warrior', right: 'Skeleton_Axe', scale: 1.45, hp: 380, poise: 90, souls: 260, r: 0.85,
+      walk: 1.5, run: 3.0, sight: 13, armor: true, turn: 1.7,
+      attacks: [
+        A({ clip: '2H_Melee_Attack_Chop', spd: 0.62, dmg: 34, hit: [0.46, 0.58], reach: 3.2, arc: 70, range: 3.4, lunge: 1.2, shock: { r: 2.6, dmg: 14 }, weight: 3, track: 0.2, knock: 12 }),
+        A({ clip: '2H_Melee_Attack_Slice', spd: 0.6, dmg: 30, hit: [0.42, 0.56], reach: 3.3, arc: 150, range: 3.4, lunge: 1.0, weight: 2, track: 0.2, knock: 11 }),
+        A({ clip: '1H_Melee_Attack_Jump_Chop', spd: 0.65, dmg: 38, hit: [0.5, 0.62], reach: 3.0, arc: 70, range: 7, min: 3.5, lunge: 4.2, lungeAt: [0.2, 0.5], shock: { r: 2.8, dmg: 16 }, weight: 1, cd: 6, track: 0.15, knock: 13 }),
+      ],
+    },
+    // 快速突进: dual blades, fast chains and a lunging stab; sidesteps incoming swings, but hp/poise are thin
+    assassin: {
+      name: '影刺骷髅', body: 'Skeleton_Rogue', right: 'Skeleton_Blade', left: 'Skeleton_Blade', scale: 0.95, hp: 85, poise: 16, souls: 150, r: 0.5,
+      walk: 2.4, run: 5.6, sight: 15, armor: false, turn: 3.4, dodge: 0.5,
+      attacks: [
+        A({ clip: '1H_Melee_Attack_Slice_Diagonal', spd: 1.5, dmg: 13, hit: [0.32, 0.46], reach: 2.3, arc: 100, lunge: 1.4, weight: 3 }),
+        A({ clip: '1H_Melee_Attack_Slice_Horizontal', spd: 1.45, dmg: 12, hit: [0.34, 0.48], reach: 2.3, arc: 130, lunge: 1.2, weight: 2 }),
+        A({ clip: '1H_Melee_Attack_Stab', spd: 1.35, dmg: 18, hit: [0.36, 0.48], reach: 3.0, arc: 40, range: 5.5, min: 2, lunge: 4.5, lungeAt: [0.15, 0.4], weight: 2, cd: 2.5, track: 0.2 }),
+      ],
+    },
+    // 自爆: runs in, stops and lights its core for 1.2s (glowing, beeping, ring shown), then explodes.
+    // Killing it during the fuse stops the blast; the fuse itself does not move or flinch.
+    exploder: {
+      name: '烬爆骷髅', body: 'Skeleton_Minion', scale: 0.9, hp: 45, poise: 10, souls: 90, r: 0.5,
+      walk: 2.2, run: 5.0, sight: 14, armor: false, turn: 2.6,
+      fuse: { range: 2.6, time: 1.2, radius: 3.4, dmg: 34 },
+      attacks: [],
+    },
     owl: {
       name:'蚀月天鸮', title:'星穹之主', scale:3.1, hp:1680, poise:118, souls:3800, r:2.28,
       armor:true, boss:true, attacks:[],
     },
     boss: {
-      name: '守灯人', title: '骨王', body: 'Skeleton_Warrior', right: 'Skeleton_Axe', scale: 2.35, hp: 2200, poise: 150, souls: 3000, r: 1.5,
-      walk: 2.3, run: 5.2, sight: 40, armor: true, boss: true,
+      name: '守灯人', title: '骨王', body: 'Skeleton_Warrior', right: 'Skeleton_Axe', scale: 2.35, hp: 1750, poise: 120, souls: 3000, r: 1.5,
+      walk: 2.3, run: 5.2, sight: 40, armor: true, boss: true, turn: 1.8,
       attacks: [
         A({ clip: '2H_Melee_Attack_Chop', spd: 0.82, dmg: 44, hit: [0.43, 0.52], reach: 4.3, arc: 60, range: 4.4, lunge: 1.5, shock: { r: 3.2, dmg: 16 }, weight: 3 }),
         A({ clip: '2H_Melee_Attack_Slice', spd: 0.8, dmg: 42, hit: [0.4, 0.56], reach: 4.8, arc: 170, range: 4.6, lunge: 1.2, weight: 3 }),
@@ -80,11 +108,13 @@
       hp: def.hp, maxHp: def.hp, poise: def.poise, poiseT: 0, alive: true, state: o.ambush ? 'buried' : 'idle', t: 0, aggro: false,
       kx: 0, kz: 0, atk: null, hitDone: 0, cd: {}, rangedCd: 1 + Math.random() * 1.5, summonCd: 6, thinkT: Math.random(), strafeDir: 1,
       loco: '', speed: 0, phase: 1, chain: 0, summoned: !!o.summoned, deadT: 0, blockT: 0, glint: false, spawnT: 0,
+      blockChain: 0, blockChainT: 0, dodgeCd: 0, dodgeAng: 0, lastClip: null, beepT: 0,
     };
     f.inst.root.position.set(f.x, 0, f.z); f.inst.root.rotation.y = f.facing;
     if (f.state === 'buried') { f.inst.play('Skeletons_Awaken_Floor', { speed: 0.0001, blend: 0 }); f.inst.speed(0); }
     else if (o.summoned) { f.state = 'rise'; f.t = 0; f.inst.play('Skeletons_Awaken_Floor', { speed: 1.3, blend: 0 }); f.aggro = true; }
     else setLoco(f, 'Idle');
+    if (!G.TEST) dressFoe(f);
     F.list.push(f);
     if (def.boss) {
       F.boss = f;
@@ -92,6 +122,39 @@
     }
     return f;
   };
+
+  // Visual identity for the newer foe types. rig.make offers no tint, so each type gets a few attached
+  // parts in the root's local space (height ~1.9*scale): brute = pauldrons/horns/ember core, assassin =
+  // cyan eyes + hood, exploder = a pulsing ember core that flares while its fuse burns.
+  function dressFoe(f) {
+    const scene = F.scene, M = BABYLON.MeshBuilder, sc = f.def.scale;
+    const add = (m, mat, x, y, z) => { m.parent = f.inst.root; m.material = mat; m.position.set(x, y, z); m.isPickable = false; f.inst.meshes.push(m); return m; };
+    if (f.type === 'brute') {
+      const iron = G.stdMat(scene, 'foe_brute_iron', { diffuse: G.hex('#4a4038').scale(0.5), emissive: G.hex('#33291f').scale(0.7), specular: G.hex('#8a7a5f'), specPower: 24 });
+      for (const sd of [-1, 1]) {
+        const pauldron = add(M.CreateSphere('brutePauldron', { diameter: 0.62 * sc, segments: 10 }, scene), iron, 0.52 * sc * sd, 1.52 * sc, 0);
+        pauldron.scaling.set(1, 0.72, 1);
+        const horn = add(M.CreateCylinder('bruteHorn', { height: 0.42 * sc, diameterTop: 0, diameterBottom: 0.13 * sc, tessellation: 6 }, scene), iron, 0.3 * sc * sd, 1.98 * sc, -0.05 * sc);
+        horn.rotation.z = -0.7 * sd;
+      }
+      add(M.CreateSphere('bruteCore', { diameter: 0.3 * sc, segments: 10 }, scene), G.glowMat(scene, 'foe_brute_core', G.hex('#ff7a2a'), 1.3), 0, 1.18 * sc, 0.3 * sc);
+      if (f.inst.weaponR) f.inst.weaponR.scaling.setAll(1.35);
+    } else if (f.type === 'assassin') {
+      const eyeM = G.glowMat(scene, 'foe_assassin_eye', G.hex('#5fe8ff'), 1.8);
+      for (const sd of [-1, 1]) add(M.CreateSphere('assassinEye', { diameter: 0.075 * sc, segments: 6 }, scene), eyeM, 0.11 * sc * sd, 1.66 * sc, 0.23 * sc);
+      const hood = add(M.CreateCylinder('assassinHood', { height: 0.5 * sc, diameterTop: 0.12 * sc, diameterBottom: 0.62 * sc, tessellation: 10 }, scene),
+        G.stdMat(scene, 'foe_assassin_hood', { diffuse: G.hex('#173a3e').scale(0.45), emissive: G.hex('#123033').scale(0.7), specular: new BABYLON.Color3(0, 0, 0) }), 0, 1.82 * sc, -0.06 * sc);
+      hood.rotation.x = -0.18;
+      if (f.inst.weaponR) f.inst.weaponR.scaling.setAll(0.85);
+      if (f.inst.weaponL) f.inst.weaponL.scaling.setAll(0.85);
+    } else if (f.type === 'exploder') {
+      f.coreMesh = add(M.CreateSphere('exploderCore', { diameter: 0.42 * sc, segments: 10 }, scene), G.glowMat(scene, 'foe_exploder_core', G.hex('#ff5a1e'), 1.5), 0, 1.05 * sc, 0.22 * sc);
+      const eyeM = G.glowMat(scene, 'foe_exploder_eye', G.hex('#ff3b1e'), 1.8);
+      for (const sd of [-1, 1]) add(M.CreateSphere('exploderEye', { diameter: 0.07 * sc, segments: 6 }, scene), eyeM, 0.1 * sc * sd, 1.62 * sc, 0.22 * sc);
+      f.fuseMesh = add(M.CreateSphere('exploderSpark', { diameter: 0.13 * sc, segments: 6 }, scene), G.glowMat(scene, 'foe_exploder_spark', G.hex('#ffd36b'), 1.8), 0, 1.92 * sc, 0);
+      f.fuseMesh.setEnabled(false);
+    }
+  }
 
   // Sun wheel behind the keeper. The lights are also the ammunition for the second phase.
   function makeCrown(f) {
@@ -224,14 +287,25 @@
   function chooseAttack(f, d) {
     const list = f.def.attacks.filter((a) => d <= a.range && d >= a.min && !(f.cd[a.clip] > 0));
     if (!list.length) return null;
-    let sum = 0; for (const a of list) sum += a.weight;
+    const H = G.hero;
+    const wOf = (a) => {
+      let w = a.weight;
+      if (f.def.boss) {
+        if (a.clip === f.lastClip) w *= 0.3; // the boss does not spam the same move twice in a row
+        // drinking at mid range invites the leap / lunging stab
+        if (H && H.act === 'drink' && d >= 6 && d <= 14 && (a.leap || a.clip.indexOf('Stab') >= 0)) w *= 3;
+      }
+      return w;
+    };
+    let sum = 0; for (const a of list) sum += wOf(a);
     let r = Math.random() * sum;
-    for (const a of list) { r -= a.weight; if (r <= 0) return a; }
+    for (const a of list) { r -= wOf(a); if (r <= 0) return a; }
     return list[0];
   }
   function startAttack(f, a) {
     const spd = a.spd * (f.phase === 2 ? 1.15 : 1);
     f.state = 'attack'; f.t = 0; f.atk = a; f.hitDone = 0; f.glint = false; f.atkSpd = spd;
+    f.lastClip = a.clip; f.blockChain = 0;
     f.atkDur = C()[a.clip] / spd;
     f.shockDone = false;
     f.leapFrom = { x: f.x, z: f.z };
@@ -260,18 +334,32 @@
   // ---------------------------------------------------------------- damage to foes
   // returns 'blocked' | 'hit' | 'kill' | 'stagger'
   F.damage = function (f, dmg, o) {
-    if (!f.alive) return null;
+    if (!f.alive || f.state === 'buried' || f.state === 'rise') return null; // still underground / climbing out: untouchable
     o = o || {};
     const H = G.hero;
-    // a shield up in front stops it
-    if (f.def.block && !o.riposte && (f.state === 'block' || (f.state !== 'attack' && f.state !== 'stagger' && f.state !== 'parried' && f.aggro && Math.random() < f.def.block * (o.heavy ? 0.4 : 1)))) {
+    // quick foes sidestep the swing entirely (assassin, and the rogue whose dodge stat was never wired up)
+    if (f.def.dodge && !o.riposte && (f.state === 'chase' || f.state === 'strafe') && f.dodgeCd <= 0 && Math.random() < f.def.dodge) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      f.state = 'dodge'; f.t = 0; f.dodgeCd = 1.6;
+      f.dodgeAng = G.angTo(f.x, f.z, H.x, H.z) + side * 2.0; // sideways and a step back
+      playOnce(f, side > 0 ? 'Dodge_Right' : 'Dodge_Left', 1.15, 0.1);
+      G.audio.play('dash', 0.45);
+      f.aggro = true; alertRoom(f);
+      return 'dodged';
+    }
+    // deterministic shield: a frontal hit is always blocked; two blocked hits in a row, or one heavy, breaks the guard.
+    // Hits from the flank/back, and hits while it is attacking or reeling, land normally.
+    if (f.def.block && !o.riposte && ['idle', 'chase', 'strafe', 'block', 'home'].includes(f.state)) {
       const toH = G.angTo(f.x, f.z, H.x, H.z);
       if (Math.abs(G.angDiff(f.facing, toH)) < 1.1) {
-        f.state = 'block'; f.t = 0; f.blockT = 0.7;
-        playOnce(f, 'Block_Hit', 1.2, 0.4);
         const h = handPos(f, 'handslot.l');
         G.fx.burst(h.x, h.y, h.z, G.hex('#ffd36b'), { n: 16, speed: 7, up: 0.5, life: 0.3, size: 0.22, grav: 6 });
         G.audio.play('zap', 0.7);
+        f.aggro = true; alertRoom(f);
+        f.blockChain = (f.blockChain || 0) + 1; f.blockChainT = 0;
+        if (o.heavy || f.blockChain >= 2) { f.blockChain = 0; stagger(f, 1.6, true); return 'stagger'; }
+        f.state = 'block'; f.t = 0; f.blockT = 0.7;
+        playOnce(f, 'Block_Hit', 1.2, 0.4);
         f.poise -= (o.poise || 10) * 0.5;
         if (f.poise <= 0) { stagger(f, 1.3); return 'stagger'; }
         return 'blocked';
@@ -291,10 +379,12 @@
     if (!f.def.boss) { const kb = (o.knock || 5) / Math.max(1, f.def.scale); f.kx += Math.sin(away) * kb; f.kz += Math.cos(away) * kb; }
     f.aggro = true; alertRoom(f);
     if (f.hp <= 0) { kill(f, o); return 'kill'; }
-    if (f.state === 'parried' || f.state === 'broken') { f.t = Math.max(f.t, f.stunDur - 0.25); return 'hit'; }
+    // reeling / lighting a fuse: hits still wound (and can kill) but never overwrite the state or restart the stun
+    if (['parried', 'broken', 'stagger', 'riposted'].includes(f.state)) { f.t = Math.max(f.t, f.stunDur - 0.25); return 'hit'; }
+    if (f.state === 'fuse') return 'hit';
     if (f.poise <= 0) { stagger(f, f.def.boss ? 2.6 : 1.0, f.def.boss); return 'stagger'; }
     // small foes flinch when they are not mid-swing; armoured ones shrug it off
-    if (!f.def.armor && f.state !== 'attack') { f.state = 'flinch'; f.t = 0; playOnce(f, 'Hit_A', 1.3, 0.45); }
+    if (!f.def.armor && f.state !== 'attack' && f.state !== 'flinch') { f.state = 'flinch'; f.t = 0; playOnce(f, 'Hit_A', 1.3, 0.45); }
     else if (!f.def.armor && f.state === 'attack' && f.t < f.atkDur * f.atk.hit0()) { f.state = 'flinch'; f.t = 0; playOnce(f, 'Hit_A', 1.3, 0.45); }
     return 'hit';
   };
@@ -320,7 +410,7 @@
     G.emit('foeKilled', f);
   }
   function alertRoom(f) {
-    for (const q of F.list) if (q.alive && !q.aggro && q.room === f.room && Math.hypot(q.x - f.x, q.z - f.z) < 14) { q.aggro = true; if (q.state === 'buried') wake(q); }
+    for (const q of F.list) if (q.alive && !q.aggro && q.room === f.room && Math.hypot(q.x - f.x, q.z - f.z) < 8) { q.aggro = true; if (q.state === 'buried') wake(q); }
   }
   function wake(f) { f.state = 'rise'; f.t = 0; f.inst.play('Skeletons_Awaken_Floor', { speed: 1.25, blend: 0 }); f.aggro = true; G.audio.play('boop', 0.5); }
 
@@ -366,7 +456,7 @@
 
   // ---------------------------------------------------------------- attack tokens
   F.maxAttackers = 1;
-  function busy(q) { return q.alive && !q.def.boss && (q.state === 'attack' || q.restT > 0); }
+  function busy(q) { return q.alive && !q.def.boss && (q.state === 'attack' || q.state === 'cast' || q.state === 'fuse' || q.restT > 0); }
   function hasToken(f) {
     if (busy(f)) return true;
     let n = 0;
@@ -412,6 +502,8 @@
     if (f.crown) f.crown(dt);
     for (const k in f.cd) f.cd[k] -= dt;
     if (f.restT > 0) f.restT -= dt;
+    if (f.dodgeCd > 0) f.dodgeCd -= dt;
+    if (f.blockChain && (f.blockChainT += dt) > 2.2) f.blockChain = 0; // a pause resets the warrior's guard count
     f.poiseT += dt; if (f.poiseT > 4) f.poise = Math.min(def.poise, f.poise + def.poise * dt * 0.5);
     if (f.type === 'owl') return G.owl.update(f,dt,L,H);
     if (f.state === 'dead') {
@@ -449,11 +541,37 @@
       case 'chase': case 'strafe': {
         if (!H.alive || Math.hypot(f.homeX - f.x, f.homeZ - f.z) > (def.boss ? 60 : 30) || G.souls.safeAt(H.x, H.z)) { f.state = 'home'; break; }
         if (!sees && f.t > 6 && !def.boss) { f.state = 'home'; break; }
-        turnTo(f, toH, def.boss ? 3.2 : 5, dt);
+        turnTo(f, toH, def.turn || 2.6, dt);
         f.thinkT -= dt;
         if (def.boss && f.phase===2 && !(f.cd.vigil>0) && d<18 && sees) {
           f.state='vigil'; f.marks=[]; f.t=0; f.cd.vigil=16;
           playOnce(f,'Spellcast_Summon',1.45,0.18);
+          break;
+        }
+        // exploder: run straight in, then stop and light the fuse (the fuse state does the rest)
+        if (def.fuse) {
+          if (d <= def.fuse.range && sees) {
+            f.state = 'fuse'; f.t = 0; f.beepT = 0; f.glint = false;
+            playOnce(f, 'Taunt', 1.6, 0.15);
+            if (f.fuseMesh) f.fuseMesh.setEnabled(true);
+            const cue = G.fx.telegraph && G.fx.telegraph({ x: f.x, z: f.z, r: def.fuse.radius, time: def.fuse.time, linger: 0.05, color: G.hex('#ff5a1e') });
+            if (cue && cue.root) cue.root.position.y = 0.1;
+            G.audio.play('telegraph', 0.8);
+            break;
+          }
+          let dir = toH;
+          if (!G.world.los(L, f.x, f.z, H.x, H.z)) { const fd = G.world.flowDir(L, f.x, f.z); if (fd) dir = Math.atan2(fd.x, fd.z); }
+          vx = Math.sin(dir) * def.run; vz = Math.cos(dir) * def.run;
+          setLoco(f, 'Running_A', 1.15);
+          break;
+        }
+        // the boss reacts quickly to a flask at mid range instead of waiting out its think timer
+        if (def.boss && H.act === 'drink' && d >= 6 && d <= 14) f.thinkT = Math.min(f.thinkT, 0.12);
+        // an assassin that sees Bubu's swing coming may sidestep before it lands
+        if (def.dodge && f.dodgeCd <= 0 && H.act === 'atk' && d < 3.2 && Math.random() < dt * 2.2) {
+          const side = Math.random() < 0.5 ? -1 : 1;
+          f.state = 'dodge'; f.t = 0; f.dodgeCd = 1.6; f.dodgeAng = toH + side * 2.0;
+          playOnce(f, side > 0 ? 'Dodge_Right' : 'Dodge_Left', 1.15, 0.1);
           break;
         }
         // ranged foes keep their distance and shoot
@@ -502,7 +620,7 @@
       case 'attack': {
         const a = f.atk, k = f.t / f.atkDur;
         // keep turning toward Bubu while winding up, then commit
-        if (k < a.track) turnTo(f, toH, a.turn * (def.boss ? 0.8 : 1), dt);
+        if (k < a.track) turnTo(f, toH, def.turn || a.turn, dt);
         const hits = a.hits || [a.hit];
         if (!f.glint && k >= hits[0][0] - 0.38 / f.atkDur) { f.glint = true; glint(f); }
         // lunge / leap
@@ -518,7 +636,7 @@
         for (let i = 0; i < hits.length; i++) {
           if (f.hitDone > i) continue;
           if (k >= hits[i][0] && k <= hits[i][1]) {
-            if (tryHit(f, a)) f.hitDone = i + 1;
+            if (tryHit(f, a, L)) f.hitDone = i + 1;
             if (a.shock && !f.shockDone) { f.shockDone = true; shockwave(f, a.shock); }
           } else if (k > hits[i][1]) f.hitDone = i + 1;
         }
@@ -529,13 +647,13 @@
           f.chain = 0;
           if (!def.boss && Math.random() < 0.55) { f.state = 'strafe'; f.strafeFor = 0.6 + Math.random() * 1.2; f.strafeDir = Math.random() < 0.5 ? -1 : 1; }
           else f.state = 'chase';
-          f.t = 0; f.thinkT = def.boss ? 0.5 + Math.random() * 0.7 : (f.type === 'minion' ? 1.0 : 0.7) + Math.random() * 0.9;
+          f.t = 0; f.thinkT = def.boss ? 0.5 + Math.random() * 0.7 : f.type === 'brute' ? 1.4 + Math.random() * 0.6 : f.type === 'assassin' ? 0.25 + Math.random() * 0.4 : (f.type === 'minion' ? 1.0 : 0.7) + Math.random() * 0.9;
           f.restT = def.boss ? 0 : 0.9; // keeps the token a moment after the swing so the next foe does not step in at once
         }
         break;
       }
       case 'cast': {
-        turnTo(f, toH, 4, dt);
+        turnTo(f, toH, def.turn || 3, dt);
         if (f.castKind === 'shot') {
           const R = def.ranged, len = C()[R.clip];
           if (!f.glint && f.t > len * R.at - 0.3) { f.glint = true; glint(f); }
@@ -573,11 +691,29 @@
         if (f.t >= C().Taunt / 0.7) { f.state = 'chase'; f.t = 0; }
         break;
       }
+      case 'dodge': {
+        const sp = 7.5 * Math.max(0, 1 - f.t / 0.38);
+        vx = Math.sin(f.dodgeAng) * sp; vz = Math.cos(f.dodgeAng) * sp;
+        turnTo(f, toH, 6, dt);
+        if (f.t >= 0.38) { f.state = 'chase'; f.t = 0; f.thinkT = Math.min(f.thinkT, 0.15); }
+        break;
+      }
+      case 'fuse': {
+        // rooted while the core burns: swelling glow, accelerating beeps, then the blast
+        const u = Math.min(1, f.t / def.fuse.time);
+        turnTo(f, toH, 1.2, dt);
+        if (f.coreMesh) f.coreMesh.scaling.setAll(1 + u * 1.1 + Math.sin(f.t * 30) * 0.12 * u);
+        if (Math.random() < dt * (10 + u * 40)) { const c = F.chest(f); G.fx.spawn(c.x, c.y, c.z, 0, 1.2, 0, 0.35, 0.3, 0, G.hex('#ff8a3a'), 0, -1); }
+        f.beepT -= dt;
+        if (f.beepT <= 0) { f.beepT = 0.34 - u * 0.22; G.audio.play('telegraph', 0.35 + u * 0.5); f.inst.flash(0.35 + u * 0.5, G.hex('#ff7a2a')); }
+        if (f.t >= def.fuse.time) explode(f, L, H);
+        break;
+      }
       case 'flinch':
         if (f.t > C().Hit_A / 1.3 * 0.8) { f.state = 'chase'; f.t = 0; f.thinkT = 0.15; }
         break;
       case 'block':
-        turnTo(f, toH, 6, dt);
+        turnTo(f, toH, 4, dt);
         if (f.t > 0.7) { f.state = 'chase'; f.t = 0; f.thinkT = 0; }
         break;
       case 'stagger': case 'parried': case 'broken':
@@ -605,18 +741,32 @@
     f.inst.root.rotation.y = f.facing;
     // the boss's weapon trails embers
     if (def.boss && f.state === 'attack' && Math.random() < dt * 40) { const h = handPos(f); G.fx.spawn(h.x, h.y, h.z, 0, 0.5, 0, 0.5, 0.4, 0, G.hex(f.phase === 2 ? '#ff7a3a' : '#ffd08a'), 0, -1); }
+    if (f.coreMesh && f.state !== 'fuse' && f.alive) f.coreMesh.scaling.setAll(1 + Math.sin(f.t * 6 + f.homeX) * 0.1);
   }
-  function tryHit(f, a) {
+  function explode(f, L, H) {
+    const fu = f.def.fuse;
+    G.fx.ring(f.x, f.z, 0.4, fu.radius, 0.45, G.hex('#ff7a2a'), 1);
+    G.fx.burst(f.x, 0.9, f.z, G.hex('#ff8a3a'), { n: 46, speed: 10, up: 1.2, life: 0.7, size: 0.4, grav: 6 });
+    G.fx.burst(f.x, 0.9, f.z, G.hex('#fff1d8'), { n: 26, speed: 8, up: 1, life: 0.9, size: 0.3, grav: 12 });
+    G.fx.shake(0.55); G.audio.play('boom', 1);
+    if (H.alive && Math.hypot(H.x - f.x, H.z - f.z) < fu.radius + H.r && (Math.hypot(H.x - f.x, H.z - f.z) < 1 || G.world.los(L, f.x, f.z, H.x, H.z)))
+      H.takeHit({ dmg: fu.dmg, x: f.x, z: f.z, knock: 12, heavy: true, parryable: false, src: f });
+    f.alive = false; f.state = 'dead'; f.hp = 0; f.deadT = 99; // body is gone in the blast; the dead branch disposes it
+    if (f.inst.root.setEnabled) f.inst.root.setEnabled(false);
+    G.emit('foeKilled', f);
+  }
+  function tryHit(f, a, L) {
     const H = G.hero;
     if (!H.alive) return false;
     const d = Math.hypot(H.x - f.x, H.z - f.z) - H.r;
     if (d > a.reach) return false;
     const ang = G.angTo(f.x, f.z, H.x, H.z);
     if (a.arc < 360 && Math.abs(G.angDiff(f.facing, ang)) > (a.arc * Math.PI / 180) / 2 + 0.15) return false;
+    if (L && d > 1 && !G.world.los(L, f.x, f.z, H.x, H.z)) return false; // no hitting through walls (same rule as Bubu's strike)
     const r = H.takeHit({ dmg: a.dmg * (f.phase === 2 ? 1.1 : 1), x: f.x, z: f.z, knock: a.knock, heavy: f.def.boss || a.dmg > 30, parryable: !f.def.boss || a.arc < 100, src: f });
     if (r === 'parried') F.parried(f);
     else if (r === 'blocked' && !f.def.boss) { f.t += 0.05; }
-    return r !== 'dodged';
+    return true; // in range and swung: the hit is spent even if i-frames ate it, so it cannot land on a later frame
   }
   function shockwave(f, s) {
     const H = G.hero;

@@ -3,7 +3,7 @@
 (function () {
   const G = window.G;
   const V3 = BABYLON.Vector3;
-  const SO = (G.souls = { active: false });
+  const SO = (G.souls = { active: false, hoverLook: true }); // hoverLook: drag-to-look allowed unless a control scheme turns it off
   const g = () => G.game;
   const H = () => G.hero;
   const W = () => G.world;
@@ -19,21 +19,64 @@
     [6, 'warrior', 0, 3, 0], [6, 'warrior', -4, -3, 0], [6, 'mage', 2, -6, 0], [6, 'minion', -5, 5, 1], [6, 'minion', 5, -2, 1],
     [7, 'warrior', 0, 0, 0],
     [9, 'rogue', 0, 2, 0],
+    // 熔火回廊 / 余烬祭坛: the new enemy kinds mixed with the old guard.
+    // The 6th field marks an elite (tougher, triple embers): the brute holding the altar.
+    [10, 'exploder', -3, 3, 1], [10, 'assassin', 4, -2, 0], [10, 'minion', -1, -4, 0], [10, 'mage', 5, 3, 0],
+    [11, 'brute', 3, 0, 0, 1], [11, 'assassin', -3, 3, 1], [11, 'exploder', -4, -3, 0],
   ];
+  // Until a foe kind exists in foes.js, stand a close cousin in its place rather than crash the level.
+  const SPAWN_FALLBACK = { brute: 'warrior', assassin: 'rogue', exploder: 'minion' };
   const ITEMS = [
-    { id: 'note', room: 1, dx: -5, dy: -4, name: '一二的小纸条', text: '「布布加油！打不过就翻滚，翻滚的时候不会受伤哦。」' },
-    { id: 'shard', room: 5, dx: 0, dy: -3, name: '原素瓶碎片', text: '原素瓶上限 +1' },
-    { id: 'bag', room: 7, dx: 3, dy: 2, name: '一袋余烬', text: '获得 400 余烬' },
-    { id: 'ring', room: 9, dx: 0, dy: -2, name: '灯芯戒指', text: '攻击力 +15%' },
-    { id: 'note2', room: 4, dx: 3, dy: -3, name: '一二的第二张纸条', text: '「前面的骷髅王很凶。看到它武器闪光，就是要打过来了！」' },
+    { id: 'note', room: 1, dx: -5, dy: -4, name: '一二的小纸条', text: '「布布加油！打不过就翻滚，翻滚的时候不会受伤哦。」纸条边上画了一只举着小旗子的布布。' },
+    { id: 'shard', room: 5, dx: 0, dy: -3, name: '原素瓶碎片', text: '原素瓶上限 +1。碎片还带着上一任守灯人掌心的温度，拼回去时瓶身轻轻响了一声。' },
+    { id: 'bag', room: 7, dx: 3, dy: 2, name: '一袋余烬', text: '获得 400 余烬。袋口系着一根褪色的红绳，不知道是谁在雾门前留下的盘缠。' },
+    { id: 'ring', room: 9, dx: 0, dy: -2, name: '灯芯戒指', text: '攻击力 +15%。戒面是一小截永不熄灭的灯芯，挥剑时会在空中拖出细细的火线。' },
+    { id: 'note2', room: 4, dx: 3, dy: -3, name: '一二的第二张纸条', text: '「前面的骷髅王很凶。看到它武器闪光，就是要打过来了！」下面还补了一行小字：「广场西边有条熔火回廊，尽头是祭坛，累了就去那里烤烤火。」' },
+    { id: 'note3', room: 10, dx: -5, dy: -3, name: '一二的第三张纸条', text: '「熔火回廊的骷髅会自爆，看到它肚子发红就快跑！祭坛的大块头守着一颗熔火之心，打不过就先点篝火。祭坛南边有桥，能绕回侧室哦。」' },
+    { id: 'emberheart', room: 11, dx: -4, dy: 0, name: '熔火之心', text: '原素瓶上限 +1。祭坛之火的心脏，握在掌心像握着一小颗太阳——布布把它嵌进瓶底，瓶子从此多装一口。' },
   ];
-  const BONFIRES = [{ room: 0, name: '灯火营地' }, { room: 4, name: '钟楼篝火' }, { room: 8, name: '守灯人之庭', afterBoss: true }];
+  const BONFIRES = [{ room: 0, name: '灯火营地' }, { room: 4, name: '钟楼篝火' },
+    { room: 11, name: '余烬祭坛篝火' }, { room: 8, name: '守灯人之庭', afterBoss: true }];
 
   // ---------------------------------------------------------------- save
   function fresh() { return { v: 1, bonfire: 0, lit: [0], gate: false, items: [], bossDead: false, souls: 0, lv: { vit: 0, end: 0, str: 0 }, drop: null, flasksMax: 3, deaths: 0, kills: 0, time: 0, seen: [0] }; }
-  SO.data = function () { if (SO.trial) return SO.trial; const d = G.save.data; if (!d.souls || d.souls.v !== 1) d.souls = fresh(); return d.souls; };
-  SO.hasSave = function () { const d = G.save.data.souls; return !!(d && d.v === 1 && (d.time > 5 || d.lit.length > 1)); };
-  function save() { if (!SO.trial) G.save.write(); }
+  SO.data = function () {
+    if (SO.trial) return SO.trial;
+    const d = G.save.data;
+    // A record from another version (or a hand-edited one) is migrated/cleaned
+    // field by field by save.js, never silently replaced with a fresh game.
+    if (!d.souls || d.souls.v !== 1 || !Array.isArray(d.souls.lit) || !Array.isArray(d.souls.items))
+      d.souls = G.save.cleanSouls ? G.save.cleanSouls(d.souls) : fresh();
+    return d.souls;
+  };
+  SO.hasSave = function () { const d = G.save.data.souls; return !!(d && d.v === 1 && (d.time > 5 || (Array.isArray(d.lit) && d.lit.length > 1))); };
+  let saveTimer = null;
+  function save() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; } if (!SO.trial) G.save.write(); }
+  // Kill rewards etc. land in memory first; flush them ~2s later so a crash
+  // or a closed tab right after a fight does not eat the embers.
+  function saveSoon() {
+    if (SO.trial || saveTimer) return;
+    saveTimer = setTimeout(() => { saveTimer = null; if (SO.active) save(); }, 2000);
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('pagehide', () => { if (SO.active) save(); });
+    if (typeof document !== 'undefined' && document.addEventListener)
+      document.addEventListener('visibilitychange', () => { if (document.hidden && SO.active) save(); });
+  }
+  // Level stats with soft caps. hero.js recomputeSouls() is linear
+  // (vit +14/level, str +8%/level); past 20 points the gain halves
+  // (vit +7, str +4%). Applied here, after every recompute, so the bonfire
+  // menu preview and the real numbers always agree.
+  const softVit = (vit) => 100 + Math.min(vit, 20) * 14 + Math.max(0, vit - 20) * 7;
+  const softStr = (str) => 1 + Math.min(str, 20) * 0.08 + Math.max(0, str - 20) * 0.04;
+  function applyStats() {
+    const P = H(), D = SO.data();
+    P.recomputeSouls();
+    P.maxHp = softVit(D.lv.vit);
+    P.dmgMul = softStr(D.lv.str) * (D.items.includes('ring') ? 1.15 : 1);
+    if (P.stats) P.stats.maxHp = P.maxHp;
+    if (P.hp > P.maxHp) P.hp = P.maxHp;
+  }
 
   // ---------------------------------------------------------------- start
   SO.start = function (newGame, trialPhase, owl = false) {
@@ -42,7 +85,7 @@
     SO.dropIt = null; SO.inBoss = false;
     const gm = g(), _ = gm._;
     G.ui.closeAll();
-    if (newGame && !SO.trial) G.save.data.souls = fresh();
+    if (newGame && !SO.trial) { G.save.data.souls = fresh(); G.save.write(); } // a new game hits disk at once
     const D = SO.data();
     gm.state = 'souls'; gm.inCamp = false; SO.active = true;
     gm.applyDifficulty();
@@ -98,7 +141,7 @@
     P.lv = D.lv;
     P.soulsSpawn(sp.x + (bf.room === 0 ? 1.35 : 0), sp.z, 0);
     P.flasks = P.flasksMax = D.flasksMax;
-    P.dmgMul *= D.items.includes('ring') ? 1.15 : 1;
+    applyStats(); P.hp = P.maxHp; P.st = P.maxSt;
     SO.cam.yaw = 0; SO.cam.pitch = 0.155; SO.cam.snap = true;
     resetFoes();
     placeBuddy(bf);
@@ -115,12 +158,14 @@
     const L = SO.level, D = SO.data();
     G.foes.clear();
     const mul = g().difficultyHp || 1;
-    for (const [rid, type, dx, dy, ambush] of SPAWNS) {
+    for (const [rid, type0, dx, dy, ambush, elite] of SPAWNS) {
+      const type = G.foes.DEFS[type0] ? type0 : (SPAWN_FALLBACK[type0] || 'minion');
       const r = L.rooms[rid];
       const sp = W().freeSpot(L, tw(r.cx + dx), tw(r.cy + dy), rid);
       const back = r.links.length ? L.rooms[Math.min(...r.links)] : r;
       const f = G.foes.spawn({ type, x: sp.x, z: sp.z, facing: G.angTo(sp.x, sp.z, tw(back.cx), tw(back.cy)), room: rid, ambush: !!ambush });
-      f.hp = f.maxHp = Math.round(f.maxHp * mul);
+      f.hp = f.maxHp = Math.round(f.maxHp * mul * (elite ? 1.8 : 1));
+      if (elite) { f.elite = true; f.poise = Math.round(f.poise * 1.6); }
     }
     SO.refreshShadows();
   }
@@ -135,7 +180,7 @@
   SO.safeAt = function (x, z) {
     const L = SO.level; if (!L || L.astral) return false;
     const rid = W().roomAt(L, x, z);
-    return rid === 0 || rid === 4 || (rid === 8 && SO.data().bossDead);
+    return rid === 0 || rid === 4 || (rid === 11 && SO.data().lit.includes(11)) || (rid === 8 && SO.data().bossDead);
   };
 
   // ---------------------------------------------------------------- dusk grade (Tom's pick: B 暮色卡通)
@@ -307,6 +352,7 @@
       G.fx.ring(bf.x, bf.z, 0.5, 5, 0.8, G.hex('#ffcf7a'), 1);
       G.audio.play('relic');
       SO.bigText('灯火已点燃', 'lit');
+      rest(bf); // lighting a bonfire is also resting at it: heal, refill, open the menu
       return;
     }
     rest(bf);
@@ -323,7 +369,7 @@
   }
   function respawnKeepPos(bf) {
     const P = H(), D = SO.data();
-    P.recomputeSouls(); P.dmgMul *= D.items.includes('ring') ? 1.15 : 1;
+    applyStats();
     P.hp = P.maxHp; P.st = P.maxSt; P.flasks = P.flasksMax = D.flasksMax;
     resetFoes(); placeBuddy(bf);
     G.fx.ring(P.x, P.z, 0.4, 2.6, 0.6, G.hex('#ffb35a'), 1);
@@ -335,20 +381,29 @@
     U.open('bonfire', (p, o) => {
       const draw = () => {
         const P = H(), lvl = P.level(), cost = SO.levelCost(lvl);
+        const buddyLine = D.bossDead ? '一二靠在布布肩上：「灯都找回来啦，接下来去哪儿都行。」'
+          : D.lit.includes(11) ? '一二把手伸向祭坛的火：「这里的火好暖，像一颗小太阳。」'
+          : D.lit.includes(4) ? '一二望着广场方向：「钟楼的火点着了，守灯人就在前面不远。」'
+          : D.deaths > 2 ? '一二拍拍布布的头：「倒下几次没关系，余烬捡回来就好，我陪你。」'
+          : '一二在火边陪着他，小声哼着没有词的歌。';
         p.innerHTML = `<h2>${h.esc(bf.name)}</h2>
-          <div class="bfinfo">布布已经休息好了。生命和原素瓶都补满了，骷髅们也回来了。<br>一二在火边陪着他。</div>
+          <div class="bfinfo">布布已经休息好了。生命和原素瓶都补满了，骷髅们也回来了。<br>${buddyLine}</div>
           <div class="bfstats"><div><span>等级</span><b>${lvl}</b></div><div><span>余烬</span><b>${D.souls}</b></div><div><span>升级需要</span><b class="${D.souls >= cost ? 'ok' : 'no'}">${cost}</b></div></div>
           <div class="bflv"></div><div class="menu"></div>`;
         const box = h.$('.bflv', p);
-        const row = (key, name, desc, val) => {
-          const r = h.el('div', 'lvrow', `<div><b>${name}</b> <em>${D.lv[key]}</em><small>${desc} · 现在 ${val}</small></div>`);
+        const row = (key, name, desc, val, next) => {
+          const r = h.el('div', 'lvrow', `<div><b>${name}</b> <em>${D.lv[key]}</em><small>${desc} · ${val} → ${next}</small></div>`);
           const b = h.btn('+1', D.souls >= cost ? 'small primary' : 'small off', () => {
             if (D.souls < cost) { G.audio.play('deny'); U.toast('余烬不够'); return; }
             D.souls -= cost; D.lv[key]++; P.lv = D.lv; respawnStats(); save(); G.audio.play('relic'); draw();
           });
           r.appendChild(b); box.appendChild(r);
         };
-        row('vit', '体力', '生命上限', P.maxHp); row('end', '耐力', '耐力上限', Math.round(P.maxSt)); row('str', '力量', '攻击力', '×' + P.dmgMul.toFixed(2));
+        const ringMul = D.items.includes('ring') ? 1.15 : 1;
+        row('vit', '体力', '生命上限' + (D.lv.vit >= 20 ? '（20点后 +7/级）' : '（+14/级）'), P.maxHp, softVit(D.lv.vit + 1));
+        row('end', '耐力', '耐力上限（+9/级）', Math.round(P.maxSt), Math.round(P.maxSt) + 9);
+        row('str', '力量', '攻击力' + (D.lv.str >= 20 ? '（20点后 +4%/级）' : '（+8%/级）'),
+          '×' + P.dmgMul.toFixed(2), '×' + (softStr(D.lv.str + 1) * ringMul).toFixed(2));
         const m = h.$('.menu', p);
         const others = SO.bonfires.filter((b) => b !== bf && D.lit.includes(b.room) && b.it);
         for (const b of others) m.appendChild(h.btn('传送到 ' + h.esc(b.name), '', () => { U.close(o); travel(b); }));
@@ -357,7 +412,7 @@
       draw();
     }, { cls: 'bonfire', onClose: () => { G.heroCtl.swallowClick(); } });
   };
-  function respawnStats() { const P = H(), D = SO.data(); P.recomputeSouls(); P.dmgMul *= D.items.includes('ring') ? 1.15 : 1; P.hp = P.maxHp; P.st = P.maxSt; }
+  function respawnStats() { const P = H(); applyStats(); P.hp = P.maxHp; P.st = P.maxSt; }
   async function travel(b) {
     const gm = g();
     gm.transitioning = true;
@@ -384,7 +439,7 @@
       use: (o) => {
         const D = SO.data();
         D.items.push(it.id);
-        if (it.id === 'shard') { D.flasksMax++; H().flasksMax = D.flasksMax; H().flasks++; }
+        if (it.id === 'shard' || it.id === 'emberheart') { D.flasksMax = Math.min(8, D.flasksMax + 1); H().flasksMax = D.flasksMax; H().flasks++; }
         if (it.id === 'bag') D.souls += 400;
         if (it.id === 'ring') H().dmgMul *= 1.15;
         save();
@@ -493,46 +548,55 @@
     const sc = G.scene;
     const orb = BABYLON.MeshBuilder.CreateSphere('dropOrb', { diameter: 0.42, segments: 8 }, sc);
     orb.material = G.glowMat(sc, 'drop_orb', G.hex('#7dffcf'), 2); orb.isPickable = false; orb.position.set(d.x, 0.7, d.z);
+    const pickup = (o) => {
+      const D = SO.data();
+      if (!D.drop || o.taken) return;
+      o.taken = true;
+      D.souls += D.drop.n; G.ui.toast('拾回了 ' + D.drop.n + ' 余烬', 'good'); D.drop = null; save();
+      g()._.disposeInteract(o); SO.dropIt = null;
+      G.audio.play('relic'); G.fx.burst(d.x, 0.8, d.z, G.hex('#7dffcf'), { n: 40, speed: 5, up: 2, life: 1, size: 0.4, grav: -1 });
+    };
     SO.dropIt = g()._.addInteract({
-      kind: 'drop', x: d.x, z: d.z, r: 1.9, h: 1.8, label: '拾回余烬', meshes: [orb],
+      kind: 'drop', x: d.x, z: d.z, r: 2.2, h: 1.8, label: '拾回余烬', meshes: [orb],
       update: (o, dt) => {
         orb.position.y = 0.7 + Math.sin(o.t * 3) * 0.12;
         if (Math.random() < dt * 20) G.fx.spawn(d.x + (Math.random() - 0.5) * 0.5, 0.3, d.z + (Math.random() - 0.5) * 0.5, 0, 1.6, 0, 1, 0.22, 0, G.hex('#7dffcf'), 0, 0);
+        // walking over the pile picks it up — no button press needed
+        const P = H();
+        if (P.alive && g().state === 'souls' && Math.hypot(P.x - d.x, P.z - d.z) < 2.2) pickup(o);
       },
-      use: (o) => {
-        const D = SO.data();
-        if (!D.drop) return;
-        D.souls += D.drop.n; G.ui.toast('拾回了 ' + D.drop.n + ' 余烬', 'good'); D.drop = null; save();
-        g()._.disposeInteract(o); SO.dropIt = null;
-        G.audio.play('relic'); G.fx.burst(d.x, 0.8, d.z, G.hex('#7dffcf'), { n: 40, speed: 5, up: 2, life: 1, size: 0.4, grav: -1 });
-      },
+      use: pickup,
     });
   }
 
   // ---------------------------------------------------------------- events
   G.on('foeKilled', (f) => {
     if (!SO.active) return;
-    const D = SO.data(), n = f.summoned ? Math.round(f.def.souls * 0.3) : f.def.souls;
+    const D = SO.data(), n = Math.round((f.summoned ? f.def.souls * 0.3 : f.def.souls) * (f.elite ? 3 : 1));
     D.souls += n; D.kills++;
     SO.soulsGain(n);
+    if (f.elite) G.ui.toast('祭坛守卫倒下了', 'good');
+    saveSoon();
     if (H().lock === f) H().lock = null;
     if (f.def.boss) bossDown(f);
   });
   function bossDown(f) {
     const D = SO.data(), L = SO.level;
-    D.bossDead = true; save();
-    if (SO.trial) { SO.inBoss=false; trialResult(true); return; }
+    D.bossDead = true;
+    if (SO.trial) { save(); SO.inBoss=false; trialResult(true); return; }
     SO.inBoss = false;
     G.ui.setBoss(null);
     for (const q of G.foes.list) if (q.alive && q.summoned) G.foes.damage(q, 9999, {});
-    setTimeout(() => {
-      if (!SO.active || SO.level !== L) return;
-      SO.bigText('灯火重燃', 'win');
-      W().setLocked(L, L.rooms[8], false);
-      const bf = SO.bonfires.find((b) => b.room === 8);
-      if (bf && !bf.it) { makeBonfire(bf); D.lit.push(8); save(); SO.refreshShadows(); }
-      if (G.audio.ready) G.audio.setMusic(L.biome, 'explore');
-    }, G.TEST ? 0 : 2200);
+    // The boss bonfire lights at once and becomes the respawn point — dying to
+    // a leftover summon (or closing the tab) must not send Bubu back across the map.
+    W().setLocked(L, L.rooms[8], false);
+    const bf = SO.bonfires.find((b) => b.room === 8);
+    if (bf && !bf.it) { makeBonfire(bf); SO.refreshShadows(); }
+    if (!D.lit.includes(8)) D.lit.push(8);
+    D.bonfire = 8;
+    save();
+    SO.bigText('灯火重燃', 'win');
+    if (G.audio.ready) G.audio.setMusic(L.biome, 'explore');
   }
   G.on('heroDeath', () => {
     if (!SO.active) return;
@@ -546,7 +610,8 @@
     D.souls = 0;
     save();
     G.audio.play('die', 1.4);
-    if (G.audio.ready) G.audio.setMusic(SO.level.biome, 'explore');
+    // death silence: pull the music away, it comes back at the bonfire
+    if (G.audio.duckMusic) G.audio.duckMusic(0.08);
     setTimeout(() => SO.bigText('灯火熄灭', 'dead'), G.TEST ? 0 : 900);
   });
   function trialResult(won) {
@@ -590,6 +655,8 @@
     if (SO.dropIt) { g()._.disposeInteract(SO.dropIt); SO.dropIt = null; }
     if (D.drop) makeDrop(D.drop);
     gm.state = 'souls';
+    if (G.audio.restoreMusic) G.audio.restoreMusic();
+    if (G.audio.ready) G.audio.setMusic(SO.level.biome, 'explore');
     respawn();
     await G.ui.fadeTo(false, 700);
     gm.transitioning = false;
@@ -672,10 +739,11 @@
   // Bubu stands still; trail: glowing embers on the ground for the next stretch of the path. The goal is the next unlit
   // bonfire, then the fog gate; once the boss is down there is none.
   SO.GUIDES = { pillar: '光柱', wisp: '引路火苗', trail: '地上余烬', off: '关闭' };
-  const guideStyle = () => (SO.GUIDES[G.save.settings.soulsGuide] ? G.save.settings.soulsGuide : 'pillar');
+  const guideStyle = () => (SO.GUIDES[G.save.settings.soulsGuide] ? G.save.settings.soulsGuide : 'wisp');
   function guideGoal() {
     const D = SO.data();
     if (SO.trial || !SO.level || SO.level.astral) return null; // boss trials and the sky arena need no guide
+    if (D.drop) return { x: D.drop.x, z: D.drop.z, y: 1.2 }; // recovering lost embers comes first
     for (const bf of SO.bonfires) if (bf.room !== 8 && !D.lit.includes(bf.room)) return { x: bf.x, z: bf.z, y: 3.2 };
     if (!D.bossDead && SO.fog) return { x: SO.fog.x, z: SO.fog.z, y: 1.5 };
     return null;
@@ -860,7 +928,7 @@
     if (!L) return;
     if (!G.ui.blocking() && gm.state === 'souls' && I.hit('pause')) SO.pause();
     const paused = G.ui.blocking() || gm.transitioning;
-    I.mouse.drag = !I.locked && I.mouse.inside && G.save.settings.mouseLook !== false && !paused && !G.TEST && SO.hoverLook;
+    I.mouse.drag = !I.locked && I.mouse.inside && G.save.settings.mouseLook !== false && !paused && !G.TEST && SO.hoverLook !== false;
     const dt = paused ? 0 : F.combatTime(realDt)*G.heroCtl.updateTime(realDt);
     if (!paused) {
       gm.runStats.time += realDt;
@@ -948,6 +1016,7 @@
     }, { onClose: () => G.heroCtl.swallowClick() });
   };
   SO.leave = function () {
+    if (SO.active) save(); // progress (time, embers, drop) lands before we tear down
     SO.fireKey = null; SO.flameMats = null;
     SO.active = false; SO.inBoss = false; SO.trial = null; SO.clearOcclusion(); SO.clearGuide();
     SO.ungrade(); G.camera.fov = 0.72;

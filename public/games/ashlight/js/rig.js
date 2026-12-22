@@ -24,13 +24,16 @@
   const opts = { pluginExtension: '.glb', pluginOptions: { gltf: { skipMaterials: true } } };
   R.load = async function (scene, io) {
     if (G.TEST || !BABYLON.LoadAssetContainerAsync) return false;
-    const tex = await io.texture(scene);
     const m = new BABYLON.StandardMaterial('e_skel', scene);
-    m.diffuseTexture = tex; m.emissiveTexture = tex;
+    try {
+      const tex = await io.texture(scene);
+      m.diffuseTexture = tex; m.emissiveTexture = tex;
+    } catch (e) { console.warn('skeleton texture missing, using flat material', e); }
     m.emissiveColor = new BABYLON.Color3(0.34, 0.33, 0.36); m.diffuseColor = new BABYLON.Color3(0.92, 0.9, 0.95);
     m.specularColor = new BABYLON.Color3(0.06, 0.06, 0.06);
     R.mat = m;
-    for (const name of R.BODIES.concat(R.WEAPONS)) {
+    const missing = [];
+    const one = async (name) => {
       const c = await BABYLON.LoadAssetContainerAsync(await io.read(name), scene, opts);
       for (const mesh of c.meshes) if (mesh.getTotalVertices && mesh.getTotalVertices() > 0) mesh.material = m;
       if (name === 'Skeleton_Warrior') {
@@ -38,9 +41,19 @@
         c.animationGroups.length = 0; // instances borrow the clips one at a time instead of copying all of them
       }
       R.containers[name] = c;
+    };
+    try {
+      // each body/weapon settles on its own: one missing model must not sink the whole pack
+      // (make() already falls back to a stand-in for a body that is not there)
+      const names = R.BODIES.concat(R.WEAPONS);
+      const settled = await Promise.allSettled(names.map(one));
+      settled.forEach((r, i) => { if (r.status === 'rejected') { missing.push(names[i]); console.warn('skeleton model skipped:', names[i], r.reason); } });
+    } finally {
+      R._pack = null; // release the base64 pack once containers are built
     }
-    R.ready = true;
-    return true;
+    R.ready = R.BODIES.some((name) => R.containers[name]);
+    if (missing.length) console.warn('skeletons loaded without:', missing.join(', '));
+    return R.ready;
   };
 
   R.browserIO = function () {

@@ -63,6 +63,7 @@
       // glTF is right-handed: the loader mirrors the root, and baking a mirror into the vertices reverses the winding
       const mirrored = parts.length && parts[0].getWorldMatrix().determinant() < 0;
       const merged = BABYLON.Mesh.MergeMeshes(parts, true, true, undefined, false, false);
+      if (!merged) throw new Error('kit ' + name + ' has no geometry');
       if (mirrored) merged.flipFaces(false);
       for (const m of res.meshes) if (!m.isDisposed()) m.dispose();
       for (const t of res.transformNodes || []) t.dispose();
@@ -73,10 +74,23 @@
     // a few at a time so a slow connection still shows progress
     const queue = K.NAMES.slice();
     let done = 0;
-    const worker = async () => { while (queue.length) { await one(queue.shift()); done++; if (io.progress) io.progress(done / K.NAMES.length); } };
-    await Promise.all([worker(), worker(), worker(), worker()]);
-    K.ready = true;
-    return true;
+    const missing = [];
+    // a missing/corrupt model is skipped, never fatal: the rest of the kit still loads
+    const worker = async () => {
+      while (queue.length) {
+        const name = queue.shift();
+        try { await one(name); } catch (e) { missing.push(name); console.warn('kit model skipped:', name, e); }
+        done++; if (io.progress) io.progress(done / K.NAMES.length);
+      }
+    };
+    try {
+      await Promise.allSettled([worker(), worker(), worker(), worker()]);
+    } finally {
+      K._pack = null; // release the base64 pack; templates are built, nothing needs it resident
+    }
+    K.ready = Object.keys(K.tmpl).length > 0;
+    if (missing.length) console.warn('kit loaded without:', missing.join(', '));
+    return K.ready;
   };
 
   // browser loader: files sit next to index.html
