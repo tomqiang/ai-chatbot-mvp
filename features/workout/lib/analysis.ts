@@ -362,9 +362,9 @@ export async function writeAnalysis(facts: string): Promise<string> {
     // medium: a little more thinking for the coaching advice; the numbers
     // themselves are worked out in code, so this only changes the wording
     reasoning: { effort: 'medium' },
-    max_output_tokens: 2500,
+    max_output_tokens: 8000, // reasoning counts toward this too: too low and the answer comes back empty
     store: false,
-  })
+  }, { timeout: 50_000, maxRetries: 0 }) // a retry would not fit in the route's 60 seconds
   await recordAiUsage(WORKOUT_MODEL, response.usage)
   const text = response.output_text?.trim()
   if (!text) throw new Error('AI 没有写出分析')

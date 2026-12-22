@@ -104,12 +104,12 @@
   // ---------------------------------------------------------------- boss rush arena
   const tw = (t) => G.world.toWorld(t);
   N.startBossRush = function () {
-    N.bossRush = { stage: 0, t0: performance.now() };
+    N.bossRush = { stage: 0, t0: performance.now(), from: { x: G.hero.x, z: G.hero.z } };
     G.ui.toast('Boss Rush 三连战：守灯人 → 雾钟守望者 → 蚀月天鸮', 'good');
     const L = G.souls.level, r = L.rooms[8];
     G.hero.hp = G.hero.maxHp; G.hero.flasks = Math.max(G.hero.flasks, 4);
     const b = G.foes.spawn({ type: 'boss', x: tw(r.cx), z: tw(r.cy), room: 8, facing: Math.PI });
-    b.aggro = true; G.ui.setBoss(b);
+    b.rush = true; b.aggro = true; G.ui.setBoss(b);
     G.hero.x = tw(r.cx); G.hero.z = tw(r.cy) - 10;
   };
   N.bossRushNext = function () {
@@ -122,13 +122,14 @@
       const r = L.rooms[17];
       G.hero.x = tw(r.cx); G.hero.z = tw(r.cy) - 9;
       const b = N.spawnNew('bellkeeper', tw(r.cx), tw(r.cy) + 4, 17, null);
-      b.aggro = true; G.ui.setBoss(b); N.inBoss2 = true;
+      b.rush = true; b.aggro = true; G.ui.setBoss(b); N.inBoss2 = true;
       G.ui.toast('Boss Rush 第二战：雾钟守望者（回复半血）', 'warn');
     } else if (br.stage === 2) {
+      N.inBoss2 = false;
       const r = L.rooms[8];
       G.hero.x = tw(r.cx); G.hero.z = tw(r.cy) - 10;
       const b = G.foes.spawn({ type: 'owl', x: tw(r.cx), z: tw(r.cy) + 3, room: 8, facing: Math.PI });
-      b.aggro = true; G.ui.setBoss(b);
+      b.rush = true; b.aggro = true; G.ui.setBoss(b);
       G.ui.toast('Boss Rush 决战：蚀月天鸮（回复半血）', 'warn');
     } else {
       const secs = Math.round((performance.now() - br.t0) / 1000);
@@ -140,7 +141,9 @@
       }
       N.bossRush = null; N.achieve('bossrush'); N.save();
       G.ui.toast('Boss Rush 三连战通关！用时 ' + secs + ' 秒', 'good');
+      G.ui.setBoss(null);
       G.souls.bigText && G.souls.bigText('连战连捷', 'win');
+      N.later(4, () => { if (G.souls.active && G.hero.alive && G.souls.toBonfire) G.souls.toBonfire(); });
     }
   };
   if (!N.CHARMS.some((c) => c.id === 'charm_rush'))

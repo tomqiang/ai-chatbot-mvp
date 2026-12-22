@@ -198,11 +198,20 @@
   // ---------------------------------------------------------------- actions
   function spend(n) { H.st -= n; H.stDelay = 0.55; }
   function canAct(cost) { return !cost || H.st >= cost; }
+  // multiplier from the two equipped charms (next-data.js CHARMS), 1 when none touches it
+  function charm(key) {
+    const N = G.next;
+    if (!N || !N.charmFx || !N.ext || !G.souls || !G.souls.active) return 1;
+    const v = N.charmFx(N.ext().charmsEq)[key];
+    return v == null ? 1 : v;
+  }
+  S.charm = charm;
   function startRoll(dir) {
     const back = !dir;
     const R = back ? BACK : ROLL;
-    if (!canAct(R.cost)) { G.audio.play('deny', 0.4); return false; }
-    spend(R.cost);
+    const cost = R.cost * charm('rollCostMul');
+    if (!canAct(cost)) { G.audio.play('deny', 0.4); return false; }
+    spend(cost);
     H.sprint = false; H.sprintT = 0;
     H.landed = false;
     H.act = 'roll'; H.actT = 0; H.roll = R; H.back = back;
@@ -289,7 +298,7 @@
     const from = G.angTo(H.x, H.z, o.x, o.z);
     const front = Math.abs(G.angDiff(H.facing, from)) < 1.3; // the shield covers the front arc only: flank hits land
     if (H.guard && front && H.act === 'free') {
-      if (o.parryable !== false && !o.proj && H.parryArmed && H.guardT < 0.14) { parry(o, from); return 'parried'; } // projectiles can only be blocked
+      if (o.parryable !== false && !o.proj && H.parryArmed && H.guardT < 0.14 * charm('parryWindowMul')) { parry(o, from); return 'parried'; } // projectiles can only be blocked
       // blocked: stamina takes the hit; a broken guard staggers
       const cost = o.dmg * (o.heavy ? 1.9 : 1.35);
       spend(cost);
@@ -464,7 +473,7 @@
         H.sprint = !!dir && (i.code('ShiftLeft') || i.code('ShiftRight')) && !H.guard && H.st > 1;
         H.sprintT = H.sprint ? (H.sprintT || 0) + dt : 0;
         if (H.sprint) { H.st -= 16 * dt; H.stDelay = Math.max(H.stDelay, 0.3); }
-        const sp = (H.guard ? 2.5 : H.sprint ? 7.4 : H.lock ? 4.2 : 4.8) * (H.wade || 1); // wading through water is slower
+        const sp = (H.guard ? 2.5 : H.sprint ? 7.4 : H.lock ? 4.2 : 4.8) * (H.wade || 1) * charm('moveMul'); // wading through water is slower
         if (dir) { vx = dir.x * sp; vz = dir.z * sp; }
         let want = H.facing;
         // guarding with no lock: turn the shield toward whoever is swinging at Bubu
@@ -484,9 +493,11 @@
         }
         const sp = k < 0.85 ? R.speed * Math.pow(1 - k, 1.25) : 0;
         vx = Math.sin(H.rollAng) * sp; vz = Math.cos(H.rollAng) * sp;
-        if (H.actT >= R.dur * 0.72 && S.buf && S.buf.act !== 'roll') { const a = take(); if (tryAction(a, dir)) break; }
-        if (H.actT >= R.dur * 0.82 && S.buf && S.buf.act === 'roll') { take(); startRoll(dir); break; }
-        if (H.actT >= R.dur) { H.act = 'free'; H.dashT = 0; }
+        // 猫爪护符 shortens only the recovery: the part of the roll after its i-frames
+        const rec = charm('recoverMul'), at = (t) => R.iframes[1] + (t - R.iframes[1]) * rec;
+        if (H.actT >= at(R.dur * 0.72) && S.buf && S.buf.act !== 'roll') { const a = take(); if (tryAction(a, dir)) break; }
+        if (H.actT >= at(R.dur * 0.82) && S.buf && S.buf.act === 'roll') { take(); startRoll(dir); break; }
+        if (H.actT >= at(R.dur)) { H.act = 'free'; H.dashT = 0; }
         break;
       }
       case 'atk': {

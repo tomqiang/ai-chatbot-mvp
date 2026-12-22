@@ -28,8 +28,8 @@
 
   function dressBubu(scene) {
     const P = G.hero, M = B().MeshBuilder;
-    if (!P.body || refs.bubu) return;
-    refs = { bubu: true, brows: [], blush: [], capeSegs: [], upgradeGems: [] };
+    if (!P.body || refs.body === P.body) return; // the model is rebuilt on every start: dress each new body once
+    refs = { body: P.body, buddy: refs.buddy, skirt: refs.skirt, brows: [], blush: [], capeSegs: [], upgradeGems: [] };
     const neck = P.neck || P.body;
     const headY = P.neck ? 0.48 : 1.32;
     // --- face: eye highlights, brows, layered blush, nose + mouth stitch
@@ -67,7 +67,7 @@
     const vest = M.CreateCylinder('nxVest', { diameterTop: 0.78, diameterBottom: 0.92, height: 0.42, tessellation: 14 }, scene);
     add(P, vest, leather, P.body, 0, 0.56, 0); vest.scaling.z = 0.82;
     const vestTrim = M.CreateTorus('nxVestTrim', { diameter: 0.8, thickness: 0.045, tessellation: 18 }, scene);
-    add(P, vestTrim, brass, P.body, 0, 0.76, 0); vestTrim.rotation.x = Math.PI / 2; vestTrim.scaling.set(1, 0.82, 1);
+    add(P, vestTrim, brass, P.body, 0, 0.76, 0); vestTrim.scaling.set(1, 1, 0.82);
     const belt = M.CreateCylinder('nxBelt', { diameter: 0.94, height: 0.13, tessellation: 14 }, scene);
     add(P, belt, leatherDark, P.body, 0, 0.33, 0); belt.scaling.z = 0.8;
     const buckle = M.CreateBox('nxBuckle', { width: 0.16, height: 0.11, depth: 0.04 }, scene);
@@ -117,14 +117,14 @@
         gem.setEnabled(false); refs.upgradeGems.push(gem);
       }
       const rune = M.CreateTorus('nxRuneBand', { diameter: 0.24, thickness: 0.03, tessellation: 14 }, scene);
-      add(P, rune, G.glowMat(scene, 'nx_rune', G.hex('#ffb35a'), 1.4), P.wpn, 0, 0, 0.48);
+      add(P, rune, G.glowMat(scene, 'nx_rune', G.hex('#ffb35a'), 1.4), P.wpn, 0, 0, 0.48); rune.rotation.x = Math.PI / 2; // round the blade, which points along z
       rune.setEnabled(false); refs.runeBand = rune;
     }
     // shield emblem: lantern mark ring + wear scratches
     const shield = P.shield;
     if (shield) {
       const ring = M.CreateTorus('nxShieldRing', { diameter: 0.44, thickness: 0.035, tessellation: 20 }, scene);
-      add(P, ring, brass, shield, 0, 0, 0.055);
+      add(P, ring, brass, shield, 0, 0, 0.055); ring.rotation.x = Math.PI / 2;
       for (let i = 0; i < 3; i++) {
         const scratch = M.CreateBox('nxShieldScratch', { width: 0.2, height: 0.02, depth: 0.012 }, scene);
         add(P, scratch, mat(scene, 'nx_scratch', '#d8c8b0', 0.7), shield, -0.12 + i * 0.1, 0.18 - i * 0.16, 0.052);
@@ -146,8 +146,8 @@
 
   function dressBuddy(scene) {
     const Bd = G.buddy, M = B().MeshBuilder;
-    if (!Bd || !Bd.body || refs.buddy) return;
-    refs.buddy = true; refs.buddyHearts = [];
+    if (!Bd || !Bd.body || refs.buddy === Bd.body) return;
+    refs.buddy = Bd.body; refs.buddyHearts = [];
     const pink = mat(scene, 'nx_y_pink', '#ff8fae', 0.7);
     const cream = mat(scene, 'nx_y_cream', '#fff2dd', 0.75);
     // hair bow + tuft
@@ -164,7 +164,7 @@
     const skirt = M.CreateCylinder('nxSkirt', { diameterTop: 0.62, diameterBottom: 1.02, height: 0.42, tessellation: 14 }, scene);
     add(Bd, skirt, pink, Bd.body, 0, 0.34, 0); skirt.scaling.z = 0.85;
     const skirtHem = M.CreateTorus('nxSkirtHem', { diameter: 1.0, thickness: 0.05, tessellation: 18 }, scene);
-    add(Bd, skirtHem, cream, Bd.body, 0, 0.14, 0); skirtHem.rotation.x = Math.PI / 2; skirtHem.scaling.set(1, 0.85, 1);
+    add(Bd, skirtHem, cream, Bd.body, 0, 0.14, 0); skirtHem.scaling.set(1, 1, 0.85);
     refs.skirt = skirt;
     const shawl = M.CreateCylinder('nxShawl', { diameterTop: 0.5, diameterBottom: 0.84, height: 0.3, tessellation: 14 }, scene);
     add(Bd, shawl, cream, Bd.body, 0, 0.72, 0); shawl.scaling.z = 0.85;

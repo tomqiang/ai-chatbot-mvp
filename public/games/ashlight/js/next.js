@@ -720,6 +720,11 @@
         m.summoned = true; m.aggro = true;
       }
     }
+    if (f.rush) { // Boss Rush fights leave the story alone
+      if (N.bossRush) N.bossRushNext();
+      save();
+      return;
+    }
     if (f.type === 'boss') N.achieve('keeper');
     if (f.type === 'bellkeeper') {
       e.bellDead = true; N.inBoss2 = false; save();
@@ -731,7 +736,6 @@
       if (G.audio.ready) G.audio.setMusic(G.souls.level.biome, 'explore');
       checkHiddenEnding();
     }
-    if (N.bossRush && f.def.boss) N.bossRushNext();
     save();
   });
   G.on('parry', () => {
@@ -744,37 +748,17 @@
     e.bloodstains.push({ x: P.x, z: P.z, cause: '余烬散落在此' });
     if (e.bloodstains.length > 8) e.bloodstains.shift();
     if (N.ghostRec && N.ghostRec.length > 10) e.ghost = N.ghostRec.slice(-600);
-    N.inBoss2 = false;
+    N.inBoss2 = false; N.bossRush = null;
     save();
   });
+  N.endBossRush = function () {
+    if (!N.bossRush) return;
+    N.bossRush = null; N.inBoss2 = false;
+    G.ui.setBoss(null);
+    G.ui.toast('Boss Rush 中止');
+  };
 
-  // boss rush: keeper -> owl -> bellkeeper in the astral arena / boss rooms (simplified: sequential spawns)
-  N.startBossRush = function () {
-    N.bossRush = { stage: 0, t0: performance.now() };
-    G.ui.toast('Boss Rush 开始：守灯人 → 雾钟守望者', 'good');
-    const L = G.souls.level, r = L.rooms[8];
-    const b = G.foes.spawn({ type: 'boss', x: tw(r.cx), z: tw(r.cy), room: 8, facing: Math.PI });
-    b.aggro = true; G.ui.setBoss(b);
-    G.hero.x = tw(r.cx); G.hero.z = tw(r.cy) - 10;
-  };
-  N.bossRushNext = function () {
-    const br = N.bossRush; if (!br) return;
-    br.stage++;
-    if (br.stage === 1) {
-      const L = G.souls.level, r = L.rooms[17];
-      G.hero.x = tw(r.cx); G.hero.z = tw(r.cy) - 9;
-      const b = spawnNew('bellkeeper', tw(r.cx), tw(r.cy) + 4, 17, null);
-      b.aggro = true; G.ui.setBoss(b); N.inBoss2 = true;
-      G.ui.toast('Boss Rush 第二战：雾钟守望者', 'warn');
-    } else {
-      const secs = Math.round((performance.now() - br.t0) / 1000);
-      const e = ext();
-      if (!e.bossRushBest || secs < e.bossRushBest) e.bossRushBest = secs;
-      N.bossRush = null; N.achieve('bossrush'); save();
-      G.ui.toast('Boss Rush 通关！用时 ' + secs + ' 秒', 'good');
-      G.souls.bigText && G.souls.bigText('连战连捷', 'win');
-    }
-  };
+  // Boss Rush itself (startBossRush / bossRushNext) lives in r2-combat.js
 
   // ---------------------------------------------------------------- per-frame tick (called from foes.update wrapper)
   N.tick = function (dt, L) {
@@ -838,7 +822,7 @@
   // ---------------------------------------------------------------- start hook
   const _start = G.souls.start;
   G.souls.start = function (newGame, trialPhase, owl) {
-    N.clearLater();
+    N.clearLater(); N.bossRush = null;
     _start(newGame, trialPhase, owl);
     if (owl || trialPhase) return;
     const L = G.souls.level;

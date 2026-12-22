@@ -70,3 +70,29 @@ test('expansion save ext, weapon swap and upgrade scaling', () => {
   e.weapon = 'blade'; G.next.applyWeapon()
   assert.equal(G.heroCtl.MOVES.l1.dmg, 26)
 })
+
+test('respec gives back exactly what the bonfire charged', () => {
+  const G = setup()
+  G.souls.levelCost = (lvl) => Math.round(90 * Math.pow(1.13, lvl - 1))
+  let paid = 0
+  for (let level = 1; level <= 30; level++) paid += G.souls.levelCost(level)
+  assert.equal(G.next.respecRefund({ vit: 10, end: 5, str: 15 }), paid)
+  assert.equal(G.next.respecRefund({ vit: 0, end: 0, str: 0 }), 0)
+})
+
+test('Boss Rush wins leave the story alone, and dying ends the rush', () => {
+  const G = setup(), N = G.next
+  G.souls.active = true
+  const bell = (rush) => ({ type: 'bellkeeper', rush, def: { boss: true, souls: 1 }, x: 0, z: 0 })
+  let next = 0; N.bossRushNext = () => { next++ }
+  N.bossRush = { stage: 1 }
+  G.emit('foeKilled', bell(true))
+  assert.equal(next, 1)
+  assert.equal(N.ext().bellDead, false)
+  assert.equal(N.ext().achievements.length, 0)
+  G.emit('heroDeath')
+  assert.equal(N.bossRush, null)
+  G.emit('foeKilled', bell(false)) // the real fight afterwards
+  assert.equal(next, 1)
+  assert.equal(N.ext().bellDead, true)
+})

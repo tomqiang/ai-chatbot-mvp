@@ -10,7 +10,7 @@ import {
   withStoryLock,
   StoryBusyError,
 } from '@/app/lib/storyState'
-import { generateChapterBundle } from '@/app/lib/openaiHelper'
+import { generateChapterBundle, storyDeadline } from '@/app/lib/openaiHelper'
 
 export const maxDuration = 60
 
@@ -75,6 +75,7 @@ export async function POST(
     // Hold a per-story lock from reading the state to saving the new day,
     // so a double submit can't overwrite a chapter.
     return await withStoryLock(storyId, async () => {
+      const signal = storyDeadline()
       // Load current story state
       const state = await loadStoryState(storyId)
       const currentDay = state.day + 1
@@ -93,7 +94,7 @@ export async function POST(
         userEvent,
         latestEntry?.storyText,
         allowFinal,
-        { day: currentDay, requestId, storyId, worldId: state.worldId }
+        { day: currentDay, requestId, storyId, worldId: state.worldId, signal }
       )
 
       // Save story entry

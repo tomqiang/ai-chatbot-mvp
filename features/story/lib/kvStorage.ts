@@ -139,7 +139,7 @@ export class StoryBusyError extends Error {
 export async function withStoryLock<T>(
   storyId: string,
   fn: () => Promise<T>,
-  ttlSeconds = 180
+  ttlSeconds = 75 // no route runs longer than 60 seconds, so a lock older than that was left by a killed request
 ): Promise<T> {
   const client = await getRedisClient()
   const lockKey = (await storyScope()).writeLock(storyId)

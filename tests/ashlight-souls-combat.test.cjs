@@ -360,3 +360,35 @@ test('boss rarely repeats its previous move', () => {
   }
   assert.ok(repeats / trials < 0.2, `repeat rate ${repeats}/${trials} should be well under the unweighted ~32%`);
 });
+
+test('charms do what their descriptions say', () => {
+  const { G, H, step } = setup();
+  G.next = {};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/games/ashlight/js/next-data.js'), 'utf8'), { window: { G } });
+  const ext = { charmsEq: [] };
+  G.next.ext = () => ext; G.souls.active = true;
+  const roll = () => {
+    H.act = 'free'; H.st = H.maxSt;
+    G.heroCtl._start.roll({ x: 0, z: 1, ang: 0 });
+    const cost = H.maxSt - H.st;
+    let frames = 0; while (H.act === 'roll' && frames < 200) { step(1 / 240); frames++; }
+    return { cost, time: frames / 240 };
+  };
+  const hitAt = (guardT) => {
+    Object.assign(H, { act: 'free', guard: true, parryArmed: true, guardT, iframes: 0, hp: H.maxHp, st: H.maxSt, facing: 0 });
+    return H.takeHit({ dmg: 5, x: H.x, z: H.z + 2 });
+  };
+  const plain = roll();
+  assert.equal(plain.cost, 15);
+  assert.equal(hitAt(0.18), 'blocked');
+  ext.charmsEq = ['charm_wind'];
+  assert.equal(roll().cost, 10.5); // -30%
+  ext.charmsEq = ['charm_bell'];
+  assert.equal(hitAt(0.18), 'parried'); // window 0.14 -> 0.21
+  assert.equal(hitAt(0.22), 'blocked');
+  ext.charmsEq = ['charm_cat'];
+  assert.ok(roll().time < plain.time - 0.04, 'shorter recovery');
+  assert.equal(G.heroCtl.charm('moveMul'), 1.06);
+  ext.charmsEq = ['charm_ember'];
+  assert.equal(G.heroCtl.charm('soulsMul'), 1.25);
+});

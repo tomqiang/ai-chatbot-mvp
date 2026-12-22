@@ -13,7 +13,8 @@ import {
 } from '@/app/lib/storyState'
 import { 
   generateChapterBundle,
-  generateSummaryUpToDay
+  generateSummaryUpToDay,
+  storyDeadline
 } from '@/app/lib/openaiHelper'
 
 export const maxDuration = 60
@@ -77,6 +78,7 @@ export async function POST(
     // Same per-story lock as the chat route: a rewrite and a new chapter
     // must not run at the same time.
     return await withStoryLock(storyId, async () => {
+      const signal = storyDeadline() // shared by the summary and the chapter call
       // Load current story state
       const state = await loadStoryState(storyId)
       const lastDay = state.day
@@ -113,7 +115,8 @@ export async function POST(
       const summaryUpToPrevDay = await generateSummaryUpToDay(
         allEntries.map(e => ({ day: e.day, userEvent: e.userEvent, storyText: e.storyText })),
         lastDay,
-        state.worldId
+        state.worldId,
+        signal
       )
 
       // Get previous day's chapter text (if exists) for context
@@ -128,7 +131,7 @@ export async function POST(
         userEvent,
         latestChapterText,
         false, // Never allow final on rewrite
-        { day: lastDay, revision: latestEntry.revision || 1, requestId, storyId, worldId: state.worldId }
+        { day: lastDay, revision: latestEntry.revision || 1, requestId, storyId, worldId: state.worldId, signal }
       )
 
       // Update latest entry

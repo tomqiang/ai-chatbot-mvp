@@ -438,12 +438,18 @@ export function compressSummary(summary: string): string {
   return sentences.slice(0, 3).join('。') + '。'
 }
 
+// The story routes are cut off at 60 seconds, and a request cut off there never
+// releases its story lock. So the model gets one try, and all the calls of one
+// request share this much time; what is left is for saving and unlocking.
+export const STORY_AI_MS = 50_000
+export const storyDeadline = () => AbortSignal.timeout(STORY_AI_MS)
+
 // Private journals use the same chapter completion without the shared story log.
 export async function requestChapter(
   system: string,
   prompt: string | Array<{ type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } }>,
   log?: { recordUsage: (usage?: { prompt_tokens?: number; completion_tokens?: number }) => void },
-  options?: { timeout: number; maxRetries: number; model?: string; maxTokens?: number },
+  options?: { timeout: number; maxRetries: number; model?: string; maxTokens?: number; signal?: AbortSignal },
 ) {
   const useModel = options?.model || model
   const completion = await getOpenAI().chat.completions.create({
@@ -460,7 +466,7 @@ export async function requestChapter(
     ],
     ...chatParams(useModel, options?.maxTokens ?? 3000, 0.6), // 故事章 700-900 字约需 1400-1800 token 加其他字段；日记短章由调用方收紧
     response_format: { type: 'json_object' }, // Force JSON output
-  }, options ? { timeout: options.timeout, maxRetries: options.maxRetries } : undefined)
+  }, options ? { timeout: options.timeout, maxRetries: options.maxRetries, signal: options.signal } : undefined)
   log?.recordUsage(completion.usage)
   await recordAiUsage(useModel, completion.usage)
 
@@ -486,7 +492,7 @@ export async function generateChapterBundle(
   todayUserEvent: string,
   latestChapterText?: string,
   allowFinal: boolean = false,
-  meta?: { day?: number; revision?: number; requestId?: string; storyId?: string; worldId?: string }
+  meta?: { day?: number; revision?: number; requestId?: string; storyId?: string; worldId?: string; signal?: AbortSignal }
 ): Promise<{
   event_keywords: string[]
   title: string
@@ -518,7 +524,7 @@ export async function generateChapterBundle(
       meta: { ...meta },
     },
     async (log) => {
-      const responseText = await requestChapter(`你是一位擅长写${style.genre}故事的作家。请严格按照JSON格式输出，不要添加任何说明或注释。**重要：chapter字段必须达到${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符，这是硬性要求。如果章节太短，输出将被视为不合格。**`, prompt, log)
+      const responseText = await requestChapter(`你是一位擅长写${style.genre}故事的作家。请严格按照JSON格式输出，不要添加任何说明或注释。**重要：chapter字段必须达到${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符，这是硬性要求。如果章节太短，输出将被视为不合格。**`, prompt, log, { timeout: STORY_AI_MS, maxRetries: 0, signal: meta?.signal })
 
       // Parse JSON response
       try {
@@ -958,7 +964,8 @@ function generateFallbackTitle(storyText: string): string {
 export async function generateSummaryUpToDay(
   entries: Array<{ day: number; userEvent: string; storyText: string }>,
   upToDay: number,
-  worldId?: string
+  worldId?: string,
+  signal?: AbortSignal
 ): Promise<string> {
   // Starting summary for this story's world. This used to always be the
   // Middle-earth one, so rewriting day 1 of a wizard school or future city
@@ -1013,7 +1020,7 @@ ${summaryInput}
           }
         ],
         ...chatParams(model, 200, 0.3),
-      })
+      }, { timeout: STORY_AI_MS, maxRetries: 0, signal })
       log.recordUsage(completion.usage)
       await recordAiUsage(model, completion.usage)
 

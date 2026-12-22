@@ -156,6 +156,7 @@
   }
   function resetFoes() {
     const L = SO.level, D = SO.data();
+    if (G.next && G.next.endBossRush) G.next.endBossRush(); // resting or respawning ends a running rush
     G.foes.clear();
     const mul = g().difficultyHp || 1;
     for (const [rid, type0, dx, dy, ambush, elite] of SPAWNS) {
@@ -413,6 +414,9 @@
     }, { cls: 'bonfire', onClose: () => { G.heroCtl.swallowClick(); } });
   };
   function respawnStats() { const P = H(); applyStats(); P.hp = P.maxHp; P.st = P.maxSt; }
+  SO.respawnStats = respawnStats;
+  // fade back to the last bonfire (Boss Rush ends in an arena that may be locked)
+  SO.toBonfire = () => { const b = SO.bonfires.find((x) => x.room === SO.data().bonfire) || SO.bonfires[0]; return travel(b); };
   async function travel(b) {
     const gm = g();
     gm.transitioning = true;
@@ -440,7 +444,7 @@
         const D = SO.data();
         D.items.push(it.id);
         if (it.id === 'shard' || it.id === 'emberheart') { D.flasksMax = Math.min(8, D.flasksMax + 1); H().flasksMax = D.flasksMax; H().flasks++; }
-        if (it.id === 'bag') D.souls += 400;
+        if (it.id === 'bag') D.souls += Math.round(400 * G.heroCtl.charm('soulsMul'));
         if (it.id === 'ring') H().dmgMul *= 1.15;
         save();
         g()._.disposeInteract(o);
@@ -508,7 +512,7 @@
     g()._.addInteract({
       kind: 'fog', x: sx, z: sz, r: 3, h: 2.8, label: '穿过雾门', meshes: [], persistent: true,
       update: (o, dt) => {
-        o.noUse = SO.data().bossDead || SO.inBoss;
+        o.noUse = SO.data().bossDead || SO.inBoss || !!(G.next && G.next.bossRush);
         if (!o.noUse && Math.random() < dt * 22) G.fx.spawn(sx + (Math.random() - 0.5) * 6, Math.random() * 2.6, sz + (Math.random() - 0.5) * 6 * 0, (Math.random() - 0.5) * 0.3, 0.4, (Math.random() - 0.5) * 0.3, 1.4, 0.6, 1.2, G.hex('#d8c8ff').scale(0.35), 0, 0);
       },
       use: () => enterBoss(),
@@ -572,7 +576,7 @@
   // ---------------------------------------------------------------- events
   G.on('foeKilled', (f) => {
     if (!SO.active) return;
-    const D = SO.data(), n = Math.round((f.summoned ? f.def.souls * 0.3 : f.def.souls) * (f.elite ? 3 : 1));
+    const D = SO.data(), n = Math.round((f.summoned ? f.def.souls * 0.3 : f.def.souls) * (f.elite ? 3 : 1) * G.heroCtl.charm('soulsMul'));
     D.souls += n; D.kills++;
     SO.soulsGain(n);
     if (f.elite) G.ui.toast('祭坛守卫倒下了', 'good');
@@ -583,6 +587,12 @@
   });
   function bossDown(f) {
     const D = SO.data(), L = SO.level;
+    // a Boss Rush win is practice: the story boss, his gate, bonfire and the respawn point stay as they were
+    if (f.rush) {
+      G.ui.setBoss(null);
+      for (const q of G.foes.list) if (q.alive && q.summoned) G.foes.damage(q, 9999, {});
+      return;
+    }
     D.bossDead = true;
     if (SO.trial) { save(); SO.inBoss=false; trialResult(true); return; }
     SO.inBoss = false;
@@ -607,7 +617,9 @@
     if (SO.trial) { G.audio.play('die',1.4); trialResult(false); return; }
     // the embers stay where Bubu fell; an older pile is lost
     if (SO.dropIt) { g()._.disposeInteract(SO.dropIt); SO.dropIt = null; }
-    D.drop = D.souls > 0 ? { x: P.x, z: P.z, n: D.souls } : null;
+    // (falling in Boss Rush drops them where the rush was started: its arenas can still be locked)
+    const at = (G.next && G.next.bossRush && G.next.bossRush.from) || P;
+    D.drop = D.souls > 0 ? { x: at.x, z: at.z, n: D.souls } : null;
     D.souls = 0;
     save();
     G.audio.play('die', 1.4);

@@ -54,17 +54,25 @@
           draw();
         }));
       }
-      m.appendChild(h().btn('洗点<small>' + N.RESPEC_COST + ' 余烬，重置体力/耐力/力量加点</small>', '', () => {
+      m.appendChild(h().btn('洗点<small>' + N.RESPEC_COST + ' 余烬，重置体力/耐力/力量，升级花掉的余烬全部退回</small>', '', () => {
+        if (!N.respecRefund(D().lv)) { G.audio.play('deny'); U().toast('还没有加过点'); return; }
         if (D().souls < N.RESPEC_COST) { G.audio.play('deny'); U().toast('余烬不够'); return; }
         D().souls -= N.RESPEC_COST;
-        const total = D().lv.vit + D().lv.end + D().lv.str;
+        const back = N.respecRefund(D().lv);
         D().lv = { vit: 0, end: 0, str: 0 };
-        D().souls += total * 60; // partial refund so respec is not a trap
-        G.hero.lv = D().lv; G.hero.recomputeSouls && G.hero.recomputeSouls();
-        G.hero.hp = G.hero.maxHp; G.hero.st = G.hero.maxSt;
-        N.save(); G.audio.play('relic'); U().toast('洗点完成，去篝火重新加点', 'good'); draw();
+        D().souls += back;
+        G.hero.lv = D().lv; G.souls.respawnStats();
+        N.save(); G.audio.play('relic'); U().toast('洗点完成，退回 ' + back + ' 余烬，去篝火重新加点', 'good'); draw();
       }));
     });
+  };
+
+  // what the bonfire charged for these levels: the price depends only on the total level
+  N.respecRefund = function (lv) {
+    const top = 1 + (lv.vit || 0) + (lv.end || 0) + (lv.str || 0);
+    let sum = 0;
+    for (let l = 1; l < top && sum < 1e12; l++) sum += G.souls.levelCost(l);
+    return sum;
   };
 
   UI.merchant = function () {
@@ -209,7 +217,7 @@
         G.souls.start(false);
         U().toast('二周目 +' + e.ng + ' 开始', 'good');
       }));
-      m.appendChild(h().btn('Boss Rush<small>连战守灯人与雾钟守望者</small>', '', () => { U().closeAll(); N.startBossRush(); }));
+      m.appendChild(h().btn('Boss Rush<small>守灯人 → 雾钟守望者 → 蚀月天鸮，不影响剧情进度</small>', '', () => { U().closeAll(); N.startBossRush(); }));
     });
   };
 
