@@ -10,6 +10,12 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-21',
+    title: '月度回顾的日历也能点了',
+    kind: '修复',
+    items: ['在「回顾」点日期就能查看当天的训练和备注，关闭后留在原来的月份。'],
+  },
+  {
     date: '2026-12-20',
     title: '健身历史可以点日历查记录了',
     kind: '改进',

@@ -1,14 +1,18 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { SPORTS, sportColor, type Sport } from '../lib/constants'
-import { formatDay, localDay, parseDay } from '../lib/dates'
+import { formatDay, localDay } from '../lib/dates'
 import type { GoalProgress } from '../lib/goals'
 import type { RecordHit, RecordMap } from '../lib/records'
 import { monthEnd, monthReview, monthStart, shiftMonth } from '../lib/review'
 import type { Entry } from '../lib/schema'
 import { api, cached } from './client'
+import { EntryView, SportChip } from './EntryView'
+import { MonthGrid } from './MonthGrid'
+import { Sheet } from './Tools'
+import c from './calendar.module.css'
 import { Milestones } from './Milestones'
 import { MuscleMap } from './MuscleMap'
 import { BurnLine } from './Body'
@@ -78,7 +82,7 @@ export function ReviewPage() {
       .catch(() => setGoals([]))
   }, [])
 
-  const review = useMemo(() => (data ? monthReview(data.entries, settings, data.month) : null), [data, settings])
+  const review = useMemo(() => data?.month === month ? monthReview(data.entries, settings, month) : null, [data, month, settings])
 
   const records = useMemo(() => {
     if (!data) return []
@@ -123,7 +127,7 @@ export function ReviewPage() {
       {!review && loading && <div className={s.skeleton} />}
 
       {review && (
-        <div className={`${s.reviewBody} ${loading ? s.dim : ''}`}>
+        <div className={s.reviewBody}>
           {review.entries === 0 ? (
             <div className={s.empty}>
               <p>{monthName(month)}还没有记录。</p>
@@ -164,7 +168,7 @@ export function ReviewPage() {
 
               <BurnLine entries={monthEntries} day={month === thisMonth ? today : monthEnd(month)} label="这个月" />
 
-              <MonthGrid month={month} dayMap={review.dayMap} />
+              <ReviewCalendar key={month} month={month} today={today} dayMap={review.dayMap} entries={monthEntries} />
 
               <section className={s.reviewSection}>
                 <MuscleMap entries={monthEntries} settings={settings} weeks={weeks} title="这个月练到的肌肉" period="这个月" />
@@ -281,34 +285,33 @@ export function ReviewPage() {
   )
 }
 
-// The month as a small calendar, a dot for each sport done that day.
-function MonthGrid({ month, dayMap }: { month: string; dayMap: Record<string, Sport[]> }) {
-  const first = parseDay(monthStart(month))
-  const lead = (first.getDay() + 6) % 7 // Monday first
-  const last = Number(monthEnd(month).slice(8))
-  const today = localDay()
-  const cells: Array<string | null> = [...Array(lead).fill(null), ...Array.from({ length: last }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`)]
+function ReviewCalendar({ month, today, dayMap, entries }: {
+  month: string
+  today: string
+  dayMap: Record<string, Sport[]>
+  entries: Entry[]
+}) {
+  const { settings } = useSettings()
+  const [selected, setSelected] = useState<string | null>(null)
+  const daily = entries.filter(entry => entry.date === selected)
+
   return (
-    <div className={s.monthGrid}>
-      {['一', '二', '三', '四', '五', '六', '日'].map((d) => (
-        <span key={d} className={s.monthHead}>
-          {d}
-        </span>
-      ))}
-      {cells.map((day, i) =>
-        day === null ? (
-          <span key={`x${i}`} />
-        ) : (
-          <span key={day} className={`${s.monthCell} ${day === today ? s.monthToday : ''} ${dayMap[day] ? s.monthOn : ''}`}>
-            {Number(day.slice(8))}
-            <i>
-              {(dayMap[day] ?? []).map((sp) => (
-                <em key={sp} style={{ '--c': sportColor(sp) } as CSSProperties} />
-              ))}
-            </i>
-          </span>
-        )
+    <section className={c.card} aria-label="月度练习日历">
+      <p className={c.hint}>点日期查看当天记录</p>
+      <MonthGrid month={monthStart(month)} today={today} sportsOn={day => dayMap[day] ?? []}
+        opensDialog onSelect={setSelected} />
+      {selected && (
+        <Sheet title={formatDay(selected)} close={() => setSelected(null)}>
+          {daily.length === 0 && <p className={s.muted}>当天没有训练记录。</p>}
+          {daily.map(entry => (
+            <article key={entry.id} className={s.card}>
+              <SportChip sport={entry.sport} />
+              <EntryView entry={entry} settings={settings} />
+              {entry.note && <p className={s.noteText}>{entry.note}</p>}
+            </article>
+          ))}
+        </Sheet>
       )}
-    </div>
+    </section>
   )
 }

@@ -21,7 +21,7 @@
   gap: 4px;
 }
 
-.history button.link, .history .card button {
+.history button.link, .card > .grid button, .history .card button {
   background: transparent;
   border: 0;
   border-radius: 9px;
@@ -30,7 +30,7 @@
   min-height: 36px;
 }
 
-.history .card button:focus-visible, .history .link:focus-visible {
+.card > .grid button:focus-visible, .history .card button:focus-visible, .history .link:focus-visible {
   outline: 2px solid var(--mint);
   outline-offset: 2px;
 }
@@ -46,9 +46,10 @@
 .listHead { scroll-margin-bottom: 210px; min-height: 38px; margin-bottom: 6px; }
 .listHead h2 { margin: 0; font-size: 17px; }
 
+.hint { color: var(--muted); font-size: 13px; margin: 0 0 6px; }
 .grid, .mini { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
 .grid > span { text-align: center; color: var(--muted); font-size: 12px; line-height: 28px; }
-.history .grid button {
+.card .grid button {
   display: grid;
   place-items: center;
   position: relative;
@@ -57,10 +58,10 @@
   color: #c3c4cb;
   font-size: 15px;
 }
-.history .grid button:disabled { background: #ffffff05; opacity: .36; }
-.history .grid button[data-active=true] { font-weight: 650; color: #fff; background: #ffffff14; }
-.history .grid button[aria-current=date] { box-shadow: inset 0 0 0 1px var(--mint); color: var(--mint); }
-.history .grid button[aria-pressed=true] { background: var(--mint); color: #0c2424; }
+.card .grid button:disabled { background: #ffffff05; opacity: .36; }
+.card .grid button[data-active=true] { font-weight: 650; color: #fff; background: #ffffff14; }
+.card .grid button[aria-current=date] { box-shadow: inset 0 0 0 1px var(--mint); color: var(--mint); }
+.card .grid button[aria-pressed=true] { background: var(--mint); color: #0c2424; }
 .mark { display: flex; overflow: hidden; }
 .mark i { flex: 1; }
 .grid .mark { position: absolute; bottom: 10%; width: 60%; height: 5px; gap: 2px; }
@@ -88,7 +89,7 @@
 .mini .mark { aspect-ratio: 1; background: #ffffff12; border-radius: 2px; }
 
 @media (hover: hover) {
-  .history .card button:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px white; }
+  .card > .grid button:hover:not(:disabled), .history .card button:hover:not(:disabled) { box-shadow: inset 0 0 0 1.5px white; }
   .history button.link:hover { text-decoration: underline; }
 }
 @media (max-width: 370px) {
@@ -107,8 +108,8 @@
 }
 @media (min-width: 860px) {
   .history { grid-template-columns: minmax(0, 46%) minmax(0, 1fr); gap: 24px; }
-  .history .grid button { height: 50px; }
+  .card .grid button { height: 50px; }
 }
 @media (min-width: 860px) and (min-height: 740px) {
-  .card { position: sticky; top: 76px; }
+  .history .card { position: sticky; top: 76px; }
 }

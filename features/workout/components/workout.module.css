@@ -1503,56 +1503,6 @@
   font-size: 12px;
 }
 
-.monthGrid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 4px;
-  padding: 12px;
-  border-radius: 18px;
-  background: var(--glass);
-  border: 1px solid var(--line);
-}
-
-.monthHead {
-  text-align: center;
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.monthCell {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 3px;
-  padding: 6px 0 4px;
-  border-radius: 10px;
-  font-size: 13px;
-  color: rgba(255, 255, 255, 0.4);
-  font-variant-numeric: tabular-nums;
-}
-
-.monthOn {
-  color: #fff;
-  background: rgba(255, 255, 255, 0.06);
-}
-
-.monthToday {
-  box-shadow: inset 0 0 0 1px var(--mint);
-}
-
-.monthCell i {
-  display: flex;
-  gap: 2px;
-  height: 6px;
-}
-
-.monthCell em {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--c);
-}
-
 /* Body diagram on the weekly summary */
 .muscleMap {
   margin: 10px 0 4px;

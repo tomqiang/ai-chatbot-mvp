@@ -2,8 +2,8 @@
 
 import { useEffect, useState } from 'react'
 import { monthGrid, monthStart, practiceStats, type CalendarDay } from '../lib/calendar'
-import { SPORTS, sportColor, sportName, type Sport } from '../lib/constants'
-import { formatDay } from '../lib/dates'
+import { SPORTS, sportName, type Sport } from '../lib/constants'
+import { Mark, MonthGrid } from './MonthGrid'
 import { api } from './client'
 import c from './calendar.module.css'
 
@@ -15,16 +15,6 @@ interface CalendarProps {
   sport: Sport | null
   onSport: (sport: Sport | null) => void
   revision: number
-}
-
-const weekdays = ['一', '二', '三', '四', '五', '六', '日']
-
-function Mark({ sports }: { sports: Sport[] }) {
-  return (
-    <span className={c.mark} aria-hidden="true">
-      {sports.map(id => <i key={id} style={{ background: sportColor(id) }} />)}
-    </span>
-  )
 }
 
 export function PracticeCalendar({ today, selected, onSelect, onPeriod, sport, onSport, revision }: CalendarProps) {
@@ -112,23 +102,8 @@ export function PracticeCalendar({ today, selected, onSelect, onPeriod, sport, o
           })}
         </div>
       ) : (
-        <div className={c.grid}>
-          {weekdays.map(name => <span key={name}>{name}</span>)}
-          {monthGrid(month).map((day, i) => {
-            if (!day) return <span key={i} />
-            const sports = sportsOn(day)
-            const description = day > today ? '未来日期' : !days ? '' : sports.length ? sports.map(sportName).join('、') : '暂无记录'
-            const title = formatDay(day) + ' ' + description
-            return (
-              <button type="button" key={day} disabled={day > today} aria-label={title} title={title}
-                aria-current={day === today ? 'date' : undefined} aria-pressed={selected === day}
-                data-active={sports.length > 0} onClick={() => onSelect(selected === day ? null : day)}>
-                {Number(day.slice(-2))}
-                {!!sports.length && <Mark sports={sports} />}
-              </button>
-            )
-          })}
-        </div>
+        <MonthGrid month={month} today={today} sportsOn={sportsOn} selected={selected}
+          loading={!days} onSelect={day => onSelect(selected === day ? null : day)} />
       )}
       <div className={c.filters} role="group" aria-label="按运动筛选日历和记录">
         <button type="button" aria-pressed={!sport} onClick={() => onSport(null)}>全部</button>
