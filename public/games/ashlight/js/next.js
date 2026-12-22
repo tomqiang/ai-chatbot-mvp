@@ -348,7 +348,7 @@
   };
 
   // ---------------------------------------------------------------- interactable builders
-  function meshAt(kind, x, z, hex, s) {
+  function meshAt(kind, x, z, hex, s, rotY) {
     const B = window.BABYLON;
     if (!B || !B.MeshBuilder || G.TEST) return [];
     const M = B.MeshBuilder, sc = G.scene, out = [];
@@ -382,7 +382,15 @@
       add(M.CreateBox('nxbellBeam', { width: 2.9, height: 0.32, depth: 0.4 }, sc), '#8a5a3a', 0, 3.5, 0);
       add(M.CreateCylinder('nxbell', { height: 1.5, diameterTop: 0.65, diameterBottom: 1.35, tessellation: 14 }, sc), '#ffc552', 0, 2.55, 0);
     } else if (kind === 'gate') {
-      add(M.CreateBox('nxgate', { width: 3.4, height: 3.2, depth: 0.35 }, sc), hex || '#6a5a7a', 0, 1.6, 0);
+      // barred gate: frame + vertical bars, rotated to block the bridge (rotY from caller)
+      const rot = rotY || 0, cos = Math.cos(rot), sin = Math.sin(rot);
+      const gadd = (m, h, dx, y, dz) => { const r = add(m, h, dx * cos + dz * sin, y, -dx * sin + dz * cos); r.rotation.y = rot; return r; };
+      const frame = hex || '#5a4a6a';
+      gadd(M.CreateBox('nxgateTop', { width: 3.6, height: 0.4, depth: 0.4 }, sc), frame, 0, 3.3, 0);
+      gadd(M.CreateBox('nxgateMid', { width: 3.6, height: 0.25, depth: 0.3 }, sc), frame, 0, 1.7, 0);
+      for (const sx of [-1.7, 1.7]) gadd(M.CreateBox('nxgatePost', { width: 0.4, height: 3.5, depth: 0.45 }, sc), frame, sx, 1.75, 0);
+      for (let i = -3; i <= 3; i++) gadd(M.CreateCylinder('nxgateBar', { height: 3.2, diameter: 0.13, tessellation: 6 }, sc), '#8a7a9a', i * 0.48, 1.6, 0);
+      gadd(M.CreateSphere('nxgateLock', { diameter: 0.42, segments: 8 }, sc), '#ffd36b', 0, 1.7, 0.3);
     } else if (kind === 'orb') {
       add(M.CreateSphere('nxorb', { diameter: 0.45, segments: 8 }, sc), hex || '#ffd36b', 0, 0.85, 0, true);
     }
@@ -476,7 +484,8 @@
       } else {
         addIt({ kind: 'gate2', x, z, r: 3, h: 3.4,
           label: gDef.gate === 'hidden' ? '可疑的墙壁' : '打开捷径铁门',
-          meshes: meshAt('gate', x, z, gDef.gate === 'hidden' ? '#8a7a9a' : '#5a4a6a'),
+          meshes: meshAt('gate', x, z, gDef.gate === 'hidden' ? '#6a5a7a' : '#4a3a5a', 1,
+            Math.atan2(L.rooms[gDef.b].cx - L.rooms[gDef.a].cx, L.rooms[gDef.b].cy - L.rooms[gDef.a].cy)),
           update(o) { o.noUse = gDef.gate === 'hidden' ? e.hiddenWall : !!e['gate_' + gDef.a + '_' + gDef.b]; },
           use(o) {
             if (gDef.gate === 'hidden') { e.hiddenWall = true; G.ui.toast('隐藏墙打开了！', 'good'); }

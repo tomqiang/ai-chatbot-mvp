@@ -1257,7 +1257,8 @@
     }
     for (; bi < SO.fbars.length; bi++) if (SO.fbars[bi].style.display !== 'none') SO.fbars[bi].style.display = 'none';
     const hint = SO.q('.hint');
-    const tip = G.input.pad?.active ? '右摇杆转动视角 · 按下锁定敌人 · 菜单键暂停' : '点一下画面，用鼠标转动镜头';
+    const tip = G.input.touch?.shown ? '左摇杆移动 · 拖动右半屏转动镜头'
+      : G.input.pad?.active ? '右摇杆转动视角 · 按下锁定敌人 · 菜单键暂停' : '点一下画面，用鼠标转动镜头';
     if (hint.textContent !== tip) hint.textContent = tip;
     // the mouse hint goes away once the mouse has been locked, and every hint after 25 seconds of play
     if (G.input.locked) SO.everLocked = true;

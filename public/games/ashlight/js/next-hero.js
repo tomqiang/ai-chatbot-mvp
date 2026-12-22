@@ -17,8 +17,8 @@
       const mat = G.stdMat(scene, 'p_scarf', { diffuse: G.hex('#ff8fae').scale(0.6), emissive: G.hex('#ff8fae').scale(0.34), specular: new B.Color3(0, 0, 0) });
       let parent = P.body, y = 0.78, z = -0.3;
       for (let i = 0; i < 3; i++) {
-        const seg = M.CreateBox('pscarf' + i, { width: 0.34 - i * 0.05, height: 0.1, depth: 0.42 }, scene);
-        seg.material = mat; seg.parent = parent; seg.position.set(0, i === 0 ? y : 0, i === 0 ? z : -0.4);
+        const seg = M.CreateBox('pscarf' + i, { width: 0.3 - i * 0.05, height: 0.06, depth: 0.34 }, scene);
+        seg.material = mat; seg.parent = parent; seg.position.set(0, i === 0 ? y : 0, i === 0 ? z : -0.32);
         seg.isPickable = false; P.parts.push(seg); scarf.push(seg); parent = seg;
       }
       const knot = M.CreateSphere('pscarfKnot', { diameter: 0.24, segments: 8 }, scene);
@@ -81,7 +81,7 @@
     const speed = Math.hypot(P.vx || 0, P.vz || 0);
     scarf.forEach((seg, i) => {
       if (seg.isDisposed()) return;
-      seg.rotation.x = 0.25 + Math.sin(t * 3.2 - i * 0.9) * 0.16 + speed * 0.05;
+      seg.rotation.x = -0.14 + Math.sin(t * 3.2 - i * 0.9) * 0.12 + speed * 0.06;
       seg.rotation.y = Math.sin(t * 2.1 - i * 0.7) * 0.14;
     });
     // lantern light follows belt lantern, breathes; oil/charm widen it
