@@ -275,7 +275,19 @@ function clamp(n: number, lo: number, hi: number) {
 const EMOTIONS: Emotion[] = ['calm', 'nervous', 'angry', 'broken']
 const LEAKS_WATCH = /当铺|当了|典当|当票|赎回|拿了.{0,6}怀表|怀表.{0,6}(是我|我拿)/
 const LEAKS_MUD = /后门|出去过|出过门|离开.{0,4}厨房|去过后院|倒垃圾/
-const FALSE_ADMISSION = /(我|是我).{0,6}(杀|害|撬|动手)|我是凶手|我有同伙/
+const FALSE_ADMISSION = /我[^。！？!?；]{0,6}(杀|害|撬|动[的过了]?手)|是我[，,]?.{0,4}(杀|害|撬|动[的过了]?手)|我是凶手|我有同伙/
+// 老实的否认里也有「我」和「杀」。先把这些话拿掉，剩下的还像认罪才拦。
+// 只认明白的否认：「没杀」「不是我害的」算，「没想杀」「不该杀」不算，那是变着法承认。
+const HARMLESS = [
+  /厉害|害怕|害臊|害羞|受害/g,
+  /(?:没有|没|不曾|从未|未曾|不会|不可能|不敢|哪敢|哪会|哪能|怎敢|怎么敢|怎么会|怎么可能|岂敢|岂会|何曾)(?:去|敢|对.{1,4})?(?:杀|害|撬|动手)(?!成|够|完|错)(?:过|了|人)?/g,
+  /不是我(?:去|亲手)?(?:杀|害|撬|动的?手)/g,
+  /谁(?:会|能|敢|要)?(?:杀|害|撬|动的?手)/g,
+  /被(?!我)[^我]{0,3}(?:杀|害)/g,
+  /不是(?:什么)?杀人(?:犯|凶手)?/g,
+  /(?:怀疑|冤枉|诬陷|诬赖)(?:是)?我.{0,3}(?:杀|害|撬|动手)/g,
+]
+const admitsFalsely = (reply: string) => FALSE_ADMISSION.test(HARMLESS.reduce((text, re) => text.replace(re, '。'), reply))
 
 // 防幻觉：任何来源的回答（离线或大模型）都要过这一关，才算这一回合的结果。
 // - 线索只在这一问真碰到机关时才解锁，碰到了就一定解锁；
@@ -311,7 +323,7 @@ export function enforceTruthLock(raw: unknown, state: GameState, q: Question): S
   let reply = typeof obj.reply === 'string' ? obj.reply.replace(/\s+/g, ' ').trim() : ''
   if (
     !reply ||
-    FALSE_ADMISSION.test(reply) ||
+    admitsFalsely(reply) ||
     (!watchOpen && LEAKS_WATCH.test(reply)) ||
     (!mudOpen && LEAKS_MUD.test(reply))
   ) {

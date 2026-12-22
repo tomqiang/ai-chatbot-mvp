@@ -33,6 +33,7 @@ function CreateStoryContent() {
   const [detailsWorld, setDetailsWorld] = useState<World | null>(null)
   const [pastStories, setPastStories] = useState<StoryMeta[]>([])
   const [isLoadingStories, setIsLoadingStories] = useState(true)
+  const [storiesError, setStoriesError] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [isContinuing, setIsContinuing] = useState<string | null>(null)
 
@@ -46,14 +47,17 @@ function CreateStoryContent() {
   }, [searchParams])
 
   const loadPastStories = async () => {
+    setIsLoadingStories(true)
+    setStoriesError(null)
     try {
       const response = await accountFetch('/api/stories')
-      if (response.ok) {
-        const data = await response.json()
-        setPastStories(data.stories || [])
-      }
+      const data = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(data.error)
+      setPastStories(data.stories || [])
     } catch (error) {
       console.error('Error loading past stories:', error)
+      const known = error instanceof Error && /[\u4e00-\u9fff]/.test(error.message)
+      setStoriesError(known ? (error as Error).message : '暂时连不上故事库，故事都还在，请稍后重试。')
     } finally {
       setIsLoadingStories(false)
     }
@@ -277,6 +281,13 @@ function CreateStoryContent() {
             {isLoadingStories ? (
               <div style={{ textAlign: 'center', padding: '40px', color: '#888' }}>
                 加载中...
+              </div>
+            ) : storiesError ? (
+              <div className="chronicle-error" role="alert">
+                <p>{storiesError}</p>
+                <button type="button" className="action-button" style={{ marginTop: '12px' }} onClick={loadPastStories}>
+                  重新读取
+                </button>
               </div>
             ) : pastStories.length === 0 ? (
               <div style={{ textAlign: 'center', padding: '40px', color: '#888' }}>

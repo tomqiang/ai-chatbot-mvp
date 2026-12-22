@@ -60,6 +60,7 @@ export default function StoryPage() {
   const [isLoading, setIsLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [composerValue, setComposerValue] = useState('')
+  const [loadError, setLoadError] = useState<string | null>(null)
   const [isRewriteModalOpen, setIsRewriteModalOpen] = useState(false)
   const [isRewriting, setIsRewriting] = useState(false)
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
@@ -85,12 +86,15 @@ export default function StoryPage() {
 
   // Check if story exists and load data
   useEffect(() => {
-    if (storyId) {
-      checkStoryExists()
-      loadStory()
-      loadState()
-    }
+    if (storyId) loadAll()
   }, [storyId])
+
+  const loadAll = () => {
+    setLoadError(null)
+    checkStoryExists()
+    loadStory()
+    loadState()
+  }
 
   const checkStoryExists = async () => {
     try {
@@ -106,6 +110,9 @@ export default function StoryPage() {
             setWorldUI(world.ui)
           }
         }
+      } else if (response.status !== 404) {
+        // The database is slow or down: the story itself is still there.
+        setLoadError(await readErrorMessage(response, '暂时读不到这个故事，请稍后重试。'))
       } else {
         setStoryExists(false)
         // Redirect to story library with error after a brief delay
@@ -114,8 +121,8 @@ export default function StoryPage() {
         }, 2000)
       }
     } catch (error) {
-      setStoryExists(false)
-      router.push('/apps/story?error=Failed to load story')
+      console.error('Error checking story:', error)
+      setLoadError('连接中断了，内容还在，请重试。')
     }
   }
 
@@ -149,9 +156,12 @@ export default function StoryPage() {
       if (response.ok) {
         const data = await response.json()
         setEntries(data.entries || [])
+      } else if (response.status !== 404) {
+        setLoadError(await readErrorMessage(response, '暂时读不到这个故事，请稍后重试。'))
       }
     } catch (error) {
       console.error('Error loading story:', error)
+      setLoadError('连接中断了，内容还在，请重试。')
     }
   }
 
@@ -171,8 +181,9 @@ export default function StoryPage() {
     }
   }
 
-  const handleGenerate = async (userEvent: string, allowFinal: boolean) => {
-    if (!userEvent.trim() || isLoading) return
+  // Answers whether the chapter was written, so the composer keeps the sentence when it was not.
+  const handleGenerate = async (userEvent: string, allowFinal: boolean): Promise<boolean> => {
+    if (!userEvent.trim() || isLoading) return false
 
     setIsLoading(true)
     setError(null)
@@ -215,9 +226,11 @@ export default function StoryPage() {
         createdAt: new Date().toISOString(),
       }
       setEntries((prev) => [...prev, newEntry])
+      return true
     } catch (error) {
       console.error('Error:', error)
-      setError(error instanceof Error ? error.message : '生成故事时出错，请重试。')
+      setError((error instanceof Error ? error.message : '生成故事时出错。') + ' 你写的那句话还在上面，可以直接再试。')
+      return false
     } finally {
       setIsLoading(false)
     }
@@ -298,6 +311,23 @@ export default function StoryPage() {
           <div className="chronicle-content">
             <div className="chronicle-error">
               <p>故事未找到，正在跳转到故事库...</p>
+            </div>
+          </div>
+        </main>
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="chronicle-app">
+        <main className="chronicle-main">
+          <div className="chronicle-content">
+            <div className="chronicle-error" role="alert">
+              <p>{loadError}</p>
+              <button type="button" className="action-button" style={{ marginTop: '12px' }} onClick={loadAll}>
+                重新读取
+              </button>
             </div>
           </div>
         </main>

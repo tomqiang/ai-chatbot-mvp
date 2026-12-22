@@ -185,3 +185,11 @@ test('guided words unlock with the right script, and choices never repeat a soun
   }
   for (const [id] of words) for (const v of VOICES) assert.ok(statSync('public' + clipUrl(v.id, 'word-' + id)).size > 2000)
 })
+
+test('a target date that has passed stops rushing new words', async () => {
+  const { goalPassed } = await import('../features/japanese/lib/srs')
+  const now = new Date(2026, 11, 22, 10).getTime()
+  assert.equal(goalPassed('2026-12-21', now), true)
+  assert.equal(goalPassed('2026-12-22', now), false)
+  assert.equal(goalPassed('2026-12-23', now), false)
+})

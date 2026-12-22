@@ -307,6 +307,8 @@ function Moments({
 export default function Journal() {
   const owner = useRef('')
   const lastRequest = useRef(0)
+  const place = useRef<string>() // the older page being read; empty on the latest one
+  const working = useRef(false) // saving or writing: a return to the tab must not replace its answer
   const [book, setBook] = useState<Diary>()
   const [loading, setLoading] = useState('read')
   const [error, setError] = useState('')
@@ -322,6 +324,7 @@ export default function Journal() {
       const zone = Intl.DateTimeFormat().resolvedOptions().timeZone
       setError('')
       setLoading(action)
+      working.current = action !== 'read'
       try {
         const res = await accountFetch('/api/adventure', {
           method: 'POST',
@@ -341,13 +344,17 @@ export default function Journal() {
         }
         owner.current = data.owner
         setBook(data)
+        place.current = data.selected?.date === data.days.at(-1)?.date ? undefined : data.selected?.date
         // Catch up one missed night when the reader visits, even if the scheduler was offline.
         if (action === 'read' && !date && data.due) await load('night', data.due, signal)
         return true
       } catch {
         if (current()) setError('连接中断了，请刷新重试。')
       } finally {
-        if (current()) setLoading('')
+        if (current()) {
+          setLoading('')
+          working.current = false
+        }
       }
     },
     []
@@ -356,7 +363,7 @@ export default function Journal() {
     const controller = new AbortController()
     void load('read', undefined, controller.signal)
     const onReturn = () => {
-      if (document.visibilityState === 'visible') void load('read', undefined, controller.signal)
+      if (document.visibilityState === 'visible' && !working.current) void load('read', place.current, controller.signal)
     }
     document.addEventListener('visibilitychange', onReturn)
     return () => {

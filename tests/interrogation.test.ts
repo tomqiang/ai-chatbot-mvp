@@ -118,3 +118,19 @@ test('the private memo never reaches the model', () => {
   assert.equal(s.memo.length, 1)
   assert.ok(!buildTurnPrompt(s, { role: 'A', text: '你好' }).includes('秘密计划'))
 })
+
+test('an honest denial keeps the model\'s own words, a hidden admission does not', () => {
+  const s = newGame()
+  const q: Question = { role: 'A', text: '你昨晚吃了什么？' }
+  const reply = (text: string) => enforceTruthLock({ reply: text, emotion: 'calm', stress_delta: 0 }, s, q).reply
+  for (const text of [
+    '我没有杀老爷，我伺候他三十年了。', '不是我害的，您要相信我。', '我哪敢撬老爷的保险柜。', '我……我害怕啊，警官。', '我从未对老爷动手。',
+    '我怎么知道谁杀了老爷？', '我听说老爷被害，腿都软了。', '我不是杀人凶手！', '你们怀疑我杀人，拿证据来。', '您最厉害，我说不过您。', '我怎么会害老爷呢？',
+  ])
+    assert.equal(reply(text), text)
+  for (const text of [
+    '是我杀的。', '人是我害的', '我杀了老爷', '我不小心杀了他', '我不该害他的', '我没想杀他，可是……', '我撬了保险柜', '我，我动手了', '我没杀错人',
+    '我没有杀老爷，是我撬的柜子', '他是被我杀的', '我把老爷害死了', '是我，动的手', '我有同伙',
+  ])
+    assert.notEqual(reply(text), text)
+})

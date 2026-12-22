@@ -7,6 +7,7 @@ import { NEW_ORDER, VOCAB_TOPICS, WORDS, exampleSay, wordSay, wordText, type Wor
 import {
   DAY,
   finishDay,
+  goalPassed,
   goalPerDay,
   intervalDays,
   isDue,
@@ -62,11 +63,11 @@ function countLearnedToday(cards: VocabCards, now: number) {
   return Object.entries(cards).filter(([id, c]) => BY_ID.has(id) && c.reps > 0 && sameDay(c.first, now)).length
 }
 
-// 设了目标日期就按日期算每天几个新词，否则用选的数
+// 设了目标日期就按日期算每天几个新词；没设，或者日期已经过了，就用选的数
 export function dailyNew(cards: VocabCards, newPerDay: number, goal: string | undefined, now: number) {
   const remaining = WORDS.filter((w) => !cards[w.id]).length
   const learnedToday = countLearnedToday(cards, now)
-  const perDay = goal ? goalPerDay(goal, remaining, learnedToday, now) : newPerDay
+  const perDay = goal && !goalPassed(goal, now) ? goalPerDay(goal, remaining, learnedToday, now) : newPerDay
   return { perDay, remaining, finish: remaining > 0 ? finishDay(remaining, perDay, learnedToday, now) : null }
 }
 
@@ -335,7 +336,7 @@ export function VocabSection({
           {page === 'list' ? (
             <WordList cards={cards} stars={stars} onStar={onStar} onKnown={listKnown} audio={audio} />
           ) : (
-            <DataPage cards={cards} goal={goal} perDay={daily.perDay} finish={daily.finish} />
+            <DataPage cards={cards} goal={goal && !goalPassed(goal, now) ? goal : undefined} perDay={daily.perDay} finish={daily.finish} />
           )}
         </div>
       </>
@@ -538,7 +539,9 @@ function Start({
       </button>
       {goal ? (
         <div className={styles.vocabSetting}>
-          目标 {dateText(new Date(goal + 'T00:00:00').getTime())} 学完，每天 {daily.perDay} 个新词
+          {goalPassed(goal)
+            ? `目标日期 ${dateText(new Date(goal + 'T00:00:00').getTime())} 已经过了，先按平时每天 ${daily.perDay} 个新词。可以定个新日期。`
+            : `目标 ${dateText(new Date(goal + 'T00:00:00').getTime())} 学完，每天 ${daily.perDay} 个新词`}
           <button type="button" className={styles.chip} onClick={() => setGoal(undefined)}>
             取消目标
           </button>
@@ -566,7 +569,7 @@ function Start({
       {daily.finish !== null ? (
         <p className={styles.vocabPanelNote}>
           还有 {daily.remaining} 个新词，照每天 {daily.perDay} 个，{dateText(daily.finish)}学完全部 {WORDS.length} 个。
-          {goal && daily.perDay >= 100 ? '每天最多排 100 个，目标可能来不及。' : ''}
+          {goal && !goalPassed(goal) && daily.perDay >= 100 ? '每天最多排 100 个，目标可能来不及。' : ''}
         </p>
       ) : (
         <p className={styles.vocabPanelNote}>所有 {WORDS.length} 个词都学过了，接下来只复习。</p>

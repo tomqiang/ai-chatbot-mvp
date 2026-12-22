@@ -16,7 +16,7 @@ export async function GET(
   } catch (error) {
     console.error('Error loading story entries:', error)
     return NextResponse.json(
-      { error: 'Failed to load story entries' },
+      { error: '暂时读不到这个故事，内容还在，请稍后重试。' },
       { status: 500 }
     )
   }

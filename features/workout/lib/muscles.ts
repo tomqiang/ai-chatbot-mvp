@@ -44,13 +44,17 @@ const NAME_RULES: [RegExp, MuscleSplit][] = [
   [/内收|adduct/i, split(['adductors'])],
   [/耸肩|shrug/i, split(['traps'])],
   [/三头|tricep|下压|pushdown|skull/i, split(['triceps'])],
+  [/腕弯举|(wrist|forearm).*curl/i, split(['forearms'])],
   [/弯举|curl/i, split(['biceps'], ['forearms'])],
-  [/划船|row/i, split(['lats', 'upperBack'], ['biceps', 'rearDelt'])],
-  [/下拉|引体|pull.?up|chin/i, split(['lats'], ['biceps', 'upperBack'])],
+  [/划船|\brows?\b/i, split(['lats', 'upperBack'], ['biceps', 'rearDelt'])],
+  [/下拉|引体|pull.?up|chin.?up|pull.?down/i, split(['lats'], ['biceps', 'upperBack'])],
   [/蹲|squat|lunge/i, split(['quads', 'glutes'], ['adductors'])],
   [/硬拉|deadlift/i, split(['hamstrings', 'glutes', 'lowerBack'], ['forearms'])],
-  [/推举|肩推|press/i, split(['frontDelt', 'sideDelt'], ['triceps'])],
-  [/卧推|bench|俯卧撑|push.?up/i, split(['chest'], ['frontDelt', 'triceps'])],
+  // "press" alone says little: legs, chest and shoulders all have one
+  [/腿举|leg press/i, split(['quads', 'glutes'], ['adductors'])],
+  [/推举|肩推|(shoulder|overhead|military|arnold).*press/i, split(['frontDelt', 'sideDelt'], ['triceps'])],
+  [/卧推|推胸|(bench|chest|incline|decline|floor).*press|\bbench\b(?!.*dip)|俯卧撑|push.?up/i, split(['chest'], ['frontDelt', 'triceps'])],
+  [/press/i, split(['frontDelt', 'sideDelt'], ['triceps'])],
   [/握力|grip|farmer/i, split(['forearms'], ['traps'])],
 ]
 

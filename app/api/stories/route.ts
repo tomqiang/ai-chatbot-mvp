@@ -13,7 +13,7 @@ export async function GET() {
   } catch (error) {
     console.error('Error loading stories:', error)
     return NextResponse.json(
-      { error: 'Failed to load stories' },
+      { error: '暂时连不上故事库，故事都还在，请稍后重试。' },
       { status: 500 }
     )
   }

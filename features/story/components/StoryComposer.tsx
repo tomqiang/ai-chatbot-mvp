@@ -4,7 +4,7 @@ import { useState, KeyboardEvent, useEffect, useRef } from 'react'
 import { DEFAULT_WORLD_UI } from '@/features/story/lib/worlds'
 
 interface StoryComposerProps {
-  onGenerate: (message: string, allowFinal: boolean) => void
+  onGenerate: (message: string, allowFinal: boolean) => Promise<boolean> // true once the chapter is written
   disabled?: boolean
   initialValue?: string
   onValueChange?: (value: string) => void
@@ -35,10 +35,11 @@ export default function StoryComposer({ onGenerate, disabled, initialValue = '',
     }
   }, [initialValue])
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (input.trim() && !disabled && input.length <= maxLength) {
-      onGenerate(input, allowFinal)
+      if (!(await onGenerate(input, allowFinal))) return
       setInput('')
+      onValueChange?.('')
       setAllowFinal(false)
     }
   }

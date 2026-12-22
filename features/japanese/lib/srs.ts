@@ -121,6 +121,11 @@ export function unmarkKnown(card: Card, now = Date.now()): Card | undefined {
   return { ...card, s: 1, due: now, last: now, known: false }
 }
 
+// 目标日期已经过了（当天不算）。过了就不再按它赶进度。
+export function goalPassed(goal: string, now = Date.now()): boolean {
+  return new Date(goal + 'T00:00:00').getTime() < startOfDay(now)
+}
+
 // 设了目标日期时，每天学几个新词：剩下的新词平均分到剩下的天里（含今天），至少 5 个，最多 100 个。
 // learnedToday 是今天已经学过的新词，算进今天的份额里，这样一天之内这个数不会变来变去。
 export function goalPerDay(goal: string, remaining: number, learnedToday: number, now = Date.now()): number {

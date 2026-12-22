@@ -217,8 +217,9 @@ export async function listStories(): Promise<StoryMeta[]> {
 
     return stories
   } catch (error) {
+    // An empty list would look as if every story were gone.
     console.error('Error listing stories:', error)
-    return []
+    throw error
   }
 }
 
@@ -245,7 +246,7 @@ export async function getStoryMeta(storyId: string): Promise<StoryMeta | null> {
     }
   } catch (error) {
     console.error('Error getting story meta:', error)
-    return null
+    throw error
   }
 }
 
@@ -389,7 +390,7 @@ export async function loadStoryEntries(storyId: string): Promise<StoryEntry[]> {
     return entries.sort((a, b) => a.day - b.day)
   } catch (error) {
     console.error(`Error loading story entries for ${storyId}:`, error)
-    return []
+    throw error
   }
 }
 
@@ -484,6 +485,6 @@ export async function getStoryEntryByDay(storyId: string, day: number): Promise<
     }
   } catch (error) {
     console.error(`Error getting story entry for ${storyId}:`, error)
-    return null
+    throw error
   }
 }

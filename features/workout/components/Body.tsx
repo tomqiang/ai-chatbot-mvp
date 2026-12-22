@@ -2,7 +2,7 @@
 
 import { addDays, localDay } from '../lib/dates'
 import { burn, MET, weightOn } from '../lib/calories'
-import type { MeasureText } from '../lib/measureText'
+import { guessKg, type MeasureText } from '../lib/measureText'
 import type { Entry, WeightUnit } from '../lib/schema'
 import type { Measurement } from '../lib/training'
 import { convertWeight, round } from '../lib/units'
@@ -20,9 +20,10 @@ export async function saveTypedMeasures(m: MeasureText, unit: WeightUnit): Promi
   const date = addDays(localDay(), m.dayOffset)
   const rows = await get<Measurement[]>(measuresUrl())
   const old = rows.find((r) => r.date === date)
+  const kg = m.bare === null ? m.kg : guessKg(m.bare, unit, weightOn(rows, date))
   const row: Measurement = {
     date,
-    kg: m.kg ?? old?.kg ?? null,
+    kg: kg ?? old?.kg ?? null,
     fat: m.fat ?? old?.fat ?? null,
     waist: m.waist ?? old?.waist ?? null,
     chest: m.chest ?? old?.chest ?? null,
@@ -30,7 +31,11 @@ export async function saveTypedMeasures(m: MeasureText, unit: WeightUnit): Promi
   }
   await edit<Measurement>('measurements', row)
   const parts: string[] = []
-  if (m.kg !== null) parts.push(`体重 ${round(convertWeight(m.kg, 'kg', unit), 1)} ${unit}`)
+  if (kg !== null) {
+    const typed = m.bare === null ? unit : Math.abs(m.bare - kg) < 0.01 ? 'kg' : 'lb'
+    const guessed = m.bare === null ? '' : `（没写单位，按${typed === 'kg' ? '公斤' : '磅'}记的；不对就带上单位再写一次）`
+    parts.push(`体重 ${round(convertWeight(kg, 'kg', typed), 1)} ${typed}${guessed}`)
+  }
   if (m.fat !== null) parts.push(`体脂 ${m.fat}%`)
   if (m.waist !== null) parts.push(`腰围 ${m.waist} cm`)
   if (m.chest !== null) parts.push(`胸围 ${m.chest} cm`)
