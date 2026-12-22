@@ -464,7 +464,7 @@
         H.sprint = !!dir && (i.code('ShiftLeft') || i.code('ShiftRight')) && !H.guard && H.st > 1;
         H.sprintT = H.sprint ? (H.sprintT || 0) + dt : 0;
         if (H.sprint) { H.st -= 16 * dt; H.stDelay = Math.max(H.stDelay, 0.3); }
-        const sp = H.guard ? 2.5 : H.sprint ? 7.4 : H.lock ? 4.2 : 4.8;
+        const sp = (H.guard ? 2.5 : H.sprint ? 7.4 : H.lock ? 4.2 : 4.8) * (H.wade || 1); // wading through water is slower
         if (dir) { vx = dir.x * sp; vz = dir.z * sp; }
         let want = H.facing;
         // guarding with no lock: turn the shield toward whoever is swinging at Bubu

@@ -810,7 +810,7 @@
       }
       // weather particles by region
       if (!G.TEST && P.alive) {
-        const w = e.weather === 'auto' ? (rid >= 12 ? 'leaves' : 'fog') : e.weather;
+        const w = e.weather === 'auto' ? (rid >= 21 ? 'drowned' : rid >= 12 ? 'leaves' : 'fog') : e.weather; // r3.js draws the drowned town's drizzle
         if (w === 'rain') for (let i = 0; i < 6; i++) G.fx.spawn(P.x + (Math.random() - 0.5) * 22, 7, P.z + (Math.random() - 0.5) * 22, 0.6, -11, 0, 0.65, 0.09, 0, G.hex('#a8c8e8'), 0, 0);
         else if (w === 'leaves') for (let i = 0; i < 2; i++) G.fx.spawn(P.x + (Math.random() - 0.5) * 18, 4.5, P.z + (Math.random() - 0.5) * 18, (Math.random() - 0.5) * 1.4, -0.9, (Math.random() - 0.5) * 1.4, 2.6, 0.16, 0, G.hex('#d9a84a'), 0, 0);
         else if (w === 'snow') for (let i = 0; i < 3; i++) G.fx.spawn(P.x + (Math.random() - 0.5) * 20, 6, P.z + (Math.random() - 0.5) * 20, (Math.random() - 0.5), -1.6, 0, 3, 0.12, 0, G.hex('#ffffff'), 0, 0);

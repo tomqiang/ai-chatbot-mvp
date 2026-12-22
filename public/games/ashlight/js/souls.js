@@ -578,7 +578,8 @@
     if (f.elite) G.ui.toast('祭坛守卫倒下了', 'good');
     saveSoon();
     if (H().lock === f) H().lock = null;
-    if (f.def.boss) bossDown(f);
+    // only 守灯人 (or a trial's boss) runs the graveyard's boss ending; later regions' bosses handle their own
+    if (f.def.boss && (f.type === 'boss' || SO.trial)) bossDown(f);
   });
   function bossDown(f) {
     const D = SO.data(), L = SO.level;
