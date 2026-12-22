@@ -11,6 +11,12 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-21',
+    title: '删除训练前可以核对记录',
+    kind: '改进',
+    items: ['确认删除时会显示已保存的日期、时间、运动和训练内容。点取消可以回到编辑界面。'],
+  },
+  {
+    date: '2026-12-21',
     title: '恢复历史页滚动，修正「上周日」的补录日期',
     kind: '修复',
     items: [

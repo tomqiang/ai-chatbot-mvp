@@ -32,6 +32,7 @@ export function EntryItem({
   onDeleted: (id: string) => void
 }) {
   const [editing, setEditing] = useState<Draft | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState(false)
   const [date, setDate] = useState(entry.date)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -79,8 +80,39 @@ export function EntryItem({
 
   const problems = editing ? draftProblems(editing) : []
   // Editing happens in a sheet over the page, so the list stays where it was.
-  const editorEl = editing && (
-    <Sheet plain title="修改记录" close={() => setEditing(null)}>
+  const editorEl = confirmDelete ? (
+    <Sheet key="delete" plain title="删除这条记录？" close={() => setConfirmDelete(false)}>
+      <div className={s.card}>
+        <div className={s.cardHead}>
+          <SportChip sport={entry.sport} />
+          <span className={s.meta}>{entry.date} · {timeOf(entry)}</span>
+        </div>
+        <EntryView entry={entry} settings={settings} />
+        {entry.note && <p className={s.noteText}>{entry.note}</p>}
+      </div>
+      <p>删除后无法恢复。</p>
+      {error && <p role="alert" className={s.err}>{error}</p>}
+      <div className={s.actions}>
+        <button type="button" className={s.ghost} disabled={busy} onClick={() => setConfirmDelete(false)}>
+          取消
+        </button>
+        <button type="button" className={s.danger} disabled={busy} onClick={async () => {
+          setBusy(true)
+          setError(null)
+          try {
+            await api.remove(entry.id)
+            onDeleted(entry.id)
+          } catch (e) {
+            setError(e instanceof Error ? e.message : String(e))
+            setBusy(false)
+          }
+        }}>
+          {busy ? '删除中…' : '确认删除'}
+        </button>
+      </div>
+    </Sheet>
+  ) : editing && (
+    <Sheet key="edit" plain title="修改记录" close={() => setEditing(null)}>
       <DraftEditor
         draft={editing}
         settings={settings}
@@ -119,16 +151,9 @@ export function EntryItem({
                 type="button"
                 className={s.danger}
                 disabled={busy}
-                onClick={async () => {
-                  if (!window.confirm('删掉这条记录？删掉就找不回来了。')) return
-                  setBusy(true)
-                  try {
-                    await api.remove(entry.id)
-                    onDeleted(entry.id)
-                  } catch (e) {
-                    setError(e instanceof Error ? e.message : String(e))
-                    setBusy(false)
-                  }
+                onClick={() => {
+                  setError(null)
+                  setConfirmDelete(true)
                 }}
               >
                 删除
