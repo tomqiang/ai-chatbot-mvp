@@ -11,7 +11,7 @@ export async function GET(
   try {
     const { storyId } = params
     if (!(await getStoryMeta(storyId))) {
-      return NextResponse.json({ error: 'Story not found' }, { status: 404 })
+      return NextResponse.json({ error: '这个故事找不到了。' }, { status: 404 })
     }
     const state = await loadStoryState(storyId)
     return NextResponse.json(state)

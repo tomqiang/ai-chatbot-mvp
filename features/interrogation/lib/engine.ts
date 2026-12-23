@@ -18,7 +18,7 @@ export interface SuspectTurn {
 
 export const MAX_TURNS = 10
 export const START_STRESS = 20
-export const BREAK_POINT = 80
+export const BREAK_POINT = 75
 export const REPLY_MAX = 60
 
 export const ROLE_NAME: Record<Role, string> = { A: '好警察 A', B: '坏警察 B' }
@@ -131,12 +131,17 @@ export function findEvidence(id: string | null | undefined): Evidence | undefine
   return EVIDENCE.find((e) => e.id === id) ?? (id in CLUES ? CLUES[id as ClueId] : undefined)
 }
 
-const WATCH_WORDS = /怀表|手表|表盖|当铺|当票|典当|收据|还债|欠债|欠钱|借钱|债/
-const MUD_WORDS = /后院|泥|脚印|鞋印|后门|胶鞋|侧门/
+// 机关词按「自然玩家会怎么问」来收：问钱、问去向、问时间线都算碰到，
+// 不要求玩家猜中怀表/后院这种标准答案词。
+const WATCH_WORDS = /怀表|银表|手表|表盖|当铺|当票|典当|收据|还债|欠债|欠钱|借钱|债|缺钱|手头紧|经济|工钱|工资|开销|账单|花钱|用钱|(丢|失踪|不见)[^。！？]{0,8}表|表[^。！？]{0,6}(丢|失踪|不见|在哪|见过)/
+const MUD_WORDS = /后院|院子|泥|脚印|鞋印|后门|胶鞋|侧门|鞋|离开[^。！？]{0,6}厨房|不在厨房|出过门|出去过|出门|去过哪|去哪了|行踪/
 const STUDY_WORDS = /书房|九点半|9点半|9:30|21:30|二十一点半/
-const SOFT_WORDS = /理解|难处|苦衷|相信你|信你|帮你|帮您|家人|儿子|不怪|没关系|别怕|放心|照顾|辛苦|三十年|慢慢说/
-const HARD_WORDS = /撒谎|说谎|骗|老实|说实话|证据|坐牢|最后一次|别装|狡辩|嘴硬|交代/
+const TIMELINE_WORDS = /几点|什么时候|九点|十点|最后一次见|在干什么|不在场|谁能证明|证明你|时间/
+const MOTIVE_WORDS = /吵架|矛盾|关系|对您怎么样|对你怎么样|待遇|恨|怨|不满/
+const SOFT_WORDS = /理解|难处|苦衷|相信你|信你|帮你|帮您|家人|儿子|不怪|没关系|别怕|放心|照顾|辛苦|三十年|慢慢说|不是凶手|没事的/
+const HARD_WORDS = /撒谎|说谎|骗|老实|说实话|证据|坐牢|最后一次|别装|狡辩|嘴硬|交代|瞒|隐瞒|没说实话/
 const ACCUSE_WORDS = /凶手|杀|害死|动手|保险柜|撬|同伙/
+const ON_TOPIC_WORDS = /沈先生|老爷|厨房|昨晚|庄园|案子|出事/
 
 // 这一问碰到了哪些机关。出示的证物只认这个角色此刻真能出示的那几张。
 export function readQuestion(state: Pick<GameState, 'unlocked'>, q: Question) {
@@ -146,6 +151,9 @@ export function readQuestion(state: Pick<GameState, 'unlocked'>, q: Question) {
     watch: WATCH_WORDS.test(text) || shown?.clue === 'clue_watch',
     mud: MUD_WORDS.test(text) || shown?.clue === 'clue_mud',
     study: STUDY_WORDS.test(text),
+    timeline: TIMELINE_WORDS.test(text),
+    motive: MOTIVE_WORDS.test(text),
+    onTopic: ON_TOPIC_WORDS.test(text),
     soft: SOFT_WORDS.test(text),
     hard: HARD_WORDS.test(text),
     accuse: ACCUSE_WORDS.test(text),
@@ -189,12 +197,12 @@ export function mockTurn(state: GameState, q: Question): SuspectTurn {
     delta = repeated === 1 ? 0 : -4
     reply = repeated === 1 ? '这话刚问过了。两位还有别的证据吗？' : '（靠回椅背）翻来覆去就这一句？那我也没什么好说的。'
   } else if (hit.watch && !knowsWatch) {
-    delta = 22
+    delta = hit.shown?.clue === 'clue_watch' ? 28 : 22
     unlocked = 'clue_watch'
     mood = 'nervous'
     reply = '（手一抖）怀表……我是欠了些钱，债主天天上门，可这跟老爷的事没关系！'
   } else if (hit.mud && !knowsMud) {
-    delta = 16
+    delta = hit.shown?.clue === 'clue_mud' ? 22 : 16
     unlocked = 'clue_mud'
     mood = 'nervous'
     reply = '我……我是出去过一趟，倒垃圾，就一小会儿！这也犯法吗？'
@@ -202,7 +210,7 @@ export function mockTurn(state: GameState, q: Question): SuspectTurn {
     delta = 12
     reply = '（摘下眼镜）是，我说一直在厨房，是怕你们问我出门去干什么……'
   } else if (hit.accuse && !hit.soft) {
-    delta = q.role === 'B' ? 4 : 2
+    delta = (q.role === 'B' ? 6 : 4) + (knowsWatch || knowsMud ? 4 : 0)
     mood = 'angry'
     reply = pick(
       ['我在沈家三十年，从没动过老爷一根头发！你们这是血口喷人！', '保险柜？我连密码都不知道！要抓凶手就去外面找！'],
@@ -226,6 +234,18 @@ export function mockTurn(state: GameState, q: Question): SuspectTurn {
     reply = knowsWatch
       ? '后门出去是去镇上最近的路……我、我只是想快去快回。'
       : '倒个垃圾而已，你们要盯着那串脚印到什么时候？'
+  } else if (hit.timeline || hit.motive) {
+    // 自然地追时间线/动机也算有效审讯：两条线索齐了时追问最致命。
+    if (knowsWatch && knowsMud) {
+      delta = 12
+      reply = '时间……我、我记不清了，你们别再问了。'
+    } else if (knowsWatch || knowsMud) {
+      delta = 8
+      reply = pick(['那段时间我就在厨房附近，真的。', '我和老爷没什么矛盾，三十年了。'], n)
+    } else {
+      delta = 5
+      reply = pick(['九点以后我就在厨房收拾，十点听见动静才知道出事。', '我和老爷处得好好的，能有什么矛盾。'], n)
+    }
   } else if (hit.soft && q.role === 'A') {
     if (state.stress >= 55 && (knowsWatch || knowsMud)) {
       delta = 10
@@ -243,6 +263,13 @@ export function mockTurn(state: GameState, q: Question): SuspectTurn {
       mood = 'angry'
       reply = '你们没凭没据就想吓唬我？我要等律师来了再说！'
     }
+  } else if (hit.soft || hit.hard) {
+    // 话术用错角色也有效果，只是弱一点，不再一律按无关问题扣分。
+    delta = knowsWatch || knowsMud ? 6 : 3
+    reply = hit.soft ? '（叹气）你们肯听我说，我已经很感激了。' : '我说的都是实话，你们爱信不信。'
+  } else if (hit.onTopic || hit.shown) {
+    delta = 1
+    reply = pick(['老爷的事……我知道的都说了。', '厨房那晚就我一个人，收拾到很晚。'], n)
   } else {
     delta = -3
     reply = pick(
@@ -252,9 +279,11 @@ export function mockTurn(state: GameState, q: Question): SuspectTurn {
   }
 
   // 红白脸配合：两个人轮流开口，压力多涨一点。
-  if (delta > 0 && state.lastRole && state.lastRole !== q.role) delta += 3
+  if (delta >= 5 && state.lastRole && state.lastRole !== q.role) delta += 3
 
-  const next = clamp(state.stress + delta, 0, 100)
+  // 保底进展：线索到手后压力不会再掉回去，问错方向最多原地踏步。
+  const floor = allCluesFloor(state.unlocked.length + (unlocked ? 1 : 0))
+  const next = clamp(Math.max(state.stress + delta, floor), 0, 100)
   const allClues = new Set([...state.unlocked, ...(unlocked ? [unlocked] : [])])
   if (allClues.size === 2 && next >= BREAK_POINT) {
     return { reply: TRUTH.confession, emotion: 'broken', stress_delta: next - state.stress, unlocked_clue: unlocked, game_status: 'confession' }
@@ -268,13 +297,24 @@ export function mockTurn(state: GameState, q: Question): SuspectTurn {
   }
 }
 
+export function allCluesFloor(clueCount: number): number {
+  return clueCount >= 2 ? 45 : clueCount === 1 ? 30 : 0
+}
+
 function clamp(n: number, lo: number, hi: number) {
   return Math.max(lo, Math.min(hi, n))
 }
 
 const EMOTIONS: Emotion[] = ['calm', 'nervous', 'angry', 'broken']
-const LEAKS_WATCH = /当铺|当了|典当|当票|赎回|拿了.{0,6}怀表|怀表.{0,6}(是我|我拿)/
+const LEAKS_WATCH = /赎回|拿了.{0,6}怀表|怀表.{0,6}(是我|我拿)/
 const LEAKS_MUD = /后门|出去过|出过门|离开.{0,4}厨房|去过后院|倒垃圾/
+// 招供前任何时候都不能说的细节：当铺、替儿子担保、具体时间线。
+// （招供本身由代码写 TRUTH.confession，不经模型。）
+const LEAKS_ALWAYS = /当铺|典当|当票|担保|替儿子|儿子.{0,6}(债|借钱)|九点五十|花园散步|(?:九点半|9点半|9:30|二十一点半).{0,12}(?:书房|怀表|拿|进)|(?:书房|怀表).{0,12}(?:九点半|9点半|9:30|二十一点半)/
+// 欠债细节只在 clue_watch 解锁后能说；先去掉明白的否认（「我没欠债」不算泄密）。
+const LEAKS_DEBT = /欠了|欠着|欠债|欠钱|债主|催债|还债|借了.{0,6}钱|被人追着要钱/
+const stripDebtDenials = (reply: string) =>
+  reply.replace(/(?:没有|没|不|未曾|从未|不会|哪会|怎么会)(?:欠|借)[^。！？!?；]{0,8}/g, '。')
 const FALSE_ADMISSION = /我[^。！？!?；]{0,6}(杀|害|撬|动[的过了]?手)|是我[，,]?.{0,4}(杀|害|撬|动[的过了]?手)|我是凶手|我有同伙/
 // 老实的否认里也有「我」和「杀」。先把这些话拿掉，剩下的还像认罪才拦。
 // 只认明白的否认：「没杀」「不是我害的」算，「没想杀」「不该杀」不算，那是变着法承认。
@@ -312,11 +352,16 @@ export function enforceTruthLock(raw: unknown, state: GameState, q: Question): S
 
   // 压力
   let delta = typeof obj.stress_delta === 'number' && Number.isFinite(obj.stress_delta) ? Math.round(obj.stress_delta) : fallback.stress_delta
-  const ceiling = unlocked ? 30 : hit.watch || hit.mud || hit.study ? 15 : 10
+  const ceiling = unlocked ? 32 : hit.watch || hit.mud || hit.study || hit.timeline ? 16 : 10
   delta = clamp(delta, -10, ceiling)
-  if (unlocked === 'clue_watch') delta = Math.max(delta, 18)
-  if (unlocked === 'clue_mud') delta = Math.max(delta, 12)
-  const next = clamp(state.stress + delta, 0, 100)
+  if (unlocked === 'clue_watch') delta = Math.max(delta, hit.shown?.clue === 'clue_watch' ? 24 : 18)
+  if (unlocked === 'clue_mud') delta = Math.max(delta, hit.shown?.clue === 'clue_mud' ? 18 : 12)
+  // 模型常给小/负 delta 把玩家推不动：碰到机关的回合保底正向进展。
+  if (!unlocked && (hit.watch || hit.mud)) delta = Math.max(delta, 8)
+  else if (!unlocked && (hit.study || hit.timeline || hit.motive)) delta = Math.max(delta, 5)
+  else if (!unlocked && (hit.soft || hit.hard || hit.accuse || hit.onTopic || hit.shown)) delta = Math.max(delta, 3)
+  const clueCount = state.unlocked.length + (unlocked ? 1 : 0)
+  const next = clamp(Math.max(state.stress + delta, allCluesFloor(clueCount)), 0, 100)
   delta = next - state.stress
 
   // 回答
@@ -324,7 +369,8 @@ export function enforceTruthLock(raw: unknown, state: GameState, q: Question): S
   if (
     !reply ||
     admitsFalsely(reply) ||
-    (!watchOpen && LEAKS_WATCH.test(reply)) ||
+    LEAKS_ALWAYS.test(reply) ||
+    (!watchOpen && (LEAKS_WATCH.test(reply) || LEAKS_DEBT.test(stripDebtDenials(reply)))) ||
     (!mudOpen && LEAKS_MUD.test(reply))
   ) {
     reply = fallback.game_status === 'confession' ? '我……我再想想，你们别逼我。' : fallback.reply
@@ -379,24 +425,37 @@ export function addMemo(state: GameState, who: Role, text: string): GameState {
   return { ...state, memo: [...state.memo, { id: state.nextId, who, text: clean.slice(0, 200) }], nextId: state.nextId + 1 }
 }
 
-// 给大模型的系统提示词：把锁死的真相和机关规则原样交给它，并规定输出 JSON。
-export function buildSystemPrompt(): string {
+// 给大模型的系统提示词。防剧透：真相全文不再每回合都发——只发公开案情和
+// 已经解锁（或这一问正要解锁）的线索事实；当铺、担保、九点半时间线模型
+// 从头到尾都不知道，招供由代码写。enforceTruthLock 再兜底拦泄密回答。
+export function buildSystemPrompt(state?: Pick<GameState, 'unlocked'>, q?: Question): string {
+  const hit = state && q ? readQuestion(state, q) : null
+  const watchOpen = !!state?.unlocked.includes('clue_watch') || !!hit?.watch
+  const mudOpen = !!state?.unlocked.includes('clue_mud') || !!hit?.mud
+  const known = [
+    `案情：${TRUTH.case}`,
+    `你是${TRUTH.suspect.name}，${TRUTH.suspect.role}。性格：${TRUTH.suspect.personality}。`,
+    `你公开的说法：「${TRUTH.public_story}」`,
+    '你没有杀沈先生，没有撬过保险柜，也没有同伙；被这样指控时你会生气否认。',
+    ...(watchOpen ? ['警察已经戳到你的经济问题：你确实欠了债，最近被人追着要钱，这件事你可以承认，但它和老爷的死无关，你也不肯多说细节。'] : []),
+    ...(mudOpen ? ['警察已经戳到你离开过厨房：你确实出过后门、去过后院，你的解释是倒垃圾，只出去了一小会儿，不肯多说。'] : []),
+  ]
   return `你在一个双人审讯推理游戏里扮演嫌疑人「老陈」。两名玩家是警察：好警察 A 温和共情，坏警察 B 高压质询。
 
-【真相锁死，任何时候都不能违背】
-${JSON.stringify(TRUTH, null, 2)}
+【你知道的事实，任何时候都不能违背，也不要编造之外的案情细节】
+${known.map((line) => `- ${line}`).join('\n')}
 
 【你的行为规则】
 1. 用老陈的口吻说话，老派、口语、每次回复不超过 ${REPLY_MAX} 个汉字。
 2. 你不是凶手，永远不承认杀人、撬保险柜或有同伙。
 3. 线索门控：
-   - clue_watch（怀表收据）：只有警察出示怀表相关证物，或提到“怀表/当铺”时，你才慌乱地承认自己欠债（经济危机），压力大幅上涨（stress_delta 18 到 30），unlocked_clue 填 "clue_watch"。在此之前绝不能提当铺、典当、欠债的细节。
-   - clue_mud（后院泥脚印）：只有警察质问“后院/泥脚印”时，你才慌张地承认离开过厨房（emotion 为 nervous），unlocked_clue 填 "clue_mud"。在此之前坚称一直在厨房。
-4. 两条线索都已解锁、压力到 ${BREAK_POINT} 以上时，你才会说出全部真相，game_status 填 "confession"。否则 game_status 一律填 "playing"。
+   - clue_watch（怀表）：警察出示怀表相关证物，或提到怀表/欠钱/经济话题时，你才慌乱地承认自己欠债（经济危机），压力大幅上涨（stress_delta 18 到 30），unlocked_clue 填 "clue_watch"。在此之前绝不能提欠债的细节。
+   - clue_mud（后院泥脚印）：警察质问后院/脚印/后门，或问他昨晚离开过厨房没有、去过哪儿时，你才慌张地承认离开过厨房（emotion 为 nervous），unlocked_clue 填 "clue_mud"。在此之前坚称一直在厨房。
+4. game_status 一律填 "playing"，结局由游戏规则决定，不由你宣布。
 5. 被体谅（尤其是 A）而且已经被戳到痛处时容易心软；被没凭没据地逼问（尤其是 B）时会发火，压力涨得少。
-6. 和案子无关的问题，敷衍过去，stress_delta 可以是负数（-3 左右）。
+6. stress_delta 给法（重要，别太保守，玩家要能靠正常提问推进）：碰到怀表/欠债或后院/去向话题给 10 到 16；追问时间线、动机、书房给 6 到 12；体谅或施压有效给 4 到 8；指控杀人他会发火，给 2 到 6；只有和案子完全无关的问题才给负数（-3 左右）。
 7. 只输出一个 JSON 对象，不要任何别的文字：
-{"reply": "老陈的回答", "emotion": "calm | nervous | angry | broken", "stress_delta": 整数, "unlocked_clue": "clue_watch | clue_mud | null", "game_status": "playing | confession | failed"}`
+{"reply": "老陈的回答", "emotion": "calm | nervous | angry | broken", "stress_delta": 整数, "unlocked_clue": "clue_watch | clue_mud | null", "game_status": "playing"}`
 }
 
 // 给大模型的这一回合信息：目前的局面、最近的对话和这一问。双人私密备忘不会发给它。
@@ -418,4 +477,17 @@ export function buildTurnPrompt(state: GameState, q: Question): string {
     null,
     2
   )
+}
+
+// 给玩家的渐进提示：只指方向（证物、钱、去向、时间），不剧透真相。
+export function hintFor(state: Pick<GameState, 'turn' | 'unlocked' | 'status'>): string {
+  if (state.status === 'confession') return '证词已记录，案件取得突破。'
+  if (state.status === 'failed') return '回合已用完，可以重新审讯。'
+  const left = MAX_TURNS - state.turn
+  const clues = state.unlocked.length
+  if (clues === 2) return '两条线索都到手了。对照他的证词，追问时间和地点，把压力推过破防线。'
+  if (left <= 4 && clues === 0) return '时间不多了：出示你们各自的证物，再问问他的钱和昨晚的去向。'
+  if (left <= 4) return '还差一条线索：和搭档核对没出示过的证物，或换个方向问钱/去向。'
+  if (clues === 1) return '还有一处疑点。和搭档核对手上的证物，问问钱或昨晚的去向。'
+  return '两人轮流提问，找出证词里的破绽。出示证物、问钱和去向都能打开话题。'
 }

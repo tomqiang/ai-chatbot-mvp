@@ -1,21 +1,12 @@
 import { z } from 'zod'
 import { ANGLES, GRADES, MAX_PHOTO_CHARS } from '@/features/workout/lib/constants'
 import { DateString } from '@/features/workout/lib/schema'
+import { WHYS } from './plan'
 
 // 磕线：一条难线，一张墙面照片，按顺序标好的手点，和每一次尝试。
 
-// 为什么掉。顺序就是按钮的顺序。
-export const WHYS = [
-  { id: 'foot', name: '脚掉了' },
-  { id: 'hand', name: '手脱了' },
-  { id: 'swing', name: '甩出去了' },
-  { id: 'reach', name: '够不到' },
-  { id: 'pump', name: '没劲了' },
-  { id: 'fear', name: '没敢出手' },
-] as const
-export type Why = (typeof WHYS)[number]['id']
-const WhyId = z.enum(WHYS.map((w) => w.id) as [Why, ...Why[]])
-export const whyName = (id: Why) => WHYS.find((w) => w.id === id)!.name
+export { WHYS, whyName, type Why } from './plan'
+const WhyId = z.enum(WHYS.map((w) => w.id) as [import('./plan').Why, ...import('./plan').Why[]])
 
 const Id = z.string().regex(/^[A-Za-z0-9-]{4,40}$/)
 
@@ -24,15 +15,21 @@ export const Hold = z.object({ id: Id, x: z.number().min(0).max(1), y: z.number(
 export type Hold = z.infer<typeof Hold>
 
 // 一次尝试。岩点用 id 记，之后补点、删点也不会错位。
-export const Try = z.object({
-  id: Id,
-  day: DateString, // 用户当地的日期
-  at: z.string().datetime(),
-  from: Id.nullable(), // 从哪一步起步；null = 从头
-  to: Id.nullable(), // 练到哪一步；null = 到顶
-  fell: Id.nullable(), // 去够哪个点时掉的；null = 过了
-  why: WhyId.nullable(),
-})
+export const Try = z
+  .object({
+    id: Id,
+    day: DateString, // 用户当地的日期
+    at: z.string().datetime(),
+    from: Id.nullable(), // 从哪一步起步；null = 从头
+    to: Id.nullable(), // 练到哪一步；null = 到顶
+    fell: Id.nullable(), // 去够哪个点时掉的；null = 过了
+    why: WhyId.nullable(),
+  })
+  .superRefine((item, ctx) => {
+    // 掉了才有原因，过了就没有。不然统计里会出现「完成了但因为脚掉了」。
+    if ((item.fell === null) !== (item.why === null))
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: '掉在哪一步和为什么掉要一起记' })
+  })
 export type Try = z.infer<typeof Try>
 
 export const LineInput = z.object({
@@ -86,3 +83,6 @@ export const Change = z.discriminatedUnion('action', [
 export type Change = z.infer<typeof Change>
 
 export const MAX_TRIES = 1000
+// 每条线一张墙面照片进共享的 Blob 免费额度。没有上限的话，建很多条带照片的
+// 线就能把整个存储填满，连健身照片一起被锁。200 条够用很多年。
+export const MAX_LINES = 200

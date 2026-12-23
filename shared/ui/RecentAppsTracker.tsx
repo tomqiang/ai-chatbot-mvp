@@ -15,7 +15,8 @@ export function RecentAppsTracker() {
 
   useEffect(() => {
     const report = (id: AppId) => {
-      if (reported.current.has(id)) return
+      // 总览页不汇总它自己，不用记，省一次写入。
+      if (id === 'overview' || reported.current.has(id)) return
       reported.current.add(id)
       try {
         fetch('/api/overview/open', {

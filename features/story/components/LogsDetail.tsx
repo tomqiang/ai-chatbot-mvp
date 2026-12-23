@@ -52,7 +52,7 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
 
         if (!response.ok) {
           const data = await response.json()
-          throw new Error(data.error || 'Failed to fetch log')
+          throw new Error(data.error || '日志读不出来，请稍后再试。')
         }
 
         const data = await response.json()
@@ -101,7 +101,7 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
   }
 
   if (!log) {
-    return <div className="logs-empty">Log not found</div>
+    return <div className="logs-empty">这条日志找不到了。</div>
   }
 
   return (

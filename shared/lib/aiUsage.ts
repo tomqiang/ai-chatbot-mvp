@@ -43,7 +43,8 @@ export const AI_USE_APP: Record<AiUse, AppId> = {
 // 估算价格（美元 / 100 万 token，输入 / 输出），2026-12 按 OpenAI 公开价记录。
 // 只是估算：实际账单以 OpenAI 为准。表里没有的模型不估算，记为「价格未知」，
 // 不乱猜。改价时只改这一处。
-export const MODEL_PRICES: Record<string, { in: number; out: number }> = {
+export const MODEL_PRICES: Record<string, { in: number; out: number; cachedIn?: number }> = {
+  'gpt-6-sol': { in: 2, out: 10, cachedIn: 0.2 },
   'gpt-6-luna': { in: 0.1, out: 0.5 },
   'gpt-4o-mini': { in: 0.15, out: 0.6 },
   'gpt-4o': { in: 2.5, out: 10 },
@@ -57,14 +58,22 @@ export const MODEL_PRICES: Record<string, { in: number; out: number }> = {
 }
 
 // 按最长前缀匹配，带日期后缀的模型名（如 gpt-4o-mini-2024-07-18）也能对上。
-export function estimateCostUsd(model: string, tokensIn: number, tokensOut: number): number | null {
+export function estimateCostUsd(
+  model: string,
+  tokensIn: number,
+  tokensOut: number,
+  cachedTokensIn = 0,
+): number | null {
   const name = model.trim().toLowerCase()
   const key = Object.keys(MODEL_PRICES)
     .filter((k) => name === k || name.startsWith(k + '-'))
     .sort((a, b) => b.length - a.length)[0]
   if (!key) return null
   const price = MODEL_PRICES[key]
-  return (tokensIn * price.in + tokensOut * price.out) / 1_000_000
+  // cached_tokens 是输入 token 的子集，按缓存价计；没记缓存价的模型按普通输入价。
+  const cached = Math.min(Math.max(cachedTokensIn, 0), Math.max(tokensIn, 0))
+  const fresh = Math.max(tokensIn, 0) - cached
+  return (fresh * price.in + cached * (price.cachedIn ?? price.in) + tokensOut * price.out) / 1_000_000
 }
 
 export function laDate(now = new Date()): string {
@@ -113,12 +122,13 @@ export async function recordAiUsage(model: string, usage: AiUsageLike | null | u
   if (!ctx || !usage) return
   const tokensIn = usage.prompt_tokens ?? usage.input_tokens ?? 0
   const tokensOut = usage.completion_tokens ?? usage.output_tokens ?? 0
-  const cost = estimateCostUsd(model, tokensIn, tokensOut)
+  const cachedTokens = usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? 0
+  const cost = estimateCostUsd(model, tokensIn, tokensOut, cachedTokens)
   const date = laDate()
   const key = `overview:ai:${ownerHash(ctx.user)}:${date}`
   try {
     const db = await redis()
-    const cached = usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens ?? 0
+    const cached = cachedTokens
     const multi = db.multi()
     multi.hIncrBy(key, `${ctx.app}:calls`, 1)
     // 按功能再记一份（总览按 app 汇总不变），以后能看出钱花在哪个功能上。

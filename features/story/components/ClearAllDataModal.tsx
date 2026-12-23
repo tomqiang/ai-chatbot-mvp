@@ -36,7 +36,7 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
         setError(result.error || 'Failed to clear data')
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'An unexpected error occurred')
+      setError(err instanceof Error ? err.message : '出了点问题，请稍后再试。')
     } finally {
       setIsLoading(false)
     }

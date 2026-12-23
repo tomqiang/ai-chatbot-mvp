@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { LIMITS, downloadBlocked, formatSize, guessName, guessType, mapRole, pick, safeFileName, splitTags, sumWindow, uploadBlocked, uploadCost, type Asset } from '../features/blender/lib/library'
+import { JPEG_PREFIX, LIMITS, coverProblem, downloadBlocked, formatSize, guessName, guessType, mapRole, pick, safeFileName, splitTags, sumWindow, uploadBlocked, uploadCost, type Asset } from '../features/blender/lib/library'
+import { AssetFile } from '../features/blender/lib/schema'
 import { readBlendThumb } from '../features/blender/lib/blendThumb'
 
 const free = { mine: 0, others: 0, ops: 0, reads: 0, down: 0 }
@@ -66,6 +67,23 @@ test('search looks at names, tags, notes and file names', () => {
   assert.deepEqual(pick(list, 'all', 'oak', 'new').map((a) => a.id), ['c'])
   assert.deepEqual(pick(list, 'fav', '', 'new').map((a) => a.id), ['b'])
   assert.deepEqual(pick(list, 'all', '', 'size').map((a) => a.id)[0], 'c')
+})
+
+test('a cover is checked before the files go up, not after', () => {
+  const jpeg = JPEG_PREFIX + Buffer.concat([Buffer.from([0xff, 0xd8, 0xff]), Buffer.alloc(200)]).toString('base64')
+  assert.equal(coverProblem(jpeg), null)
+  assert.ok(coverProblem(JPEG_PREFIX + Buffer.alloc(200).toString('base64'))) // right prefix, not a JPEG
+  assert.ok(coverProblem(JPEG_PREFIX + '/9j/')) // a JPEG header and nothing else
+  assert.ok(coverProblem('data:image/png;base64,' + Buffer.alloc(200).toString('base64')))
+  assert.ok(coverProblem(jpeg + 'A'.repeat(200_000)))
+})
+
+test('a stored file can only point inside the blender folder', () => {
+  const good = { id: '12345678-1234-1234-1234-123456789012', name: 'oak.png', size: 5, pathname: 'blender/0123456789abcdef/12345678-1234-1234-1234-123456789012/oak.png' }
+  assert.equal(AssetFile.safeParse(good).success, true)
+  for (const pathname of ['workout/0123456789abcdef/photo.jpg', 'blender/../workout/photo.jpg', 'blender/0123456789abcdef/../../etc/passwd', 'p'])
+    assert.equal(AssetFile.safeParse({ ...good, pathname }).success, false, pathname)
+  assert.equal(AssetFile.safeParse({ ...good, size: -1 }).success, false)
 })
 
 // A 2x2 picture, bottom row first as Blender writes it.

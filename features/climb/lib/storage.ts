@@ -2,8 +2,8 @@ import { randomUUID } from 'crypto'
 import { ownerKey } from '@/features/workout/lib/auth'
 import { deletePhoto, savePhoto } from '@/features/workout/lib/photos'
 import { addEntries, deleteAnalysis, deleteEntry, getEntry, redis, updateEntry } from '@/features/workout/lib/storage'
-import { addTry, dropTry, moveTries } from './plan'
-import { Line, MAX_TRIES, type Change, type LineView } from './schema'
+import { addTry, dropTry, moveTries, tryProblem } from './plan'
+import { Line, MAX_LINES, MAX_TRIES, type Change, type LineView } from './schema'
 import { trackerBody } from './tracker'
 
 // Redis layout, under one signed-in user (owner = 账号的哈希，不放邮箱):
@@ -65,10 +65,13 @@ async function settle(user: string, line: Line, create: boolean, oldName?: strin
       const old = link?.entry ? await getEntry(user, link.entry) : null
       const body = trackerBody(line, day, old, oldName)
       if (!body) {
-        if (old?.sport === 'climb' && old.climb.problems.length > 1) {
+        // 这条线那天没尝试了，把它从健身记录里拿掉。只动它自己的那一条：
+        // 记录在健身那边被改过、已经不是这条线时，整条留着，只断开关联。
+        const mine = old?.sport === 'climb' && old.climb.problems.some((p) => p.project === (oldName ?? line.name))
+        if (old?.sport === 'climb' && mine && old.climb.problems.length > 1) {
           const rest = old.climb.problems.filter((p) => p.project !== (oldName ?? line.name))
           await updateEntry(user, old.id, day, { sport: 'climb', climb: { ...old.climb, problems: rest }, note: old.note, minutes: old.minutes })
-        } else if (old) {
+        } else if (old && mine) {
           await deleteEntry(user, old.id)
           await deleteAnalysis(user, old.id)
           if (old.photo) await deletePhoto(old.photo)
@@ -120,6 +123,8 @@ export async function changeLine(user: string, change: Change): Promise<{ line: 
       const old = await getLine(user, change.id)
       if (change.action === 'create') {
         if (old) return { line: old, warning: null } // 同一次新建重复发送
+        if ((await (await redis()).hLen(linesKey(user))) >= MAX_LINES)
+          throw new LineError(`已经有 ${MAX_LINES} 条线了，删掉不磕的再建新的。`)
         await unique(user, change.id, change.line)
         const line = Line.parse({ ...change.line, id: change.id, createdAt: now, updatedAt: now, photo })
         await put(user, line)
@@ -160,10 +165,12 @@ export async function changeLine(user: string, change: Change): Promise<{ line: 
       const before = line.tries.length
       let day: string | undefined
       if (change.action === 'try') {
-        const ids = new Set(line.holds.map((h) => h.id))
-        if ([change.item.from, change.item.to, change.item.fell].some((id) => id !== null && !ids.has(id))) {
-          throw new LineError('岩点改过了，这一次没记上，请重新记。')
+        // 重复发送同一次：不算新的一次，但上次没存进健身记录的要补上。
+        if (line.tries.some((t) => t.id === change.item.id)) {
+          return { line: old, warning: line.owed.length ? await settle(user, line, true) : null }
         }
+        const problem = tryProblem(line, change.item, new Date().toISOString().slice(0, 10))
+        if (problem) throw new LineError(problem)
         if (before >= MAX_TRIES) throw new LineError('这条线记满 1000 次了。')
         line = addTry(line, change.item)
         day = change.item.day

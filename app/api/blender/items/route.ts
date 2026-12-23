@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { withLibrary } from '@/features/blender/lib/api'
-import { Change } from '@/features/blender/lib/library'
+import { Change } from '@/features/blender/lib/schema'
 import { changeLibrary, getUsage, listAssets } from '@/features/blender/lib/store'
 
 export const dynamic = 'force-dynamic'

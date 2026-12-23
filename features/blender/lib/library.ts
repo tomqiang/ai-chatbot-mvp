@@ -1,5 +1,3 @@
-import { z } from 'zod'
-
 // Rules shared by the page and the server: what an asset looks like, how files
 // are recognised, and how much of the free Vercel Blob plan the site may use.
 
@@ -23,59 +21,28 @@ export function uploadCost(size: number): number {
 }
 
 export const MAX_FILES = 30
+// Uploads left open at once per account. Each one holds its cover in Redis,
+// so without a cap a script could reserve thousands of 1-byte files and fill
+// Redis with covers before any of them is cleaned up as abandoned.
+export const MAX_PENDING = 10
 export const MAX_COVER_CHARS = 200_000
 export const JPEG_PREFIX = 'data:image/jpeg;base64,'
 
-const Name = z.string().trim().min(1).max(80)
-const Tags = z.array(z.string().trim().min(1).max(20)).max(12)
-const Note = z.string().max(2000)
-const Id = z.string().regex(/^[a-zA-Z0-9-]{8,64}$/)
-const Cover = z.string().max(MAX_COVER_CHARS).startsWith(JPEG_PREFIX)
+// A cover the server will accept: a JPEG data URL, not just the prefix.
+// Checked when the upload is reserved, so a bad cover fails before the files
+// go up instead of after, when finishing would throw the whole upload away.
+export function coverProblem(cover: string): string | null {
+  // '/9j' is base64 for the JPEG start bytes FF D8; ~100 bytes minimum.
+  const body = cover.slice(JPEG_PREFIX.length)
+  if (!cover.startsWith(JPEG_PREFIX) || cover.length > MAX_COVER_CHARS || body.length < 136 || !body.startsWith('/9j'))
+    return '封面图片读不出来，换一张试试。'
+  return null
+}
 
-export const AssetFile = z.object({ id: Id, name: z.string(), size: z.number(), pathname: z.string() })
-export type AssetFile = z.infer<typeof AssetFile>
-
-export const Asset = z.object({
-  id: Id,
-  name: Name,
-  type: z.enum(TYPES),
-  tags: Tags.default([]),
-  note: Note.default(''),
-  fav: z.boolean().default(false),
-  files: z.array(AssetFile),
-  cover: z.number().default(0), // version of the stored cover, 0 when there is none
-  createdAt: z.string(),
-})
-export type Asset = z.infer<typeof Asset>
-
-export const Change = z.discriminatedUnion('action', [
-  z.object({
-    action: z.literal('reserve'),
-    target: Id.optional(), // add the files to this asset instead of making a new one
-    name: Name,
-    type: z.enum(TYPES),
-    tags: Tags.default([]),
-    note: Note.default(''),
-    cover: Cover.optional(),
-    files: z.array(z.object({ name: z.string().min(1).max(200), size: z.number().int().min(1).max(LIMITS.bytes) })).min(1).max(MAX_FILES),
-  }),
-  z.object({ action: z.literal('finish'), uploadId: Id }),
-  z.object({ action: z.literal('cancel'), uploadId: Id }),
-  z.object({
-    action: z.literal('edit'),
-    id: Id,
-    name: Name.optional(),
-    type: z.enum(TYPES).optional(),
-    tags: Tags.optional(),
-    note: Note.optional(),
-    fav: z.boolean().optional(),
-    cover: Cover.optional(),
-  }),
-  z.object({ action: z.literal('remove'), id: Id }),
-  z.object({ action: z.literal('removeFile'), id: Id, fileId: Id }),
-])
-export type Change = z.infer<typeof Change>
-export type Reserve = Extract<Change, { action: 'reserve' }>
+// 素材和改动的类型在 schema.ts（带 zod 校验，只在服务器上用）；
+// 这里只借类型，页面打包时不会把 zod 带进来。
+export type { Asset, AssetFile, Change, Reserve } from './schema'
+import type { Asset } from './schema'
 
 export interface Usage {
   mine: number // bytes in this library, every account together
@@ -238,4 +205,26 @@ export function subtitle(asset: Asset): string {
   const { files } = asset
   const what = files.length > 1 ? `${files.length} 个文件` : files[0] ? '.' + (extension(files[0].name) || '文件') : '没有文件'
   return `${what} · ${formatSize(assetSize(asset))}`
+}
+
+// 文件大小账本求和：坏值（NaN、负数）不算，免得 NaN 让配额检查全部失效。
+export function totalBytes(sizes: string[]): number {
+  return sizes.reduce((sum, size) => {
+    const n = Number(size)
+    return Number.isFinite(n) && n > 0 ? sum + n : sum
+  }, 0)
+}
+
+// 「其他文件用量」的缓存读回来时验一遍形状，坏了就当没有，重新去数。
+export function parseOthersCache(saved: string | null): { bytes: number; recent: number; at: number } | null {
+  if (!saved) return null
+  try {
+    const value = JSON.parse(saved) as { bytes?: unknown; recent?: unknown; at?: unknown }
+    if ([value.bytes, value.recent, value.at].every((n) => typeof n === 'number' && Number.isFinite(n) && n >= 0)) {
+      return value as { bytes: number; recent: number; at: number }
+    }
+  } catch {
+    // 坏缓存当没有
+  }
+  return null
 }

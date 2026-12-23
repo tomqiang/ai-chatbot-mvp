@@ -57,7 +57,7 @@ export default function LogsList({ adminKey, onClose }: LogsListProps) {
 
       if (!response.ok) {
         const data = await response.json()
-        throw new Error(data.error || 'Failed to fetch logs')
+        throw new Error(data.error || '日志读不出来，请稍后再试。')
       }
 
       const data = await response.json()

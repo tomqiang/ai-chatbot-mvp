@@ -3,9 +3,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ENOUGH_FALLS, plan, stepName, summary, weakness } from '../lib/plan'
 import { DRILLS, SOURCES } from '../lib/drills'
-import { whyName, type LineView } from '../lib/schema'
-import { Editor } from './Editor'
+import { whyName } from '../lib/plan'
+import type { LineView } from '../lib/schema'
+import dynamic from 'next/dynamic'
 import { LineScreen } from './LineScreen'
+
+// 编辑器（标岩点、传照片）新建/修改时才加载，列表首屏不背。
+const Editor = dynamic(() => import('./Editor').then((m) => m.Editor))
 import { useClimb } from './useClimb'
 import s from './climb.module.css'
 

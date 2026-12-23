@@ -62,7 +62,8 @@ export function OverviewApp({
         .sort((a, b) => (b.usage?.last30.opens ?? 0) - (a.usage?.last30.opens ?? 0))[0],
     [rows],
   )
-  const stale = rows.filter((row) => isStale(row.usage?.lastUsedAt ?? null, now))
+  // 读不到用量时不能把所有 app 都说成「久未打开」，那是编的。
+  const stale = usageError ? [] : rows.filter((row) => isStale(row.usage?.lastUsedAt ?? null, now))
 
   return (
     <div className={styles.wrap}>
@@ -81,20 +82,28 @@ export function OverviewApp({
         {WINDOWS.map(({ key, label }) => (
           <div key={key} className={styles.totalCard}>
             <div className={styles.totalLabel}>{label} AI</div>
-            <div className={styles.totalCost}>{formatCost(totals[key].cost)}</div>
-            <div className={styles.totalMeta}>
-              {totals[key].aiCalls} 次调用 · {formatTokens(totals[key].tokens)} token
-              {totals[key].unknown > 0 && ` · ${totals[key].unknown} 次价格未知`}
-            </div>
-            <div className={styles.totalMeta}>打开应用 {totals[key].opens} 次</div>
+            {usageError ? (
+              <div className={styles.totalCost}>读不到</div>
+            ) : (
+              <>
+                <div className={styles.totalCost}>{formatCost(totals[key].cost)}</div>
+                <div className={styles.totalMeta}>
+                  {totals[key].aiCalls} 次调用 · {formatTokens(totals[key].tokens)} token
+                  {totals[key].unknown > 0 && ` · ${totals[key].unknown} 次价格未知`}
+                </div>
+                <div className={styles.totalMeta}>打开应用 {totals[key].opens} 次</div>
+              </>
+            )}
           </div>
         ))}
       </section>
 
       <p className={styles.highlights}>
-        {mostUsed
-          ? `近 30 天最常用：${mostUsed.name}（打开 ${mostUsed.usage?.last30.opens} 次）。`
-          : '还没有打开记录，打开几个应用再回来看看。'}
+        {usageError
+          ? '用量读不到时，这里不猜哪个最常用。'
+          : mostUsed
+            ? `近 30 天最常用：${mostUsed.name}（打开 ${mostUsed.usage?.last30.opens} 次）。`
+            : '还没有打开记录，打开几个应用再回来看看。'}
         {stale.length > 0 && ` 久未打开（超过 14 天或无记录）：${stale.map((r) => r.shortName).join('、')}。`}
       </p>
 
@@ -149,26 +158,32 @@ export function OverviewApp({
                 <div>
                   <dt>打开次数</dt>
                   <dd>
-                    {stat
-                      ? `${stat.opens} 次（7 天 ${row.usage?.last7.opens} · 30 天 ${row.usage?.last30.opens}）`
-                      : '尚无记录'}
+                    {usageError
+                      ? '读不到'
+                      : stat
+                        ? `${stat.opens} 次（7 天 ${row.usage?.last7.opens} · 30 天 ${row.usage?.last30.opens}）`
+                        : '尚无记录'}
                   </dd>
                 </div>
                 <div>
                   <dt>AI 调用</dt>
                   <dd>
-                    {stat && stat.aiCalls > 0
-                      ? `${stat.aiCalls} 次 · ${formatTokens(stat.tokensIn + stat.tokensOut)} token`
-                      : '无'}
+                    {usageError
+                      ? '读不到'
+                      : stat && stat.aiCalls > 0
+                        ? `${stat.aiCalls} 次 · ${formatTokens(stat.tokensIn + stat.tokensOut)} token`
+                        : '无'}
                   </dd>
                 </div>
                 <div>
                   <dt>AI 估算成本</dt>
                   <dd>
-                    {stat && stat.aiCalls > 0
-                      ? formatCost(stat.costUsd) +
-                        (stat.unknownCostCalls > 0 ? `（另有 ${stat.unknownCostCalls} 次价格未知）` : '')
-                      : '无'}
+                    {usageError
+                      ? '读不到'
+                      : stat && stat.aiCalls > 0
+                        ? formatCost(stat.costUsd) +
+                          (stat.unknownCostCalls > 0 ? `（另有 ${stat.unknownCostCalls} 次价格未知）` : '')
+                        : '无'}
                   </dd>
                 </div>
                 <div className={styles.wide}>

@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
 import { storyScope } from './scope'
+import { safeJsonField } from '@/shared/lib/safeJson'
 
 // Story metadata structure
 export interface StoryMeta {
@@ -39,6 +40,8 @@ export interface StoryEntry {
   }
   suggestions?: string[]
   event_keywords?: string[] // Keywords extracted from userEvent for title anchoring
+  // 这一章之后的权威摘要。重写下一章时直接用，不再重算全部章节的摘要。
+  summaryAfter?: string
 }
 
 // Redis client singleton for serverless (reused across invocations in the same container)
@@ -358,10 +361,12 @@ export async function loadStoryEntries(storyId: string): Promise<StoryEntry[]> {
     const dayStrings = await client.zRange(keys.days(storyId), 0, -1)
     
     const entries: StoryEntry[] = []
-    for (const dayStr of dayStrings) {
-      const day = parseInt(dayStr, 10)
-      const entryData = await client.hGetAll(keys.entry(storyId, day))
-      
+    // 一次管道读完所有章节，不逐章往返。
+    const readAll = client.multi()
+    for (const dayStr of dayStrings) readAll.hGetAll(keys.entry(storyId, parseInt(dayStr, 10)))
+    const rows = dayStrings.length ? ((await readAll.exec()) as unknown as Record<string, string>[]) : []
+    for (const entryData of rows) {
+
       if (entryData && Object.keys(entryData).length > 0) {
         entries.push({
           day: parseInt(entryData.day || '0', 10),
@@ -371,9 +376,10 @@ export async function loadStoryEntries(storyId: string): Promise<StoryEntry[]> {
           revision: parseInt(entryData.revision || '1', 10),
           updatedAt: entryData.updatedAt,
           title: entryData.title,
-          anchors: entryData.anchors ? JSON.parse(entryData.anchors) : undefined,
-          suggestions: entryData.suggestions ? JSON.parse(entryData.suggestions) : undefined,
-          event_keywords: entryData.event_keywords ? JSON.parse(entryData.event_keywords) : undefined,
+          anchors: safeJsonField(entryData.anchors),
+          suggestions: safeJsonField(entryData.suggestions),
+          event_keywords: safeJsonField(entryData.event_keywords),
+          summaryAfter: entryData.summaryAfter || undefined,
         })
       }
     }
@@ -397,6 +403,7 @@ function entryFields(entry: StoryEntry): Record<string, string> {
     anchors: JSON.stringify(entry.anchors || {}),
     suggestions: JSON.stringify(entry.suggestions || []),
     event_keywords: JSON.stringify(entry.event_keywords || []),
+    summaryAfter: entry.summaryAfter || '',
   }
 }
 
@@ -464,6 +471,7 @@ export async function updateStoryEntry(
     if (updatedEntry.suggestions !== undefined) updated.suggestions = JSON.stringify(updatedEntry.suggestions || [])
     if (updatedEntry.event_keywords !== undefined) updated.event_keywords = JSON.stringify(updatedEntry.event_keywords || [])
     if (updatedEntry.revision !== undefined) updated.revision = String(updatedEntry.revision)
+    if (updatedEntry.summaryAfter !== undefined) updated.summaryAfter = updatedEntry.summaryAfter
 
     await client.hSet(keys.entry(storyId, day), updated)
   } catch (error) {
@@ -491,9 +499,10 @@ export async function getStoryEntryByDay(storyId: string, day: number): Promise<
       revision: parseInt(entryData.revision || '1', 10),
       updatedAt: entryData.updatedAt,
       title: entryData.title,
-      anchors: entryData.anchors ? JSON.parse(entryData.anchors) : undefined,
-      suggestions: entryData.suggestions ? JSON.parse(entryData.suggestions) : undefined,
-      event_keywords: entryData.event_keywords ? JSON.parse(entryData.event_keywords) : undefined,
+      anchors: safeJsonField(entryData.anchors),
+      suggestions: safeJsonField(entryData.suggestions),
+      event_keywords: safeJsonField(entryData.event_keywords),
+      summaryAfter: entryData.summaryAfter || undefined,
     }
   } catch (error) {
     console.error(`Error getting story entry for ${storyId}:`, error)

@@ -70,6 +70,18 @@ function fingerprint(day: Day) {
   return createHash('sha256').update(JSON.stringify(day)).digest('hex')
 }
 
+// 生成失败退避：自动生成（夜间 cron + 开页面自动触发）失败后记下时间与当时的
+// 素材指纹，间隔内不再重复付费；素材变了（补了记录/随记）立刻可重试，手动按钮
+// 永远不被退避拦。间隔 30 分钟起、每次翻倍、上限 6 小时。
+export interface DiaryFailure { at: number; fingerprint: string; count: number }
+export function diaryBackoffMs(count: number): number {
+  return Math.min(30 * 60_000 * 2 ** Math.max(0, count - 1), 6 * 60 * 60_000)
+}
+export function diaryInBackoff(failure: DiaryFailure | null, dayFingerprint: string, now: Date): boolean {
+  if (!failure || failure.fingerprint !== dayFingerprint) return false
+  return now.getTime() - failure.at < diaryBackoffMs(failure.count)
+}
+
 async function read(user: string, profile: Profile, now: Date) {
   const { today, due } = localTime(now, profile.zone)
   const db = await redis()
@@ -88,7 +100,15 @@ async function read(user: string, profile: Profile, now: Date) {
   const changed = new Set<string>()
   for (const day of trip.days) {
     if (!saved[day.date]) continue
-    const chapter: Chapter = JSON.parse(saved[day.date])
+    let chapter: Chapter
+    try {
+      chapter = JSON.parse(saved[day.date])
+      if (!chapter || typeof chapter.chapter !== 'string') throw new Error('chapter shape')
+    } catch (error) {
+      // 一章坏了只跳过这一章（会重新生成），别让整本日记打不开。
+      console.error('Diary chapter unreadable, skipped:', day.date, error)
+      continue
+    }
     if (chapter.fingerprint !== fingerprint(day)) changed.add(day.date)
     // Repair older entries for both reading and continuation without rewriting Redis.
     chapter.chapter = normalizeChapter(chapter.chapter)
@@ -141,7 +161,7 @@ export async function diary(user: string, profile: Profile, now: Date, date?: st
 // Serialize chapter creation per book, including cron and manual requests. Expired
 // workers cannot publish over a newer lease or release another worker's lock.
 // A finished chapter is replaced only with rewrite, which only the reader's own button sends.
-export async function generate(user: string, profile: Profile, now: Date, date?: string, rewrite = false) {
+export async function generate(user: string, profile: Profile, now: Date, date?: string, rewrite = false, automatic = false) {
   const db = await redis()
   const lock = key(user) + ':lock'
   const token = randomUUID()
@@ -156,10 +176,29 @@ export async function generate(user: string, profile: Profile, now: Date, date?:
       .reverse()
       .find((d) => d.date < day.date && !isDaily(d) && chapters.has(d.date))
     const previous = prior ? chapters.get(prior.date) : undefined
+    const dayFingerprint = fingerprint(day)
+    if (automatic) {
+      const raw = await db.hGet(key(user) + ':fail', day.date)
+      const failure = raw ? (JSON.parse(raw) as DiaryFailure) : null
+      if (diaryInBackoff(failure, dayFingerprint, now)) return 'backoff'
+    }
     const photo = day.photoId ? await getPhoto(user, day.photoId) : undefined
     await takeAiCall(user, 'diary')
-    const text = await writeStory(day, opponents(trip, day), previous, photo)
-    const chapter: Chapter = { ...text, fingerprint: fingerprint(day) }
+    let text
+    try {
+      text = await writeStory(day, opponents(trip, day), previous, photo)
+    } catch (error) {
+      // 只记真正付了费/解析失败的尝试；限额错误在 takeAiCall 已抛出，不进这里。
+      const raw = await db.hGet(key(user) + ':fail', day.date).catch(() => null)
+      const prev = raw ? (JSON.parse(raw) as DiaryFailure) : null
+      const count = prev && prev.fingerprint === dayFingerprint ? prev.count + 1 : 1
+      await db
+        .hSet(key(user) + ':fail', day.date, JSON.stringify({ at: now.getTime(), fingerprint: dayFingerprint, count }))
+        .catch(() => {})
+      throw error
+    }
+    await db.hDel(key(user) + ':fail', day.date).catch(() => {})
+    const chapter: Chapter = { ...text, fingerprint: dayFingerprint }
     const saved = await db.eval(
       'if redis.call("GET",KEYS[1]) ~= ARGV[1] then return 0 end redis.call("HSET",KEYS[2],ARGV[2],ARGV[3]) return 1',
       { keys: [lock, key(user) + ':book'], arguments: [token, day.date, JSON.stringify(chapter)] }
@@ -180,5 +219,5 @@ export async function runNight(user: string, now: Date) {
   const { today, hour, due } = localTime(now, profile.zone)
   // Retry overnight, including after midnight for workouts logged after the first run.
   if (due < profile.start || (due !== today && hour >= 4)) return 'skip'
-  return generate(user, profile, now)
+  return generate(user, profile, now, undefined, false, true)
 }

@@ -1,6 +1,8 @@
 // 模型名和请求参数放在一处：下次 OpenAI 停用模型时只改这里。
 
 export const DEFAULT_MODEL = 'gpt-6-luna'
+// 低频高价值的创作/总结类调用用强档（故事、日记、健身周总结）。
+export const STRONG_MODEL = 'gpt-6-sol'
 
 // OpenAI 停用表（developers.openai.com/api/docs/deprecations）：gpt-5 / mini / nano / pro
 // 和 o3 于 2026-12-11 停用，gpt-4o、gpt-4.1 一族于 2027-01-14 停用。

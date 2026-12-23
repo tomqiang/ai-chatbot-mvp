@@ -9,7 +9,7 @@ export async function GET(request: Request) {
   const auth = Buffer.from(request.headers.get('authorization') ?? '')
   const expected = Buffer.from('Bearer ' + secret)
   if (!secret || auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
-    return Response.json({ error: 'Unauthorized' }, { status: 401 })
+    return Response.json({ error: '没有权限。' }, { status: 401 })
   }
   // Use only currently invited accounts which have opened the diary.
   const users = new Set(

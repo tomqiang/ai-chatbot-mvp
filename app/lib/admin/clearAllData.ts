@@ -22,7 +22,7 @@ async function getRedisClient() {
 
   const redisUrl = process.env.REDIS_URL
   if (!redisUrl) {
-    throw new Error('REDIS_URL not configured')
+    throw new Error('REDIS_URL 没有设置。')
   }
 
   isConnecting = true
@@ -52,15 +52,16 @@ const LOCK_TTL = 30 // seconds
 // Acquire lock
 // Returns false only when another clear holds the lock; a Redis failure is
 // thrown so the caller can report the real reason.
-async function acquireLock(lockKey: string): Promise<boolean> {
+async function acquireLock(lockKey: string): Promise<string | null> {
   try {
     const client = await getRedisClient()
+    const token = Date.now().toString() + ':' + Math.random().toString(36).slice(2)
     // SET key value NX EX ttl - only set if not exists, with expiration
-    const result = await client.set(lockKey, Date.now().toString(), {
+    const result = await client.set(lockKey, token, {
       EX: LOCK_TTL,
       NX: true,
     })
-    return result === 'OK'
+    return result === 'OK' ? token : null
   } catch (error) {
     console.error('Failed to acquire lock:', describeRedisError(error))
     throw toRedisFailure('无法连接 Redis', error)
@@ -68,10 +69,14 @@ async function acquireLock(lockKey: string): Promise<boolean> {
 }
 
 // Release lock
-async function releaseLock(lockKey: string): Promise<void> {
+async function releaseLock(lockKey: string, token: string): Promise<void> {
   try {
     const client = await getRedisClient()
-    await client.del(lockKey)
+    // 只放自己的锁：超时后别人拿到的锁不能被这里删掉。
+    await client.eval(
+      "if redis.call('get',KEYS[1])==ARGV[1] then return redis.call('del',KEYS[1]) end return 0",
+      { keys: [lockKey], arguments: [token] }
+    )
   } catch (error) {
     console.error('Failed to release lock:', error)
   }
@@ -115,23 +120,23 @@ export async function clearAllData(): Promise<{ ok: boolean; deleted: number; to
   const keys = await storyScope()
 
   // Acquire lock
-  let lockAcquired: boolean
+  let lockToken: string | null
   try {
-    lockAcquired = await acquireLock(keys.clearLock)
+    lockToken = await acquireLock(keys.clearLock)
   } catch (error) {
     return {
       ok: false,
       deleted: 0,
       tookMs: Date.now() - startTime,
-      error: error instanceof Error ? error.message : '无法连接 Redis',
+      error: '数据库暂时连不上，没有清空，请稍后再试。',
     }
   }
-  if (!lockAcquired) {
+  if (!lockToken) {
     return {
       ok: false,
       deleted: 0,
       tookMs: Date.now() - startTime,
-      error: 'Another clear operation is in progress. Please try again in a moment.',
+      error: '另一次清空正在进行，请稍后再试。',
     }
   }
 
@@ -151,10 +156,10 @@ export async function clearAllData(): Promise<{ ok: boolean; deleted: number; to
       ok: false,
       deleted: 0,
       tookMs: Date.now() - startTime,
-      error: toRedisFailure('清空数据时 Redis 出错', error).message,
+      error: '清空时数据库出错，请稍后再试。',
     }
   } finally {
     // Always release lock
-    await releaseLock(keys.clearLock)
+    await releaseLock(keys.clearLock, lockToken)
   }
 }

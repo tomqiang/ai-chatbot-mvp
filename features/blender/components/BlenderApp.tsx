@@ -3,9 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { coverUrl, download, loadLibrary, type Reply } from '../lib/client'
 import { LIMITS, TYPES, TYPE_LABEL, WINDOW_DAYS, formatSize, pick, subtitle, type Asset, type Filter, type Sort, type Usage } from '../lib/library'
-import { DetailDialog } from './DetailDialog'
+import dynamic from 'next/dynamic'
 import { CubeIcon, DownIcon, SearchIcon, StarIcon, UpIcon } from './Icons'
-import { UploadDialog } from './UploadDialog'
+
+// 两个对话框（含封面生成和 Blob 上传客户端）点开时才加载，首屏不背。
+const DetailDialog = dynamic(() => import('./DetailDialog').then((m) => m.DetailDialog))
+const UploadDialog = dynamic(() => import('./UploadDialog').then((m) => m.UploadDialog))
 import styles from './Blender.module.css'
 
 const SORTS: { id: Sort; label: string }[] = [

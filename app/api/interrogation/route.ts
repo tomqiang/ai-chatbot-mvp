@@ -83,7 +83,7 @@ export async function POST(request: Request) {
   const q: Question = question
   // 不回退 OPENAI_MODEL：故事模型升级时游戏成本不该静默跟着涨。
   const model = modelFromEnv('INTERROGATION_MODEL')
-  const system = buildSystemPrompt()
+  const system = buildSystemPrompt(state, q)
   const prompt = buildTurnPrompt(state, q)
 
   try {

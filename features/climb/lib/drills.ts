@@ -1,4 +1,4 @@
-import type { Why } from './schema'
+import type { Why } from './plan'
 
 // 每种掉法配一个练习，和它的出处。用自己的话写，出处只放看过的页面。
 const FORUM = { name: 'Mountain Project 论坛：陡墙上怎么保持身体张力', url: 'https://www.mountainproject.com/forum/message/123650436' }

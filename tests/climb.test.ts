@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { addTry, backToBack, dropTry, fading, moveTries, plan, summary, weakness } from '../features/climb/lib/plan'
-import { Line, type Try, type Why } from '../features/climb/lib/schema'
+import { addTry, backToBack, dropTry, fading, moveTries, plan, summary, tryProblem, weakness } from '../features/climb/lib/plan'
+import { Change, Line, type Try, type Why } from '../features/climb/lib/schema'
 import { trackerBody } from '../features/climb/lib/tracker'
 import type { Entry } from '../features/workout/lib/schema'
 
@@ -79,6 +79,31 @@ test('deleting a hold moves its falls to the next one still there', () => {
   assert.equal(moveTries(holds, [{ id: 'brand-new', x: 0, y: 0 }], [t])[0].fell, 'brand-new')
 })
 
+test('adding a hold above the top does not turn old tries into sends', () => {
+  const send = go(null)
+  const taller = [...holds, { id: 'hold-9', x: 0.5, y: 0.05 }]
+  const moved = moveTries(holds, taller, [send])
+  assert.equal(moved[0].to, 'hold-8') // pinned to the top it was climbed to
+  assert.equal(summary(line(moved, { holds: taller })).sent, null)
+  // Deleting the top shortens the line; the send still counts.
+  const shorter = holds.slice(0, 7)
+  assert.equal(summary(line(moveTries(holds, shorter, [send]), { holds: shorter })).sent, '2026-12-22')
+})
+
+test('a try has to fit the line and not be dated in the future', () => {
+  const l = line()
+  assert.equal(tryProblem(l, go(5, 'foot'), '2026-12-22'), null)
+  assert.match(tryProblem(l, go(5, 'foot', 6, 8), '2026-12-22') ?? '', /范围内/) // fell before the start
+  assert.match(tryProblem(l, go(null, null, 6, 4), '2026-12-22') ?? '', /起步/)
+  assert.match(tryProblem(l, { ...go(5, 'foot'), fell: 'hold-99' }, '2026-12-22') ?? '', /岩点改过了/)
+  assert.match(tryProblem(l, go(5, 'foot', 1, 8, '2027-01-01'), '2026-12-22') ?? '', /未来/)
+  assert.equal(tryProblem(l, go(5, 'foot', 1, 8, '2026-12-24'), '2026-12-22'), null) // timezone slack
+  const id = '00000000-0000-4000-8000-000000000001'
+  assert.equal(Change.safeParse({ action: 'try', id, item: { ...go(null), why: 'foot' } }).success, false)
+  assert.equal(Change.safeParse({ action: 'try', id, item: { ...go(5, 'foot'), why: null } }).success, false)
+  assert.equal(Change.safeParse({ action: 'try', id, item: go(5, 'foot') }).success, true)
+})
+
 test('one tracker problem per line per day; what was added there by hand stays', () => {
   const l = line([go(5, 'foot'), go(6, 'hand'), go(null, null, 4, 6), go(2, 'fear', 1, 8, '2026-12-21')])
   const body = trackerBody(l, '2026-12-22')
@@ -93,6 +118,11 @@ test('one tracker problem per line per day; what was added there by hand stays',
   assert.deepEqual(next.climb.problems[0], other)
   assert.equal(next.climb.problems[1].project, '新名字')
   assert.deepEqual([next.note, next.minutes], ['手有点酸', 90])
+  // The linked entry no longer names this line: add beside the other line, never over it.
+  const renamed: Entry = { ...old, climb: { gym: null, problems: [{ ...other, project: '别的线' }] } }
+  const added = trackerBody(l, '2026-12-22', renamed, '粉色大仰角')
+  assert.ok(added?.sport === 'climb')
+  assert.deepEqual(added.climb.problems.map((p) => p.project), ['别的线', '粉色大仰角'])
 })
 
 test('says to stop when the high point keeps dropping, and warns on back-to-back days', () => {

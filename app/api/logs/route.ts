@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('Error fetching logs:', error)
     return NextResponse.json(
-      { error: 'Failed to fetch logs' },
+      { error: '日志读不出来，请稍后再试。' },
       { status: 500 }
     )
   }

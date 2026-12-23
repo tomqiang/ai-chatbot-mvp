@@ -113,7 +113,7 @@ export async function POST(request: NextRequest) {
   
   if (!isDebugEnabled) {
     return NextResponse.json(
-      { error: 'Debug tools are disabled. Set DEBUG_TOOLS=true to enable.' },
+      { error: '调试工具没有打开（需要 DEBUG_TOOLS=true）。' },
       { status: 404 }
     )
   }
@@ -129,7 +129,7 @@ export async function POST(request: NextRequest) {
       body = await request.json()
     } catch (error) {
       return NextResponse.json(
-        { error: 'Invalid JSON in request body' },
+        { error: '请求格式不对。' },
         { status: 400 }
       )
     }
@@ -139,7 +139,7 @@ export async function POST(request: NextRequest) {
     // Validate required input
     if (!today_user_event || typeof today_user_event !== 'string') {
       return NextResponse.json(
-        { error: 'today_user_event is required and must be a string' },
+        { error: '先写一句今天发生的事。' },
         { status: 400 }
       )
     }
@@ -155,7 +155,7 @@ export async function POST(request: NextRequest) {
     }
     if (userEvent.length === 0) {
       return NextResponse.json(
-        { error: 'today_user_event cannot be empty' },
+        { error: '先写一句今天发生的事。' },
         { status: 400 }
       )
     }
@@ -166,7 +166,7 @@ export async function POST(request: NextRequest) {
 
     if (!middleEarthWorld || !wizardSchoolWorld) {
       return NextResponse.json(
-        { error: 'Required worlds not found' },
+        { error: '要比较的世界找不到了。' },
         { status: 500 }
       )
     }

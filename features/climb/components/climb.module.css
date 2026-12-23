@@ -394,7 +394,7 @@
 }
 .modes button,
 .pickRange {
-  min-height: 40px;
+  min-height: 44px;
   padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -419,7 +419,7 @@
   border-color: var(--mint);
 }
 .pickRange select {
-  min-height: 34px;
+  min-height: 44px;
   padding: 0 6px;
   border: 0;
   border-radius: 8px;

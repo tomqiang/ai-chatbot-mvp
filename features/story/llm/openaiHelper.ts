@@ -1,9 +1,8 @@
 import { getOpenAI } from './client'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
-import { chatParams, modelFromEnv } from '@/shared/lib/aiModel'
+import { chatParams, modelFromEnv, STRONG_MODEL } from '@/shared/lib/aiModel'
 import { z } from 'zod'
 import { callLLMWithLog } from '../logging/llmLogger'
-import { generateAnchoredSuggestions } from '../story/anchoredSuggestions'
 import { getWorldById, type World } from '../lib/worlds'
 import { detectSetPiece, type SetPieceDetection } from '../story/setPiece'
 
@@ -11,12 +10,11 @@ import { detectSetPiece, type SetPieceDetection } from '../story/setPiece'
 // 故事与日记可各自指定 model（低频高价值，值得单独升档）；
 // 不回退 OPENAI_MODEL，免得通用设置把它盖掉。
 export function storyModel(): string {
-  return modelFromEnv('STORY_MODEL')
+  return modelFromEnv('STORY_MODEL', STRONG_MODEL)
 }
 export function diaryModel(): string {
-  return modelFromEnv('DIARY_MODEL')
+  return modelFromEnv('DIARY_MODEL', STRONG_MODEL)
 }
-const model = storyModel()
 
 // Chapter length constants (unified across all prompts and validation)
 export const CHAPTER_MIN_CHARS = 700
@@ -24,82 +22,6 @@ export const CHAPTER_MAX_CHARS = 900
 
 // Anchor key type (tightened to only 'A' | 'B' | 'C')
 export type AnchorKey = 'A' | 'B' | 'C'
-
-// Story generation prompt template
-export function buildStoryPrompt(
-  summary: string,
-  userEvent: string,
-  day: number,
-  allowFinal: boolean
-): string {
-  const worldRules = `
-世界设定：
-- 类型：托尔金式高奇幻
-- 语调：史诗、温暖、克制（无现代俚语，无喜剧）
-- 主任务：寻找「月影宝石」
-- 主题：陪伴、勇气、安静的选择
-
-角色：
-- 一二（女性）：沉静、深思、擅长魔法
-- 布布（男性）：勇敢、保护性强、擅长近战
-- 关系：他们是伴侣；情感通过行动展现，而非说明
-
-规则：
-- 故事永不重置
-- ${allowFinal ? '可以写最终章节' : '主任务不能结束，除非用户明确要求最终章节'}
-- 输出仅故事文本，${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符
-- 将今日事件作为旅程中的小片段融入
-- 保持角色个性和关系一致性
-- 结尾要有微妙的钩子，为明天铺垫
-
-动作密度要求（ACTION DENSITY）：
-1) 每章必须包含至少3个不同的动作节拍（action beats）。
-   - 动作节拍：可观察的物理动作或决策，改变当前情况。
-   - 包括：移动、物体交互、战斗/保护、具体魔法效果、因果序列。
-   - 不包括：内心想法、抽象情绪、通用风景描写。
-2) 至少一个动作节拍必须涉及：
-   - 一二使用魔法的具体、可视化方式（如：屏障、光、束缚、感知），
-   或
-   - 布布执行保护/战斗导向的动作（如：阻挡、掩护、清除威胁）。
-3) 微弧要求（因果链）：
-   - 情况 → 动作 → 反应 → 新情况。
-   - 章节必须以改变的状态、新线索或新约束结束（不能是"什么都没发生"的结尾）。
-
-反废话/低浪费（ANTI-FLUFF）：
-4) 环境描写仅在以下情况允许：
-   - 直接影响动作（能见度、立足点、声音、寒冷、隐藏、追踪），
-   - 引入/更新具体锚点A（地点/物体），
-   - 创建与锚点C相关的即时约束（受伤、魔法限制、时间压力）。
-   否则压缩为一句短语或省略。
-5) 连续不超过2句没有物理动作/决策/后果的句子。
-6) 每个段落必须包含至少一个：
-   - 物理动作、决策、后果或新线索。
-   如果段落没有，删除或合并为一句。
-7) 优先使用动词而非形容词：
-   - 避免连续3+个描述性形容词。
-   - 每个场景最多使用1-2个具体感官细节（如"碎石滑落"、"潮湿苔藓"），仅在影响动作时使用。
-8) 仅通过动作展现情感：
-   - 例如：挡在前面、握紧、转身、默默分享物资。
-   - 不要明确标注情感（如"他很害怕/她很感动"）。
-9) 保持精简：
-   - 目标约500-900中文字符。
-   - 不要用风景或抒情填充物来填充长度。
-
-模型自编辑检查（在最终确定章节前）：
-- 删除任何不改变情况的句子。
-- 将任何环境描写压缩为一行，除非它直接影响动作或锚点。
-- 确保章节包含>=3个动作节拍，并以具体变化/线索/约束结束。
-`
-
-  return `${worldRules}
-
-故事至今的摘要（第${day}天）：
-${summary}
-
-今日事件：${userEvent}
-
-请续写故事，输出仅故事文本（${CHAPTER_MIN_CHARS}-${CHAPTER_MAX_CHARS}中文字符），不要任何说明或注释。`
-}
 
 // Build enhanced world prompt snippet with optional boundary rules, action style, and entity policy
 function buildWorldPromptSnippet(world: World): string {
@@ -451,7 +373,7 @@ export async function requestChapter(
   log?: { recordUsage: (usage?: { prompt_tokens?: number; completion_tokens?: number }) => void },
   options?: { timeout: number; maxRetries: number; model?: string; maxTokens?: number; signal?: AbortSignal },
 ) {
-  const useModel = options?.model || model
+  const useModel = options?.model || storyModel()
   const completion = await getOpenAI().chat.completions.create({
     model: useModel,
     messages: [
@@ -514,6 +436,7 @@ export async function generateChapterBundle(
   const setPiece = detectSetPiece(todayUserEvent)
 
   const prompt = buildChapterBundlePrompt(authoritativeSummary, todayUserEvent, latestChapterText, allowFinal, worldPromptSnippet, setPiece, style)
+  const model = storyModel()
 
   return await callLLMWithLog(
     {
@@ -633,336 +556,22 @@ export async function generateChapterBundle(
   )
 }
 
-// Combined summary + title + suggestions update prompt
-export function buildSummaryTitleAndSuggestionsPrompt(
-  oldSummary: string,
-  userEvent: string,
-  storyText: string
-): string {
-  return `请根据以下信息，生成一个2-3句话的权威故事摘要、一个章节标题，以及5个明日事件建议：
-
-之前摘要：${oldSummary}
-
-今日事件：${userEvent}
-
-今日故事：${storyText}
-
-要求：
-1. 摘要：2-3句话，涵盖整个故事至今的关键信息
-2. 事件关键词提取（event_keywords）：从"今日事件"中直接提取2-4个短短语（每个1-12个字符），必须是今日事件中的具体名词或动作，不要发明新词。例如："一二在森林中发现了一处古老的遗迹" → ["森林", "发现", "古老遗迹"]
-3. 标题：6-16个中文字符，史诗、温暖、克制的风格，符合托尔金式高奇幻，不要标点符号，不要透露主任务结局。
-   **重要约束：标题必须包含至少一个event_keywords中的关键词作为字面子串（完全匹配，区分大小写）。**
-   优先使用具体名词/动作，避免纯抽象标题（除非仍包含关键词子串）。
-4. 建议：5个明日事件选项，每个选项一句话（中文），要求：
-   - 与故事连续，符合当前情节发展
-   - 不要透露主任务结局，不要引入过多新元素（最多1个新元素）
-   - 语调：托尔金式高奇幻，温暖、克制，无现代俚语，无表情符号
-   - 多样性要求（按顺序）：
-     1) 安静/氛围类
-     2) 关系/情感类
-     3) 发现/伏笔类
-     4) 行动/危险类（轻微，非高潮）
-     5) 选择/困境类
-
-请以JSON格式输出：
-{
-  "event_keywords": ["关键词1", "关键词2", "关键词3"],
-  "title": "章节标题（必须包含至少一个event_keywords中的关键词作为字面子串）",
-  "summary": "更新后的摘要",
-  "suggestions": ["建议1", "建议2", "建议3", "建议4", "建议5"]
-}
-
-只输出JSON，不要其他内容。`
-}
-
-// LEGACY: main flow should use generateChapterBundle() only.
-// This function is kept for backward compatibility but should not be used in new code.
-export async function generateStory(
-  summary: string,
-  userEvent: string,
-  day: number,
-  allowFinal: boolean,
-  meta?: { requestId?: string }
-): Promise<string> {
-  const prompt = buildStoryPrompt(summary, userEvent, day, allowFinal)
-
-  return await callLLMWithLog(
-    {
-      op: 'chapter',
-      route: '/api/chat',
-      model,
-      input: { summary, userEvent, day, allowFinal, prompt },
-      meta: { day, ...meta },
-    },
-    async (log) => {
-      const completion = await getOpenAI().chat.completions.create({
-        model,
-        messages: [
-          {
-            role: 'system',
-            content: '你是一位擅长写托尔金式高奇幻故事的作家。你的风格史诗、温暖、克制。'
-          },
-          {
-            role: 'user',
-            content: prompt
-          }
-        ],
-        ...chatParams(model, 1200, 0.7), // Allow more tokens for Chinese text
-      })
-      log.recordUsage(completion.usage)
-      await recordAiUsage(model, completion.usage)
-
-      const storyText = completion.choices[0]?.message?.content?.trim()
-
-      if (!storyText) {
-        throw new Error('No story text generated')
-      }
-
-      return storyText
-    }
-  )
-}
-
-// LEGACY: main flow should use generateChapterBundle() only.
-// This function is kept for backward compatibility but should not be used in new code.
-export async function updateSummaryTitleAndSuggestions(
-  oldSummary: string,
-  userEvent: string,
-  storyText: string,
-  meta?: { day?: number; revision?: number; requestId?: string }
-): Promise<{ summary: string; title: string; anchors?: { a: string; b: string; c: string }; suggestions: string[]; event_keywords?: string[] }> {
-  const prompt = buildSummaryTitleAndSuggestionsPrompt(oldSummary, userEvent, storyText)
-
-  return await callLLMWithLog(
-    {
-      op: 'metadata',
-      route: '/api/chat',
-      model,
-      input: { oldSummary, userEvent, storyText, prompt },
-      meta: { ...meta },
-    },
-    async (log) => {
-      const completion = await getOpenAI().chat.completions.create({
-        model,
-        messages: [
-          {
-            role: 'system',
-            content: '你负责生成简洁准确的故事摘要、章节标题和明日事件建议。请严格按照JSON格式输出。'
-          },
-          {
-            role: 'user',
-            content: prompt
-          }
-        ],
-        ...chatParams(model, 500, 0.4), // Slightly higher temperature for more creative suggestions
-      })
-      log.recordUsage(completion.usage)
-      await recordAiUsage(model, completion.usage)
-
-      const responseText = completion.choices[0]?.message?.content?.trim()
-
-      if (!responseText) {
-        throw new Error('No response generated')
-      }
-
-      // Try to parse JSON response
-      try {
-        // Extract JSON from response (handle cases where model adds extra text)
-        const jsonMatch = responseText.match(/\{[\s\S]*\}/)
-        if (jsonMatch) {
-          const parsed = JSON.parse(jsonMatch[0])
-          
-          const summary = parsed.summary?.trim() || ''
-          
-          if (!summary) {
-            throw new Error('No summary in response')
-          }
-          
-          // Parse and validate event_keywords
-          let eventKeywords: string[] = []
-          if (Array.isArray(parsed.event_keywords)) {
-            eventKeywords = parsed.event_keywords
-              .map((kw: unknown) => String(kw).trim())
-              .filter((kw: string) => kw.length > 0)
-          }
-          
-          // If no event_keywords provided, try to extract from userEvent as fallback
-          if (eventKeywords.length === 0) {
-            // Simple extraction: split by common separators and take meaningful parts
-            const parts = userEvent.split(/[，。、]/).filter(p => p.trim().length > 0)
-            eventKeywords = parts.slice(0, 4).map(p => p.trim().slice(0, 12))
-          }
-          
-          // LEGACY: generateAnchoredSuggestions() is only used in legacy updateSummaryTitleAndSuggestions()
-          // Main flow should use generateChapterBundle() which includes anchors in the bundle.
-          const anchored = await generateAnchoredSuggestions(
-            summary,
-            userEvent,
-            storyText,
-            meta
-          )
-          
-          // Validate and clean title
-          let title = parsed.title || ''
-          title = title.trim()
-          // Remove any trailing punctuation
-          title = title.replace(/[。，、！？；：]$/g, '')
-          
-          // Validate title using single source of truth
-          const titleValidation = validateAndFixTitle(
-            title,
-            eventKeywords.length >= 2 ? eventKeywords : [userEvent.slice(0, 12)],
-            anchored.anchors?.a
-          )
-          
-          const finalTitle = titleValidation.finalTitle
-          
-          // Log fallback if used
-          if (titleValidation.wasFallback && meta?.requestId) {
-            console.log(`[Title Fallback] requestId=${meta.requestId}, day=${meta.day}`)
-          }
-          
-          // Validate and clean suggestions
-          let suggestions = parsed.suggestions || []
-          if (!Array.isArray(suggestions)) {
-            suggestions = []
-          }
-          
-          // Ensure exactly 5 suggestions, clean them
-          suggestions = suggestions
-            .slice(0, 5)
-            .map((s: string) => String(s).trim())
-            .filter((s: string) => s.length > 0)
-          
-          // If we don't have 5, generate fallback suggestions
-          if (suggestions.length < 5) {
-            const fallbackSuggestions = generateFallbackSuggestions(storyText)
-            suggestions = [...suggestions, ...fallbackSuggestions].slice(0, 5)
-          }
-
-          return { 
-            summary, 
-            title: finalTitle, 
-            suggestions: anchored.suggestions, 
-            anchors: anchored.anchors,
-            event_keywords: eventKeywords.length >= 2 ? eventKeywords : undefined
-          }
-        }
-      } catch (error) {
-        console.error('Error parsing JSON response:', error)
-      }
-
-      // Fallback: extract summary from text, generate title and suggestions
-      const summary = responseText.split('\n').find(line => line.trim().length > 10) || responseText
-      
-      // Generate anchored suggestions as fallback
-      const anchored = await generateAnchoredSuggestions(
-        summary.trim(),
-        userEvent,
-        storyText,
-        meta
-      )
-      
-      // Try to extract keywords from userEvent for fallback title
-      const parts = userEvent.split(/[，。、]/).filter(p => p.trim().length > 0)
-      const fallbackKeywords = parts.slice(0, 4).map(p => p.trim().slice(0, 12))
-      const titleValidation = validateAndFixTitle(
-        '',
-        fallbackKeywords.length >= 1 ? fallbackKeywords : ['事件'],
-        anchored.anchors?.a
-      )
-      
-      return {
-        summary: summary.trim(),
-        title: titleValidation.finalTitle,
-        anchors: anchored.anchors,
-        suggestions: anchored.suggestions,
-        event_keywords: fallbackKeywords.length >= 2 ? fallbackKeywords : undefined
-      }
-    }
-  )
-}
-
-// Generate fallback suggestions from story text
-function generateFallbackSuggestions(storyText: string): string[] {
-  const defaults = [
-    '一二和布布继续他们的旅程',
-    '他们遇到了一位神秘的旅行者',
-    '一二发现了一个古老的魔法痕迹',
-    '布布在战斗中保护了同伴',
-    '他们面临一个重要的选择'
-  ]
-  
-  // Try to extract meaningful phrases from the story
-  const sentences = storyText.split(/[。！？\n]/).filter(s => s.trim().length > 5)
-  
-  if (sentences.length >= 2) {
-    const suggestions: string[] = []
-    
-    // Try to create suggestions based on story content
-    if (sentences.length > 0) {
-      const firstSentence = sentences[0].trim()
-      if (firstSentence.includes('一二') || firstSentence.includes('布布')) {
-        suggestions.push(`${firstSentence.slice(0, 20)}...`)
-      }
-    }
-    
-    // Fill remaining with defaults
-    while (suggestions.length < 5) {
-      suggestions.push(defaults[suggestions.length % defaults.length])
-    }
-    
-    return suggestions.slice(0, 5)
-  }
-  
-  return defaults
-}
-
-// Legacy function for backward compatibility
-export async function updateSummaryAndTitle(
-  oldSummary: string,
-  userEvent: string,
-  storyText: string
-): Promise<{ summary: string; title: string }> {
-  const result = await updateSummaryTitleAndSuggestions(oldSummary, userEvent, storyText)
-  return { summary: result.summary, title: result.title }
-}
-
-// REMOVED: ensureTitleAnchoredToEvent() - duplicate of validateAndFixTitle()
-// All title validation now uses validateAndFixTitle() + generateFallbackTitleFromKeyword() as single source of truth.
-// The removed function had identical logic to validateAndFixTitle() but with an extra selectedKeyword field.
-
-// Generate fallback title from story text
-function generateFallbackTitle(storyText: string): string {
-  // Try to extract a meaningful phrase from the first sentence
-  const firstSentence = storyText.split(/[。！？\n]/)[0] || storyText.trim()
-  
-  if (!firstSentence) {
-    return '无题'
-  }
-  
-  // Remove common prefixes and get meaningful words
-  const cleaned = firstSentence.replace(/^(一二|布布|他们|这时|此刻|突然|然后|接着)/, '').trim()
-  const words = Array.from(cleaned)
-  
-  // Try to get 6-14 characters
-  if (words.length >= 6) {
-    const title = words.slice(0, Math.min(14, words.length)).join('')
-    return title
-  }
-  
-  // If too short, try to get more from the story
-  const moreWords = Array.from(storyText.replace(/\s+/g, '')).slice(0, 12)
-  if (moreWords.length >= 6) {
-    return moreWords.join('')
-  }
-  
-  return '无题'
-}
-
 // Generate summary up to a specific day (for rewrite)
+// 每章落库时带上「这一章之后的权威摘要」(summaryAfter)。重写最新章只需要
+// 前一章的 summaryAfter，不必把全部章节再喂给模型重算——输入不再随天数膨胀。
+// 只有最新章能重写，所以前一章的 summaryAfter 不会被重写失效；重写时新章的
+// summaryAfter 随章节一起更新。老章节没有这个字段时返回 null，走下面的重算。
+export function cachedSummaryBeforeDay(
+  entries: Array<{ day: number; summaryAfter?: string }>,
+  upToDay: number
+): string | null {
+  const prev = entries.find((e) => e.day === upToDay - 1)
+  const cached = prev?.summaryAfter?.trim()
+  return cached ? cached : null
+}
+
 export async function generateSummaryUpToDay(
-  entries: Array<{ day: number; userEvent: string; storyText: string }>,
+  entries: Array<{ day: number; userEvent: string; storyText: string; summaryAfter?: string }>,
   upToDay: number,
   worldId?: string,
   signal?: AbortSignal
@@ -978,6 +587,9 @@ export async function generateSummaryUpToDay(
     return initialSummary
   }
 
+  const cached = cachedSummaryBeforeDay(entries, upToDay)
+  if (cached) return cached
+
   // Get entries up to (upToDay - 1)
   const relevantEntries = entries
     .filter(e => e.day < upToDay)
@@ -992,6 +604,7 @@ export async function generateSummaryUpToDay(
     .map(e => `第${e.day}天：${e.userEvent}\n${e.storyText.slice(0, 300)}`) // Truncate long stories
     .join('\n\n')
 
+  const model = storyModel()
   const prompt = `请根据以下故事章节，生成一个2-3句话的权威摘要，涵盖从第1天到第${upToDay - 1}天的所有关键信息：
 
 ${summaryInput}
@@ -1035,12 +648,3 @@ ${summaryInput}
   )
 }
 
-// Legacy function for backward compatibility (if needed)
-export async function updateSummary(
-  oldSummary: string,
-  userEvent: string,
-  storyText: string
-): Promise<string> {
-  const result = await updateSummaryAndTitle(oldSummary, userEvent, storyText)
-  return result.summary
-}

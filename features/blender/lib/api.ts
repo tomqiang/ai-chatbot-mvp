@@ -11,7 +11,7 @@ export function withLibrary(handler: (user: string) => Promise<Response>): Promi
       if (error instanceof LibraryError) return NextResponse.json({ error: error.message }, { status: 400 })
       if (error instanceof Error && error.message.startsWith('Vercel Blob')) {
         console.error('Blender store error:', error)
-        return NextResponse.json({ error: '文件存储现在用不了：' + error.message.slice(0, 200) }, { status: 502 })
+        return NextResponse.json({ error: '文件存储现在用不了，请稍后再试。' }, { status: 502 })
       }
       throw error
     }

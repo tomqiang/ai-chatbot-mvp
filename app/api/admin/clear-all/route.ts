@@ -10,14 +10,14 @@ export async function POST(request: NextRequest) {
 
     if (!adminSecret) {
       return NextResponse.json(
-        { error: 'Admin clear secret not configured' },
+        { error: '清空功能还没配置好。' },
         { status: 500 }
       )
     }
 
     if (!secretsMatch(providedSecret, adminSecret)) {
       return NextResponse.json(
-        { error: 'Unauthorized' },
+        { error: '没有权限。' },
         { status: 403 }
       )
     }
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
       body = await request.json()
     } catch (error) {
       return NextResponse.json(
-        { error: 'Invalid JSON in request body' },
+        { error: '请求格式不对。' },
         { status: 400 }
       )
     }
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     // Validate confirmText
     if (body.confirmText !== 'DELETE') {
       return NextResponse.json(
-        { error: 'Invalid confirmation text' },
+        { error: '确认文字不对，没有清空。' },
         { status: 400 }
       )
     }
@@ -66,7 +66,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     console.error('Error in clear-all endpoint:', error)
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: '服务器暂时出了点问题，请稍后再试。' },
       { status: 500 }
     )
   }

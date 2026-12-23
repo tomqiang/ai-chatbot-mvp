@@ -46,7 +46,7 @@ export async function GET(
 
     if (!id) {
       return NextResponse.json(
-        { error: 'Log ID is required' },
+        { error: '缺少日志编号。' },
         { status: 400 }
       )
     }
@@ -56,7 +56,7 @@ export async function GET(
 
     if (!log) {
       return NextResponse.json(
-        { error: 'Log not found' },
+        { error: '这条日志找不到了。' },
         { status: 404 }
       )
     }
@@ -65,7 +65,7 @@ export async function GET(
   } catch (error) {
     console.error('Error fetching log:', error)
     return NextResponse.json(
-      { error: 'Failed to fetch log' },
+      { error: '日志读不出来，请稍后再试。' },
       { status: 500 }
     )
   }

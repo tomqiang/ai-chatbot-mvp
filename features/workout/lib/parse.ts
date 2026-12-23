@@ -7,13 +7,23 @@ import { convertDistance, convertWeight, round, toSmallUnit } from './units'
 import { matchExercise } from './storage'
 import type { Draft, Settings } from './schema'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
+import { modelFromEnv } from '@/shared/lib/aiModel'
 
 // Turns what the user typed (or a launch monitor screenshot, or a photo of a
 // bouldering route) into draft cards.
 // The AI only fills in fixed fields; it never invents numbers, and all unit
 // conversion and maths happens here in code.
 
-export const WORKOUT_MODEL = process.env.WORKOUT_MODEL?.trim() || 'gpt-6-luna'
+export const WORKOUT_MODEL = modelFromEnv('WORKOUT_MODEL')
+
+// coach / analysis 可单独指定模型（低频，可升档）；不设就跟 WORKOUT_MODEL，
+// 默认仍是 gpt-6-luna。parse 保持 WORKOUT_MODEL，不随它们变。
+export function workoutCoachModel(): string {
+  return modelFromEnv('WORKOUT_COACH_MODEL', WORKOUT_MODEL)
+}
+export function workoutAnalysisModel(): string {
+  return modelFromEnv('WORKOUT_ANALYSIS_MODEL', WORKOUT_MODEL)
+}
 
 const n = { type: ['number', 'null'] }
 const s = { type: ['string', 'null'] }

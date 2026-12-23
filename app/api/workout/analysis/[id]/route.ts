@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: { params: { id: string 
       if (saved && saved.fingerprint === fingerprint) return NextResponse.json({ ...saved, cached: true })
     }
     // 没配 key 时别白扣每日次数（与 parse/coach/gym-chart 对齐）。
-    if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'OPENAI_API_KEY 没有设置。' }, { status: 500 })
+    if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'AI 还没配置好（OPENAI_API_KEY），暂时用不了。' }, { status: 500 })
     await takeAiCall(user, 'analysis')
     let text: string
     try {

@@ -221,7 +221,8 @@ async function getForecast(): Promise<Timed<Forecast>> {
     const url = point.properties?.forecast
     if (!url) throw new Error('NWS 没有给预报地址')
     // 上游返回的地址只许指向 NWS 自己，不跟着跳到别的主机。
-    if (new URL(url).hostname !== 'api.weather.gov') throw new Error('NWS 预报地址不对')
+    const forecastUrl = new URL(url)
+    if (forecastUrl.protocol !== 'https:' || forecastUrl.hostname !== 'api.weather.gov') throw new Error('NWS 预报地址不对')
     const { at, data: json } = await getJson(url)
     const data = json as {
       properties?: { periods?: Record<string, unknown>[] }

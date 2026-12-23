@@ -80,7 +80,7 @@ export async function POST(request: Request) {
           { status: 409 }
         )
     } else if (action !== 'read') {
-      const state = await generate(user, profile, now, action === 'night' ? undefined : date, action === 'rewrite')
+      const state = await generate(user, profile, now, action === 'night' ? undefined : date, action === 'rewrite', action === 'night')
       if (state === 'busy') return Response.json({ error: '正在写这一章，请稍后刷新。' }, { status: 409 })
     }
     return Response.json(await diary(user, profile, now, date), { headers: { 'Cache-Control': 'private, no-store' } })

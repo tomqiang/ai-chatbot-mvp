@@ -13,6 +13,7 @@ import {
   applyTurn,
   enforceTruthLock,
   findEvidence,
+  hintFor,
   mockTurn,
   newGame,
   repeats,
@@ -127,13 +128,7 @@ export function InterrogationApp() {
   const clues = game.unlocked.length
   const contradiction = game.unlocked.includes('clue_mud')
   const repeated = !!draft.trim() && repeats(game, { role, text: draft, evidenceId: attached }) > 0
-  const guidance = over
-    ? game.status === 'confession' ? '证词已记录，案件取得突破。' : '回合已用完，可以重新审讯。'
-    : clues === 2
-      ? '两条线索都到手了。对照他的证词，追问时间和地点。'
-      : clues === 1
-        ? '还有一处疑点。和搭档核对手上的证物。'
-        : '两人轮流提问，找出证词里的破绽。出示证物能帮你打开话题。'
+  const guidance = hintFor(game)
 
   function switchRole(next: Role) {
     setGame((g) => ({ ...g, speaker: next }))

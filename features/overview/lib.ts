@@ -62,8 +62,14 @@ export function formatLastUsed(ts: number | null, now = Date.now()): string {
     hour12: false,
   })
   if (day(ts) === day(now)) return `今天 ${time}`
-  if (day(ts) === day(now - 86_400_000)) return `昨天 ${time}`
-  const days = Math.floor(diff / 86_400_000)
+  // 按洛杉矶日历日算差几天：夏令时切换那天只有 23 小时，
+  // 用 now-86400000 找「昨天」会在那天凌晨算错。
+  const dayNumber = (t: number) => {
+    const [y, m, d] = day(t).split('-').map(Number)
+    return Date.UTC(y, m - 1, d) / 86_400_000
+  }
+  const days = dayNumber(now) - dayNumber(ts)
+  if (days === 1) return `昨天 ${time}`
   if (days < 30) return `${days} 天前`
   return day(ts)
 }

@@ -23,13 +23,13 @@ export async function POST(
     if (!user) return NextResponse.json({ error: '请先登录。' }, { status: 401 })
     const { storyId } = params
     if (!(await getStoryMeta(storyId))) {
-      return NextResponse.json({ error: 'Story not found' }, { status: 404 })
+      return NextResponse.json({ error: '这个故事找不到了。' }, { status: 404 })
     }
 
     // Validate API key
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json(
-        { error: 'OpenAI API key is not configured' },
+        { error: 'AI 还没配置好，暂时生成不了。' },
         { status: 500 }
       )
     }
@@ -40,7 +40,7 @@ export async function POST(
       body = await request.json()
     } catch (error) {
       return NextResponse.json(
-        { error: 'Invalid JSON in request body' },
+        { error: '请求格式不对。' },
         { status: 400 }
       )
     }
@@ -52,7 +52,7 @@ export async function POST(
     // Validate input
     if (!message || typeof message !== 'string') {
       return NextResponse.json(
-        { error: 'Message (today\'s event) is required' },
+        { error: '先写一句今天发生的事。' },
         { status: 400 }
       )
     }
@@ -60,14 +60,14 @@ export async function POST(
     const userEvent = message.trim()
     if (userEvent.length === 0) {
       return NextResponse.json(
-        { error: 'Message cannot be empty' },
+        { error: '先写一句今天发生的事。' },
         { status: 400 }
       )
     }
 
     if (userEvent.length > 200) {
       return NextResponse.json(
-        { error: 'Message is too long (max 200 characters)' },
+        { error: '这句话太长了，最多 200 字。' },
         { status: 400 }
       )
     }
@@ -110,6 +110,7 @@ export async function POST(
         },
         suggestions: bundle.tomorrow_suggestions.map(s => s.text),
         event_keywords: bundle.event_keywords,
+        summaryAfter: bundle.next_story_state_summary,
         createdAt: new Date().toISOString(),
       }
       state.day = currentDay
@@ -153,7 +154,7 @@ export async function POST(
     }
 
     return NextResponse.json(
-      { error: 'An unexpected error occurred' },
+      { error: '出了点问题，请稍后再试。' },
       { status: 500 }
     )
   }

@@ -29,7 +29,7 @@ test('repetition across roles loses its effect but new evidence changes the ques
   s = play(s, { ...q, evidenceId: 'ev_mud' })
   assert.ok(s.unlocked.includes('clue_mud'))
   const followup = mockTurn(s, { role: 'A', text: '一直在厨房？', evidenceId: 'ev_testimony' })
-  assert.match(followup.reply, /出门/)
+  assert.match(followup.reply, /出门|我说/) // 压力够高时这一问直接招供也算过
 })
 
 test('the questioning cannot leak the second clue after learning about debt', () => {
@@ -133,4 +133,48 @@ test('an honest denial keeps the model\'s own words, a hidden admission does not
     '我没有杀老爷，是我撬的柜子', '他是被我杀的', '我把老爷害死了', '是我，动的手', '我有同伙',
   ])
     assert.notEqual(reply(text), text)
+})
+
+test('natural questions win without knowing the trigger words', () => {
+  // 不懂机关的自然玩家：问时间线、去向、钱，全程没说「怀表/后院」标准词。
+  const script: Question[] = [
+    { role: 'A', text: '陈叔，昨晚九点以后您都在哪儿？' },
+    { role: 'B', text: '十点的时候您在干什么？' },
+    { role: 'A', text: '沈先生平时对您怎么样？' },
+    { role: 'B', text: '您最后一次见到沈先生是什么时候？' },
+    { role: 'A', text: '厨房里都有谁能证明您在那儿？' },
+    { role: 'B', text: '您昨晚有没有离开过厨房？' },
+    { role: 'A', text: '您家里最近有什么难处吗？' },
+    { role: 'B', text: '失踪的那块表您见过吗？' },
+    { role: 'A', text: '您再想想，还有什么没说的？' },
+    { role: 'B', text: '老陈，你到底瞒了什么？' },
+  ]
+  let s = newGame()
+  for (const q of script) {
+    if (s.status !== 'playing') break
+    s = play(s, q)
+  }
+  assert.equal(s.status, 'confession')
+  assert.ok(s.turn <= MAX_TURNS)
+})
+
+test('random off-topic questions still lose', () => {
+  const script = ['今天天气怎么样？', '你喜欢吃什么？', '沈先生喜欢什么茶？', '庄园里有几个人？', '你几点起床？', '厨房在哪儿？', '你会做饭吗？', '老爷的狗叫什么？', '你今年多大？', '花园里种了什么？']
+  let s = newGame()
+  script.forEach((text, i) => {
+    s = play(s, { role: i % 2 ? 'B' : 'A', text })
+  })
+  assert.equal(s.status, 'failed')
+  assert.deepEqual(s.unlocked, [])
+})
+
+test('the truth lock floors stingy model deltas on relevant questions', () => {
+  const s = newGame()
+  const t = enforceTruthLock({ reply: '我记不清了。', emotion: 'calm', stress_delta: -5 }, s, { role: 'B', text: '您昨晚有没有离开过厨房？' })
+  assert.equal(t.unlocked_clue, 'clue_mud')
+  assert.ok(t.stress_delta >= 12)
+  const s2 = play(s, { role: 'A', text: '您最近缺钱吗？' })
+  const t2 = enforceTruthLock({ reply: '别问了。', emotion: 'calm', stress_delta: -8 }, s2, { role: 'B', text: '十点的时候您在干什么？' })
+  assert.ok(t2.stress_delta >= 5, 'timeline questions always move the needle')
+  assert.ok(s2.stress + t2.stress_delta >= 30, 'stress never falls back below the clue floor')
 })

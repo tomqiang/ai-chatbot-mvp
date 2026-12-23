@@ -119,7 +119,7 @@ export default function StoryPage() {
         setStoryExists(false)
         // Redirect to story library with error after a brief delay
         setTimeout(() => {
-          router.push('/apps/story?error=Story not found')
+          router.push('/apps/story?error=' + encodeURIComponent('这个故事找不到了。'))
         }, 2000)
       }
     } catch (error) {

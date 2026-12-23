@@ -13,7 +13,15 @@ self.addEventListener('install', (event) => {
       .then(() => self.skipWaiting())
   )
 })
-self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()))
+self.addEventListener('activate', (event) =>
+  event.waitUntil(
+    // 旧版本的离线表单缓存清掉，只留当前这一份。
+    caches
+      .keys()
+      .then((names) => Promise.all(names.filter((name) => name !== CACHE).map((name) => caches.delete(name))))
+      .then(() => self.clients.claim())
+  )
+)
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url)
   if (event.request.mode !== 'navigate' || url.origin !== self.location.origin || !/^\/apps\/workout(\/|$)/.test(url.pathname)) return

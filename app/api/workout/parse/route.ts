@@ -31,7 +31,7 @@ export async function POST(request: Request) {
     const images = body.data.images.length ? body.data.images : body.data.image ? [body.data.image] : []
     if (images.reduce((n, x) => n + x.length, 0) > MAX_TOTAL_IMAGE_CHARS) return badRequest('照片加起来太大了，少选几张试试。')
     if (!text.trim() && images.length === 0) return badRequest('先写点什么，或者传一张截图。')
-    if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'OPENAI_API_KEY 没有设置。' }, { status: 500 })
+    if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'AI 还没配置好（OPENAI_API_KEY），暂时用不了。' }, { status: 500 })
     const settings = await getSettings(user)
     await takeAiCall(user, 'parse')
     try {

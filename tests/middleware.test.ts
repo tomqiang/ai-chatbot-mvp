@@ -31,6 +31,20 @@ test('other sites still cannot call the rest of the API, even with a session', a
   assert.equal((await run('/api/authors', { ...session, 'sec-fetch-site': 'cross-site' })).status, 403)
 })
 
+test('only the Google callback is let through cross-site, not the rest of /api/auth/', async () => {
+  const session = await signedIn()
+  // Cross-site sign-out / sign-in / session reads stay blocked.
+  assert.equal((await run('/api/auth/signout', { ...session, 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' }, 'POST')).status, 403)
+  assert.equal((await run('/api/auth/signin/google', { ...session, origin: 'https://evil.test' }, 'POST')).status, 403)
+  assert.equal((await run('/api/auth/session', { ...session, 'sec-fetch-site': 'cross-site' })).status, 403)
+  // And the callback itself is a GET navigation, not a cross-site POST.
+  assert.equal((await run('/api/auth/callback/google', { 'sec-fetch-site': 'cross-site', origin: 'https://evil.test' }, 'POST')).status, 403)
+  assert.equal((await run('/api/auth/callback/other', { 'sec-fetch-site': 'cross-site' })).status, 403)
+  // Same-origin auth calls still work.
+  assert.equal((await run('/api/auth/session', { ...session, 'sec-fetch-site': 'same-origin' })).passed, true)
+  assert.equal((await run('/api/auth/signout', { ...session, 'sec-fetch-site': 'same-origin', origin: ORIGIN }, 'POST')).passed, true)
+})
+
 test('the site itself, a link from another app and the nightly task get through', async () => {
   const session = await signedIn()
   assert.equal((await run('/api/workout/entries', { ...session, 'sec-fetch-site': 'same-origin', origin: ORIGIN }, 'POST')).passed, true)

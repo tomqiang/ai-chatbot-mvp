@@ -2,7 +2,7 @@ import { getOpenAI } from '@/features/story/llm/client'
 import { ANGLE_NAMES, CLUBS } from './constants'
 import { bestLevel, findGym, problemLabel, problemLevel, type Level } from './climb'
 import { addDays, formatDay } from './dates'
-import { WORKOUT_MODEL } from './parse'
+import { workoutAnalysisModel } from './parse'
 import type { Entry, Settings } from './schema'
 import { estimate1rm } from './stats'
 import { convertDistance, convertWeight, round, SMALL_LABEL, toSmallUnit } from './units'
@@ -355,8 +355,9 @@ const SYSTEM = [
 ].join('\n')
 
 export async function writeAnalysis(facts: string): Promise<string> {
+  const model = workoutAnalysisModel()
   const response = await getOpenAI().responses.create({
-    model: WORKOUT_MODEL,
+    model,
     instructions: SYSTEM,
     input: facts,
     // medium: a little more thinking for the coaching advice; the numbers
@@ -365,7 +366,7 @@ export async function writeAnalysis(facts: string): Promise<string> {
     max_output_tokens: 8000, // reasoning counts toward this too: too low and the answer comes back empty
     store: false,
   }, { timeout: 50_000, maxRetries: 0 }) // a retry would not fit in the route's 60 seconds
-  await recordAiUsage(WORKOUT_MODEL, response.usage)
+  await recordAiUsage(model, response.usage)
   const text = response.output_text?.trim()
   if (!text) throw new Error('AI 没有写出分析')
   return text.slice(0, 1200)

@@ -11,7 +11,8 @@ import {
   withStoryLock,
   StoryBusyError,
 } from '@/app/lib/storyState'
-import { 
+import {
+  cachedSummaryBeforeDay,
   generateChapterBundle,
   generateSummaryUpToDay,
   storyDeadline
@@ -28,13 +29,13 @@ export async function POST(
     if (!user) return NextResponse.json({ error: '请先登录。' }, { status: 401 })
     const { storyId } = params
     if (!(await getStoryMeta(storyId))) {
-      return NextResponse.json({ error: 'Story not found' }, { status: 404 })
+      return NextResponse.json({ error: '这个故事找不到了。' }, { status: 404 })
     }
 
     // Validate API key
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json(
-        { error: 'OpenAI API key is not configured' },
+        { error: 'AI 还没配置好，暂时生成不了。' },
         { status: 500 }
       )
     }
@@ -45,7 +46,7 @@ export async function POST(
       body = await request.json()
     } catch (error) {
       return NextResponse.json(
-        { error: 'Invalid JSON in request body' },
+        { error: '请求格式不对。' },
         { status: 400 }
       )
     }
@@ -55,7 +56,7 @@ export async function POST(
     // Validate input
     if (!newEvent || typeof newEvent !== 'string') {
       return NextResponse.json(
-        { error: 'newEvent is required' },
+        { error: '先写一句新的内容。' },
         { status: 400 }
       )
     }
@@ -63,14 +64,14 @@ export async function POST(
     const userEvent = newEvent.trim()
     if (userEvent.length === 0) {
       return NextResponse.json(
-        { error: 'newEvent cannot be empty' },
+        { error: '先写一句新的内容。' },
         { status: 400 }
       )
     }
 
     if (userEvent.length > 200) {
       return NextResponse.json(
-        { error: 'newEvent is too long (max 200 characters)' },
+        { error: '这句话太长了，最多 200 字。' },
         { status: 400 }
       )
     }
@@ -86,7 +87,7 @@ export async function POST(
       // Validate: only rewrite latest day
       if (lastDay === 0) {
         return NextResponse.json(
-          { error: 'No story entries to rewrite. Please generate a chapter first.' },
+          { error: '还没有章节可以重写，先生成一章。' },
           { status: 400 }
         )
       }
@@ -95,7 +96,7 @@ export async function POST(
       const latestEntry = await getStoryEntryByDay(storyId, lastDay)
       if (!latestEntry) {
         return NextResponse.json(
-          { error: 'State mismatch: latest entry missing.' },
+          { error: '这一章的状态对不上，请刷新后再试。' },
           { status: 500 }
         )
       }
@@ -105,22 +106,30 @@ export async function POST(
       // Generate request ID for logging
       const requestId = `${Date.now()}-${Math.random().toString(36).substring(2, 9)}`
 
-      // 重写实际调两次 AI（重算摘要 + 生成新章），限额按真实次数扣；
-      // 第 1 天摘要短路不调用，只扣一次。
-      await takeAiCall(user, 'story')
-      if (lastDay > 1) await takeAiCall(user, 'story')
-
-      // Generate summary up to previous day (for authoritative context)
+      // 前一章落库时带了 summaryAfter 就直接用，不再调 AI 重算摘要；
+      // 只有老章节没这个字段（或第 1 天短路）才决定要不要多扣一次限额。
       const allEntries = await loadStoryEntries(storyId)
-      const summaryUpToPrevDay = await generateSummaryUpToDay(
-        allEntries.map(e => ({ day: e.day, userEvent: e.userEvent, storyText: e.storyText })),
+      const cachedSummary = lastDay > 1 ? cachedSummaryBeforeDay(allEntries, lastDay) : null
+      await takeAiCall(user, 'story')
+      if (lastDay > 1 && !cachedSummary) await takeAiCall(user, 'story')
+
+      const summaryUpToPrevDay = cachedSummary ?? await generateSummaryUpToDay(
+        allEntries.map(e => ({ day: e.day, userEvent: e.userEvent, storyText: e.storyText, summaryAfter: e.summaryAfter })),
         lastDay,
         state.worldId,
         signal
       )
+      // 老章节重算出的摘要回填到前一章，下次重写就不用再付这一次。
+      if (!cachedSummary && lastDay > 1) {
+        try {
+          await updateStoryEntry(storyId, lastDay - 1, { summaryAfter: summaryUpToPrevDay })
+        } catch (error) {
+          console.error('回填 summaryAfter 失败（不影响重写）:', error)
+        }
+      }
 
       // Get previous day's chapter text (if exists) for context
-      const previousDayEntry = lastDay > 1 
+      const previousDayEntry = lastDay > 1
         ? await getStoryEntryByDay(storyId, lastDay - 1)
         : null
       const latestChapterText = previousDayEntry?.storyText
@@ -149,6 +158,7 @@ export async function POST(
         },
         suggestions: bundle.tomorrow_suggestions.map(s => s.text),
         event_keywords: bundle.event_keywords,
+        summaryAfter: bundle.next_story_state_summary,
         revision: currentRevision + 1,
         updatedAt: now,
       })
@@ -195,7 +205,7 @@ export async function POST(
     }
 
     return NextResponse.json(
-      { error: 'An unexpected error occurred' },
+      { error: '出了点问题，请稍后再试。' },
       { status: 500 }
     )
   }

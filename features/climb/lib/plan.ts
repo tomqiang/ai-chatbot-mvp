@@ -1,5 +1,18 @@
 import { addDays } from '@/features/workout/lib/dates'
-import { WHYS, type Hold, type Try, type Why } from './schema'
+import type { Hold, Try } from './schema'
+
+// 为什么掉。顺序就是按钮的顺序。放在这里而不是 schema.ts，
+// 页面打包时就不会把 zod 带进首屏。
+export const WHYS = [
+  { id: 'foot', name: '脚掉了' },
+  { id: 'hand', name: '手脱了' },
+  { id: 'swing', name: '甩出去了' },
+  { id: 'reach', name: '够不到' },
+  { id: 'pump', name: '没劲了' },
+  { id: 'fear', name: '没敢出手' },
+] as const
+export type Why = (typeof WHYS)[number]['id']
+export const whyName = (id: Why) => WHYS.find((w) => w.id === id)!.name
 
 // 从尝试里算出：卡在哪一步、为什么掉、下次怎么试。全是数数，没有 AI。
 
@@ -184,5 +197,26 @@ export function moveTries(old: Hold[], next: Hold[], tries: Try[]): Try[] {
     const near = old.slice(i + 1).find((h) => keep.has(h.id)) ?? old.slice(0, Math.max(0, i)).reverse().find((h) => keep.has(h.id))
     return near?.id ?? next[next.length - 1].id
   }
-  return tries.map((t) => ({ ...t, from: swap(t.from), to: swap(t.to), fell: swap(t.fell) }))
+  // to 为 null 是「到当时的顶」。后来在顶上又加了新点，旧记录不能跟着涨：
+  // 没爬过新顶的完成会变成完成，练到旧顶的也会变成练到新顶。旧顶还在、
+  // 但已经不是最后一个时，把 to 钉在旧顶上。旧顶被删掉则仍是到新顶
+  // （线变短了，之前的完成照样算）。
+  const oldTop = old[old.length - 1]?.id
+  const pinTop = oldTop && keep.has(oldTop) && next[next.length - 1]?.id !== oldTop ? oldTop : null
+  return tries.map((t) => ({ ...t, from: swap(t.from), to: t.to === null && pinTop ? pinTop : swap(t.to), fell: swap(t.fell) }))
+}
+
+// 一次尝试记进来之前先看合不合理：步数要在范围内、从低到高，日期不能在
+// 未来（设备时钟错了或接口被乱调时，别把健身记录写到明年）。today 是服务器
+// 的 UTC 日期，用户当地日期最多比它晚两天（时区差）。
+export function tryProblem(line: Climb, item: Try, today: string): string | null {
+  if (item.day > addDays(today, 2)) return '这次尝试的日期在未来，检查一下设备时间。'
+  const at = new Map(line.holds.map((h, i) => [h.id, i + 1]))
+  const from = item.from ? at.get(item.from) : 1
+  const to = item.to ? at.get(item.to) : line.holds.length
+  const fell = item.fell ? at.get(item.fell) : null
+  if (!from || !to || (item.fell && !fell)) return '岩点改过了，这一次没记上，请重新记。'
+  if (from >= to) return '起步要比练到的那一步低。'
+  if (fell !== null && fell !== undefined && (fell < from || fell > to)) return '掉的那一步不在这次爬的范围内。'
+  return null
 }

@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   return withUser(async (user) => {
     const body = Body.safeParse(await request.json().catch(() => null))
     if (!body.success) return badRequest('图片太大，或者格式不对。')
-    if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'OPENAI_API_KEY 没有设置。' }, { status: 500 })
+    if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: 'AI 还没配置好（OPENAI_API_KEY），暂时用不了。' }, { status: 500 })
     await takeAiCall(user, 'gym-chart')
     try {
       return NextResponse.json(await readGymChart(body.data.image))

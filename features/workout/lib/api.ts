@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { headers } from 'next/headers'
 import { ZodError } from 'zod'
-import { describeRedisError } from '@/shared/lib/redisErrors'
+import { userFacingError, zodUserMessage } from '@/shared/lib/userError'
 import { AiLimitError } from '@/shared/lib/aiLimit'
 import { getWorkoutUser, ownerKey } from './auth'
 
@@ -20,13 +20,11 @@ export async function withUser(handler: (user: string) => Promise<Response>): Pr
     return await handler(user)
   } catch (error) {
     if (error instanceof ZodError) {
-      return NextResponse.json({ error: '数据格式不对：' + error.issues.map((i) => i.path.join('.') + ' ' + i.message).join('；') }, { status: 400 })
+      return NextResponse.json({ error: zodUserMessage(error.issues) }, { status: 400 })
     }
     if (error instanceof AiLimitError) return NextResponse.json({ error: error.message }, { status: 429 })
     console.error('Workout API error:', error)
-    const message = error instanceof Error ? error.message : String(error)
-    const safe = /redis/i.test(message) ? describeRedisError(error) : message
-    return NextResponse.json({ error: safe.slice(0, 300) }, { status: 500 })
+    return NextResponse.json({ error: userFacingError(error) }, { status: 500 })
   }
 }
 

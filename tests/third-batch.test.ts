@@ -31,4 +31,10 @@ test('unsaved cards come back after a refresh, without pictures, for three days'
 test('a damaged or older saved card is ignored', () => {
   for (const bad of [null, '', '{', '{}', '{"v":0}', JSON.stringify({ v: 1, at: Date.now(), pending: {} }), packPending({ ...card, drafts: [{ key: 'x', sport: 'gym' } as never] })])
     assert.equal(unpackPending(bad), null)
+  const now = Date.now()
+  // A future timestamp would otherwise never expire.
+  assert.equal(unpackPending(packPending(card, now + 86_400_000), now), null)
+  assert.ok(unpackPending(packPending(card, now + 60_000), now))
+  assert.equal(unpackPending(JSON.stringify({ v: 1, at: now, pending: { ...card, id: 7 } }), now), null)
+  assert.equal(unpackPending(JSON.stringify({ v: 1, at: now, pending: { ...card, drafts: 'x' } }), now), null)
 })

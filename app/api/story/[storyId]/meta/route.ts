@@ -13,7 +13,7 @@ export async function GET(
     
     if (!meta) {
       return NextResponse.json(
-        { error: 'Story not found' },
+        { error: '这个故事找不到了。' },
         { status: 404 }
       )
     }
