@@ -100,6 +100,7 @@
     step() { const t = A.ctx.currentTime; noise(t, 0.05, 0.04, 'lowpass', 500, 200, 1); },
     portal() { const t = A.ctx.currentTime; [262, 330, 392, 523, 659].forEach((f, i) => osc('sine', f, f * 2, t + i * 0.05, 0.8, 0.07, null, { verb: true })); },
     flaskEmpty() { SFX.deny(); },
+    bell(p) { const t = A.ctx.currentTime, f = 196 * (p || 1); [[1, 0.11, 2.8], [2.76, 0.05, 1.7], [5.4, 0.03, 1.0], [2, 0.05, 2.2]].forEach(([m, v, d]) => osc('sine', f * m, f * m * 0.995, t, d, v, null, { verb: true })); noise(t, 0.08, 0.05, 'bandpass', 2400, 1800, 3); },
     laser() { const t = A.ctx.currentTime; osc('sawtooth', 110, 90, t, 0.9, 0.08, null, { a: 0.1, verb: true }); noise(t, 0.9, 0.12, 'bandpass', 2000, 900, 4, { a: 0.1 }); },
   };
   let dangerNow = 0;

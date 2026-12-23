@@ -72,6 +72,30 @@
       }
       r.doors = [...set].map((i) => ({ i, dir: 0 }));
     }
+    // boardwalks: from each doorway a narrow plank path bends its way to a landing near the middle of the room
+    L.sunk = new Set(R3.WATER_ROOMS); L.sunkDepth = 0.6;
+    L._walks = [];
+    for (const id of R3.WALK_ROOMS) {
+      const r = L.rooms[id], hx = tw(r.cx) + (rnd(id) - 0.5) * 2, hz = tw(r.cy) + (rnd(id * 3) - 0.5) * 2;
+      const segs = [];
+      let side = rnd(id * 7) < 0.5 ? 1 : -1;
+      for (const [a, b] of R3.LINKS) {
+        if (a !== id && b !== id) continue;
+        const bt = new Set(L.bridges[a + '-' + b] || []), door = r.doors.filter((d) => bt.has(d.i));
+        if (!door.length) continue;
+        let dx = 0, dz = 0; for (const d of door) { dx += tw(d.i % W); dz += tw((d.i / W) | 0); }
+        dx /= door.length; dz /= door.length;
+        const ux = hx - dx, uz = hz - dz, ul = Math.hypot(ux, uz) || 1, nx = ux / ul, nz = uz / ul;
+        const p1 = [dx + nx * 2.6, dz + nz * 2.6], k = 3.2 * side;
+        const mid = [(p1[0] + hx) / 2 - nz * k, (p1[1] + hz) / 2 + nx * k];
+        side = -side;
+        const pts = [[dx - nx * 0.6, dz - nz * 0.6], p1, mid, [hx, hz]];
+        for (let i = 0; i < pts.length - 1; i++) segs.push([pts[i][0], pts[i][1], pts[i + 1][0], pts[i + 1][1]]);
+      }
+      L._walks.push({ room: id, hub: [hx, hz], segs });
+    }
+    const nearWalk = (x, z, pad) => L._walks.some((w) => Math.hypot(x - w.hub[0], z - w.hub[1]) < 2.4 + pad || w.segs.some((q) => R3.segDist(x, z, q[0], q[1], q[2], q[3]) < R3.WALK_W / 2 + pad));
+    L._nearWalk = nearWalk;
     // a few broken stone posts and props in the fighting rooms (never near the middle or the boss arena)
     const rng = G.makeRng(2121);
     for (const [id] of R3.ROOMS) {
@@ -79,7 +103,7 @@
       if (id === 27) continue;
       for (let k = 0; k < 10; k++) {
         const x = tw(r.cx + rng.range(-r.w / 2 + 1, r.w / 2 - 1)), z = tw(r.cy + rng.range(-r.h / 2 + 1, r.h / 2 - 1));
-        if (Math.hypot(x - tw(r.cx), z - tw(r.cy)) < 4.5) continue;
+        if (Math.hypot(x - tw(r.cx), z - tw(r.cy)) < 4.5 || nearWalk(x, z, 0.8)) continue;
         L.decor.push({ type: 'prop', kind: ['barrel', 'crate', 'pot', 'lantern'][k % 4], x, z, r: rng.range(0, 6.28), s: rng.range(0.9, 1.3) });
       }
       if (id === 21 || id === 25) continue;
@@ -87,7 +111,7 @@
         const x = r.cx + Math.round(rng.range(-r.w / 2 + 2, r.w / 2 - 2)), y = r.cy + Math.round(rng.range(-r.h / 2 + 2, r.h / 2 - 2));
         if (Math.hypot(x - r.cx, y - r.cy) < 3.5 || !inb(x, y)) continue;
         const i = idx(x, y);
-        if (L.tiles[i] === FLOOR && L.roomId[i] === id) { L.tiles[i] = WALL; L.wallH[i] = rng.range(1.4, 3.4); }
+        if (L.tiles[i] === FLOOR && L.roomId[i] === id && !nearWalk(tw(x), tw(y), 1.4) && !R3.BELLS.some(([br, bx, by]) => br === id && Math.abs(r.cx + bx - x) + Math.abs(r.cy + by - y) < 3)) { L.tiles[i] = WALL; L.wallH[i] = rng.range(1.4, 3.4); }
       }
     }
     L._region3 = true;
@@ -96,12 +120,17 @@
   const _gen = G.world.generateSouls;
   G.world.generateSouls = function () { return expand3(_gen()); };
   R3.expand = expand3;
+  R3.WATER_Y = -0.08; R3.WALK_Y = 0.0;
+  R3.onWalk = (L, x, z) => !!(L && L._nearWalk && L._nearWalk(x, z, 0.1));
 
   // ---------------------------------------------------------------- the drowned town's look: water, houses, the belfry
   let town = [];
   function buildTown(L) {
     for (const m of town) m.dispose();
     town = [];
+    // the bells in the water work even without a picture (tests, low quality); their meshes are added below
+    R3._bells = [];
+    if (L._region3) for (const [rid, dx, dy] of R3.BELLS) { const r = L.rooms[rid]; if (r) R3._bells.push({ x: tw(r.cx + dx), z: tw(r.cy + dy), room: rid, sw: null, base: 0, t: 9, cd: 0 }); }
     if (G.TEST || !L._region3) return;
     const B = BABYLON, M = B.MeshBuilder, sc = G.scene;
     const T = G.TILE;
@@ -111,24 +140,91 @@
       if (a != null) { m.alpha = a; m.specularPower = 96; }
       return m;
     };
-    const water = mat('water', '#22385a', 0.3, '#d6e8ff', null, 0.78);
-    const deep = mat('deep', '#16243c', 0.32, '#9fb6e6');
+    // dark open water over the whole town (the paving of the flooded rooms lies 0.6 under it)
+    const water = mat('water', '#1b3050', 0.34, '#cfe0ff', null, 0.88);
+    water.specularPower = 28; water.backFaceCulling = true;
+    if (G.tex) { const t = G.tex.get(sc, 'noise', 256); if (t) { water.diffuseTexture = t; t.uScale = t.vScale = 14; R3._waterTex = t; } }
+    const deep = mat('deep', '#0a1220', 0.2, '#203048');
     const wall = mat('wall', '#6a6380', 0.3, null, 'brick'), roof = mat('roof', '#3a2f4a', 0.28, null, 'tiles'), woodD = mat('woodD', '#3a281e', 0.24), moss = mat('moss', '#3f5a46', 0.3);
+    const plank = mat('plank', '#8a6444', 0.3, '#4a3a2a', 'plank'), plankD = mat('plankD', '#5e4230', 0.28, '#3a2a20', 'plank'), post = mat('post', '#4a3426', 0.26), iron = mat('iron', '#2c2a34', 0.2, '#8a8aa0');
     const bronze = mat('bronze', '#553620', 0.18, '#ffcf8a'), bronzeL = mat('bronzeL', '#7a5230', 0.2, '#ffd9a0'), patina = mat('patina', '#3f7f72', 0.28);
-    const win = G.glowMat(sc, 'r3t_win', G.hex('#ffbe6a'), 1.7), ripple = G.glowMat(sc, 'r3t_ripple', G.hex('#9fb6e6'), 0.28);
+    const win = G.glowMat(sc, 'r3t_win', G.hex('#ffbe6a'), 1.7), lamp = G.glowMat(sc, 'r3t_lamp', G.hex('#fff0c8'), 3.2);
     const parts = new Map();
     const add = (m, material, x, y, z) => { m.position.set(x, y, z); if (!parts.has(material)) parts.set(material, []); parts.get(material).push(m); return m; };
-    // deep water under the whole town, a shallow sheet over each flooded room
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
     for (const [id] of R3.ROOMS) { const r = L.rooms[id]; minX = Math.min(minX, tw(r.x0)); maxX = Math.max(maxX, tw(r.x1)); minZ = Math.min(minZ, tw(r.y0)); maxZ = Math.max(maxZ, tw(r.y1)); }
-    const pad = 18;
+    const pad = 22;
     const dp = M.CreateGround('r3deep', { width: maxX - minX + pad * 2, height: maxZ - minZ + pad * 2 }, sc);
-    dp.position.set((minX + maxX) / 2, -0.75, (minZ + maxZ) / 2); dp.material = deep; dp.isPickable = false; town.push(dp);
-    for (const id of R3.WATER_ROOMS) {
-      const r = L.rooms[id];
-      const g = M.CreateGround('r3water', { width: (r.w + 1) * T, height: (r.h + 1) * T }, sc);
-      g.position.set(tw(r.cx), 0.11, tw(r.cy)); g.material = water; g.isPickable = false; town.push(g);
-      for (let k = 0; k < 6; k++) { const q = M.CreateTorus('r3rip', { diameter: 1 + rnd(id * 9 + k) * 3, thickness: 0.03, tessellation: 24 }, sc); add(q, ripple, tw(r.cx) + (rnd(id + k) - 0.5) * r.w * T * 0.8, 0.13, tw(r.cy) + (rnd(id * 3 + k) - 0.5) * r.h * T * 0.8); }
+    dp.position.set((minX + maxX) / 2, -1.6, (minZ + maxZ) / 2); dp.material = deep; dp.isPickable = false; town.push(dp);
+    const wt = M.CreateGround('r3water', { width: maxX - minX + pad * 2, height: maxZ - minZ + pad * 2, subdivisions: 1 }, sc);
+    wt.position.set((minX + maxX) / 2, R3.WATER_Y, (minZ + maxZ) / 2); wt.material = water; wt.isPickable = false; wt.alphaIndex = -100; town.push(wt); // drawn before every other see-through thing, so attack warnings and rings stay on top
+    // a lantern pole like the ones along the old canals: post, arm, hanging lamp
+    const lantern = (x, z, a) => {
+      add(M.CreateCylinder('lp', { diameter: 0.16, height: 2.9, tessellation: 6 }, sc), post, x, 1.35, z);
+      const arm = add(M.CreateBox('la', { width: 0.08, height: 0.08, depth: 0.7 }, sc), post, x + Math.sin(a) * 0.3, 2.75, z + Math.cos(a) * 0.3); arm.rotation.y = a;
+      add(M.CreateBox('lc', { width: 0.42, height: 0.08, depth: 0.42 }, sc), iron, x + Math.sin(a) * 0.62, 2.64, z + Math.cos(a) * 0.62);
+      add(M.CreateBox('lb', { width: 0.36, height: 0.05, depth: 0.36 }, sc), iron, x + Math.sin(a) * 0.62, 2.22, z + Math.cos(a) * 0.62);
+      add(M.CreateBox('lg', { width: 0.3, height: 0.36, depth: 0.3 }, sc), lamp, x + Math.sin(a) * 0.62, 2.42, z + Math.cos(a) * 0.62);
+    };
+    // boardwalks: planks across two runners, posts down into the water, a lantern now and then
+    const W2 = R3.WALK_W / 2, top = R3.WALK_Y;
+    for (const w of L._walks || []) {
+      let lampAt = 3;
+      for (const [ax, az, bx, bz] of w.segs) {
+        const len = Math.hypot(bx - ax, bz - az), a = Math.atan2(bx - ax, bz - az), sx = Math.sin(a), cz = Math.cos(a);
+        const n = Math.max(1, Math.round(len / 0.46));
+        for (let i = 0; i <= n; i++) {
+          const k = i / n, x = ax + (bx - ax) * k, z = az + (bz - az) * k, j = rnd(x * 3.1 + z * 7.7);
+          const p = add(M.CreateBox('pl', { width: R3.WALK_W * (0.94 + j * 0.1), height: 0.09, depth: 0.4 }, sc), j > 0.7 ? plankD : plank, x + cz * (j - 0.5) * 0.08, top - 0.045 - j * 0.02, z - sx * (j - 0.5) * 0.08);
+          p.rotation.set((j - 0.5) * 0.04, a, (j - 0.5) * 0.05);
+        }
+        for (const sd of [-1, 1]) {
+          const rx = cz * W2 * 0.82 * sd, rz = -sx * W2 * 0.82 * sd;
+          const run = add(M.CreateBox('ru', { width: 0.14, height: 0.16, depth: len + 0.4 }, sc), plankD, (ax + bx) / 2 + rx, top - 0.17, (az + bz) / 2 + rz); run.rotation.y = a;
+        }
+        const np = Math.max(1, Math.floor(len / 2.2));
+        for (let i = 0; i <= np; i++) {
+          const k = i / np, x = ax + (bx - ax) * k, z = az + (bz - az) * k;
+          for (const sd of [-1, 1]) {
+            const px = x + cz * (W2 + 0.06) * sd, pz = z - sx * (W2 + 0.06) * sd, tall = rnd(px + pz * 1.3) > 0.72;
+            add(M.CreateCylinder('po', { diameter: 0.17, height: tall ? 1.6 : 1.0, tessellation: 6 }, sc), post, px, tall ? -0.2 : -0.45, pz);
+          }
+          lampAt -= 2.2;
+          if (lampAt <= 0) { lampAt = 8 + rnd(x + z) * 3; const sd = rnd(x * 2 + z) < 0.5 ? -1 : 1; lantern(x + cz * (W2 + 0.18) * sd, z - sx * (W2 + 0.18) * sd, a + PI / 2 * sd); }
+        }
+      }
+      // a landing where the paths meet
+      const [hx, hz] = w.hub;
+      add(M.CreateBox('hub', { width: 3.6, height: 0.12, depth: 3.6 }, sc), plank, hx, top - 0.06, hz).rotation.y = rnd(hx) * 0.6;
+      for (const [ox, oz] of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) add(M.CreateCylinder('hp', { diameter: 0.2, height: 1.5, tessellation: 6 }, sc), post, hx + ox, -0.15, hz + oz);
+      lantern(hx + 1.85, hz - 1.85, PI * 0.75);
+    }
+    // posts and lanterns along the plank bridges between rooms
+    let bl = 0;
+    for (const [a, b] of R3.LINKS) {
+      for (const i of (L.bridges[a + '-' + b] || [])) {
+        const x = i % L.W, y = (i / L.W) | 0;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          if (G.world.tile(L, x + dx, y + dy) !== G.world.VOID || (x * 3 + y * 5 + dx + dy * 2) % 3) continue;
+          const px = tw(x) + dx * T * 0.48, pz = tw(y) + dy * T * 0.48;
+          add(M.CreateCylinder('bp', { diameter: 0.2, height: 1.8, tessellation: 6 }, sc), post, px, -0.5, pz);
+          if (++bl % 6 === 0) lantern(px, pz, Math.atan2(-dx, -dy));
+        }
+      }
+    }
+    // small bells sunk to the shoulder in the water: they swing and ring when bumped or hit
+    for (const bd of R3._bells) {
+      const x = bd.x, z = bd.z;
+      const node = new B.TransformNode('r3bell', sc); node.position.set(x, -0.35, z); node.rotation.y = rnd(x + z) * 6;
+      const sw = new B.TransformNode('r3bellSw', sc); sw.parent = node; sw.position.y = 1.3;
+      const body = M.CreateCylinder('r3bb', { diameterTop: 0.75, diameterBottom: 1.35, height: 1.2, tessellation: 20 }, sc); body.parent = sw; body.position.y = -0.7; body.material = bronze;
+      const crown = M.CreateSphere('r3bc', { diameterX: 0.75, diameterY: 0.4, diameterZ: 0.75, segments: 10 }, sc); crown.parent = sw; crown.position.y = -0.1; crown.material = bronzeL;
+      const lip = M.CreateTorus('r3bl', { diameter: 1.35, thickness: 0.1, tessellation: 24 }, sc); lip.parent = sw; lip.position.y = -1.3; lip.material = bronzeL;
+      const band = M.CreateTorus('r3bp', { diameter: 1.05, thickness: 0.05, tessellation: 24 }, sc); band.parent = sw; band.position.y = -0.85; band.material = patina;
+      for (const m of [body, crown, lip, band]) m.isPickable = false;
+      sw.rotation.z = 0.35 + rnd(x) * 0.2;
+      bd.sw = sw; bd.base = sw.rotation.z;
+      town.push(node);
     }
     // tilted half-sunken houses standing in the deep water around the rooms
     const isVoid = (x, z) => { const tx = Math.floor(x / T), ty = Math.floor(z / T); for (let oy = -2; oy <= 2; oy++) for (let ox = -2; ox <= 2; ox++) { const t = G.world.tile(L, tx + ox, ty + oy); if (t !== G.world.VOID) return false; } return true; };
@@ -378,6 +474,10 @@
     // wading: little splashes from the feet
     if (f.speed > 1 && Math.random() < dt * 8 && inWater(L, f.x, f.z)) G.fx.spawn(f.x + (Math.random() - 0.5), 0.2, f.z + (Math.random() - 0.5), 0, 1.4, 0, 0.35, 0.18, 0, G.hex('#b9d6ff'), 0, 0);
     f.inst.pose(f, dt);
+    // wading: off the boardwalks the legs go under the water (not 吊绳鬼 on its rope, nor 溺灯人 still under)
+    const deepIn = inWater(L, f.x, f.z) && !R3.onWalk(L, f.x, f.z) && !['hang', 'warn', 'lurk', 'rise'].includes(f.state);
+    f.sink = G.lerp(f.sink || 0, deepIn ? R3.SINK : 0, Math.min(1, dt * 8));
+    if (f.sink > 0.005 && f.inst.root.position) f.inst.root.position.y -= f.sink;
   }
 
   // ---------------------------------------------------------------- 沉钟巨像
@@ -400,6 +500,13 @@
     G.audio.play('roar', 1.4); G.fx.shake(0.7);
     G.ui.banner('沉钟巨像', '钟楼走下来的人', 2.4);
     return b;
+  };
+  // over the dark water the warning fill is drawn stronger, so it reads as well as it does on stone
+  const _tele = G.fx.telegraph;
+  G.fx.telegraph = function (o) {
+    const tl = _tele.call(this, o);
+    if (tl && tl.mi) { const L = G.souls.active && G.souls.level; tl.mi.alpha = L && L._region3 && inWater(L, o.x, o.z) ? 0.58 : 0.32; }
+    return tl;
   };
   function tele(o) { const c = G.fx.telegraph(o); if (c && c.root) c.root.position.y = 0.17; return c; }
   function updateColossus(f, dt, L) {
@@ -534,8 +641,16 @@
       openT -= dt;
       if (openT <= 0) { openPassage(L, true); openT = -1; }
     }
-    const wet = inWater(L, P.x, P.z);
+    const wet = inWater(L, P.x, P.z) && !R3.onWalk(L, P.x, P.z);
     P.wade = wet ? 0.82 : 1;
+    P.sink = G.lerp(P.sink || 0, wet && P.alive ? R3.SINK : 0, Math.min(1, dt * 10));
+    if (R3._waterTex) { R3._waterTex.uOffset = (R3._waterTex.uOffset + dt * 0.006) % 1; R3._waterTex.vOffset = (R3._waterTex.vOffset + dt * 0.004) % 1; }
+    if (!G.TEST && P.alive && inWater(L, P.x, P.z)) {
+      // rain rings on the water around Bubu, and a wake when he wades
+      if (Math.random() < dt * 5) { const a = Math.random() * 6.28, d = 1.5 + Math.random() * 9; G.fx.ring(P.x + Math.sin(a) * d, P.z + Math.cos(a) * d, 0.08, 0.7 + Math.random() * 0.5, 0.9, G.hex('#8fb0dc'), 0.35, R3.WATER_Y + 0.02); }
+      if (wet && Math.hypot(P.vx || 0, P.vz || 0) > 1 && Math.random() < dt * 3) G.fx.ring(P.x, P.z, 0.4, 1.4, 0.7, G.hex('#b9d2f4'), 0.45, R3.WATER_Y + 0.02);
+    }
+    ringBells(dt, L, P);
     if (wet && P.alive && P.act === 'roll' && Math.random() < dt * 30) G.fx.spawn(P.x + (Math.random() - 0.5) * 0.6, 0.25, P.z + (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 2, 2.2, (Math.random() - 0.5) * 2, 0.4, 0.2, 0, G.hex('#cfe2ff'), 0, 9);
     else if (wet && P.alive && Math.hypot(P.vx || 0, P.vz || 0) > 1 && Math.random() < dt * 6) G.fx.spawn(P.x, 0.2, P.z, 0, 1.2, 0, 0.3, 0.16, 0, G.hex('#cfe2ff'), 0, 0);
     const rid = G.world.roomAt(L, P.x, P.z);
@@ -545,6 +660,38 @@
       if (!G.TEST && P.alive && Math.random() < dt * 30) for (let i = 0; i < 2; i++) G.fx.spawn(P.x + (Math.random() - 0.5) * 22, 7, P.z + (Math.random() - 0.5) * 22, 0.4, -10, 0, 0.7, 0.08, 0, G.hex('#a8c0e8'), 0, 0);
     }
   }
+  // the bells in the water: bump or hit one and it rings, and every foe nearby comes to see
+  let toldBell = false;
+  function ringBells(dt, L, P) {
+    for (const b of R3._bells || []) {
+      b.cd = Math.max(0, b.cd - dt); b.t += dt;
+      if (b.sw) b.sw.rotation.z = b.base + Math.sin(b.t * 9) * 0.32 * Math.exp(-b.t * 1.4);
+      if (!P.alive) continue;
+      const d = Math.hypot(P.x - b.x, P.z - b.z);
+      if (d < 0.95) { const k = (0.95 - d) / (d || 1); P.x += (P.x - b.x) * k; P.z += (P.z - b.z) * k; }
+      const bump = d < R3.BELL.r && (P.act === 'roll' || Math.hypot(P.vx || 0, P.vz || 0) > 2.5);
+      const hit = d < R3.BELL.hitR && P.act === 'atk';
+      if ((bump || hit) && b.cd <= 0) ringBell(b, L);
+    }
+  }
+  function ringBell(b, L) {
+    b.cd = R3.BELL.cd; b.t = 0;
+    G.audio.play('bell', 0.9 + Math.random() * 0.2);
+    G.fx.ring(b.x, b.z, 0.6, R3.BELL.call * 0.6, 1.4, G.hex('#ffc56a'), 0.8, R3.WATER_Y + 0.05);
+    G.fx.ring(b.x, b.z, 0.3, 4, 0.8, G.hex('#ffe2a0'), 0.9, R3.WATER_Y + 0.05);
+    let called = 0;
+    for (const f of G.foes.list) {
+      if (!f.alive || Math.hypot(f.x - b.x, f.z - b.z) > R3.BELL.call) continue;
+      if (isR3(f)) {
+        if (f.type === 'colossus' || f.state === 'hang' || f.state === 'warn') continue;
+        if (f.state === 'lurk') { if (Math.hypot(f.x - G.hero.x, f.z - G.hero.z) < 9) { f.state = 'rise'; f.t = 0; f.aggro = true; called++; } continue; }
+      }
+      if (!f.aggro) called++;
+      f.aggro = true;
+    }
+    if (!toldBell && called) { toldBell = true; G.ui.toast('水里的钟响了，附近的敌人都被引过来了', 'warn'); }
+  }
+  R3.ringBell = ringBell;
   function openPassage(L, fresh) {
     const s = st3();
     for (const g of L._gates3 || []) if (g.gate === 'abyss') for (const i of g.tiles) L.locked[i] = 0;

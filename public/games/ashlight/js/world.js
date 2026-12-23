@@ -715,7 +715,8 @@
         // soft, low-contrast colour drift (no checkerboard, no seams between slabs)
         const sn = 0.5 + 0.25 * Math.sin(x * 0.37 + y * 0.21) + 0.17 * Math.sin(x * 0.13 - y * 0.41 + 1.7) + 0.08 * (nv - 0.5);
         const col = G.mixColor(cFloor, cFloor2, G.clamp(sn, 0, 1) * 0.75);
-        pushM(fM, 1, 1, 1, 0, wx, -1.1, wz); pushC(fC, tinted(col, 0.97 + nv * 0.05));
+        const sunk = L.sunk && L.sunk.has(L.roomId[i]) ? L.sunkDepth || 0.6 : 0; // flooded rooms (沉钟水城): the paving lies under the water
+        pushM(fM, 1, 1, 1, 0, wx, -1.1 - sunk, wz); pushC(fC, tinted(col, (0.97 + nv * 0.05) * (sunk ? 0.6 : 1)));
         if (t === WALL) {
           const h = L.wallH[i] || 2;
           if (L.crystal[i]) {
@@ -949,6 +950,7 @@
       const i = y * L.W + x, t = L.tiles[i];
       if (t === VOID) continue;
       const wx = W_.toWorld(x), wz = W_.toWorld(y);
+      if (t === FLOOR && L.sunk && L.sunk.has(L.roomId[i])) continue; // flooded rooms: the paving is under the water
       if (t === FLOOR && !camp) {
         let edgeVoid = false, nearWall = false;
         for (const [dx, dy] of DIRS) { const n = W_.tile(L, x + dx, y + dy); if (n === VOID) edgeVoid = true; if (n === WALL) nearWall = true; }
@@ -1122,6 +1124,7 @@
     for (let y = 0; y < L.H; y++) for (let x = 0; x < L.W; x++) {
       const i = y * L.W + x;
       if (L.tiles[i] !== FLOOR) continue;
+      if (L.sunk && L.sunk.has(L.roomId[i])) continue; // no grass or flowers under the water
       const wx = W_.toWorld(x), wz = W_.toWorld(y);
       if (L.souls && L.roomId[i] === 8 && Math.hypot(x-L.rooms[8].cx,y-L.rooms[8].cy)<11) continue;
       // Leave the title characters a clear patch of ground.

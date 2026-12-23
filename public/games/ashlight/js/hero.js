@@ -583,7 +583,7 @@
   function animate(dt, moving) {
     if (!H.root) return;
     const B = H.body, Pv = H.pivot, LA = H.lampArm;
-    H.root.position.set(H.x, 0, H.z);
+    H.root.position.set(H.x, -(H.sink || 0), H.z); // wading: the feet go under the water
     H.root.rotation.y = H.facing;
     H.walkPhase += dt * (moving ? (H.sprint ? 15 : 11) : 2.5);
     // targets for this frame (start from the stance, then layer the action)

@@ -96,6 +96,28 @@ test('the map grows to 沉钟水城; the passage is the only way in and every ro
   }
   const open = reach(false), shut = reach(true)
   for (let id = 21; id <= 27; id++) { assert.ok(open(id), 'room ' + id + ' reachable once open'); assert.ok(!shut(id), 'room ' + id + ' sealed before 雾钟守望者 falls') }
+  // flooded rooms: boardwalks reach every doorway, nothing solid stands on them, bells sit in the water
+  const R3 = G.r3, T = G.TILE
+  assert.equal(JSON.stringify([...L.sunk].sort()), JSON.stringify(R3.WATER_ROOMS.slice().sort()))
+  for (const id of R3.WALK_ROOMS) {
+    const w = L._walks.find((q) => q.room === id), r = L.rooms[id]
+    assert.ok(w && w.segs.length >= 3, 'walk in room ' + id)
+    for (const d of r.doors) {
+      const near = w.segs.some((q) => R3.segDist(G.world.toWorld(d.i % L.W), G.world.toWorld((d.i / L.W) | 0), q[0], q[1], q[2], q[3]) < T * 2.2)
+      assert.ok(near, 'room ' + id + ' walk reaches its doorway')
+    }
+    for (const q of w.segs) for (let k = 0; k <= 10; k++) {
+      const x = q[0] + (q[2] - q[0]) * k / 10, z = q[1] + (q[3] - q[1]) * k / 10
+      assert.notEqual(G.world.tile(L, Math.floor(x / T), Math.floor(z / T)), G.world.WALL, 'no pillar on the walk in room ' + id)
+      assert.ok(R3.onWalk(L, x, z))
+    }
+  }
+  assert.ok(!R3.onWalk(L, G.world.toWorld(L.rooms[27].cx), G.world.toWorld(L.rooms[27].cy)), 'the boss arena is open water')
+  for (const [rid, dx, dy] of R3.BELLS) {
+    const tx = L.rooms[rid].cx + dx, ty = L.rooms[rid].cy + dy
+    assert.equal(L.roomId[ty * L.W + tx], rid, 'bell in room ' + rid); assert.equal(L.tiles[ty * L.W + tx], G.world.FLOOR, 'bell on open water in room ' + rid)
+    assert.ok(!L._nearWalk(G.world.toWorld(tx), G.world.toWorld(ty), 1.2), 'bell beside, not on, the walk in room ' + rid)
+  }
 })
 
 // Regression (review of Claude's region-3 round): the delayed-hit queue used to

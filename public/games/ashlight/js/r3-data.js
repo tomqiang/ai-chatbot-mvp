@@ -24,6 +24,18 @@
   ];
   R3.BONFIRES = [{ room: 21, name: '沉钟渡口' }, { room: 25, name: '旧钟坊' }, { room: 27, name: '沉钟之庭', afterBoss: true }];
   R3.WATER_ROOMS = [21, 22, 23, 24, 26, 27];
+  // narrow boardwalks on posts wind through the flooded rooms (not the boss arena); off them Bubu wades
+  R3.WALK_ROOMS = [21, 22, 23, 24, 26];
+  R3.WALK_W = 1.7;
+  R3.SINK = 0.22;          // how deep the feet go when wading
+  // half-sunk bells in the water: [room, dx, dy] in tiles. Bump or hit one and it rings, calling nearby foes
+  R3.BELLS = [[22, -5, 4], [23, 3, -3], [24, 6, -2], [24, -6, -1], [26, 4, 4]];
+  R3.BELL = { r: 1.3, hitR: 2.4, call: 16, cd: 6 };
+  R3.segDist = function (px, pz, ax, az, bx, bz) {
+    const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz;
+    const t = L2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / L2)) : 0;
+    return Math.hypot(px - (ax + dx * t), pz - (az + dz * t));
+  };
   // [room, type, dx, dy, extra]  hangers need a beam overhead; drowned wait under the water
   R3.SPAWNS = [
     [22, 'shell', 3, 1], [22, 'hanger', -3, 0], [22, 'minion', 5, -3],
