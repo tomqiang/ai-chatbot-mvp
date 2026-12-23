@@ -501,6 +501,11 @@
   }
 
   const _update = G.foes.update;
+  // This wrapper is the outermost one: it lifts the region-3 foes out of
+  // G.foes.list before the inner wrappers run, so it also owns flushing the
+  // delayed-hit queue — after every foe is back in the list, or a fire pot
+  // landing this frame would miss the region-3 (and mist-forest) foes.
+  if (G.next) G.next._laterOuter = true;
   G.foes.update = function (dt, L) {
     const mine = G.foes.list.filter(isR3);
     if (mine.length) G.foes.list = G.foes.list.filter((f) => !isR3(f));
@@ -513,6 +518,7 @@
       G.foes.list.push(...mine.filter((f) => !f.gone));
     }
     tick3(dt, L);
+    if (G.next && G.next.runLater) G.next.runLater(dt);
   };
 
   // ---------------------------------------------------------------- per frame: water, arrival, the passage

@@ -380,10 +380,15 @@
       try { fn(); } catch (err) { if (G.TEST) throw err; }
     }
   }
+  // Delayed callbacks scan G.foes.list (a fire pot's blast, say), so they must
+  // only run while the list is whole. Each foes.update wrapper below lifts its
+  // own foes out of the list while it works; r3.js wraps this one and lifts
+  // the region-3 foes out first, so when r3 is loaded it owns the flush and
+  // runs the queue after every foe is back in the list (N._laterOuter).
+  N.runLater = runLater;
 
   const _foesUpdate = G.foes.update;
   G.foes.update = function (dt, L) {
-    runLater(dt);
     const mine = G.foes.list.filter((f) => f._next);
     if (mine.length) G.foes.list = G.foes.list.filter((f) => !f._next);
     _foesUpdate(dt, L);
@@ -393,6 +398,7 @@
     }
     updateShots(dt, L);
     N.tick(dt, L);
+    if (!N._laterOuter) runLater(dt);
   };
 
   // ---------------------------------------------------------------- interactable builders

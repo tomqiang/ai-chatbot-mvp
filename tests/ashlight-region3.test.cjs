@@ -97,3 +97,52 @@ test('the map grows to 沉钟水城; the passage is the only way in and every ro
   const open = reach(false), shut = reach(true)
   for (let id = 21; id <= 27; id++) { assert.ok(open(id), 'room ' + id + ' reachable once open'); assert.ok(!shut(id), 'room ' + id + ' sealed before 雾钟守望者 falls') }
 })
+
+// Regression (review of Claude's region-3 round): the delayed-hit queue used to
+// flush while the foes.update wrappers had lifted the mist-forest and region-3
+// foes out of G.foes.list, so a fire pot's blast silently missed both kinds.
+test('a fire pot blast hits classic, mist-forest and region-3 foes alike', () => {
+  class C3 { constructor(r=0,g=0,b=0){this.r=r;this.g=g;this.b=b} scale(k){return new C3(this.r*k,this.g*k,this.b*k)} static FromHexString(){return new C3(.8,.6,.4)} static Black(){return new C3()} static White(){return new C3(1,1,1)} }
+  class V3 { constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z} set(x,y,z){this.x=x;this.y=y;this.z=z} }
+  const BABYLON = { Color3: C3, Vector3: V3, Matrix: class {}, Quaternion: class {}, TransformNode: class { constructor(){this.position=new V3();this.rotation={x:0,y:0,z:0,set(){}};this.scaling={set(){},setAll(){}}} setEnabled(){} dispose(){} } }
+  const G = { TEST: true }, window = { G, localStorage: { getItem: () => null, setItem() {}, removeItem() {} } }
+  const ctx = { window, BABYLON, performance, document: { getElementById: () => null, body: { classList: { toggle() {} } } } }
+  for (const f of ['util', 'data', 'save', 'world', 'next-data', 'next-foes']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/games/ashlight/js', f + '.js'), 'utf8'), ctx)
+  G.scene = {}; G.game = { difficultyHp: 1, _: { addInteract: (o) => o, disposeInteract() {} } }
+  G.ui = { toast() {}, banner() {}, setBoss() {} }; G.audio = { play() {} }
+  G.fx = { spawn() {}, burst() {}, ring() {}, shake() {}, number() {} }
+  G.hero = { x: 0, z: 0, r: 0.55, facing: 0, alive: true, hp: 100, maxHp: 100, takeHit: () => 'hurt' }
+  G.heroCtl = { MOVES: {} }
+  const hurt = []
+  G.foes = { list: [], boss: null, clear() {}, spawn: (o) => o, update() {}, nearest: () => null,
+    damage: (f, dmg) => { hurt.push(f.type + ':' + dmg); return 'hit' }, parried() {}, canRiposte: () => false }
+  const soulsData = { lit: [0], items: [] }
+  G.souls = { active: false, trial: null, data: () => soulsData, start() {}, leave() {}, safeAt: () => false }
+  for (const f of ['next', 'r3-data', 'r3-models', 'r3']) vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../public/games/ashlight/js', f + '.js'), 'utf8'), ctx)
+  const L = G.world.generateSouls(); G.world.level = L; G.souls.level = L
+  G.world.move = (Lv, f, dx, dz) => { f.x += dx; f.z += dz }
+  G.world.los = () => true; G.world.blockedAt = () => false
+  // the blast lands 5 m ahead of Bubu (facing 0); park one foe of each kind in it, frozen
+  const classic = { type: 'minion', x: -1, z: 5, r: 0.6, alive: true, hp: 50, maxHp: 50, state: 'idle', def: { scale: 1 } }
+  G.foes.list.push(classic)
+  const ghost = G.next.spawnNew('ghost', 0, 5, 14, null)
+  ghost.state = 'stagger'; ghost.stunDur = 99; ghost.t = 0
+  const shell = G.r3.spawn('shell', 1, 5, 22)
+  shell.state = 'stagger'; shell.stunDur = 99; shell.t = 0
+  G.next.ext().consumables.firepot = 1
+  assert.equal(G.next.useConsumable('firepot'), true)
+  for (let i = 0; i < 40; i++) G.foes.update(1 / 60, L)
+  assert.deepEqual(hurt.sort(), ['ghost:55', 'minion:55', 'shell:55'],
+    'the delayed blast sees the whole foe list, not just the classic foes')
+})
+
+// Regression: the souls boss bar only watched SO.inBoss （守灯人）, so 雾钟守望者，
+// 沉钟巨像 and every Boss Rush stage fought with no boss bar at all.
+test('the souls boss bar watches every boss flag, with per-boss intent text', () => {
+  const souls = fs.readFileSync(path.join(__dirname, '../public/games/ashlight/js/souls.js'), 'utf8')
+  assert.match(souls, /const anyBoss = SO\.inBoss \|\| \(G\.next && \(G\.next\.inBoss2 \|\| G\.next\.bossRush\)\) \|\| \(G\.r3 && G\.r3\.inBoss\)/)
+  assert.match(souls, /if \(B && B\.alive && anyBoss\)/)
+  assert.match(souls, /B\.type==='bellkeeper'/)
+  assert.match(souls, /B\.type==='colossus'/)
+  assert.match(souls, /B\.state==='stuck' \? '钟卡住了 · 打胸口'/)
+})

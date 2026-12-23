@@ -1232,9 +1232,11 @@
     SO.shownSouls = SO.shownSouls == null ? D.souls : SO.shownSouls + (D.souls - SO.shownSouls) * Math.min(1, dt * 6);
     if (Math.abs(SO.shownSouls - D.souls) < 1) SO.shownSouls = D.souls;
     G.ui.setText(SO.q('.souls span'), Math.round(SO.shownSouls));
-    // boss
+    // boss — every boss fight, not just 守灯人: 雾钟守望者 and Boss Rush live on
+    // G.next (inBoss2 / bossRush), 沉钟巨像 on G.r3, so the bar must watch all three flags.
     const B = G.foes.boss, bb = SO.q('.boss');
-    if (B && B.alive && SO.inBoss) {
+    const anyBoss = SO.inBoss || (G.next && (G.next.inBoss2 || G.next.bossRush)) || (G.r3 && G.r3.inBoss);
+    if (B && B.alive && anyBoss) {
       bb.classList.remove('hidden');
       const k = B.hp / B.maxHp;
       const nm=bb.querySelector('.nm');
@@ -1242,9 +1244,22 @@
         nm.firstChild.textContent=B.def.name;
         nm.querySelector('small').textContent=B.def.title;
       }
-      const intent = B.type==='owl' ? G.owl.intent(B) : B.state==='vigil' ? '三灯落烬  ' + (B.marks?.length || 0) + ' / 3'
-        : G.foes.canRiposte(B) ? '破防 · 靠近处决' : B.state==='stagger' ? '灯灭 · 反击'
-        : B.state==='attack' && B.atk.leap ? '陨星重劈' : B.phase===2 ? '第二阶段 · 燃魂' : '第一阶段 · 守夜';
+      const intent = B.type==='owl' ? G.owl.intent(B)
+        : B.state==='vigil' ? '三灯落烬  ' + (B.marks?.length || 0) + ' / 3'
+        : G.foes.canRiposte(B) ? '破防 · 靠近处决'
+        : B.type==='bellkeeper' ? (B.state==='windup' && B.pending==='sweep' ? '横扫前摇 · 看地面圈'
+          : B.state==='windup' ? '砸地前摇 · 离开红圈' : B.leap ? '跃起砸落 · 离开落点'
+          : B.state==='stagger' || B.state==='parried' ? '钟声停了 · 反击'
+          : B.phase===2 ? '第二阶段 · 雾钟狂鸣' : '第一阶段 · 钟里的影子')
+        : B.type==='colossus' ? (B.state==='stuck' ? '钟卡住了 · 打胸口'
+          : B.state==='crouch' || B.state==='air' ? '跳砸来了 · 离开落点'
+          : B.state==='sweepW' ? '横扫前摇 · 可以弹反' : B.state==='slamW' ? '砸地前摇 · 离开红圈'
+          : B.state==='tossW' || B.state==='tossOut' || B.state==='tossHold' || B.state==='tossBack' ? '甩锤 · 注意回程'
+          : B.state==='tollW' ? '钟声波 · 翻滚穿过波纹' : B.state==='crack' ? '钟裂开了 · 烬心露出'
+          : B.state==='stagger' || B.state==='parried' ? '巨像停住了 · 反击'
+          : B.phase===2 ? '第二阶段 · 沉钟震怒' : '第一阶段 · 水城守望')
+        : B.state==='stagger' ? '灯灭 · 反击'
+        : B.state==='attack' && B.atk && B.atk.leap ? '陨星重劈' : B.phase===2 ? '第二阶段 · 燃魂' : '第一阶段 · 守夜';
       const label=bb.querySelector('.intent');
       if (label.textContent!==intent) label.textContent=intent;
       bb.querySelector('.balance i').style.width=G.clamp(B.poise/B.def.poise,0,1)*100+'%';
@@ -1276,6 +1291,6 @@
     // the mouse hint goes away once the mouse has been locked, and every hint after 25 seconds of play
     if (G.input.locked) SO.everLocked = true;
     SO.hintT = (SO.hintT || 0) + (G.ui.blocking() ? 0 : dt);
-    hint.classList.toggle('hidden', SO.inBoss || G.input.locked || (SO.everLocked && !G.input.pad?.active) || G.ui.blocking() || SO.hintT > 25 || D.time > 90);
+    hint.classList.toggle('hidden', anyBoss || G.input.locked || (SO.everLocked && !G.input.pad?.active) || G.ui.blocking() || SO.hintT > 25 || D.time > 90);
   };
 })();
