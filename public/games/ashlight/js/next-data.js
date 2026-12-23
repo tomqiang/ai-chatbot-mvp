@@ -190,7 +190,7 @@
     weapon: 'blade', weaponsOwned: ['blade'], weaponLv: {}, mats: 0,
     charmsOwned: [], charmsEq: [], consumables: { firepot: 0, knife: 0, antidote: 0, oil: 0 },
     npc: { knightStage: 0, talked: {} }, loreRead: [], achievements: [], bestiarySeen: [],
-    ng: 0, bossRushBest: 0, parries: 0, messages: [], bloodstains: [], ghost: null,
+    ng: 0, bossRushBest: 0, bossRush4Best: 0, parries: 0, messages: [], bloodstains: [], ghost: null,
     a11y: { dmgTaken: 1, shake: true, autoLock: false, touchLayout: 'right' },
     weather: 'auto', photo: false,
     towerTop: false, caveLoot: false, ending: '', npcCamp: false,

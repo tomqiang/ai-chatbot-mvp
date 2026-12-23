@@ -138,7 +138,7 @@
       }
       m.appendChild(h().el('h3', '', '收集'));
       m.appendChild(h().el('p', '', '石碑 ' + e.loreRead.length + '/' + N.LORE.length + ' · 护符 ' + e.charmsOwned.length + '/' + N.CHARMS.length +
-        ' · 武器 ' + e.weaponsOwned.length + '/3 · 二周目 +' + e.ng + (e.bossRushBest ? ' · Boss Rush 最佳 ' + e.bossRushBest + ' 秒' : '')));
+        ' · 武器 ' + e.weaponsOwned.length + '/3 · 二周目 +' + e.ng + (e.bossRush4Best ? ' · Boss Rush 四连战最佳 ' + e.bossRush4Best + ' 秒' : '') + (e.bossRushBest ? ' · 三连战旧纪录 ' + e.bossRushBest + ' 秒' : '')));
     });
   };
 
@@ -217,7 +217,7 @@
         G.souls.start(false);
         U().toast('二周目 +' + e.ng + ' 开始', 'good');
       }));
-      m.appendChild(h().btn('Boss Rush<small>守灯人 → 雾钟守望者 → 蚀月天鸮，不影响剧情进度</small>', '', () => { U().closeAll(); N.startBossRush(); }));
+      m.appendChild(h().btn('Boss Rush<small>守灯人 → 雾钟守望者 → 蚀月天鸮 → 沉钟巨像，不影响剧情进度</small>', '', () => { U().closeAll(); N.startBossRush(); }));
     });
   };
 

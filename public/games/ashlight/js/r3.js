@@ -519,6 +519,15 @@
     if (G.souls.refreshShadows) G.souls.refreshShadows();
   }
   R3.startTrial = startTrial;
+  // Boss Rush: the last fight, in the flooded arena whether or not the passage is open yet
+  R3.rushFight = function () {
+    const L = G.souls.level;
+    if (!L || !L._region3) return null;
+    R3.inBoss = false;
+    const b = R3.startBoss();
+    if (b) { b.rush = true; G.hero.lock = b; }
+    return b;
+  };
   // over the dark water the warning fill is drawn stronger, so it reads as well as it does on stone
   const _tele = G.fx.telegraph;
   G.fx.telegraph = function (o) {
@@ -803,6 +812,11 @@
   // ---------------------------------------------------------------- events
   G.on('foeKilled', (f) => {
     if (!G.souls.active || G.souls.trial || f.type !== 'colossus') return;
+    if (f.rush) { // a Boss Rush fight leaves the story alone: just open the arena again
+      R3.inBoss = false;
+      if (R3.locked) { G.world.setLocked(G.souls.level, G.souls.level.rooms[27], false); R3.locked = false; }
+      return;
+    }
     const s = st3();
     s.bossDead = true; R3.inBoss = false;
     if (R3.locked) { G.world.setLocked(G.souls.level, G.souls.level.rooms[27], false); R3.locked = false; }
