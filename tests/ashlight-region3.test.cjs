@@ -113,6 +113,8 @@ test('the map grows to 沉钟水城; the passage is the only way in and every ro
     }
   }
   assert.ok(!R3.onWalk(L, G.world.toWorld(L.rooms[27].cx), G.world.toWorld(L.rooms[27].cy)), 'the boss arena is open water')
+  // 沉钟巨像 has its own Boss 试炼 entry
+  assert.equal(typeof G.souls.colossusTrials, 'function'); assert.ok(G.souls.TRIALS.colossus.win && G.souls.TRIALS.colossus.tip)
   for (const [rid, dx, dy] of R3.BELLS) {
     const tx = L.rooms[rid].cx + dx, ty = L.rooms[rid].cy + dy
     assert.equal(L.roomId[ty * L.W + tx], rid, 'bell in room ' + rid); assert.equal(L.tiles[ty * L.W + tx], G.world.FLOOR, 'bell on open water in room ' + rid)

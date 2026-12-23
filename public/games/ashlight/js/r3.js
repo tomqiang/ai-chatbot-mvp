@@ -501,6 +501,24 @@
     G.ui.banner('沉钟巨像', '钟楼走下来的人', 2.4);
     return b;
   };
+  // ---------------------------------------------------------------- Boss 试炼: 沉钟巨像 on its own, nothing saved
+  (G.souls.TRIALS = G.souls.TRIALS || {}).colossus = {
+    win: '钟声沉寂',
+    tip: '横扫可以弹反；砸地和跳砸前看地上的落点翻滚。跳砸落地后它会卡住两秒，这时伤害翻倍。第二阶段它会甩出连着铁链的锤子，敲钟时迎着声波翻滚。',
+  };
+  G.souls.colossusTrials = () => G.souls.showTrial('沉钟巨像试炼', '沉钟之庭 · 练习不消耗余烬，也不会改变冒险进度。', false, 'colossus');
+  function startTrial(phase) {
+    const L = G.souls.level, P = G.hero;
+    if (!L || !L._region3) return;
+    buildTown(L);
+    G.souls.inBoss = true; G.game.transitioning = false;
+    const b = R3.startBoss();
+    if (!b) return;
+    if (phase === 2) { b.hp = Math.floor(b.maxHp * 0.5); b.phase = 2; }
+    P.lock = b;
+    if (G.souls.refreshShadows) G.souls.refreshShadows();
+  }
+  R3.startTrial = startTrial;
   // over the dark water the warning fill is drawn stronger, so it reads as well as it does on stone
   const _tele = G.fx.telegraph;
   G.fx.telegraph = function (o) {
@@ -817,6 +835,7 @@
   G.souls.start = function (newGame, trialPhase, owl) {
     R3.inBoss = false; openT = -1;
     _start(newGame, trialPhase, owl);
+    if (trialPhase && G.souls.trial && G.souls.trial.kind === 'colossus') { startTrial(trialPhase); return; }
     if (owl || trialPhase) return;
     const L = G.souls.level;
     if (L && L._region3) buildInteractables(L);

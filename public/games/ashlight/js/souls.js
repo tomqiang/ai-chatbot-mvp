@@ -81,7 +81,9 @@
   // ---------------------------------------------------------------- start
   SO.start = function (newGame, trialPhase, owl = false) {
     // A trial has its own ephemeral progression, including the death/drop state.
-    SO.trial = trialPhase ? Object.assign(fresh(), {trialPhase,owl}) : null;
+    // a later region can add its own boss trial (SO.TRIALS[kind]); the kind is handed over in SO.nextTrial
+    const kind = trialPhase && !owl && SO.nextTrial && SO.TRIALS[SO.nextTrial] ? SO.nextTrial : null; SO.nextTrial = null;
+    SO.trial = trialPhase ? Object.assign(fresh(), {trialPhase,owl,kind}) : null;
     SO.dropIt = null; SO.inBoss = false;
     const gm = g(), _ = gm._;
     G.ui.closeAll();
@@ -126,7 +128,7 @@
         SO.refreshShadows(); G.ui.setBoss(b);
         if (G.audio.ready) G.audio.setMusic(L.biome,'boss');
         G.audio.play('roar',1.2);
-      } else enterBoss();
+      } else if (!SO.trial.kind) enterBoss(); // other kinds are started by the region that owns the boss
       return;
     }
     if (!D.time) { if (G.TEST) SO.showControls(true); else setTimeout(() => { if (SO.active && SO.level === L && !G.ui.blocking()) SO.showControls(true); }, 600); }
@@ -633,21 +635,24 @@
     setTimeout(() => {
       if (SO.trial!==trial) return;
       G.ui.closeAll();
-      showTrial(won ? (trial.owl ? '长夜破晓' : '灯火重燃') : '灯火熄灭', '用时 ' + G.fmtTime(trial.time) + ' · ' + boss.def.name + '剩余生命 ' + remaining + '%');
+      showTrial(won ? (trial.kind ? SO.TRIALS[trial.kind].win : trial.owl ? '长夜破晓' : '灯火重燃') : '灯火熄灭', '用时 ' + G.fmtTime(trial.time) + ' · ' + boss.def.name + '剩余生命 ' + remaining + '%');
     }, 1050);
   }
   SO.trials = () => showTrial('守灯人试炼','练习不消耗余烬，也不会改变冒险进度。');
   SO.owlTrials = () => showTrial('蚀月天鸮','星陨天坛 · 独立试炼，不影响冒险进度。',true);
-  function showTrial(title, sub, owl = !!SO.trial?.owl) {
+  SO.TRIALS = {};
+  SO.showTrial = (...a) => showTrial(...a);
+  function showTrial(title, sub, owl = !!SO.trial?.owl, kind = SO.trial?.kind || null) {
     const U=G.ui, h=U.h, phase=SO.trial?.trialPhase;
     G.input.unlock();
     U.open('trial',(p,o)=>{
       p.innerHTML='<h2>'+title+'</h2><div class="sub">'+sub+'</div>'
-        +(owl ? '<p>天鸮抬翼时准备弹反，俯冲时滚出落点。半血后迎着月蚀波翻滚，趁它收翼时反击。</p>'
+        +(kind ? '<p>' + SO.TRIALS[kind].tip + '</p>' : owl ? '<p>天鸮抬翼时准备弹反，俯冲时滚出落点。半血后迎着月蚀波翻滚，趁它收翼时反击。</p>'
         : '<p>留意斧刃的闪光，翻滚避开重劈。第二阶段连续躲开三盏魂灯，趁灯灭时反击。</p>');
       const begin = n => {
         U.closeAll();
         if (SO.active) SO.leave();
+        SO.nextTrial = kind;
         SO.start(false,n,owl);
       };
       if (phase) p.appendChild(h.btn('再试一次','primary',()=>begin(phase)));

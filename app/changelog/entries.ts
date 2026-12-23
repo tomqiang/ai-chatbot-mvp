@@ -15,6 +15,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-23',
+    title: '烬灯：沉钟巨像加进 Boss 试炼',
+    kind: '新功能',
+    apps: ['ashlight'],
+    items: [
+      '标题页多了「沉钟巨像」试炼，就在守灯人试炼和蚀月天鸮下面。可以选完整挑战，或者只练第二阶段（从半血、钟已经裂开开始）。',
+      '试炼直接在沉钟之庭开打，不需要先通关前面的区域，也不消耗余烬、不改冒险进度。打赢或倒下后可以再试一次、换阶段或者回到标题。',
+      'Boss 连战没有变，还是守灯人、雾钟守望者、蚀月天鸮三场。',
+    ],
+  },
+  {
+    date: '2026-12-23',
     title: '烬灯：沉钟水城的水面和栈道换成样图的样子',
     kind: '改进',
     apps: ['ashlight'],

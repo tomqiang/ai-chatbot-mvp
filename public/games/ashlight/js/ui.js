@@ -254,6 +254,7 @@
       m.appendChild(btn(run ? '回到营地' : '经典模式 <small>肉鸽冒险</small>', '', () => G.game.toCamp()));
       if (G.souls) m.appendChild(btn('守灯人试炼 <small>Boss 练习</small>', '', () => G.souls.trials()));
       if (G.souls) m.appendChild(btn('蚀月天鸮 <small>星陨天坛</small>', '', () => G.souls.owlTrials()));
+      if (G.souls && G.souls.colossusTrials) m.appendChild(btn('沉钟巨像 <small>沉钟之庭 · Boss 练习</small>', '', () => G.souls.colossusTrials()));
       m.appendChild(btn('操作说明', '', () => U.showHelp()));
       m.appendChild(btn('设置', '', () => U.showSettings()));
     }, { cls: 'title', closable: false, dim: false });
