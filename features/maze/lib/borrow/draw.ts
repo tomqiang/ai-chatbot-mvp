@@ -135,7 +135,7 @@ function floorImage(l: Level, T: number, scale: number, th: Theme): HTMLCanvasEl
       }
       const top = T - (front ? face : 0)
       c.fillStyle = th.top
-      c.fillRect(X, Y - 3, T + 0.5, top)
+      c.fillRect(X, Y - 3, T + 0.5, top + (front ? 0 : 3.5))
       th.topArt?.(c, X, Y - 3, T, top, r(), r)
       if (y && !wall(x, y - 1)) {
         c.fillStyle = th.rim
@@ -387,8 +387,8 @@ export function drawBorrow(c: Ctx, g: Borrow, v: BorrowView, box: Rect, o: DrawO
       if (!f.pass[who]) continue
       puff(f, (f.i % 3) * 3 + 1 + who, thin * 0.9)
       c.globalAlpha = thin
-      c.strokeStyle = LAMP[who]
-      c.lineWidth = Math.max(2, T * 0.05)
+      c.strokeStyle = th.mark[who]
+      c.lineWidth = Math.max(2, T * 0.055)
       const dash = T * 0.11
       c.setLineDash([dash, dash])
       c.lineDashOffset = who * dash + (f.pass[0] && f.pass[1] ? 0 : o.time * T * 0.12)
@@ -412,7 +412,7 @@ export function drawBorrow(c: Ctx, g: Borrow, v: BorrowView, box: Rect, o: DrawO
   // 出口、星星自己会发光
   for (const who of [0, 1] as Who[]) {
     const e = l.exit[who]
-    exitArt(c, ((e % l.w) + 0.5) * T, (((e / l.w) | 0) + 0.5) * T, T, LAMP[who], g.pos[who] === e, o.time)
+    exitArt(c, ((e % l.w) + 0.5) * T, (((e / l.w) | 0) + 0.5) * T, T, th.mark[who], g.pos[who] === e, o.time)
   }
   l.stars.forEach((s, k) => {
     if (g.got & (1 << k)) return
@@ -423,7 +423,12 @@ export function drawBorrow(c: Ctx, g: Borrow, v: BorrowView, box: Rect, o: DrawO
     halo.addColorStop(1, `rgba(${MIST[s.who]},0)`)
     c.fillStyle = halo
     c.fillRect(x - T / 2, y - T / 2, T, T)
-    star(c, x, y, T * 0.21, LAMP[s.who])
+    star(c, x, y, T * 0.21, th.edge ? th.mark[s.who] : LAMP[s.who])
+    if (th.edge) {
+      c.strokeStyle = th.edge
+      c.lineWidth = Math.max(1.4, T * 0.03)
+      c.stroke()
+    }
     c.fillStyle = 'rgba(255,255,255,0.75)'
     c.beginPath()
     c.arc(x - T * 0.04, y - T * 0.04, T * 0.04, 0, 7)

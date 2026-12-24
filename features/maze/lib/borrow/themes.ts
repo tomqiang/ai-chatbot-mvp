@@ -21,6 +21,9 @@ export interface Theme {
   fogLine: string
   fogAgain: number // 夜色压暗以后再描一遍雾的浓淡
   unseen: string // 联机时没照到过的地方
+  back: string // 地图外面
+  mark: [string, string] // 虚线框、星星和出口的颜色，要在地砖上看得清
+  edge?: string // 星星的描边
 }
 
 const line = (c: Ctx, color: string, w: number, ...p: [number, number][]) => {
@@ -52,6 +55,43 @@ const bricks: Theme['faceArt'] = (c, x, y, T, h, odd) => {
 
 export const THEMES: Theme[] = [
   {
+    id: 'ink',
+    name: '水墨纸',
+    base: '#efe6d3',
+    floor: (v) => `hsl(40, ${36 + v * 8}%, ${90 + v * 3}%)`,
+    gap: 0.6,
+    top: '#4b4a55',
+    face: '#2f2e38',
+    rim: 'rgba(255,255,255,0.18)',
+    drop: 'rgba(60,50,40,0.22)',
+    floorArt(c, x, y, T, v, r) {
+      if (v > 0.7) line(c, 'rgba(90,80,70,0.16)', Math.max(1, T * 0.02), [x + T * r(), y + T * r()], [x + T * r(), y + T * r()])
+      if (v < 0.1) for (let i = 0; i < 3; i++) blob(c, 'rgba(60,55,60,0.16)', x + T * r(), y + T * r(), T * 0.025, T * 0.025)
+    },
+    topArt(c, x, y, T, h, v, r) {
+      // 一笔一笔的墨
+      for (let i = 0; i < 4; i++) {
+        const Y = y + h * (0.12 + i * 0.24)
+        line(c, `rgba(${v > 0.5 ? '20,20,28' : '120,118,130'},${0.1 + r() * 0.16})`, T * (0.08 + r() * 0.1), [x, Y], [x + T, Y + (r() - 0.5) * T * 0.12])
+      }
+    },
+    faceArt(c, x, y, T, h, _odd, r) {
+      for (let i = 0; i < 3; i++) line(c, 'rgba(210,205,215,0.13)', T * 0.03, [x + T * r(), y], [x + T * r(), y + h])
+    },
+    night: '#cdc3b3',
+    light: [
+      ['rgba(255,226,160,1)', 'rgba(240,176,84,1)'],
+      ['rgba(170,250,226,1)', 'rgba(84,196,170,1)'],
+    ],
+    fog: '150,146,160',
+    fogLine: 'rgba(70,66,84,0.7)',
+    fogAgain: 0.35,
+    unseen: '#2a2830',
+    back: '#1f1e25',
+    mark: ['#e07a12', '#0b9a83'],
+    edge: '#3a2f2a',
+  },
+  {
     id: 'court',
     name: '夜石庭',
     base: '#4a5078',
@@ -77,6 +117,8 @@ export const THEMES: Theme[] = [
     fogLine: 'rgba(255,255,255,0.72)',
     fogAgain: 0.55,
     unseen: '#080a1a',
+    back: '#14172b',
+    mark: ['#ffb648', '#4fe3c1'],
   },
   {
     id: 'bamboo',
@@ -113,40 +155,8 @@ export const THEMES: Theme[] = [
     fogLine: 'rgba(255,255,255,0.72)',
     fogAgain: 0.5,
     unseen: '#06130f',
-  },
-  {
-    id: 'ink',
-    name: '水墨纸',
-    base: '#efe6d3',
-    floor: (v) => `hsl(40, ${36 + v * 8}%, ${90 + v * 3}%)`,
-    gap: 0.6,
-    top: '#4b4a55',
-    face: '#2f2e38',
-    rim: 'rgba(255,255,255,0.18)',
-    drop: 'rgba(60,50,40,0.22)',
-    floorArt(c, x, y, T, v, r) {
-      if (v > 0.7) line(c, 'rgba(90,80,70,0.16)', Math.max(1, T * 0.02), [x + T * r(), y + T * r()], [x + T * r(), y + T * r()])
-      if (v < 0.1) for (let i = 0; i < 3; i++) blob(c, 'rgba(60,55,60,0.16)', x + T * r(), y + T * r(), T * 0.025, T * 0.025)
-    },
-    topArt(c, x, y, T, h, v, r) {
-      // 一笔一笔的墨
-      for (let i = 0; i < 4; i++) {
-        const Y = y + h * (0.12 + i * 0.24)
-        line(c, `rgba(${v > 0.5 ? '20,20,28' : '120,118,130'},${0.1 + r() * 0.16})`, T * (0.08 + r() * 0.1), [x, Y], [x + T, Y + (r() - 0.5) * T * 0.12])
-      }
-    },
-    faceArt(c, x, y, T, h, _odd, r) {
-      for (let i = 0; i < 3; i++) line(c, 'rgba(210,205,215,0.13)', T * 0.03, [x + T * r(), y], [x + T * r(), y + h])
-    },
-    night: '#bdb3a4',
-    light: [
-      ['rgba(255,226,160,1)', 'rgba(240,176,84,1)'],
-      ['rgba(170,250,226,1)', 'rgba(84,196,170,1)'],
-    ],
-    fog: '150,146,160',
-    fogLine: 'rgba(70,66,84,0.7)',
-    fogAgain: 0.35,
-    unseen: '#3b3843',
+    back: '#14172b',
+    mark: ['#ffb648', '#4fe3c1'],
   },
   {
     id: 'crystal',
@@ -200,5 +210,7 @@ export const THEMES: Theme[] = [
     fogLine: 'rgba(255,255,255,0.72)',
     fogAgain: 0.5,
     unseen: '#0b0618',
+    back: '#14172b',
+    mark: ['#ffb648', '#4fe3c1'],
   },
 ]

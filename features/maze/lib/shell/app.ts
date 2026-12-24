@@ -110,7 +110,7 @@ export class MazeApp {
   frame(c: Ctx, w: number, h: number, scale: number, dt: number, input: InputFrame) {
     this.lastFrame = input
     this.ui.begin(c, w, h, dt, input)
-    c.fillStyle = '#14172b'
+    c.fillStyle = this.screen === 'play' ? this.theme.back : '#14172b'
     c.fillRect(0, 0, w, h)
     if (this.screen === 'home') this.home(c, w, h)
     else if (this.screen === 'levels') this.levelMenu(c, w, h)
