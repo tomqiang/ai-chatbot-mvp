@@ -12,6 +12,7 @@ export interface Stick {
 export interface InputFrame {
   players: Pair<PlayerInput>
   menu: { dir: Dir | null; ok: boolean; back: boolean; restart: boolean; hint: boolean }
+  digit: number // 刚按下的数字键，0 是没有
   taps: { x: number; y: number }[]
   sticks: Pair<Stick | null>
   touch: boolean // 最近一次是用手指
@@ -26,6 +27,7 @@ export function emptyFrame(): InputFrame {
       { dirs: [], action: false },
     ],
     menu: { dir: null, ok: false, back: false, restart: false, hint: false },
+    digit: 0,
     taps: [],
     sticks: [null, null],
     touch: false,
@@ -134,7 +136,9 @@ export class Input {
     if ((e.target as HTMLElement | null)?.closest?.('a,button,input,select,textarea')) return
     const move = MOVE[e.code]
     const act = ACTION[e.code]
-    const known = move || act !== undefined || ['Escape', 'KeyP', 'KeyR', 'KeyH', 'Backspace'].includes(e.code)
+    const digit = /^(?:Digit|Numpad)([1-9])$/.exec(e.code)
+    if (digit) this.next.digit = Number(digit[1])
+    const known = move || digit || act !== undefined || ['Escape', 'KeyP', 'KeyR', 'KeyH', 'Backspace'].includes(e.code)
     if (!known) return
     e.preventDefault()
     if (e.repeat && this.playing) return

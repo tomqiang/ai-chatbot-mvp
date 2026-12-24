@@ -3,36 +3,21 @@
 
 import type { Pair, PlayerInput } from '../types'
 import type { Link, Msg } from '../link'
-import { randomLevel, type Level, type RANDOM, type Who } from './level'
+import { dailySeed, validBase, type Spec } from '../shell/game'
+import { randomLevel, RANDOM, type Level, type Who } from './level'
 import { levels } from './levels'
 import { moveTo, newBorrow, PING_TIME, stepBorrow, type Borrow, type BorrowEvent } from './rules'
-
-export type Spec = { kind: 'level'; i: number } | { kind: 'random'; diff: keyof typeof RANDOM; seed: number } | { kind: 'daily'; date: string }
 
 export const SAY = ['照这里', '等我', '过来', '好！'] as const
 
 export function validSpec(v: unknown): v is Spec {
-  if (!v || typeof v !== 'object') return false
-  const s = v as { kind?: unknown; i?: unknown; diff?: unknown; seed?: unknown; date?: unknown }
-  if (s.kind === 'level') return Number.isInteger(s.i) && (s.i as number) >= 0 && (s.i as number) < levels().length
-  if (s.kind === 'random') return ['easy', 'normal', 'hard'].includes(s.diff as string) && Number.isInteger(s.seed)
-  return s.kind === 'daily' && typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date)
+  return validBase(v, levels().length, Object.keys(RANDOM))
 }
 
 export function levelOf(spec: Spec): Level {
   if (spec.kind === 'level') return levels()[spec.i]
-  if (spec.kind === 'random') return randomLevel(spec.seed, spec.diff, '随机迷宫')
+  if (spec.kind === 'random') return randomLevel(spec.seed, spec.diff as keyof typeof RANDOM, '随机迷宫')
   return randomLevel(dailySeed(spec.date), 'normal', '今日迷宫')
-}
-
-function dailySeed(date: string): number {
-  return Number(date.replaceAll('-', '')) * 13
-}
-
-// 存成绩用的名字；随机图不存。
-export function saveKey(spec: Spec): string | null {
-  if (spec.kind === 'level') return `borrow:${spec.i + 1}`
-  return spec.kind === 'daily' ? `borrow:${spec.date}` : null
 }
 
 export class BorrowSession {
@@ -47,6 +32,7 @@ export class BorrowSession {
   private n = 0
 
   constructor(spec: Spec, link: Link | null, o: { epoch?: number; dark?: boolean; announce?: boolean } = {}) {
+    if (!validSpec(spec)) throw new Error('没有这一关')
     this.link = link
     this.dark = o.dark ?? !!link
     this.begin(spec, o.epoch ?? 1)

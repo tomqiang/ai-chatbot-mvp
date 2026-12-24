@@ -1,7 +1,7 @@
 // 把双人迷宫接到真正的网页上：画布大小、每一帧、切到后台、手机旋转。
 
 import { MazeApp } from './app'
-import { Input } from './input'
+import { emptyFrame, Input } from './input'
 import { Progress, type Store } from './progress'
 import { sounds } from './sounds'
 
@@ -11,7 +11,14 @@ function today(): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 }
 
-export function mountMaze(host: HTMLElement, store: Store): { progress: Progress; dispose: () => void } {
+export interface Mounted {
+  app: MazeApp
+  progress: Progress
+  covered: () => boolean // 上面盖着别的界面（进房）时，按键不给游戏
+  dispose: () => void
+}
+
+export function mountMaze(host: HTMLElement, store: Store): Mounted {
   const canvas = document.createElement('canvas')
   canvas.setAttribute('role', 'application')
   canvas.setAttribute('aria-label', '双人迷宫。方向键选，回车确定。')
@@ -19,9 +26,9 @@ export function mountMaze(host: HTMLElement, store: Store): { progress: Progress
   host.appendChild(canvas)
   const c = canvas.getContext('2d', { alpha: false })
   const progress = new Progress(store)
-  if (!c) return { progress, dispose: () => canvas.remove() }
-
   const app = new MazeApp({ progress, sounds, today })
+  const out: Mounted = { app, progress, covered: () => false, dispose: () => canvas.remove() }
+  if (!c) return out
   const input = new Input(canvas)
   input.overButton = (x, y) => app.ui.overButton(x, y)
   const unlock = () => sounds.unlock()
@@ -55,7 +62,8 @@ export function mountMaze(host: HTMLElement, store: Store): { progress: Progress
     input.playing = app.playing
     input.swapPads = progress.settings.swapPads
     c.setTransform(scale, 0, 0, scale, 0, 0)
-    app.frame(c, w, h, scale, Math.min(gone / 1000, 0.05), input.frame(now, navigator.getGamepads ? [...navigator.getGamepads()] : []))
+    const keys = input.frame(now, navigator.getGamepads ? [...navigator.getGamepads()] : [])
+    app.frame(c, w, h, scale, Math.min(gone / 1000, 0.05), out.covered() ? emptyFrame() : keys)
   }
   raf = requestAnimationFrame(frame)
   const hide = () => {
@@ -64,14 +72,12 @@ export function mountMaze(host: HTMLElement, store: Store): { progress: Progress
   }
   document.addEventListener('visibilitychange', hide)
 
-  return {
-    progress,
-    dispose() {
-      cancelAnimationFrame(raf)
-      document.removeEventListener('visibilitychange', hide)
-      window.removeEventListener('keydown', unlock)
-      input.dispose()
-      canvas.remove()
-    },
+  out.dispose = () => {
+    cancelAnimationFrame(raf)
+    document.removeEventListener('visibilitychange', hide)
+    window.removeEventListener('keydown', unlock)
+    input.dispose()
+    canvas.remove()
   }
+  return out
 }

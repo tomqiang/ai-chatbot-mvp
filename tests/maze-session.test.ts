@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { solve, type Who } from '../features/maze/lib/borrow/level'
 import { levels } from '../features/maze/lib/borrow/levels'
-import { BorrowSession, levelOf, saveKey, validSpec } from '../features/maze/lib/borrow/session'
+import { BorrowSession, levelOf, validSpec } from '../features/maze/lib/borrow/session'
+import { saveKey } from '../features/maze/lib/shell/app'
 import { total } from '../features/maze/lib/borrow/rules'
 import type { Link, Msg } from '../features/maze/lib/link'
 import { rng, type Dir, type Pair, type PlayerInput } from '../features/maze/lib/types'
@@ -17,6 +18,7 @@ function wires(delay: () => number) {
   const link = (seat: 0 | 1): Link => ({
     seat,
     mateHere: true,
+    ping: 0,
     send(m) {
       if (cut.on) return
       const box = boxes[1 - seat]
@@ -140,5 +142,5 @@ test('坏消息不会弄坏一局；每日迷宫同一天是同一张', () => {
   assert.deepEqual(levelOf({ kind: 'daily', date: '2026-12-24' }), levelOf({ kind: 'daily', date: '2026-12-24' }))
   assert.notDeepEqual(levelOf({ kind: 'daily', date: '2026-12-24' }).cells, levelOf({ kind: 'daily', date: '2026-12-25' }).cells)
   assert.ok(!validSpec({ kind: 'daily', date: 'x' }))
-  assert.equal(saveKey({ kind: 'random', diff: 'easy', seed: 1 }), null)
+  assert.equal(saveKey('borrow', { kind: 'random', diff: 'easy', seed: 1 }), null)
 })

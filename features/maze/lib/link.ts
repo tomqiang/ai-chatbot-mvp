@@ -6,6 +6,7 @@ export type Msg = { k: string } & Record<string, unknown>
 export interface Link {
   readonly seat: 0 | 1
   readonly mateHere: boolean
+  readonly ping: number // 来回多少毫秒，-1 是还不知道
   send(m: Msg): void
   take(): Msg[]
 }

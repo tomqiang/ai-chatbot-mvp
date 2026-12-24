@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { accountFetch, accountKey } from '@/shared/lib/accountClient'
 import { mountMaze } from '../lib/shell/mount'
+import { goOnline } from '../lib/shell/online'
 import type { Score, Scores } from '../lib/shell/progress'
 import styles from './MazeDuo.module.css'
 
@@ -34,6 +35,7 @@ export function MazeDuo() {
       },
       push: (name, score) => void push(name, score),
     })
+    const hangUp = goOnline(game)
     let alive = true
     accountFetch(PATH)
       .then(async (r) => (r.ok ? ((await r.json()) as { scores: Scores }).scores : null))
@@ -51,6 +53,7 @@ export function MazeDuo() {
       .catch(() => {})
     return () => {
       alive = false
+      hangUp()
       game.dispose()
     }
   }, [])

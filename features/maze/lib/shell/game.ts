@@ -1,0 +1,87 @@
+// 双人迷宫里每一个小游戏要给外壳的东西。外壳管主页、选关、暂停、过关和联机；
+// 小游戏只管自己这一局怎么走、怎么画。
+
+import type { Link, Msg } from '../link'
+import type { InputFrame } from './input'
+import type { Settings } from './progress'
+import type { Ctx, Rect, UI } from './ui'
+
+export type Spec = { kind: 'level'; i: number } | { kind: 'random'; diff: string; seed: number } | { kind: 'daily'; date: string }
+
+export interface Sounds {
+  on: boolean
+  tap(): void
+  step(who: number): void
+  fog(who: number): void
+  star(who: number): void
+  blocked(): void
+  ping(who: number): void
+  gate(open: boolean): void
+  home(who: number): void
+  win(): void
+}
+
+export interface Scene {
+  c: Ctx
+  ui: UI
+  w: number
+  h: number
+  box: Rect // 地图能用的地方
+  scale: number
+  dt: number
+  input: InputFrame
+  live: boolean // 没暂停也没过关：收按键
+  small: boolean
+  bottom: number // 底下那一条有多高
+}
+
+export interface Tools {
+  sounds: Sounds
+  settings: Settings
+  toast(s: string): void
+}
+
+export interface Play {
+  readonly spec: Spec
+  readonly epoch: number
+  readonly won: boolean
+  readonly title: string
+  readonly tip?: string
+  readonly back: string // 地图外面的颜色
+  start(spec: Spec): void // 重来、换关：两台设备一起换
+  receive(m: Msg): boolean
+  sendAll(): void // 对方是新开的页面：把整局发过去
+  frame(s: Scene): void // 走一步，画出来
+  overlay(s: Scene): void // 画在最上面的按键
+  marks(): [string, boolean][] // 顶上的小星星：颜色和拿到没有
+  count(tiny: boolean): { s: string; good: boolean }
+  result(): { stars: number; score: number; head: string; why: string[] }
+  help(who: 0 | 1, pad: boolean): string // 一台设备上这个人用什么键
+  helpOnline(): string
+  hint?(): string
+  rows?(): [string, string, () => void][] // 暂停菜单里多出来的
+}
+
+export interface Game {
+  id: string
+  name: string
+  line: string
+  tag: string
+  color: string
+  ready: boolean
+  levels(): { name: string }[]
+  kinds: [string, string][] // 随机地图的档：代号和名字
+  open(spec: Spec, link: Link | null, tools: Tools, o: { epoch: number; announce: boolean }): Play
+}
+
+export function validBase(v: unknown, levels: number, kinds: readonly string[]): v is Spec {
+  if (!v || typeof v !== 'object') return false
+  const s = v as { kind?: unknown; i?: unknown; diff?: unknown; seed?: unknown; date?: unknown }
+  if (s.kind === 'level') return Number.isInteger(s.i) && (s.i as number) >= 0 && (s.i as number) < levels
+  if (s.kind === 'random') return kinds.includes(s.diff as string) && Number.isInteger(s.seed)
+  return s.kind === 'daily' && typeof s.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s.date)
+}
+
+export function dailySeed(date: string): number {
+  return Number(date.replaceAll('-', '')) * 13
+}
