@@ -177,6 +177,8 @@ export class OnlineLink implements Link {
     })
   }
 
+  private refused = false // 服务器明确说没有这个房间，不是网络问题
+
   private async enter(body: Record<string, unknown>): Promise<boolean> {
     if (this.state !== 'off') return false
     this.state = 'joining'
@@ -186,6 +188,7 @@ export class OnlineLink implements Link {
       const res = await this.post(body)
       const data = await res.json().catch(() => null)
       if ((this.state as LinkState) !== 'joining') return false
+      this.refused = res.status === 404
       if (!res.ok || !data?.room) throw new Problem(res.status === 401 ? '登录过期了，刷新页面重新登录。' : data?.error || '连不上，再试一次。')
       this.sit(data)
       return true
@@ -207,14 +210,20 @@ export class OnlineLink implements Link {
 
   // 页面刷新，或者从另一个游戏过来：回到原来的房间。
   async resume(): Promise<boolean> {
-    if (!this.room || this.state !== 'off') return false
-    const ok = await this.enter({ do: 'back', room: this.room, game: this.o.game, name: this.o.name })
-    if (!ok) {
+    for (let i = 0; i < 6; i++) {
+      if (!this.room || this.state !== 'off') return false
+      this.refused = false
+      if (await this.enter({ do: 'back', room: this.room, game: this.o.game, name: this.o.name })) return true
       this.error = ''
-      this.forget()
-      this.changed()
+      // 只有房间真的没了才忘掉它；网络不好就隔一会儿再试。
+      if (this.refused) {
+        this.forget()
+        this.changed()
+        return false
+      }
+      await new Promise((done) => setTimeout(done, 700 * (i + 1)))
     }
-    return ok
+    return false
   }
 
   // 有没有人开好了房间在等。

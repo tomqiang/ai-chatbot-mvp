@@ -109,9 +109,19 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
+		<script type="module" id="duo">
+import { mount } from '/games/online/godot.js'
+mount({
+	game: 'animal-gold-miners',
+	title: '黄金矿洞',
+	roles: ['一二', '布布'],
+	hint: '各放各的钩，一起赚钱过关。难度用先开房的那台选的。',
+	accent: '#f4c94d',
+})
+		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":19602252,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":19623192,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 

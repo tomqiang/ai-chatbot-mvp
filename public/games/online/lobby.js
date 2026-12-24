@@ -72,6 +72,7 @@ export class Lobby {
                 this.poll = setTimeout(this.look, this.shown ? 2500 : slow ? 20000 : 5000);
             });
         };
+        this.wasShown = false;
         this.host = document.createElement('div');
         this.host.setAttribute('data-online-lobby', '');
         this.root = this.host.attachShadow({ mode: 'open' });
@@ -351,6 +352,10 @@ export class Lobby {
         location.assign(code ? `${href}?join=${code}` : href);
     }
     view() {
+        if (this.shown !== this.wasShown) {
+            this.wasShown = this.shown;
+            this.o.onToggle?.(this.shown);
+        }
         const { link } = this.o;
         const s = link.state;
         const pill = this.o.pill ?? 'top';

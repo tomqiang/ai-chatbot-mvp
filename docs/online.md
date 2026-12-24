@@ -46,6 +46,10 @@ link.ping, link.direct
 - `{ k: '@away' }`：搭档不见了。会动的游戏要暂停。重连不用管。
 - `{ k: '@bye' }`：搭档主动退出。
 
+## Godot 游戏
+
+`index.html` 里加一段 `<script type="module" id="duo">` 调 `mount()`（`public/games/online/godot.js`），GDScript 用游戏仓库里的 `scripts/net/DuoLink.gd` 收发。`?online=relay` 只走中转，测试用。例子：黄金矿洞的 `MineSync.gd`。
+
 ## 规矩
 
 1. 一局只让一边说了算（通常 `link.seat === 0`），另一边发「我想做什么」，收「现在是什么样」。

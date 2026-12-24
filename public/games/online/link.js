@@ -37,6 +37,7 @@ export class OnlineLink {
         this.hiWait = 0;
         this.pingAt = 0;
         this.bound = [];
+        this.refused = false;
         this.onLobby = null;
         this.stray = [];
         this.api = o.api ?? '/api/online';
@@ -113,6 +114,7 @@ export class OnlineLink {
             const data = await res.json().catch(() => null);
             if (this.state !== 'joining')
                 return false;
+            this.refused = res.status === 404;
             if (!res.ok || !data?.room)
                 throw new Problem(res.status === 401 ? '登录过期了，刷新页面重新登录。' : data?.error || '连不上，再试一次。');
             this.sit(data);
@@ -132,15 +134,21 @@ export class OnlineLink {
         return this.enter({ do: 'join', code });
     }
     async resume() {
-        if (!this.room || this.state !== 'off')
-            return false;
-        const ok = await this.enter({ do: 'back', room: this.room, game: this.o.game, name: this.o.name });
-        if (!ok) {
+        for (let i = 0; i < 6; i++) {
+            if (!this.room || this.state !== 'off')
+                return false;
+            this.refused = false;
+            if (await this.enter({ do: 'back', room: this.room, game: this.o.game, name: this.o.name }))
+                return true;
             this.error = '';
-            this.forget();
-            this.changed();
+            if (this.refused) {
+                this.forget();
+                this.changed();
+                return false;
+            }
+            await new Promise((done) => setTimeout(done, 700 * (i + 1)));
         }
-        return ok;
+        return false;
     }
     async waiting() {
         try {

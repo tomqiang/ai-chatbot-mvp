@@ -18,6 +18,7 @@ export interface LobbyOptions {
   // 为 false 是刷新后接上原来那局，等对方把整局发过来。
   onStart?: (role: 0 | 1, fresh: boolean) => void
   onLeave?: () => void // 自己退出，或者房间没了
+  onToggle?: (shown: boolean) => void // 进房界面打开、关上
   accent?: string
   href?: (game: string) => string
   pill?: 'top' | 'bottom' | 'none' // 右边那个小状态放哪儿
@@ -379,7 +380,12 @@ export class Lobby {
     location.assign(code ? `${href}?join=${code}` : href)
   }
 
+  private wasShown = false
   private view(): string {
+    if (this.shown !== this.wasShown) {
+      this.wasShown = this.shown
+      this.o.onToggle?.(this.shown)
+    }
     const { link } = this.o
     const s = link.state
     const pill = this.o.pill ?? 'top'
