@@ -164,7 +164,7 @@ export const APPS: AppInfo[] = [
     id: 'interrogation',
     name: '双人审讯室：失落的怀表',
     shortName: '审讯室',
-    desc: '两个人分演好警察和坏警察，出示证物、轮流发问，在 10 个回合里让管家老陈说出那晚的真相。离线就能玩，也能切到真实 AI。',
+    desc: '两个人分演好警察和坏警察，出示证物、轮流发问，在 10 个回合里让管家老陈说出那晚的真相。可以共用一台设备，也可以各用一台。离线就能玩，也能切到真实 AI。',
     href: '/apps/interrogation',
     gradient: 'linear-gradient(135deg, #1c212c 0%, #c98b3a 100%)',
     accent: 'rgba(242, 180, 90, 0.92)',
