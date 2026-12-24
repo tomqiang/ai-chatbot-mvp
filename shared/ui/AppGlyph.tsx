@@ -137,6 +137,13 @@ const PATHS: Record<AppId, JSX.Element> = {
       <circle cx="12" cy="17" r="2" fill="currentColor" stroke="none" />
     </>
   ),
+  'eraser-flick': (
+    <>
+      <rect x="3" y="11.5" width="12" height="7.5" rx="2" transform="rotate(-18 9 15)" />
+      <path d="m9.5 10.8 2.4 7.2" />
+      <path d="M16.5 8.5 20.5 5M18 11.5l3.5-1M14 6.5l1.2-3.5" strokeOpacity="0.55" />
+    </>
+  ),
   lianliankan: (
     <>
       <rect x="2.5" y="12" width="7" height="8" rx="1.2" />
