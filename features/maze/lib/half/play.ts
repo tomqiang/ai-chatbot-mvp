@@ -73,6 +73,8 @@ export class HalfPlay implements Play {
     this.session.sendAll()
   }
 
+  readonly rail = true
+
   private pads(v: Scene): { pads: Pad[]; box: Rect } {
     const s = this.session.state
     const { link, me } = this.session
@@ -104,9 +106,9 @@ export class HalfPlay implements Play {
       return { pads: out, box: inner }
     }
     // 横屏：两边各留一条。联机时两边都是自己的键，用哪只手都行。
-    const side = Math.max(92, Math.min(v.input.touch ? 190 : 150, v.w * (v.small ? 0.19 : 0.13)))
+    const side = v.rail ? v.rail - 2 : Math.max(92, Math.min(v.input.touch ? 190 : 150, v.w * (v.small ? 0.19 : 0.13)))
     const inner = { x: box.x + side, y: box.y + 4, w: box.w - side * 2, h: box.h - 8 }
-    const cy = box.y + box.h * (v.input.touch ? 0.62 : 0.5)
+    const cy = box.y + box.h * (v.rail ? 0.64 : v.input.touch ? 0.62 : 0.5)
     const add = (who: Who, x: number, one: Dir | null) => {
       if (level(who)) {
         if (one !== null) {

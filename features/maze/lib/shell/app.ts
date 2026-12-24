@@ -51,6 +51,7 @@ export class MazeApp {
   private best = { stars: 0, record: false }
   private tally: [number, number] = [0, 0] // 对战：这次一共各赢几局
   private note: { s: string; until: number } | null = null
+  private taught = 0 // 用手指玩时教过几次怎么走
   private lastFrame: InputFrame | null = null
 
   constructor(o: { progress: Progress; sounds: Sounds; today: () => string; random?: () => number }) {
@@ -90,6 +91,18 @@ export class MazeApp {
     this.wonAt = 0
     this.note = null
     this.ui.focus = ''
+    // 手机上没有底下那行字：开局时把这一关的提示和走法说一遍。
+    const p = this.current!
+    if (this.lastFrame?.touch) {
+      const how = this.taught < 2 ? p.touchHelp : ''
+      if (how) this.taught++
+      const s = [how, this.compact ? p.tip : ''].filter(Boolean).join('。\n').replaceAll('。。', '。')
+      if (s) this.note = { s, until: this.ui.time + 5 }
+    }
+  }
+
+  private get compact() {
+    return this.ui.w < 720 || this.ui.h < 480
   }
 
   private quit(tell = true) {
@@ -185,12 +198,15 @@ export class MazeApp {
 
   private noteArt(c: Ctx, w: number, h: number) {
     if (!this.note || this.note.until < this.ui.time) return
-    const tw = Math.min(w - 24, width(c, this.note.s, 16, 700) + 36)
-    const y = (this.screen === 'play' && this.current?.noteY) || h - 96
-    round(c, (w - tw) / 2, y, tw, 40, 20)
+    const lines = this.note.s.split('\n')
+    const size = w < 480 ? 15 : 16
+    const tw = Math.min(w - 16, Math.max(...lines.map((s) => width(c, s, size, 700))) + 36)
+    const th = 16 + lines.length * 24
+    const y = Math.min((this.screen === 'play' && this.current?.noteY) || h - 96, h - 56 - th)
+    round(c, (w - tw) / 2, y, tw, th, 20)
     c.fillStyle = 'rgba(10,12,28,0.9)'
     c.fill()
-    text(c, this.note.s, w / 2, y + 21, { size: 16, weight: 700, align: 'center', max: tw - 24 })
+    lines.forEach((s, i) => text(c, s, w / 2, y + 21 + i * 24, { size, weight: 700, align: 'center', max: tw - 24 }))
   }
 
   private sky(c: Ctx, w: number, h: number) {
@@ -565,22 +581,65 @@ export class MazeApp {
       input.menu.back = false
     }
     const small = w < 720 || h < 480
-    const top = small ? 44 : 56
-    const bottom = small ? 26 : 44
+    // 横着的手机最缺高度：字和按钮挪到左右两边，迷宫从顶到底。
+    const rail = p.rail && h < 480 && w > h * 1.4 ? Math.max(96, Math.min(150, (w - h * 1.6) / 2)) : 0
+    const thumb = small && input.touch
+    const top = rail ? 3 : small ? 44 : 56
+    const bottom = rail ? 3 : thumb ? 4 : small ? 26 : 44
     if (this.playing) {
       if (input.menu.restart) p.start(p.spec)
       if (input.menu.hint && p.hint) this.toast(p.hint())
     }
     const live = this.playing
-    const scene: Scene = { c, ui: this.ui, w, h, box: { x: 4, y: top, w: w - 8, h: h - top - bottom }, scale, dt, input, live, small, bottom }
+    const scene: Scene = { c, ui: this.ui, w, h, box: { x: 4, y: top, w: w - 8, h: h - top - bottom }, scale, dt, input, live, small, bottom, rail }
     p.frame(scene)
     if (!p.won) this.wonAt = 0
     else if (!this.wonAt) this.finish()
-    this.bar(c, w, top, small)
-    this.foot(c, w, h, bottom, small)
+    if (rail) this.rails(c, w, rail)
+    else {
+      this.bar(c, w, top, small)
+      if (!thumb) this.foot(c, w, h, bottom, small)
+    }
     if (live && this.playing) p.overlay(scene)
     if (p.won) this.won(c, w, h)
     else if (this.paused) this.pause(c, w, h)
+  }
+
+  // 横着的手机：左上角写第几关和步数，右上角放按钮。
+  private rails(c: Ctx, w: number, rail: number) {
+    const p = this.current!
+    const ink = p.ink ?? PAPER
+    text(c, p.spec.kind === 'level' ? `${p.spec.i + 1} ${p.title}` : p.title, 10, 20, { size: 15, weight: 800, max: rail - 14, color: ink })
+    const count = p.count(true)
+    text(c, count.s, 10, 44, { size: 14, weight: 800, max: rail - 14, color: count.good ? ink : FAINT })
+    const marks = p.marks()
+    const gap = Math.min(19, (rail - 16) / Math.max(1, marks.length))
+    marks.forEach(([color, got], i) => this.mark(c, 10 + gap * (i + 0.5), 68, 7, color, got))
+    const bw = (rail - 18) / 2
+    this.buttons(true).forEach(([id, label, run], i) => {
+      const r = { x: w - rail + 5 + (i % 2) * (bw + 8), y: 6 + (i >> 1) * 42, w: bw, h: 36 }
+      if (this.ui.button(id, r, label, { kind: 'ghost', size: 16, off: !this.playing, ink: p.ink }) && this.playing) run()
+    })
+  }
+
+  private mark(c: Ctx, x: number, y: number, r: number, color: string, got: boolean) {
+    star(c, x, y, r, got ? color : this.current!.ink ? 'rgba(60,30,40,0.1)' : 'rgba(255,255,255,0.16)')
+    if (got) return
+    c.strokeStyle = color
+    c.globalAlpha = 0.5
+    c.lineWidth = 1.2
+    c.stroke()
+    c.globalAlpha = 1
+  }
+
+  private buttons(small: boolean): [string, string, () => void][] {
+    const p = this.current!
+    const items: [string, string, () => void][] = [
+      ['pause', small ? '☰' : '菜单', () => { this.paused = true; this.ui.focus = 'resume' }],
+      ['again', small ? '↺' : '重来', () => p.start(p.spec)],
+    ]
+    if (p.hint) items.push(['hint', small ? '?' : '提示', () => this.toast(p.hint!())])
+    return items
   }
 
   private bar(c: Ctx, w: number, top: number, small: boolean) {
@@ -594,11 +653,7 @@ export class MazeApp {
     text(c, name, 14, y, { size: ns, weight: 800, max: w * 0.26, color: ink })
     const bw = small ? 44 : 72
     const bh = small ? 34 : 40
-    const items: [string, string, () => void][] = [
-      ['pause', small ? '☰' : '菜单', () => { this.paused = true; this.ui.focus = 'resume' }],
-      ['again', small ? '↺' : '重来', () => p.start(p.spec)],
-    ]
-    if (p.hint) items.push(['hint', small ? '?' : '提示', () => this.toast(p.hint!())])
+    const items = this.buttons(small)
     // 中间：星星和计数，夹在名字和按钮之间
     const marks = p.marks()
     const n = marks.length
@@ -610,14 +665,7 @@ export class MazeApp {
     const hi = w - 10 - items.length * bw - 26
     let x = Math.max(lo, Math.min(w / 2 - all / 2, hi - all))
     for (const [color, got] of marks) {
-      star(c, x + gap / 2, y, small ? 7 : 9, got ? color : p.ink ? 'rgba(60,30,40,0.1)' : 'rgba(255,255,255,0.16)')
-      if (!got) {
-        c.strokeStyle = color
-        c.globalAlpha = 0.5
-        c.lineWidth = 1.2
-        c.stroke()
-        c.globalAlpha = 1
-      }
+      this.mark(c, x + gap / 2, y, small ? 7 : 9, color, got)
       x += gap
     }
     text(c, count.s, x + 12, y, { size, weight: 800, color: count.good ? ink : FAINT })

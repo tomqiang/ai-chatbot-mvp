@@ -1,6 +1,7 @@
 // 两个人的输入：一个键盘两边、最多两只手柄、触屏左右两个摇杆。
 
 import type { Dir, Pair, PlayerInput } from '../types'
+import { Swipe } from './swipe'
 
 export interface Stick {
   ox: number
@@ -16,6 +17,7 @@ export interface InputFrame {
   shift: boolean // 按着 Shift 或手柄右边的扳机：跑
   digit: number // 刚按下的数字键，0 是没有
   taps: { x: number; y: number }[]
+  pokes: { x: number; y: number }[] // 在地图上轻点了一下，没有滑动
   sticks: Pair<Stick | null>
   touch: boolean // 最近一次是用手指
   usingKeys: boolean // 最近一次是用键盘或手柄（画焦点框）
@@ -33,6 +35,7 @@ export function emptyFrame(): InputFrame {
     digit: 0,
     fingers: [],
     taps: [],
+    pokes: [],
     sticks: [null, null],
     touch: false,
     usingKeys: false,
@@ -72,12 +75,13 @@ interface PadMemory {
 
 export class Input {
   swapPads = false
+  swipe = false // 滑动走路：看手指刚刚往哪边动，不看离起点多远
   playing = false // 在一局里：方向键归玩家，不移动按钮焦点
   overButton: (x: number, y: number) => boolean = () => false
   private held: Pair<{ code: string; dir: Dir }[]> = [[], []]
   private quick: Pair<{ dir: Dir; at: number }[]> = [[], []] // 两帧之间按下又松开的，也要走一格
   private next = emptyFrame()
-  private touches = new Map<number, { who: 0 | 1 | -1; x: number; y: number; ox: number; oy: number; moved: boolean }>()
+  private touches = new Map<number, { who: 0 | 1 | -1; x: number; y: number; ox: number; oy: number; moved: boolean; swipe: Swipe | null }>()
   private shift = false
   private pads = new Map<number, PadMemory>()
   private off: (() => void)[] = []
@@ -104,7 +108,7 @@ export class Input {
       this.next.usingKeys = false
       const who = finger && this.playing && !this.overButton(p.x, p.y) ? (p.x < el.clientWidth / 2 ? 0 : 1) : -1
       const busy = who >= 0 && [...this.touches.values()].some((t) => t.who === who)
-      this.touches.set(e.pointerId, { who: busy ? -1 : (who as 0 | 1 | -1), ...p, ox: p.x, oy: p.y, moved: busy })
+      this.touches.set(e.pointerId, { who: busy ? -1 : (who as 0 | 1 | -1), ...p, ox: p.x, oy: p.y, moved: busy, swipe: this.swipe && who >= 0 && !busy ? new Swipe(p.x, p.y) : null })
       try {
         el.setPointerCapture(e.pointerId)
       } catch {
@@ -119,6 +123,8 @@ export class Input {
       t.x = p.x
       t.y = p.y
       if (Math.hypot(t.x - t.ox, t.y - t.oy) > 18) t.moved = true
+      const turned = t.swipe?.move(p.x, p.y) ?? null
+      if (turned !== null) this.quick[t.who as 0 | 1].push({ dir: turned, at: 0 })
       if (t.who >= 0) {
         // 手指拖远了，摇杆的中心跟着走，往回推马上有反应。
         const d = Math.hypot(t.x - t.ox, t.y - t.oy)
@@ -131,7 +137,10 @@ export class Input {
     const end = (e: PointerEvent, tap: boolean) => {
       const t = this.touches.get(e.pointerId)
       this.touches.delete(e.pointerId)
-      if (t && tap && t.who < 0 && !t.moved) this.next.taps.push({ x: t.x, y: t.y })
+      if (!t || !tap) return
+      if (t.who < 0 && !t.moved) this.next.taps.push({ x: t.x, y: t.y })
+      const poke = t.swipe ? t.swipe.dir === null : this.swipe && this.playing && t.who < 0 && !t.moved && !this.overButton(t.x, t.y)
+      if (poke) this.next.pokes.push({ x: t.x, y: t.y })
     }
     on(el, 'pointerup', (e: PointerEvent) => end(e, true))
     on(el, 'pointercancel', (e: PointerEvent) => end(e, false))
@@ -190,7 +199,13 @@ export class Input {
     for (let who = 0; who < 2; who++) {
       const dirs = f.players[who].dirs
       for (const k of this.held[who]) dirs.push(k.dir)
-      for (const q of this.quick[who]) if (!dirs.includes(q.dir)) dirs.push(q.dir)
+      if (!this.swipe) for (const q of this.quick[who]) if (!dirs.includes(q.dir)) dirs.push(q.dir)
+      if (this.swipe) {
+        // 两帧之间按下又松开、滑了又抬起的，也算一下。
+        const held = [...this.touches.values()].find((t) => t.who === who)?.swipe?.dir ?? null
+        for (const q of this.quick[who]) if (!dirs.includes(q.dir) && q.dir !== held) dirs.push(q.dir)
+        if (held !== null && !dirs.includes(held)) dirs.unshift(held)
+      }
       this.quick[who] = []
       if (dirs.length > 2) dirs.length = 2
     }
@@ -199,7 +214,7 @@ export class Input {
       const who = t.who
       if (who === -1) continue
       f.sticks[who] = { ox: t.ox, oy: t.oy, x: t.x, y: t.y }
-      f.players[who].dirs.push(...stickDirs(t.x - t.ox, t.y - t.oy, 14))
+      if (!t.swipe) f.players[who].dirs.push(...stickDirs(t.x - t.ox, t.y - t.oy, 14))
     }
     const live = pads.filter((p): p is Gamepad => !!p && p.connected)
     f.pads = live.length

@@ -60,6 +60,11 @@ export function mountMaze(host: HTMLElement, store: Store): Mounted {
       slow = 0
     }
     input.playing = app.playing
+    input.swipe = !!app.current?.swipe
+    // 手机上玩的时候把网站顶栏也盖住，整块屏幕都给迷宫
+    const full = app.screen === 'play' && Math.min(window.innerWidth, window.innerHeight) < 560
+    if (full !== host.hasAttribute('data-full')) host.toggleAttribute('data-full', full)
+    host.style.background = full ? app.current!.back : ''
     input.swapPads = progress.settings.swapPads
     c.setTransform(scale, 0, 0, scale, 0, 0)
     const keys = input.frame(now, navigator.getGamepads ? [...navigator.getGamepads()] : [])
@@ -77,6 +82,7 @@ export function mountMaze(host: HTMLElement, store: Store): Mounted {
     document.removeEventListener('visibilitychange', hide)
     window.removeEventListener('keydown', unlock)
     input.dispose()
+    host.removeAttribute('data-full')
     canvas.remove()
   }
   return out

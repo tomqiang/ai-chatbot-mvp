@@ -550,14 +550,16 @@ export function drawCorner(c: Ctx, s: CornerSession, v: CornerView, box: Rect, o
     c.fillStyle = g
     c.fillRect(box.x, box.y, box.w, box.h)
   }
-  if (zoom) miniMap(c, s, box, th, t)
+  if (zoom) miniMap(c, s, box, th, t, [ox + (px + 0.5) * T, oy + (py + 0.5) * T, T])
 }
 
-function miniMap(c: Ctx, s: CornerSession, box: Rect, th: CornerTheme, t: number) {
+function miniMap(c: Ctx, s: CornerSession, box: Rect, th: CornerTheme, t: number, me: [number, number, number]) {
   const m = s.house
   const k = Math.min(5, (box.w * 0.34) / m.w)
-  const x0 = box.x + 6
   const y0 = box.y + 6
+  // 自己正好走到左上角时，小地图让到右边，别把人盖住。
+  const under = me[0] < box.x + 6 + m.w * k + me[2] && me[1] < y0 + m.h * k + me[2]
+  const x0 = under ? box.x + box.w - 6 - m.w * k : box.x + 6
   c.fillStyle = 'rgba(5,8,20,0.75)'
   round(c, x0 - 4, y0 - 4, m.w * k + 8, m.h * k + 8, 6)
   c.fill()

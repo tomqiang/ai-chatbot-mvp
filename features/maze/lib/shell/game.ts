@@ -33,6 +33,7 @@ export interface Scene {
   live: boolean // 没暂停也没过关：收按键
   small: boolean
   bottom: number // 底下那一条有多高
+  rail: number // 横着的手机：顶上不留条，左右各空出这么宽放按钮；0 是平常的样子
 }
 
 export interface Tools {
@@ -49,6 +50,9 @@ export interface Play {
   readonly tip?: string
   readonly noteY?: number // 小提示放在哪个高度
   readonly back: string // 地图外面的颜色
+  readonly swipe?: boolean // 滑动走路，不用摇杆
+  readonly rail?: boolean // 横着的手机上会用左右两条
+  readonly touchHelp?: string // 用手指玩时，开局说一句怎么走
   readonly ink?: string // 底色是浅色时，顶上和底下的字用这个颜色
   start(spec: Spec): void // 重来、换关：两台设备一起换
   receive(m: Msg): boolean

@@ -114,6 +114,35 @@ export function tryMove(l: Level, pos: Pair<number>, who: Who, dir: Dir): number
   return to
 }
 
+// 从现在的位置走到 goal 要经过哪些格子。先找现在就走得通的；没有就只绕开石墙，
+// 走到雾墙或石门跟前再说。
+export function walkTo(l: Level, pos: Pair<number>, who: Who, goal: number): number[] | null {
+  if (goal === pos[who] || l.cells[goal] === undefined || l.cells[goal] === '#') return null
+  for (const strict of [true, false]) {
+    const from = new Int32Array(l.cells.length).fill(-1)
+    from[pos[who]] = pos[who]
+    const line = [pos[who]]
+    for (let i = 0; i < line.length && from[goal] < 0; i++) {
+      const at = line[i]
+      for (let d = 0; d < 4; d++) {
+        const to = at + DX[d] + DY[d] * l.w
+        if (l.cells[to] === undefined || l.cells[to] === '#' || from[to] >= 0) continue
+        if (strict) {
+          const now: Pair<number> = who ? [pos[0], at] : [at, pos[1]]
+          if (typeof tryMove(l, now, who, d as Dir) !== 'number') continue
+        }
+        from[to] = at
+        line.push(to)
+      }
+    }
+    if (from[goal] < 0) continue
+    const path = [goal]
+    while (from[path[0]] !== pos[who]) path.unshift(from[path[0]])
+    return path
+  }
+  return null
+}
+
 export interface Move {
   who: Who
   dir: Dir

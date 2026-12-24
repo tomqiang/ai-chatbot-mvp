@@ -1,9 +1,11 @@
 // 《借光》一局的状态和每一帧怎么变。这里不碰画面，方便测试，也方便以后联机。
 
 import { DX, DY, type Dir, type Pair, type PlayerInput } from '../types'
-import { gateOpen, lit, solve, tryMove, type Block, type Level, type Move, type Who } from './level'
+import { gateOpen, lit, solve, tryMove, walkTo, type Block, type Level, type Move, type Who } from './level'
 
-export const SPEED = 6.2 // 格/秒
+export const SPEED = 5.8 // 按住往前走，格/秒
+export const FIRST = 4.4 // 刚迈出去的那一格慢一点：点一下正好一格，不会多走
+const TAPS = 3 // 连着点几下，最多记几下
 export const PING_TIME = 3.5 // 「照这里」亮几秒
 
 export type BorrowEvent =
@@ -28,7 +30,9 @@ export interface Borrow {
   rush: Pair<number> // 对方的走法攒多了就走快一点追上
   safe: Pair<number> // 最近一次站着的、不是雾墙的格子
   jam: number // 两个人同时困在雾里多久了
-  wish: Pair<{ dir: Dir; until: number } | null> // 还在走上一格时就按下的方向，到了马上用
+  wish: Pair<{ dir: Dir; until: number }[]> // 还在走上一格时就按下的方向，到了接着用；点几下就走几格
+  cruise: Pair<boolean> // 正按住往同一个方向走，已经走起来了
+  route: Pair<number[]> // 点了地图上的一格：还要走的格子
   held: Pair<Dir[]> // 上一帧按着的方向，用来看出哪个是新按的
   time: number
   won: boolean
@@ -51,7 +55,9 @@ export function newBorrow(level: Level, mine: Pair<boolean> = [true, true]): Bor
     rush: [1, 1],
     safe: [level.start[0], level.start[1]],
     jam: 0,
-    wish: [null, null],
+    wish: [[], []],
+    cruise: [false, false],
+    route: [[], []],
     held: [[], []],
     time: 0,
     won: false,
@@ -84,28 +90,36 @@ export function stepBorrow(g: Borrow, dt: number, input: Pair<PlayerInput>): Bor
     if (ping && ping.until < g.time) g.ping[who] = null
     const dirs = input[who].dirs
     const pressed = dirs.find((d) => !g.held[who].includes(d))
-    if (pressed !== undefined && g.t[who] < 1) g.wish[who] = { dir: pressed, until: g.time + 0.22 }
+    if (dirs.length) g.route[who] = []
+    if (pressed !== undefined && g.t[who] < 1 && g.wish[who].length < TAPS) g.wish[who].push({ dir: pressed, until: g.time + 0.3 + g.wish[who].length * 0.2 })
     g.held[who] = dirs.slice()
-    let left = dt * SPEED * g.rush[who]
+    let left = dt * pace(g, who)
     // 一帧里可能走完这一格又开始下一格，剩下的时间接着用，走起来才不会一顿一顿。
     for (let guard = 0; guard < 4 && left > 0; guard++) {
+      let arrived = false
       if (g.t[who] < 1) {
         const use = Math.min(left, 1 - g.t[who])
         g.t[who] += use
         left -= use
         if (g.t[who] < 0.9999) break
         g.t[who] = 1
+        arrived = true
         if (g.level.cells[g.pos[who]] !== '~') g.safe[who] = g.pos[who]
         if (g.pos[who] === g.level.exit[who]) events.push({ type: 'home', who })
       }
-      if (!g.mine[who]) break
-      const wish = g.wish[who]
-      const want = wish && wish.until >= g.time && !dirs.includes(wish.dir) ? [wish.dir, ...dirs] : dirs
-      const go = choose(g, who, want)
-      g.wish[who] = null
-      if (!go) break
+      if (!g.mine[who]) {
+        g.cruise[who] = arrived
+        break
+      }
+      const go = decide(g, who, dirs, arrived)
+      if (!go) {
+        g.cruise[who] = false
+        break
+      }
+      g.cruise[who] = arrived && go.dir === g.face[who] && !go.fresh
       g.face[who] = go.dir
       if (typeof go.to !== 'number') {
+        g.route[who] = []
         const last = g.bump[who]
         if (go.to !== 'wall' && (!last || last.dir !== go.dir || g.time - last.at > 0.55)) {
           g.bump[who] = { dir: go.dir, at: g.time, why: go.to }
@@ -139,6 +153,61 @@ export function stepBorrow(g: Borrow, dt: number, input: Pair<PlayerInput>): Bor
   return events
 }
 
+// 现在走多快。刚起步慢一点，按住了才快；连着点或者点了一条路就别让人等。
+function pace(g: Borrow, who: Who): number {
+  if (!g.mine[who]) return SPEED * g.rush[who]
+  if (g.route[who].length) return SPEED
+  return g.wish[who].length ? SPEED * 1.25 : g.cruise[who] ? SPEED : FIRST
+}
+
+// 站稳了以后下一格往哪走：先用记下来的那几下，再看按着的方向，最后才是点出来的路。
+function decide(g: Borrow, who: Who, dirs: Dir[], arrived: boolean): { dir: Dir; to: number | Block; fresh?: boolean } | null {
+  g.wish[who] = g.wish[who].filter((x) => x.until >= g.time)
+  const wish = g.wish[who][0]
+  if (wish && dirs.includes(wish.dir)) g.wish[who].shift() // 还按着，下面自然会往那边走
+  else if (wish) {
+    const to = tryMove(g.level, g.pos, who, wish.dir)
+    // 还按着别的方向，这边暂时是墙：先往前走，这一下留着，到路口再拐。
+    if (to === 'wall' && dirs.some((d) => d !== wish.dir)) {
+      const go = choose(g, who, dirs.filter((d) => d !== wish.dir))
+      if (go && typeof go.to === 'number') return go
+    }
+    g.wish[who].shift()
+    return { dir: wish.dir, to, fresh: true }
+  }
+  if (dirs.length) {
+    const go = choose(g, who, dirs)
+    // 拐早了一格：再往前一格正好能拐，就替他多走这一格；拐不了就停在这里。
+    if (go?.to === 'wall' && arrived && !dirs.includes(g.face[who])) {
+      const ahead = tryMove(g.level, g.pos, who, g.face[who])
+      if (typeof ahead === 'number') {
+        const x = (ahead % g.level.w) + DX[dirs[0]]
+        const y = ((ahead / g.level.w) | 0) + DY[dirs[0]]
+        if (g.level.cells[y * g.level.w + x] !== '#') return { dir: g.face[who], to: ahead }
+      }
+    }
+    return go
+  }
+  const next = g.route[who][0]
+  if (next === undefined) return null
+  const dir = ([0, 1, 2, 3] as Dir[]).find((d) => g.pos[who] + DX[d] + DY[d] * g.level.w === next)
+  if (dir === undefined) {
+    g.route[who] = []
+    return null
+  }
+  const to = tryMove(g.level, g.pos, who, dir)
+  if (typeof to === 'number') g.route[who].shift()
+  return { dir, to }
+}
+
+// 点了地图上的一格：能走到就走过去；要靠搭档才能过的地方，走到跟前停下。
+export function goTo(g: Borrow, who: Who, at: number): boolean {
+  const path = walkTo(g.level, g.pos, who, at)
+  g.wish[who] = []
+  g.route[who] = path ?? []
+  return !!path?.length
+}
+
 // 走进一格：换位置、捡星星。对方的走法收到后也从这里走。
 export function moveTo(g: Borrow, who: Who, to: number, events: BorrowEvent[]) {
   g.from[who] = g.pos[who]
@@ -166,6 +235,8 @@ function unjam(g: Borrow, dt: number) {
     g.from[who] = g.pos[who]
     g.pos[who] = g.safe[who]
     g.t[who] = 0
+    g.route[who] = []
+    g.wish[who] = []
   }
 }
 

@@ -96,6 +96,8 @@ export class PushPlay implements Play {
     this.session.sendAll()
   }
 
+  readonly rail = true
+
   private layout(v: Scene): Layout {
     const { box } = v
     const tall = v.h > v.w * 1.02
@@ -127,7 +129,7 @@ export class PushPlay implements Play {
     const y = box.y + (box.h - T * N) / 2
     const x = (v.w - T * N) / 2
     const ch = Math.min(box.h * 0.46, 250)
-    const cy = v.small ? box.y + 2 : Math.max(box.y + 8, y + T * 0.2)
+    const cy = v.rail ? box.y + 54 : v.small ? box.y + 2 : Math.max(box.y + 8, y + T * 0.2)
     const cards: [Rect, Rect] = [
       { x: box.x + 10, y: cy, w: side - 16, h: ch },
       { x: v.w - box.x - side + 6, y: cy, w: side - 16, h: ch },

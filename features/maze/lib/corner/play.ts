@@ -54,6 +54,8 @@ export class CornerPlay implements Play {
     this.session.sendAll()
   }
 
+  readonly swipe = true
+
   private smokeSpot(v: Scene): Rect {
     const size = v.small ? 66 : 92
     return { x: v.w - size - 18, y: v.h - size - (v.small ? 30 : 50), w: size, h: size }

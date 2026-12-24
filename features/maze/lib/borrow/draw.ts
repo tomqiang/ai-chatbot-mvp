@@ -435,6 +435,28 @@ export function drawBorrow(c: Ctx, g: Borrow, v: BorrowView, box: Rect, o: DrawO
     c.fill()
   })
 
+  // 点出来的路：一串小点，终点一个圈
+  for (const who of [0, 1] as Who[]) {
+    const r = g.route[who]
+    if (!r.length) continue
+    c.fillStyle = c.strokeStyle = LAMP[who]
+    r.forEach((at, k) => {
+      const x = ((at % l.w) + 0.5) * T
+      const y = (((at / l.w) | 0) + 0.5) * T
+      c.globalAlpha = 0.9
+      c.beginPath()
+      if (k < r.length - 1) {
+        c.arc(x, y, T * 0.08, 0, 7)
+        c.fill()
+      } else {
+        c.lineWidth = Math.max(2, T * 0.07)
+        c.arc(x, y, T * 0.28, 0, 7)
+        c.stroke()
+      }
+    })
+    c.globalAlpha = 1
+  }
+
   // 提示的脚印
   const at: Pair<number> = [g.pos[0], g.pos[1]]
   g.hint.forEach((m, k) => {
