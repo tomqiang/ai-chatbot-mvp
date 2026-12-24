@@ -2,6 +2,7 @@
 
 import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useEffect, useRef, useState } from 'react'
+import { useDuo, type Duo } from '@/shared/online/useDuo'
 import {
   BREAK_POINT,
   EMOTION_NAME,
@@ -31,6 +32,14 @@ type Mode = 'offline' | 'llm'
 type Tab = 'public' | 'memo'
 
 const SAVE_KEY = 'interrogation:v1'
+const DUO_KEY = 'interrogation:duo:v1' // 两台设备那一局单独存，不动一台设备的存档
+const ROLES: Role[] = ['A', 'B']
+
+// 正在等老陈回答的那一问
+interface Pending {
+  role: Role
+  text: string
+}
 
 // Drafts are editable and only use the evidence already on the table.
 const PROMPTS: Record<string, string> = {
@@ -45,6 +54,28 @@ const PROMPTS: Record<string, string> = {
 interface Saved {
   game: GameState
   mode: Mode
+}
+
+// 两台设备一起玩：座位 0 那台说了算（算回合、问 AI），另一台只发「我要问」「我要记」，收整局的样子。
+interface Shared {
+  game: GameState
+  mode: Mode
+  pending: Pending | null
+  notice: string
+}
+
+function validGame(g: unknown): g is GameState {
+  const x = g as GameState | null
+  return !!x && Array.isArray(x.log) && Array.isArray(x.memo) && Array.isArray(x.unlocked) && typeof x.turn === 'number'
+}
+
+function loadDuo(code: string): Saved | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(accountKey(DUO_KEY)) ?? 'null')
+    return saved?.code === code && validGame(saved.game) ? saved : null
+  } catch {
+    return null
+  }
 }
 
 function load(): Saved | null {
@@ -87,13 +118,57 @@ export function InterrogationApp() {
   const [draft, setDraft] = useState('')
   const [memoDraft, setMemoDraft] = useState('')
   const [attached, setAttached] = useState<string | null>(null)
-  const [thinking, setThinking] = useState(false)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [online, setOnline] = useState<{ role: Role; host: boolean; code: string } | null>(null)
+  const [sent, setSent] = useState<string | null>(null) // 发给主机、还没轮到的那一问
+  const [typing, setTyping] = useState(0) // 搭档上次打字的时间
   const [notice, setNotice] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [showEvidence, setShowEvidence] = useState(false)
   const questionRef = useRef<HTMLTextAreaElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const memoRef = useRef<HTMLDivElement>(null)
+  const solo = useRef<Saved | null>(null) // 一台设备的那一局，退出联机后接着玩
+  const round = useRef(0)
+  const live = useRef(false) // 联机局开着
+  const ready = useRef(false) // 主机：手上这局是真的，可以发给搭档
+  const thinking = !!pending || sent !== null
+
+  const { duo, state: linkState } = useDuo({
+    game: 'interrogation',
+    title: '双人审讯室',
+    roles: [ROLE_NAME.A, ROLE_NAME.B],
+    hint: '两个人都能提问，各自的私密证物只在自己屏幕上。',
+    accent: '#f2b45a',
+    onStart(role, fresh, { link }) {
+      const host = link.seat === 0
+      live.current = true
+      round.current++
+      if (!online) solo.current = { game, mode }
+      const kept = fresh ? null : loadDuo(link.code)
+      ready.current = host && (fresh || !!kept)
+      setOnline({ role: ROLES[role], host, code: link.code })
+      adopt({ game: kept?.game ?? newGame(), mode: kept?.mode ?? mode, pending: null, notice: '' })
+      setDraft('')
+      setMemoDraft('')
+      setAttached(null)
+      setSent(null)
+    },
+    onMessage: hear,
+    onLeave() {
+      live.current = false
+      ready.current = false
+      round.current++
+      setOnline(null)
+      setSent(null)
+      setPending(null)
+      setNotice('')
+      setGame(solo.current?.game ?? newGame())
+      setMode(solo.current?.mode ?? 'offline')
+      setAttached(null)
+    },
+  })
+  const mateHere = linkState === 'on'
 
   useEffect(() => {
     const saved = load()
@@ -107,11 +182,12 @@ export function InterrogationApp() {
   useEffect(() => {
     if (!loaded) return
     try {
-      localStorage.setItem(accountKey(SAVE_KEY), JSON.stringify({ game, mode } satisfies Saved))
+      if (online) localStorage.setItem(accountKey(DUO_KEY), JSON.stringify({ code: online.code, game, mode }))
+      else localStorage.setItem(accountKey(SAVE_KEY), JSON.stringify({ game, mode } satisfies Saved))
     } catch {
       // 存不了就只在这一页里玩
     }
-  }, [game, mode, loaded])
+  }, [game, mode, loaded, online])
 
   useEffect(() => {
     logRef.current?.scrollTo({ top: logRef.current.scrollHeight, behavior: 'smooth' })
@@ -120,7 +196,71 @@ export function InterrogationApp() {
     memoRef.current?.scrollTo({ top: memoRef.current.scrollHeight, behavior: 'smooth' })
   }, [game.memo.length, tab])
 
-  const role = game.speaker
+  // 主机：局面一变就把整局发过去。
+  useEffect(() => {
+    if (online?.host && ready.current) duo?.link.send({ k: 'state', game, mode, pending, notice })
+  }, [online, duo, game, mode, pending, notice])
+
+  // 告诉搭档「我在打字」。
+  useEffect(() => {
+    if (online && draft.trim()) duo?.link.sendFast({ k: 'typing' })
+  }, [online, duo, draft])
+  useEffect(() => {
+    if (!typing) return
+    const t = setTimeout(() => setTyping(0), 2500)
+    return () => clearTimeout(t)
+  }, [typing])
+
+  function adopt(s: Shared) {
+    setGame(s.game)
+    setMode(s.mode)
+    setPending(s.pending)
+    setNotice(s.notice)
+  }
+
+  function hear(m: { k: string } & Record<string, unknown>, { link }: Duo) {
+    if (!live.current) return
+    const host = link.seat === 0
+    if (m.k === '@mate') {
+      if (m.fresh) setSent(null)
+      // 主机把整局发给刚来的搭档；主机自己换了浏览器、手上没有这局，就等搭档发回来。
+      if (host ? ready.current : !!online) link.send({ k: 'state', game, mode, pending: host ? pending : null, notice })
+    } else if (m.k === 'state') {
+      if (!validGame(m.game) || (host && ready.current)) return
+      const s: Shared = {
+        game: m.game,
+        mode: m.mode === 'llm' ? 'llm' : 'offline',
+        pending: host ? null : ((m.pending as Pending | null) ?? null),
+        notice: typeof m.notice === 'string' ? m.notice : '',
+      }
+      ready.current = host
+      adopt(s)
+      if (!host && sent !== null) {
+        const mine = s.pending?.role === online?.role && s.pending?.text === sent
+        if (mine || s.game.log.some((e) => e.who === online?.role && e.text === sent && e.id >= game.nextId)) {
+          setDraft((cur) => (cur.trim() === sent ? '' : cur))
+          setAttached(null)
+          setSent(null)
+        }
+      }
+    } else if (m.k === 'typing') setTyping(Date.now())
+    else if (m.k === 'no') {
+      setSent(null)
+      setNotice('搭档先问了一步，你的问题还在，等老陈答完再问。')
+    } else if (host && online) {
+      const mate: Role = online.role === 'A' ? 'B' : 'A'
+      if (m.k === 'ask' && typeof m.text === 'string') {
+        const evidenceId = typeof m.evidenceId === 'string' && visibleEvidence(game, mate).some((e) => e.id === m.evidenceId) ? m.evidenceId : null
+        const text = m.text.trim().slice(0, 200)
+        if (!text || pending || game.status !== 'playing') link.send({ k: 'no' })
+        else void answer({ role: mate, text, evidenceId })
+      } else if (m.k === 'memo' && typeof m.text === 'string') setGame((g) => addMemo(g, mate, m.text as string))
+      else if (m.k === 'mode' && !pending) setMode(m.mode === 'llm' ? 'llm' : 'offline')
+      else if (m.k === 'restart' && !pending) fresh()
+    }
+  }
+
+  const role = online?.role ?? game.speaker
   const mine = visibleEvidence(game, role)
   const partner: Role = role === 'A' ? 'B' : 'A'
   const left = MAX_TURNS - game.turn
@@ -145,13 +285,26 @@ export function InterrogationApp() {
 
   async function ask() {
     const text = draft.trim()
-    if (!text || thinking || over) return
-    const q: Question = { role, text, evidenceId: attached }
+    if (!text || thinking || over || (online && !mateHere)) return
+    if (online && !online.host) {
+      setSent(text)
+      setNotice('')
+      duo?.link.send({ k: 'ask', text, evidenceId: attached })
+      return
+    }
+    await answer({ role, text, evidenceId: attached })
+    setDraft((cur) => (cur.trim() === text ? '' : cur))
+    setAttached(null)
+  }
+
+  // 让老陈回答一问。联机时只有主机会走到这里，所以真实 AI 一个回合只调一次。
+  async function answer(q: Question) {
     const before = game
-    setThinking(true)
+    const seq = ++round.current
+    setPending({ role: q.role, text: q.text })
     setNotice('')
     let turn: SuspectTurn
-    if (mode === 'llm' && !repeated) {
+    if (mode === 'llm' && !(repeats(before, q) > 0)) {
       try {
         turn = await askModel(before, q)
       } catch (err) {
@@ -162,30 +315,44 @@ export function InterrogationApp() {
       await new Promise((r) => setTimeout(r, 550))
       turn = mockTurn(before, q)
     }
+    if (round.current !== seq) return // 等的时候换了一局（退出房间、重新开始）
     // The partner can write notes while waiting. Keep those notes and their IDs.
     setGame((current) => applyTurn(current, q, turn))
-    setDraft((cur) => (cur.trim() === text ? '' : cur))
-    setAttached(null)
-    setThinking(false)
+    setPending(null)
   }
 
   function saveMemo() {
     if (!memoDraft.trim()) return
-    setGame((g) => addMemo(g, role, memoDraft))
+    if (online && !mateHere) return
+    if (online && !online.host) duo?.link.send({ k: 'memo', text: memoDraft.trim() })
+    else setGame((g) => addMemo(g, role, memoDraft))
     setMemoDraft('')
   }
 
   function restart() {
-    if (thinking) return
+    if (thinking || (online && !mateHere)) return
     if (!over && (game.turn || game.memo.length || draft || memoDraft) &&
       !window.confirm('重新开始会清空本局对话、线索和备忘。确定重新开始吗？')) return
-    setGame(newGame())
     setShowEvidence(false)
     setDraft('')
     setMemoDraft('')
     setAttached(null)
-    setNotice('')
     setTab('public')
+    if (online && !online.host) duo?.link.send({ k: 'restart' })
+    else fresh()
+  }
+
+  function fresh() {
+    round.current++
+    setPending(null)
+    setNotice('')
+    setGame(newGame())
+  }
+
+  function toggleMode() {
+    const next = mode === 'llm' ? 'offline' : 'llm'
+    if (online && !online.host) duo?.link.send({ k: 'mode', mode: next })
+    else setMode(next)
   }
 
   const attachedCard = findEvidence(attached)
@@ -200,27 +367,32 @@ export function InterrogationApp() {
           <strong>双人审讯室</strong>
           <span>失落的怀表</span>
         </div>
-        <div className={styles.roles} role="group" aria-label="现在谁发言">
-          {(['A', 'B'] as Role[]).map((r) => (
+        <div className={styles.roles} role="group" aria-label={online ? '你的角色' : '现在谁发言'}>
+          {(online ? [online.role] : ROLES).map((r) => (
             <button
               key={r}
               type="button"
               className={`${styles.roleBtn} ${r === role ? styles[`on${r}`] : ''}`}
               aria-pressed={r === role}
-              disabled={thinking}
+              disabled={thinking || !!online}
               onClick={() => switchRole(r)}
             >
-              {ROLE_NAME[r]}
+              {online ? `你是${ROLE_NAME[r]}` : ROLE_NAME[r]}
             </button>
           ))}
         </div>
         <div className={styles.tools}>
+          {!online && (
+            <button type="button" className={styles.ghost} disabled={thinking} onClick={() => duo?.lobby.open()}>
+              两台设备
+            </button>
+          )}
           <button
             type="button"
             className={styles.mode}
             aria-pressed={mode === 'llm'}
             disabled={thinking}
-            onClick={() => setMode((m) => (m === 'llm' ? 'offline' : 'llm'))}
+            onClick={toggleMode}
             title="离线模式不用 API Key；真实 AI 用服务器上的 OpenAI Key"
           >
             <i className={mode === 'llm' ? styles.dotLive : styles.dot} />
@@ -245,7 +417,7 @@ export function InterrogationApp() {
               <Card key={e.id} e={e} tag={`仅 ${role} 可见`} tone={role} on={attached === e.id} onPick={toggleEvidence} />
             ))}
           <h3>{ROLE_NAME[partner]} 的私密证物</h3>
-          <div className={styles.hidden}>切到{ROLE_NAME[partner]}才能看到，可以在备忘里跟搭档商量</div>
+          <div className={styles.hidden}>{online ? '只有搭档看得到，去备忘里问问 TA' : `切到${ROLE_NAME[partner]}才能看到，可以在备忘里跟搭档商量`}</div>
           <h3>公共线索</h3>
           {game.unlocked.map((id) => {
             const e = mine.find((x) => x.id === id)!
@@ -334,6 +506,10 @@ export function InterrogationApp() {
                     </div>
                   )
                 })}
+                {online && pending && <div className={`${styles.bubble} ${styles[`me${pending.role}`]}`}>
+                  <span className={styles.who}>{ROLE_NAME[pending.role]}</span>
+                  <p>{pending.text}</p>
+                </div>}
                 {thinking && <div className={`${styles.bubble} ${styles.them} ${styles.typing}`}>老陈在想……</div>}
               </div>
 
@@ -380,7 +556,7 @@ export function InterrogationApp() {
                   />
                   <div className={styles.askRow}>
                     {repeated ? <span className={styles.amber}>已经问过，换个问法或证物</span> :
-                      <span>{role === 'A' ? '好警察：温和、共情' : '坏警察：施压、质问'}</span>}
+                      <span>{online && typing && !thinking ? '搭档正在打字……' : role === 'A' ? '好警察：温和、共情' : '坏警察：施压、质问'}</span>}
                     <button type="submit" className={styles.send} disabled={!draft.trim() || thinking}>
                       {thinking ? '等老陈回答' : '提问'}
                     </button>

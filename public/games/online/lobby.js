@@ -34,6 +34,7 @@ input{width:168px;height:52px;border-radius:14px;border:1px solid rgba(255,255,2
 .pill{position:absolute;right:10px;pointer-events:auto;border:1px solid rgba(255,255,255,.16);background:rgba(13,17,32,.82);color:#dfe5f7;border-radius:999px;font-size:13px;min-height:32px;padding:0 12px;display:flex;align-items:center;gap:7px;cursor:pointer}
 .pill.p-top{top:max(10px,env(safe-area-inset-top))}.pill.p-bottom{bottom:max(10px,env(safe-area-inset-bottom))}
 .pill i{width:8px;height:8px;border-radius:50%;background:#5fe0a5}.pill i.w{background:#ffc35b}.pill i.r{background:#ff7d7d}
+@media (max-width:500px),(max-height:480px){.pill.on{padding:0;width:32px;justify-content:center;opacity:.8}.pill.on span{display:none}}
 @media (max-height:480px){.box{padding-top:36px}.av{width:64px;height:64px;font-size:16px}.line{margin-top:31px}.seats{margin:4px 0 8px}.row{margin-top:10px}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 `;
@@ -359,7 +360,7 @@ export class Lobby {
             }
             if (s !== 'off' && s !== 'joining' && pill !== 'none') {
                 const [dot, text] = s === 'on' ? ['', link.ping >= 0 ? `已连上 · ${Math.max(1, Math.round(link.ping / 2 / 5) * 5)}ms` : '已连上'] : s === 'lost' ? ['r', '正在重连'] : s === 'waiting' ? ['w', '等搭档进来'] : ['w', '搭档不在'];
-                out += `<button class="pill p-${pill}" data-do="open" aria-label="联机状态：${text}"><i class="${dot}"></i>${text}</button>`;
+                out += `<button class="pill p-${pill} ${s}" data-do="open" aria-label="联机状态：${text}"><i class="${dot}"></i><span>${text}</span></button>`;
             }
             return out;
         }
