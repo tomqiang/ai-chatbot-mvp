@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick'
 
 export interface AppInfo {
   id: AppId
@@ -170,6 +170,15 @@ export const APPS: AppInfo[] = [
     accent: 'rgba(242, 180, 90, 0.92)',
   },
   {
+    id: 'eraser-flick',
+    name: '弹橡皮',
+    shortName: '弹橡皮',
+    desc: '课间的橡皮大战：往后一拉弹出去，把对方的橡皮弹下桌，或者跳起来压住它。两台设备对战，也能同屏轮流或和电脑练手。',
+    href: '/apps/eraser-flick',
+    gradient: 'linear-gradient(135deg, #86c4b8 0%, #ff7455 100%)',
+    accent: 'rgba(255, 138, 104, 0.92)',
+  },
+  {
     id: 'lianliankan',
     name: '连连看',
     shortName: '连连看',
@@ -213,7 +222,7 @@ export interface AppGroup {
 const GROUPS: { name: string; ids: AppId[] }[] = [
   { name: '日常', ids: ['workout', 'climb', 'japanese', 'ski', 'swing', 'blender'] },
   { name: '故事', ids: ['story', 'adventure', 'cottage'] },
-  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'maze', 'zeroday', 'interrogation', 'lianliankan'] },
+  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'lianliankan'] },
   { name: '更多', ids: ['overview', 'decider', 'website-lab', 'playground'] },
 ]
 
