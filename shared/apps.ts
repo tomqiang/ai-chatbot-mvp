@@ -127,7 +127,7 @@ export const APPS: AppInfo[] = [
     id: 'animal-bomb-party',
     name: '动物爆爆派对',
     shortName: '爆爆派对',
-    desc: '两个人一个键盘：合作闯森林关卡、一起打菇菇王，或者三局两胜炸弹对战。一个人也能打电脑，战绩存在账号里。',
+    desc: '两个人合作闯森林关卡、一起打菇菇王，或者三局两胜炸弹对战。共用一个键盘，或者各用一台设备；一个人也能打电脑。',
     href: '/apps/animal-bomb-party',
     gradient: 'linear-gradient(135deg, #2f7d4f 0%, #f27ba5 100%)',
     accent: 'rgba(242, 123, 165, 0.9)',

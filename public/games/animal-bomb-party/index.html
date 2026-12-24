@@ -109,9 +109,19 @@ body {
 			<div id="status-notice"></div>
 		</div>
 
+		<script type="module" id="duo">
+import { mount } from '/games/online/godot.js'
+mount({
+	game: 'animal-bomb-party',
+	title: '动物爆爆派对',
+	roles: ['P1', 'P2'],
+	hint: '远征、Boss、对战都能一起玩，各管各的角色。每台都要有键盘。',
+	accent: '#f27ba5',
+})
+		</script>
 		<script src="index.js"></script>
 		<script>
-const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1835488,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1870268,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 const GODOT_THREADS_ENABLED = false;
 const engine = new Engine(GODOT_CONFIG);
 
