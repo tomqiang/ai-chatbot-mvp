@@ -25,6 +25,7 @@ function wires(delay: () => number) {
       const at = Math.max(clock.t + delay(), box.at(-1)?.at ?? 0) // 顺序不变
       box.push({ at, m: JSON.parse(JSON.stringify(m)) })
     },
+    fast() {},
     take() {
       const box = boxes[seat]
       const n = box.findIndex((x) => x.at > clock.t)

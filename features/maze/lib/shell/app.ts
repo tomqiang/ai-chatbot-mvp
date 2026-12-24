@@ -4,6 +4,8 @@
 import type { Link, Msg } from '../link'
 import { drawLamp } from '../borrow/draw'
 import { BORROW } from '../borrow/play'
+import { drawBird } from '../half/draw'
+import { HALF } from '../half/play'
 import type { Who } from '../borrow/level'
 import type { Game, Play, Scene, Sounds, Spec, Tools } from './game'
 import type { InputFrame } from './input'
@@ -21,7 +23,7 @@ const later = (id: string, name: string, line: string, tag: string, color: strin
 
 export const GAMES: Game[] = [
   BORROW,
-  later('half', '一人一半', '一个管左右，一个管上下', '合作', '#ff7f9e'),
+  HALF,
   later('push', '推墙', '推动整行整列，抢先拿宝', '对战', '#7fcf6a'),
   later('corner', '拐角有人', '小偷躲守卫，每局互换', '一追一逃', '#a79bff'),
 ]
@@ -310,6 +312,27 @@ export class MazeApp {
       drawLamp(c, cx + 60 * s, cy, 1.5 * s, 1, [-1, 0], 1 + Math.sin(t * 2.2 + 1))
       return
     }
+    if (id === 'half') {
+      c.fillStyle = '#ffe7d1'
+      c.fillRect(a.x, a.y, a.w, a.h)
+      c.fillStyle = '#ff7f9e'
+      const T = 46 * s
+      round(c, a.x - T, a.y - T, a.w * 0.5 - T * 0.2, a.h * 0.5 - T * 0.1 + T, T * 0.4)
+      c.fill()
+      round(c, cx + T * 0.9, cy + T * 0.6, a.w, a.h, T * 0.4)
+      c.fill()
+      const pose = ([1, 2, 3, 0] as const)[Math.floor(t * 0.7) % 4]
+      drawBird(c, cx, cy, 1.9 * s, pose, (t * 2.4) % 1, 0)
+      for (const [x, y, dx, dy, k] of [[-1, 0, -1, 0, 0], [1, 0, 1, 0, 0], [0, -1, 0, -1, 1], [0, 1, 0, 1, 1]]) {
+        c.fillStyle = k ? '#0b9a83' : '#e07a12'
+        c.beginPath()
+        c.moveTo(cx + x * 66 * s + dx * 13 * s, cy + y * 66 * s + dy * 13 * s)
+        c.lineTo(cx + x * 66 * s + dy * 12 * s - dx * 6 * s, cy + y * 66 * s + dx * 12 * s - dy * 6 * s)
+        c.lineTo(cx + x * 66 * s - dy * 12 * s - dx * 6 * s, cy + y * 66 * s - dx * 12 * s - dy * 6 * s)
+        c.fill()
+      }
+      return
+    }
     const color = GAMES.find((k) => k.id === id)!.color
     c.fillStyle = `${color}24`
     c.fillRect(a.x, a.y, a.w, a.h)
@@ -319,15 +342,7 @@ export class MazeApp {
     c.lineJoin = 'round'
     c.beginPath()
     const P = (x: number, y: number) => [cx + x * s, cy + y * s] as const
-    if (id === 'half') {
-      for (const [x, y, dx, dy] of [[-46, 0, -1, 0], [46, 0, 1, 0], [0, -46, 0, -1], [0, 46, 0, 1]]) {
-        c.moveTo(...P(x * 0.45, y * 0.45))
-        c.lineTo(...P(x, y))
-        c.moveTo(...P(x - dx * 14 + dy * 13, y - dy * 14 + dx * 13))
-        c.lineTo(...P(x, y))
-        c.lineTo(...P(x - dx * 14 - dy * 13, y - dy * 14 - dx * 13))
-      }
-    } else if (id === 'push') {
+    if (id === 'push') {
       for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) {
         const o = y === 0 ? 16 : 0
         c.moveTo(...P(x * 38 - 13 + o, y * 38 - 13))
@@ -483,7 +498,8 @@ export class MazeApp {
     const name = p.spec.kind !== 'level' ? p.title : tiny ? String(p.spec.i + 1) : `${p.spec.i + 1}  ${p.title}`
     const ns = small ? 15 : 19
     const nw = Math.min(w * 0.26, width(c, name, ns, 800))
-    text(c, name, 14, y, { size: ns, weight: 800, max: w * 0.26 })
+    const ink = p.ink ?? PAPER
+    text(c, name, 14, y, { size: ns, weight: 800, max: w * 0.26, color: ink })
     const bw = small ? 44 : 72
     const bh = small ? 34 : 40
     const items: [string, string, () => void][] = [
@@ -502,7 +518,7 @@ export class MazeApp {
     const hi = w - 10 - items.length * bw - 26
     let x = Math.max(lo, Math.min(w / 2 - all / 2, hi - all))
     for (const [color, got] of marks) {
-      star(c, x + gap / 2, y, small ? 7 : 9, got ? color : 'rgba(255,255,255,0.16)')
+      star(c, x + gap / 2, y, small ? 7 : 9, got ? color : p.ink ? 'rgba(60,30,40,0.1)' : 'rgba(255,255,255,0.16)')
       if (!got) {
         c.strokeStyle = color
         c.globalAlpha = 0.5
@@ -512,10 +528,10 @@ export class MazeApp {
       }
       x += gap
     }
-    text(c, count.s, x + 12, y, { size, weight: 800, color: count.good ? PAPER : FAINT })
+    text(c, count.s, x + 12, y, { size, weight: 800, color: count.good ? ink : FAINT })
     items.forEach(([id, label, run], i) => {
       const r = { x: w - 10 - (i + 1) * bw - i * 8, y: y - bh / 2, w: bw, h: bh }
-      if (this.ui.button(id, r, label, { kind: 'ghost', size: small ? 16 : 15, off: !this.playing }) && this.playing) run()
+      if (this.ui.button(id, r, label, { kind: 'ghost', size: small ? 16 : 15, off: !this.playing, ink: p.ink }) && this.playing) run()
     })
   }
 
@@ -524,16 +540,16 @@ export class MazeApp {
     const y = h - bottom / 2
     const touch = this.lastFrame?.touch
     const pads = this.lastFrame?.pads ?? 0
-    if (p.tip) text(c, p.tip, w / 2, y, { size: small ? 12 : 16, weight: 600, align: 'center', color: PAPER, max: small || touch ? w - 24 : w * 0.46 })
+    if (p.tip) text(c, p.tip, w / 2, y, { size: small ? 12 : 16, weight: 600, align: 'center', color: p.ink ?? PAPER, max: small || touch ? w - 24 : w * 0.46 })
     if (touch || small) return
     if (this.link) {
-      text(c, p.helpOnline(), 14, y, { size: 13, color: LAMP[this.link.seat], max: w * 0.26 })
+      text(c, p.helpOnline(), 14, y, { size: 13, color: p.ink ?? LAMP[this.link.seat], max: w * 0.26 })
       return
     }
     const swap = this.progress.settings.swapPads
     const pad = (who: Who) => pads >= 2 || (pads === 1 && swap === (who === 0))
-    text(c, p.help(0, pad(0)), 14, y, { size: 13, color: AMBER, max: w * 0.25 })
-    text(c, p.help(1, pad(1)), w - 14, y, { size: 13, color: JADE, align: 'right', max: w * 0.25 })
+    text(c, p.help(0, pad(0)), 14, y, { size: 13, color: p.ink ?? AMBER, max: w * 0.25 })
+    text(c, p.help(1, pad(1)), w - 14, y, { size: 13, color: p.ink ?? JADE, align: 'right', max: w * 0.25 })
   }
 
   private panel(c: Ctx, w: number, h: number, pw: number, ph: number): Rect {

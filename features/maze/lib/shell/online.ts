@@ -18,6 +18,7 @@ export function goOnline(game: Mounted): () => void {
       return net.ping
     },
     send: (m) => net.send(m),
+    fast: (m) => net.sendFast(m),
     take: () => net.take(),
   }
   const lobby = new Lobby({

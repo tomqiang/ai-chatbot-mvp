@@ -48,6 +48,7 @@ export interface Play {
   readonly title: string
   readonly tip?: string
   readonly back: string // 地图外面的颜色
+  readonly ink?: string // 底色是浅色时，顶上和底下的字用这个颜色
   start(spec: Spec): void // 重来、换关：两台设备一起换
   receive(m: Msg): boolean
   sendAll(): void // 对方是新开的页面：把整局发过去

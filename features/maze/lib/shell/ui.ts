@@ -107,6 +107,7 @@ export interface ButtonStyle {
   size?: number
   color?: string
   off?: boolean
+  ink?: string // 浅色底上的字
   art?: (c: Ctx, r: Rect, hot: boolean) => void // 自己画里面的内容
 }
 
@@ -179,10 +180,10 @@ export class UI {
       c.save()
       if (o.off) c.globalAlpha = 0.4
       round(c, r.x, r.y, r.w, r.h, 14)
-      c.fillStyle = kind === 'main' ? (o.color ?? AMBER) : kind === 'ghost' ? 'rgba(255,255,255,0.06)' : 'rgba(255,255,255,0.12)'
+      c.fillStyle = kind === 'main' ? (o.color ?? AMBER) : kind === 'ghost' ? (o.ink ? 'rgba(60,30,40,0.08)' : 'rgba(255,255,255,0.06)') : 'rgba(255,255,255,0.12)'
       c.fill()
       if (kind !== 'main') {
-        c.strokeStyle = 'rgba(255,255,255,0.16)'
+        c.strokeStyle = o.ink ? 'rgba(60,30,40,0.22)' : 'rgba(255,255,255,0.16)'
         c.lineWidth = 1
         c.stroke()
       }
@@ -190,7 +191,7 @@ export class UI {
         size: o.size ?? 16,
         weight: 700,
         align: 'center',
-        color: kind === 'main' ? INK : PAPER,
+        color: kind === 'main' ? INK : (o.ink ?? PAPER),
         max: r.w - 14,
       })
       c.restore()

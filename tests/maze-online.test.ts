@@ -10,7 +10,7 @@ const app = () => new MazeApp({ progress: new Progress({ load: () => null, save(
 
 function room() {
   const box: Msg[][] = [[], []]
-  const link = (seat: 0 | 1): Link => ({ seat, mateHere: true, ping: 0, send: (m) => void box[1 - seat].push(JSON.parse(JSON.stringify(m))), take: () => box[seat].splice(0) })
+  const link = (seat: 0 | 1): Link => ({ seat, mateHere: true, ping: 0, send: (m) => void box[1 - seat].push(JSON.parse(JSON.stringify(m))), fast() {}, take: () => box[seat].splice(0) })
   return { box, link }
 }
 // 只收消息，不画

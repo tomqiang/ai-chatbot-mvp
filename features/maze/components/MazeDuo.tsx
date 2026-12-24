@@ -36,6 +36,8 @@ export function MazeDuo() {
       push: (name, score) => void push(name, score),
     })
     const hangUp = goOnline(game)
+    // 本地开发时给自动试玩用
+    if (process.env.NODE_ENV === 'development') (window as unknown as { maze: unknown }).maze = game
     let alive = true
     accountFetch(PATH)
       .then(async (r) => (r.ok ? ((await r.json()) as { scores: Scores }).scores : null))

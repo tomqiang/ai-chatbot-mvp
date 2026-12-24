@@ -12,6 +12,7 @@ export interface Stick {
 export interface InputFrame {
   players: Pair<PlayerInput>
   menu: { dir: Dir | null; ok: boolean; back: boolean; restart: boolean; hint: boolean }
+  fingers: { x: number; y: number }[] // 现在按在屏幕上的每一个点
   digit: number // 刚按下的数字键，0 是没有
   taps: { x: number; y: number }[]
   sticks: Pair<Stick | null>
@@ -28,6 +29,7 @@ export function emptyFrame(): InputFrame {
     ],
     menu: { dir: null, ok: false, back: false, restart: false, hint: false },
     digit: 0,
+    fingers: [],
     taps: [],
     sticks: [null, null],
     touch: false,
@@ -184,6 +186,7 @@ export class Input {
       if (dirs.length > 2) dirs.length = 2
     }
     for (const t of this.touches.values()) {
+      f.fingers.push({ x: t.x, y: t.y })
       const who = t.who
       if (who === -1) continue
       f.sticks[who] = { ox: t.ox, oy: t.oy, x: t.x, y: t.y }

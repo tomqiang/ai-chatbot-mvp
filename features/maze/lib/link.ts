@@ -7,6 +7,7 @@ export interface Link {
   readonly seat: 0 | 1
   readonly mateHere: boolean
   readonly ping: number // 来回多少毫秒，-1 是还不知道
-  send(m: Msg): void
+  send(m: Msg): void // 一定送到，按顺序
+  fast(m: Msg): void // 只要最新的，丢了不补
   take(): Msg[]
 }
