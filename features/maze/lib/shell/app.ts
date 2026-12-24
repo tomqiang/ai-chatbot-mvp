@@ -317,9 +317,9 @@ export class MazeApp {
       return
     }
     if (id === 'half') {
-      c.fillStyle = '#ffe7d1'
+      c.fillStyle = '#fdf0cf'
       c.fillRect(a.x, a.y, a.w, a.h)
-      c.fillStyle = '#ff7f9e'
+      c.fillStyle = '#2f9fc0'
       const T = 46 * s
       round(c, a.x - T, a.y - T, a.w * 0.5 - T * 0.2, a.h * 0.5 - T * 0.1 + T, T * 0.4)
       c.fill()

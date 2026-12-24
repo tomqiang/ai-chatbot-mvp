@@ -19,9 +19,9 @@ export interface HalfTheme {
 }
 
 export const HALF_THEMES: HalfTheme[] = [
+  { id: 'sea', name: '海边', back: '#bfe6ef', path: '#fdf0cf', dot: '#efdcae', wall: '#2f9fc0', side: '#1c6b8c', shine: 'rgba(255,255,255,0.6)', bump: 'rgba(255,255,255,0.2)', ink: '#15364a' },
   { id: 'candy', name: '软糖', back: '#ffe7d1', path: '#fff8ec', dot: '#f6dfc4', wall: '#ff7f9e', side: '#c94a6b', shine: 'rgba(255,255,255,0.55)', bump: 'rgba(255,255,255,0.22)', ink: '#3b2440' },
   { id: 'toy', name: '木头玩具', back: '#e8d3b0', path: '#fbf1da', dot: '#ead6af', wall: '#c98d52', side: '#8a5528', shine: 'rgba(255,240,205,0.6)', bump: 'rgba(90,50,15,0.2)', ink: '#3a2414' },
-  { id: 'sea', name: '海边', back: '#bfe6ef', path: '#fdf0cf', dot: '#efdcae', wall: '#2f9fc0', side: '#1c6b8c', shine: 'rgba(255,255,255,0.6)', bump: 'rgba(255,255,255,0.2)', ink: '#15364a' },
 ]
 
 const TAU = Math.PI * 2

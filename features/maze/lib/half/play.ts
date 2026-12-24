@@ -256,7 +256,7 @@ export const HALF: Game = {
   name: '一人一半',
   line: '一个管左右，一个管上下',
   tag: '合作',
-  color: '#ff7f9e',
+  color: '#5cc3df',
   ready: true,
   levels: () => LEVELS,
   kinds: KIND_NAMES,
