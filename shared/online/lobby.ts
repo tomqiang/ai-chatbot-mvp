@@ -301,7 +301,10 @@ export class Lobby {
     this.started = false
     this.last = 'off'
     this.o.link.leave()
-    if (was) this.o.onLeave?.()
+    if (was) {
+      this.shown = false
+      this.o.onLeave?.()
+    }
     this.draw()
     this.look()
   }

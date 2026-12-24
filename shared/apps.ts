@@ -155,7 +155,7 @@ export const APPS: AppInfo[] = [
     id: 'zeroday',
     name: '暗网潜行：Zero-Day Duo',
     shortName: '暗网潜行',
-    desc: '双人分屏潜入：一个人操控特工躲开摄像头和激光门，另一个人在终端里用话术骗过机房 AI Aegis-09。离线就能玩，也能切到真实 AI。',
+    desc: '双人潜入，共用一台或者各用一台设备：一个人操控特工躲开摄像头和激光门，另一个人在终端里用话术骗过机房 AI Aegis-09。离线就能玩，也能切到真实 AI。',
     href: '/apps/zeroday',
     gradient: 'linear-gradient(135deg, #1b2414 0%, #ffb000 100%)',
     accent: 'rgba(255, 176, 0, 0.92)',

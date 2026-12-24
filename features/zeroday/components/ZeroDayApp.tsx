@@ -1,7 +1,7 @@
 'use client'
 
 import { accountFetch } from '@/shared/lib/accountClient'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { COLS, ROWS, type IntelId } from '../lib/level'
 import {
   LOWER_ALERT_LIMIT,
@@ -25,12 +25,15 @@ import {
   timeLeft,
   type Game,
 } from '../lib/game'
-import { LocalChannel, type DuoEvent } from '../lib/net'
+import { heavy, quick, takeHeavy, takeQuick } from '../lib/duo'
+import { useDuo, type Duo } from '@/shared/online/useDuo'
 import { drawMap, drawSchematic } from './draw'
 import styles from './ZeroDay.module.css'
 
 type Mode = 'offline' | 'llm'
 type Phase = 'briefing' | 'playing' | 'paused' | 'over'
+type Side = 'agent' | 'hacker'
+const isPhase = (v: unknown): v is Phase => v === 'briefing' || v === 'playing' || v === 'paused' || v === 'over'
 
 const MOVE_KEYS: Record<string, [number, number]> = {
   ArrowUp: [0, -1],
@@ -68,16 +71,27 @@ export function ZeroDayApp() {
   const agentRef = useRef<HTMLElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const dialog = useRef<HTMLDialogElement>(null)
+  const boardRef = useRef<HTMLDivElement>(null)
+  const topRef = useRef<HTMLDivElement>(null)
   const keys = useRef(new Set<string>())
   const touch = useRef<[number, number]>([0, 0])
   const phaseRef = useRef<Phase>('briefing')
   phaseRef.current = phase
+  // 联机时这台设备是哪一边；null 是一台设备分屏。潜入者那台是主机。
+  const [side, setSide] = useState<Side | null>(null)
+  const sideRef = useRef<Side | null>(null)
+  sideRef.current = side
+  const known = useRef(true) // 手上这局是真的（主机刷新后要等搭档把局面发回来）
 
+  // 弹窗不用 showModal：那样「搭档在等你」和进房界面会被压在下面点不到。自己把后面的界面设成 inert。
   useEffect(() => {
     keys.current.clear()
     touch.current = [0, 0]
-    if (phase === 'playing') dialog.current?.close()
-    else dialog.current?.showModal()
+    const open = phase !== 'playing'
+    if (boardRef.current) boardRef.current.inert = open
+    if (topRef.current) topRef.current.inert = open
+    if (!open) dialog.current?.close()
+    else if (!dialog.current?.open) dialog.current?.show()
   }, [phase])
 
   // 本地开发时给自动化试玩脚本用；线上不暴露。
@@ -85,25 +99,104 @@ export function ZeroDayApp() {
     if (process.env.NODE_ENV !== 'production') (window as unknown as { __zeroday?: () => Game }).__zeroday = () => gameRef.current
   }, [])
 
-  // 单机分屏：两个角色通过同一个本地频道说话。联机时把它换成 Supabase Realtime / WebSocket（见 net.ts）。
-  const channel = useMemo(() => new LocalChannel(), [])
+  const begin = useCallback((game: Game, next: Phase = 'playing') => {
+    gameRef.current = game
+    known.current = true
+    setDraft('')
+    setBusy(null)
+    setPhase(next)
+    setTick((t) => t + 1)
+  }, [])
+
+  const { duo, state: linkState } = useDuo({
+    game: 'zeroday',
+    title: '暗网潜行',
+    roles: ['潜入者', '黑客'],
+    hint: '潜入者看得到地图和情报，黑客管终端和设备图。要一直说话。',
+    accent: '#ffb000',
+    onStart(role, fresh, { link: line }) {
+      const mine: Side = role === 0 ? 'agent' : 'hacker'
+      setSide(mine)
+      sideRef.current = mine
+      begin(newGame(), fresh ? 'playing' : 'paused')
+      known.current = fresh
+      if (fresh && mine === 'agent') line.send({ k: 'heavy', g: heavy(gameRef.current), q: quick(gameRef.current) })
+    },
+    onMessage: hear,
+    onLeave() {
+      setSide(null)
+      sideRef.current = null
+      begin(newGame(), 'briefing')
+    },
+  })
+  const link = duo?.link
+  const host = side !== 'hacker' // 一台设备，或者联机时的潜入者
+  const mateHere = linkState === 'on'
+
+  // 主机：不能丢的东西变了才发。
+  const share = useCallback(() => {
+    if (sideRef.current === 'agent' && known.current) link?.send({ k: 'heavy', g: heavy(gameRef.current), q: quick(gameRef.current) })
+  }, [link])
+  const chatCount = gameRef.current.chat.length
+  const intelCount = Object.values(gameRef.current.intel).filter(Boolean).length
+  useEffect(share, [share, side, chatCount, intelCount])
   useEffect(() => {
-    const off = channel.on((e: DuoEvent) => {
-      const g = gameRef.current
-      if (e.type === 'aegis:turn') applyHackerTurn(g, e.text, e.turn, e.blocked, Math.random, e.note)
-      if (e.type === 'game:restart') {
-        gameRef.current = newGame()
-        setDraft('')
-        setBusy(null)
-        setPhase('playing')
+    if (side === 'agent' && known.current) link?.send({ k: 'phase', phase, busy, mode })
+  }, [side, link, phase, busy, mode])
+
+  function hear(m: { k: string } & Record<string, unknown>, { link: line }: Duo) {
+    const me = sideRef.current
+    const game = gameRef.current
+    if (!me) return
+    if (m.k === '@away') {
+      if (phaseRef.current === 'playing') setPhase('paused')
+    } else if (m.k === '@mate') {
+      if (me === 'agent' && known.current) {
+        share()
+        line.send({ k: 'phase', phase: phaseRef.current, busy, mode })
+      } else if (me === 'hacker' && m.fresh) {
+        // 潜入者那台刷新过：把我这边最后看到的局面还给他。
+        line.send(known.current ? { k: 'back', g: heavy(game), q: quick(game), mode } : { k: 'back' })
       }
+    } else if (me === 'agent') {
+      if (m.k === 'back' && !known.current) {
+        const next = newGame()
+        const ok = takeQuick(next, m.q) && takeHeavy(next, m.g)
+        if (m.mode === 'llm') setMode('llm')
+        begin(ok ? next : newGame(), ok && next.status !== 'playing' ? 'over' : 'paused')
+        requestAnimationFrame(share)
+      } else if (m.k === 'say' && typeof m.text === 'string') {
+        // 正忙或者停着：不接这一句，把真实状态还给黑客，免得那边一直转圈。
+        if (busy || phaseRef.current !== 'playing') line.send({ k: 'phase', phase: phaseRef.current, busy, mode })
+        else void send(m.text)
+      }
+      else if (m.k === 'mark') ping(game, Number(m.x), Number(m.y))
+      else if (m.k === 'pause' && phaseRef.current === 'playing') setPhase('paused')
+      else if (m.k === 'resume' && phaseRef.current === 'paused') setPhase('playing')
+      else if (m.k === 'restart') restart()
+      else if (m.k === 'mode' && !busy) setMode(m.mode === 'llm' ? 'llm' : 'offline')
+    } else if (m.k === 'q') takeQuick(game, m.q)
+    else if (m.k === 'heavy') {
+      if (takeQuick(game, m.q) && takeHeavy(game, m.g)) known.current = true
       setTick((t) => t + 1)
-    })
-    return () => {
-      off()
-      channel.close()
+    } else if (m.k === 'phase') {
+      if (isPhase(m.phase)) setPhase(m.phase)
+      setBusy(typeof m.busy === 'string' ? m.busy : null)
+      setMode(m.mode === 'llm' ? 'llm' : 'offline')
     }
-  }, [channel])
+  }
+
+  // 暂停、继续、重来、换模式：谁按都行，由主机执行。
+  const pause = useCallback(() => (sideRef.current === 'hacker' ? link?.send({ k: 'pause' }) : setPhase('paused')), [link])
+  const resume = useCallback(() => {
+    if (sideRef.current && link?.state !== 'on') return duo?.lobby.open()
+    if (sideRef.current === 'hacker') link?.send({ k: 'resume' })
+    else if (known.current) setPhase('playing')
+  }, [duo, link])
+  const pauseRef = useRef(pause)
+  pauseRef.current = pause
+  const resumeRef = useRef(resume)
+  resumeRef.current = resume
 
   // 按地图区域宽度算格子大小。
   useEffect(() => {
@@ -114,7 +207,8 @@ export function ZeroDayApp() {
       // 桌面上同时按高度算，免得地图把下面的情报栏挤出屏幕。
       const twoColumns = el.clientWidth < window.innerWidth * 0.75
       const padHeight = window.matchMedia('(pointer: coarse)').matches ? 120 : 0
-      const byHeight = twoColumns ? Math.floor((window.innerHeight - 354 - padHeight) / ROWS) : byWidth
+      const wide = sideRef.current ? window.innerWidth > 900 : twoColumns
+      const byHeight = wide ? Math.floor((window.innerHeight - 354 - padHeight) / ROWS) : byWidth
       setTile(Math.max(14, Math.min(46, byWidth, byHeight)))
     }
     fit()
@@ -125,12 +219,13 @@ export function ZeroDayApp() {
       ro.disconnect()
       window.removeEventListener('resize', fit)
     }
-  }, [])
+  }, [side])
 
   // 键盘：WASD 只在没在打字时控制特工；方向键随时控制特工（两人共用一个键盘：一个人打字，一个人按方向键）。
   useEffect(() => {
     const typing = (t: EventTarget | null) => t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement
     const down = (e: KeyboardEvent) => {
+      if (phaseRef.current === 'paused' && e.key === 'Escape' && !e.repeat) return resumeRef.current()
       if (phaseRef.current !== 'playing' || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return
       if (typing(e.target)) {
         if (e.key === 'Escape') (e.target as HTMLElement).blur()
@@ -138,7 +233,7 @@ export function ZeroDayApp() {
       }
       if (e.key === 'Escape' && !e.repeat) {
         e.preventDefault()
-        setPhase('paused')
+        pauseRef.current()
       } else if (MOVE_KEYS[e.code]) {
         e.preventDefault()
         keys.current.add(e.code)
@@ -153,7 +248,7 @@ export function ZeroDayApp() {
       touch.current = [0, 0]
     }
     const onVisibility = () => {
-      if (document.hidden && phaseRef.current === 'playing') setPhase('paused')
+      if (document.hidden && phaseRef.current === 'playing') pauseRef.current()
     }
     document.addEventListener('visibilitychange', onVisibility)
     window.addEventListener('keydown', down)
@@ -172,11 +267,15 @@ export function ZeroDayApp() {
     let raf = 0
     let last = performance.now()
     let hud = 0
+    let sent = 0
     const loop = (now: number) => {
       const dt = (now - last) / 1000
       last = now
       const g = gameRef.current
-      if (phase === 'playing') {
+      if (phase === 'playing' && side === 'hacker') {
+        // 快照之间自己走表；太久没来新的就停住。
+        if (g.status === 'playing') g.t += Math.min(dt, 0.1)
+      } else if (phase === 'playing') {
         let dx = 0
         let dy = 0
         for (const k of keys.current) {
@@ -187,6 +286,10 @@ export function ZeroDayApp() {
         dy += touch.current[1]
         step(g, dt, { dx: Math.sign(dx), dy: Math.sign(dy) })
         if (g.status !== 'playing') setPhase('over')
+        if (side && now - sent > 95) {
+          sent = now
+          link?.sendFast({ k: 'q', q: quick(g) })
+        }
       }
       const cv = mapRef.current
       const c2 = cv?.getContext('2d')
@@ -202,7 +305,7 @@ export function ZeroDayApp() {
     }
     raf = requestAnimationFrame(loop)
     return () => cancelAnimationFrame(raf)
-  }, [tile, phase, follow])
+  }, [tile, phase, follow, side, link])
 
   // 新消息自动滚到底。
   const g = gameRef.current
@@ -217,6 +320,12 @@ export function ZeroDayApp() {
       const game = gameRef.current
       if (!text.trim() || busy || game.status !== 'playing' || phaseRef.current !== 'playing') return
       const t = text.trim().slice(0, 300)
+      if (sideRef.current === 'hacker') {
+        link?.send({ k: 'say', text: t })
+        setDraft('')
+        setBusy(t) // 主机马上会用它自己的状态盖掉
+        return
+      }
       setDraft('')
       setBusy(t)
       let result: GateResult | null = null
@@ -251,22 +360,24 @@ export function ZeroDayApp() {
         const raw = mockTurn(game.aegis, game.secrets, t, context(game))
         result = gateTurn(raw, game.aegis, game.secrets, t, context(game))
       }
-      channel.send({
-        type: 'aegis:turn',
-        text: t,
-        turn: result.turn,
-        blocked: result.blocked,
-        note: note ? `${note}（这句由离线 Aegis 回答）` : undefined,
-      })
+      applyHackerTurn(game, t, result.turn, result.blocked, Math.random, note ? `${note}（这句由离线 Aegis 回答）` : undefined)
+      setTick((n) => n + 1)
       setBusy(null)
-      requestAnimationFrame(() => {
+      if (!sideRef.current) requestAnimationFrame(() => {
         if (phaseRef.current === 'playing') inputRef.current?.focus()
       })
     },
-    [busy, mode, channel]
+    [busy, mode, link]
   )
 
-  const restart = () => channel.send({ type: 'game:restart' })
+  function restart() {
+    if (side && !mateHere) return duo?.lobby.open()
+    if (side === 'hacker') return link?.send({ k: 'restart' })
+    begin(newGame())
+    share()
+  }
+
+  const pickMode = (next: Mode) => (side === 'hacker' ? link?.send({ k: 'mode', mode: next }) : setMode(next))
 
   const left = timeLeft(g)
   const alert = Math.round(g.alert)
@@ -287,7 +398,7 @@ export function ZeroDayApp() {
 
   return (
     <div className={styles.game}>
-      <div className={styles.top}>
+      <div className={styles.top} ref={topRef}>
         <div className={styles.brand}>
           暗网潜行 <span>ZERO-DAY DUO</span>
         </div>
@@ -302,18 +413,18 @@ export function ZeroDayApp() {
           <b className={alert >= 70 ? styles.danger : ''}>{alert}</b>
         </div>
         <div className={styles.spacer} />
-        <button className={styles.pause} type="button" onClick={() => setPhase('paused')}>暂停</button>
+        <button className={styles.pause} type="button" onClick={pause}>暂停</button>
         <div className={styles.mode} role="group" aria-label="Aegis 模式">
-          <button className={mode === 'offline' ? styles.on : ''} onClick={() => setMode('offline')}>
+          <button className={mode === 'offline' ? styles.on : ''} onClick={() => pickMode('offline')}>
             离线 Aegis
           </button>
-          <button className={mode === 'llm' ? styles.on : ''} onClick={() => setMode('llm')}>
+          <button className={mode === 'llm' ? styles.on : ''} onClick={() => pickMode('llm')}>
             真实 AI
           </button>
         </div>
       </div>
 
-      <div className={styles.main}>
+      <div className={styles.main} ref={boardRef} data-side={side ?? undefined}>
         <section className={styles.left} ref={agentRef}>
           <div className={styles.paneHead}>
             <span>潜入者 · 夜视</span>
@@ -424,7 +535,7 @@ export function ZeroDayApp() {
                 aria-label="给 Aegis 发消息"
                 value={draft}
                 onChange={(e) => setDraft(e.target.value)}
-                placeholder={phase === 'playing' ? '回车开始打字，Esc 回到地图' : ''}
+                placeholder={phase !== 'playing' ? '' : side ? '跟 Aegis 说点什么……' : '回车开始打字，Esc 回到地图'}
                 maxLength={300}
                 disabled={phase !== 'playing' || !!busy}
                 enterKeyHint="send"
@@ -441,7 +552,10 @@ export function ZeroDayApp() {
               <canvas ref={schRef} width={COLS * 24} height={ROWS * 24} className={styles.schematic}
                 aria-label="安保设备平面图，点地面标记路线" onClick={(e) => {
                   const box = e.currentTarget.getBoundingClientRect()
-                  ping(g, (e.clientX - box.left) * COLS / box.width, (e.clientY - box.top) * ROWS / box.height)
+                  const x = (e.clientX - box.left) * COLS / box.width
+                  const y = (e.clientY - box.top) * ROWS / box.height
+                  ping(g, x, y)
+                  if (side === 'hacker') link?.send({ k: 'mark', x, y })
                 }} />
               <div className={styles.dev}>
                 <span>cam_A 东走廊</span>
@@ -482,11 +596,7 @@ export function ZeroDayApp() {
         </section>
       </div>
 
-      <dialog ref={dialog} className={styles.overlay} aria-labelledby="mission-title"
-        onCancel={(e) => {
-          e.preventDefault()
-          if (phase === 'paused') setPhase('playing')
-        }}>
+      <dialog ref={dialog} className={styles.overlay} aria-modal="true" aria-labelledby="mission-title">
         {phase === 'briefing' && (
           <div className={styles.panel}>
             <div className={styles.kicker}>任务简报 · 限时 {TIME_LIMIT / 60} 分钟</div>
@@ -516,9 +626,10 @@ export function ZeroDayApp() {
             <p className={styles.note}>
               默认离线游玩。切换到「真实 AI」会使用服务器上的 OpenAI，两个游戏合计每天最多 150 次真实 AI。
             </p>
-            <button className={styles.go} onClick={restart}>
+            <button className={styles.go} onClick={restart} disabled={linkState === 'on'}>
               开始行动
             </button>
+            <button className={styles.reset} onClick={() => duo?.lobby.open()}>两台设备一起玩</button>
           </div>
       )}
 
@@ -526,8 +637,8 @@ export function ZeroDayApp() {
         <div className={styles.panel}>
           <div className={styles.kicker}>任务暂停 · 剩余 {fmt(left)}</div>
           <h2 id="mission-title">{objective(g)}</h2>
-          <p className={styles.note}>倒计时、摄像头和设备状态已暂停。继续后，按方向键移动，回车进入终端。</p>
-          <button className={styles.go} onClick={() => setPhase('playing')}>继续行动</button>
+          <p className={styles.note}>倒计时、摄像头和设备状态已暂停。{side ? '两边谁点继续都行。' : '继续后，按方向键移动，回车进入终端。'}</p>
+          <button className={styles.go} disabled={!!side && !mateHere} onClick={resume}>{side && !mateHere ? '等搭档回来' : '继续行动'}</button>
           <button className={styles.reset} onClick={() => {
             if (window.confirm('放弃这次行动并重新开始？')) restart()
           }}>重新开始</button>
@@ -554,6 +665,7 @@ export function ZeroDayApp() {
             <button className={styles.go} onClick={restart}>
               再来一局
             </button>
+            {side && <button className={styles.reset} onClick={() => duo?.lobby.again()}>换个角色</button>}
           </div>
       )}
       </dialog>
