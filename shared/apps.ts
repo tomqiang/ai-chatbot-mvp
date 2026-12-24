@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'ski' | 'swing' | 'blender' | 'climb'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb'
 
 export interface AppInfo {
   id: AppId
@@ -143,6 +143,15 @@ export const APPS: AppInfo[] = [
     accent: 'rgba(244, 201, 77, 0.92)',
   },
   {
+    id: 'maze',
+    name: '双人迷宫',
+    shortName: '双人迷宫',
+    desc: '两个人才走得出去的迷宫。「借光」：你的灯只能给搭档开路，12 关，加上每天一张新图和随机迷宫。键盘、手柄和触屏都能玩。',
+    href: '/apps/maze',
+    gradient: 'linear-gradient(135deg, #ffb648 0%, #1c2350 52%, #4fe3c1 100%)',
+    accent: 'rgba(79, 227, 193, 0.92)',
+  },
+  {
     id: 'zeroday',
     name: '暗网潜行：Zero-Day Duo',
     shortName: '暗网潜行',
@@ -204,7 +213,7 @@ export interface AppGroup {
 const GROUPS: { name: string; ids: AppId[] }[] = [
   { name: '日常', ids: ['workout', 'climb', 'japanese', 'ski', 'swing', 'blender'] },
   { name: '故事', ids: ['story', 'adventure', 'cottage'] },
-  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'zeroday', 'interrogation', 'lianliankan'] },
+  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'maze', 'zeroday', 'interrogation', 'lianliankan'] },
   { name: '更多', ids: ['overview', 'decider', 'website-lab', 'playground'] },
 ]
 

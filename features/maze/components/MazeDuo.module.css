@@ -1,0 +1,10 @@
+.stage {
+  height: calc(100dvh - 57px - env(safe-area-inset-top));
+  min-height: 260px;
+  overflow: hidden;
+  background: #14172b;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}

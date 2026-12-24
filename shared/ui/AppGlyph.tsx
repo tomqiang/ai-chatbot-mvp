@@ -112,6 +112,15 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M20.5 8.5c.8.9.8 3.1 0 4M22 7c1.4 1.6 1.4 5.4 0 7" strokeOpacity="0.8" />
     </>
   ),
+  maze: (
+    <>
+      <path d="M12 3v6M12 15v6" />
+      <path d="M3.5 5.5h4M16.5 18.5h4" strokeOpacity="0.55" />
+      <rect x="10" y="10" width="4" height="4" rx="1" strokeDasharray="1.6 1.4" />
+      <circle cx="6" cy="12" r="2.6" fill="currentColor" stroke="none" />
+      <circle cx="18" cy="12" r="2.6" fill="currentColor" stroke="none" fillOpacity="0.6" />
+    </>
+  ),
   zeroday: (
     <>
       <path d="M4 7.5h6l2-3" />

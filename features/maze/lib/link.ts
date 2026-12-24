@@ -1,0 +1,11 @@
+// 双人迷宫对联机层的全部要求：知道自己坐哪边、发消息、每一帧取一次收到的消息。
+// 真正的连接由全站共用的联机层提供；测试里用一对假的。
+
+export type Msg = { k: string } & Record<string, unknown>
+
+export interface Link {
+  readonly seat: 0 | 1
+  readonly mateHere: boolean
+  send(m: Msg): void
+  take(): Msg[]
+}
