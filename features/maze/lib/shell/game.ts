@@ -47,6 +47,7 @@ export interface Play {
   readonly won: boolean
   readonly title: string
   readonly tip?: string
+  readonly noteY?: number // 小提示放在哪个高度
   readonly back: string // 地图外面的颜色
   readonly ink?: string // 底色是浅色时，顶上和底下的字用这个颜色
   start(spec: Spec): void // 重来、换关：两台设备一起换
@@ -56,7 +57,8 @@ export interface Play {
   overlay(s: Scene): void // 画在最上面的按键
   marks(): [string, boolean][] // 顶上的小星星：颜色和拿到没有
   count(tiny: boolean): { s: string; good: boolean }
-  result(): { stars: number; score: number; head: string; why: string[] }
+  result(): { stars: number; score: number; head: string; why: string[]; winner?: 0 | 1 } // stars 是 -1：对战，不算星星
+  badge?(c: Ctx, x: number, y: number, k: number): void // 对战赢了以后画赢家
   help(who: 0 | 1, pad: boolean): string // 一台设备上这个人用什么键
   helpOnline(): string
   hint?(): string
@@ -72,6 +74,7 @@ export interface Game {
   ready: boolean
   levels(): { name: string }[]
   kinds: [string, string][] // 随机地图的档：代号和名字
+  rules?: string[] // 没有关卡的游戏：选档页面上写几句规则
   open(spec: Spec, link: Link | null, tools: Tools, o: { epoch: number; announce: boolean }): Play
 }
 

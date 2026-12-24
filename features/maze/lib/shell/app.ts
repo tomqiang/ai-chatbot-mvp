@@ -6,11 +6,13 @@ import { drawLamp } from '../borrow/draw'
 import { BORROW } from '../borrow/play'
 import { drawBird } from '../half/draw'
 import { HALF } from '../half/play'
+import { gemArt, seedArt } from '../push/draw'
+import { PUSH } from '../push/play'
 import type { Who } from '../borrow/level'
 import type { Game, Play, Scene, Sounds, Spec, Tools } from './game'
 import type { InputFrame } from './input'
 import type { Progress } from './progress'
-import { AMBER, JADE, LAMP, PAPER, UI, round, star, text, width, type Ctx, type Rect } from './ui'
+import { AMBER, JADE, LAMP, PAPER, UI, round, star, text, width, wrap, type Ctx, type Rect } from './ui'
 
 const MUTE = 'rgba(245,240,226,0.66)'
 const FAINT = 'rgba(245,240,226,0.42)'
@@ -24,7 +26,7 @@ const later = (id: string, name: string, line: string, tag: string, color: strin
 export const GAMES: Game[] = [
   BORROW,
   HALF,
-  later('push', '推墙', '推动整行整列，抢先拿宝', '对战', '#7fcf6a'),
+  PUSH,
   later('corner', '拐角有人', '小偷躲守卫，每局互换', '一追一逃', '#a79bff'),
 ]
 
@@ -49,6 +51,7 @@ export class MazeApp {
   private epoch = 0
   private wonAt = 0
   private best = { stars: 0, record: false }
+  private tally: [number, number] = [0, 0] // 对战：这次一共各赢几局
   private note: { s: string; until: number } | null = null
   private lastFrame: InputFrame | null = null
 
@@ -96,9 +99,10 @@ export class MazeApp {
 
   // 用键盘或手柄时，先停在第一个还没过的关上。
   private toLevels() {
+    if (!this.current) this.tally = [0, 0]
     this.screen = 'levels'
     const i = this.game.levels().findIndex((_, k) => !this.progress.scores[`${this.game.id}:${k + 1}`])
-    this.ui.focus = `level:${Math.max(0, i)}`
+    this.ui.focus = this.game.rules ? `mode:${this.game.kinds[1][0]}` : `level:${Math.max(0, i)}`
   }
 
   // ---- 联机 ----
@@ -179,7 +183,7 @@ export class MazeApp {
   private noteArt(c: Ctx, w: number, h: number) {
     if (!this.note || this.note.until < this.ui.time) return
     const tw = Math.min(w - 24, width(c, this.note.s, 16, 700) + 36)
-    const y = h - 96
+    const y = (this.screen === 'play' && this.current?.noteY) || h - 96
     round(c, (w - tw) / 2, y, tw, 40, 20)
     c.fillStyle = 'rgba(10,12,28,0.9)'
     c.fill()
@@ -333,6 +337,38 @@ export class MazeApp {
       }
       return
     }
+    if (id === 'push') {
+      const g = c.createLinearGradient(a.x, a.y, a.x + a.w, a.y + a.h)
+      g.addColorStop(0, '#c98a5b')
+      g.addColorStop(1, '#a9683f')
+      c.fillStyle = g
+      c.fillRect(a.x, a.y, a.w, a.h)
+      const T = 58 * s
+      const slide = Math.max(0, Math.min(1, ((t % 4) - 1.4) * 1.6)) * T
+      const ways = [[6, 10, 12, 5, 6], [10, 10, 14, 10, 10, 10], [3, 12, 5, 3, 9]]
+      ways.forEach((row, y) => row.forEach((m, x) => {
+        const X = cx + (x - 2.5) * T + (y === 1 ? slide - T : 0)
+        const Y = cy + (y - 1.5) * T
+        c.fillStyle = '#2f6b3d'
+        round(c, X + 1, Y + 1, T - 2, T - 2, 8 * s)
+        c.fill()
+        c.fillStyle = '#4a9150'
+        round(c, X + 1, Y + 1, T - 2, T - 5, 8 * s)
+        c.fill()
+        c.fillStyle = '#f1dcae'
+        const k = T * 0.34
+        const h = (T - k) / 2
+        c.fillRect(X + h, Y + h, k, k)
+        if (m & 1) c.fillRect(X + h, Y, k, h + 1)
+        if (m & 2) c.fillRect(X + h + k - 1, Y + h, h + 1, k)
+        if (m & 4) c.fillRect(X + h, Y + h + k - 1, k, h + 1)
+        if (m & 8) c.fillRect(X, Y + h, h + 1, k)
+      }))
+      gemArt(c, cx + T * 1, cy - T, 1.1 * s, 0)
+      seedArt(c, cx - T * 0.5 + slide - T * 0.5, cy - 4 * s, 1.05 * s, 0)
+      seedArt(c, cx + T * 1.5, cy + T - 4 * s, 1.05 * s, 1)
+      return
+    }
     const color = GAMES.find((k) => k.id === id)!.color
     c.fillStyle = `${color}24`
     c.fillRect(a.x, a.y, a.w, a.h)
@@ -342,16 +378,7 @@ export class MazeApp {
     c.lineJoin = 'round'
     c.beginPath()
     const P = (x: number, y: number) => [cx + x * s, cy + y * s] as const
-    if (id === 'push') {
-      for (let y = -1; y < 2; y++) for (let x = -1; x < 2; x++) {
-        const o = y === 0 ? 16 : 0
-        c.moveTo(...P(x * 38 - 13 + o, y * 38 - 13))
-        c.lineTo(...P(x * 38 + 13 + o, y * 38 - 13))
-        c.lineTo(...P(x * 38 + 13 + o, y * 38 + 13))
-        c.lineTo(...P(x * 38 - 13 + o, y * 38 + 13))
-        c.lineTo(...P(x * 38 - 13 + o, y * 38 - 13))
-      }
-    } else {
+    {
       c.moveTo(...P(-60, -34))
       c.lineTo(...P(-6, -34))
       c.lineTo(...P(-6, 44))
@@ -360,6 +387,50 @@ export class MazeApp {
       c.lineTo(...P(64, 10))
     }
     c.stroke()
+  }
+
+  // 没有关卡的对战游戏：几句规则，再选打几件。
+  private modeMenu(c: Ctx, w: number, h: number) {
+    const { game } = this
+    const narrow = w < 720
+    const low = h < 440
+    const top = low ? 74 : 96
+    const size = narrow ? 14 : low ? 15 : 18
+    const bw = Math.min(narrow ? 420 : 760, w - 32)
+    const line = size * 1.9
+    const rows = game.rules!.map((r) => Math.ceil(width(c, r, size, 500) / (bw - 60)))
+    const ph = rows.reduce((a, b) => a + b, 0) * line + 28
+    const x0 = (w - bw) / 2
+    round(c, x0, top, bw, ph, 20)
+    c.fillStyle = 'rgba(30,35,64,0.9)'
+    c.fill()
+    let y = top + 14 + line / 2
+    game.rules!.forEach((r, i) => {
+      text(c, String(i + 1), x0 + 24, y, { size, weight: 900, color: game.color, align: 'center' })
+      y += wrap(c, r, x0 + 44, y, bw - 60, line, { size, color: PAPER }) * line
+    })
+    const cols = narrow && !low ? 1 : game.kinds.length
+    const gap = 16
+    const cw = (bw - gap * (cols - 1)) / cols
+    const y0 = top + ph + (low ? 14 : 28)
+    const ch = Math.min(narrow ? 84 : 150, (h - y0 - 20 - gap * (cols === 1 ? 2 : 0)) / (cols === 1 ? 3 : 1))
+    game.kinds.forEach(([id, label], i) => {
+      const r = { x: x0 + (i % cols) * (cw + gap), y: y0 + (cols === 1 ? i * (ch + gap) : 0), w: cw, h: ch }
+      const [name, note] = label.split(' · ')
+      const hit = this.ui.button(`mode:${id}`, r, label, {
+        art: (cc) => {
+          round(cc, r.x, r.y, r.w, r.h, 20)
+          cc.fillStyle = i === 1 ? '#2a3160' : '#1e2340'
+          cc.fill()
+          cc.strokeStyle = i === 1 ? `${game.color}aa` : 'rgba(255,255,255,0.12)'
+          cc.lineWidth = 1.5
+          cc.stroke()
+          text(cc, name, r.x + r.w / 2, r.y + r.h / 2 - 14, { size: 24, weight: 900, align: 'center' })
+          text(cc, note ?? '', r.x + r.w / 2, r.y + r.h / 2 + 18, { size: 15, color: MUTE, align: 'center' })
+        },
+      })
+      if (hit) this.start({ kind: 'random', diff: id, seed: (this.random() * 1e9) | 0 })
+    })
   }
 
   private header(c: Ctx, w: number, title: string): boolean {
@@ -377,6 +448,7 @@ export class MazeApp {
       this.ui.focus = `card:${game.id}`
       return
     }
+    if (game.rules) return this.modeMenu(c, w, h)
     const list = game.levels()
     const wide = w >= 900 || (w >= 640 && w > h * 1.35)
     const pad = wide ? Math.max(w >= 900 ? 28 : 16, (w - 1160) / 2) : 16
@@ -457,7 +529,8 @@ export class MazeApp {
     const p = this.current!
     this.wonAt = this.ui.time
     this.sounds.win()
-    const { stars, score } = p.result()
+    const { stars, score, winner } = p.result()
+    if (winner !== undefined) this.tally[winner]++
     const key = saveKey(this.game.id, p.spec)
     const old = key ? this.progress.scores[key] : undefined
     this.best = { stars, record: !!old && score < old.steps }
@@ -571,8 +644,8 @@ export class MazeApp {
     const pads = this.lastFrame?.pads ?? 0
     const rows: [string, string, () => void][] = [
       ['resume', '继续', () => { this.paused = false }],
-      ['restart', '重来这一关', () => { p.start(p.spec); this.enter() }],
-      ['quit', '选别的关', () => this.quit()],
+      ['restart', this.game.rules ? '换一盘新的' : '重来这一关', () => { p.start(p.spec); this.enter() }],
+      ['quit', this.game.rules ? '回到选择' : '选别的关', () => this.quit()],
       ['sound', `声音：${set.sound ? '开' : '关'}`, () => { set.sound = !set.sound; this.sounds.on = set.sound }],
       ...(p.rows?.() ?? []),
     ]
@@ -594,9 +667,14 @@ export class MazeApp {
     if (age < 0.7) return
     const pw = Math.min(460, w - 28)
     const r = this.panel(c, w, h, pw, 306)
-    const { head, why } = p.result()
+    const { head, why, winner } = p.result()
     text(c, head, w / 2, r.y + 44, { size: 26, weight: 900, align: 'center' })
-    for (let k = 0; k < 3; k++) {
+    if (winner !== undefined) {
+      p.badge?.(c, w / 2, r.y + 112, 1.35)
+      const mate = this.link ? (this.link.seat ? ['搭档', '你'] : ['你', '搭档']) : ['玩家 1', '玩家 2']
+      why.push(`这次一共 ${mate[0]} ${this.tally[0]} : ${this.tally[1]} ${mate[1]}`)
+    }
+    for (let k = 0; k < 3 && winner === undefined; k++) {
       const pop = Math.max(0, Math.min(1, (age - 0.8 - k * 0.22) / 0.2))
       const on = k < this.best.stars
       star(c, w / 2 + (k - 1) * 74, r.y + 104, 28, 'rgba(255,255,255,0.12)')
@@ -608,18 +686,19 @@ export class MazeApp {
     const y = r.y + 192
     const off = !!this.link && !this.link.mateHere
     if (this.ui.button('next', { x: r.x + 26, y, w: pw - 52, h: 48 }, next.label, { kind: 'main', size: 18, off })) this.start(next.spec)
-    if (this.ui.button('redo', { x: r.x + 26, y: y + 58, w: bw, h: 40 }, '再来一次', { size: 15, off })) {
+    const duel = winner !== undefined
+    if (!duel && this.ui.button('redo', { x: r.x + 26, y: y + 58, w: bw, h: 40 }, '再来一次', { size: 15, off })) {
       p.start(p.spec)
       this.enter()
     }
-    if (this.ui.button('list', { x: r.x + 38 + bw, y: y + 58, w: bw, h: 40 }, '选关', { size: 15 })) this.quit()
+    if (this.ui.button('list', { x: duel ? r.x + 26 : r.x + 38 + bw, y: y + 58, w: duel ? pw - 52 : bw, h: 40 }, duel ? '回到选择' : '选关', { size: 15 })) this.quit()
   }
 
   private next(): { label: string; spec: Spec } {
     const spec = this.current!.spec
     const seed = (this.random() * 1e9) | 0
     if (spec.kind === 'level' && spec.i + 1 < this.game.levels().length) return { label: '下一关', spec: { kind: 'level', i: spec.i + 1 } }
-    if (spec.kind === 'random') return { label: '再来一张', spec: { kind: 'random', diff: spec.diff, seed } }
+    if (spec.kind === 'random') return { label: this.game.rules ? '再来一局' : '再来一张', spec: { kind: 'random', diff: spec.diff, seed } }
     return { label: '来一张随机迷宫', spec: { kind: 'random', diff: 'normal', seed } }
   }
 }
