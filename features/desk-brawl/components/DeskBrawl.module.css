@@ -1,0 +1,229 @@
+/* 课桌乱斗自己的那几样，其余在 features/desk-clay/ui.module.css。 */
+.stage {
+  background: #ffdcc0;
+}
+
+.mine {
+  outline: 4px solid var(--c);
+}
+
+.meter {
+  width: 128px;
+  height: 14px;
+  margin-top: 6px;
+  border-radius: 999px;
+  background: #ddd1c4;
+  box-shadow: inset 0 2px 3px rgba(90, 50, 30, 0.3);
+  overflow: hidden;
+}
+
+.meter i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.15s;
+}
+
+.time {
+  font-size: 46px;
+  line-height: 1;
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(120, 60, 40, 0.5), 0 3px 10px rgba(120, 60, 40, 0.5);
+}
+
+.late {
+  color: #ff5a3c;
+  text-shadow: 0 0 6px #fff, 0 2px 0 #fff;
+}
+
+.bigword {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 27%;
+  text-align: center;
+  font-size: 54px;
+  line-height: 1.1;
+  color: #fff;
+  text-shadow: 0 3px 0 rgba(120, 60, 40, 0.6), 0 5px 16px rgba(120, 60, 40, 0.6);
+  pointer-events: none;
+  animation: word 0.22s ease-out;
+}
+
+.huge {
+  font-size: 110px;
+}
+
+@keyframes word {
+  from {
+    transform: scale(1.7);
+    opacity: 0;
+  }
+}
+
+.stage .tools {
+  bottom: auto;
+  top: 92px;
+}
+
+/* 只在竖着拿的手机上出现 */
+.tip {
+  display: none;
+  position: absolute;
+  left: 14px;
+  top: 128px;
+  margin: 0;
+  font-size: 17px;
+  color: #7a4a38;
+  pointer-events: none;
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  .tip {
+    display: block;
+  }
+}
+
+/* ---- 触屏按钮 ---- */
+.pad {
+  position: absolute;
+  inset: auto 0 0;
+  height: 210px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  padding: 0 max(20px, env(safe-area-inset-right)) calc(22px + env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
+  touch-action: none;
+}
+
+.off {
+  visibility: hidden;
+}
+
+.dirs,
+.acts {
+  display: flex;
+  gap: 16px;
+  align-items: flex-end;
+}
+
+.pad button {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border-radius: 50%;
+  color: #fff;
+  opacity: 0.88;
+  touch-action: none;
+  box-shadow:
+    inset 0 4px 5px rgba(255, 255, 255, 0.5),
+    inset 0 -6px 8px rgba(90, 30, 30, 0.25),
+    0 6px 12px rgba(80, 40, 20, 0.3);
+}
+
+.dirs button {
+  width: 88px;
+  height: 88px;
+  background: #b98a78;
+}
+
+.dirs svg {
+  width: 44px;
+  height: 44px;
+}
+
+.jump {
+  width: 88px;
+  height: 88px;
+  font-size: 36px;
+  background: #45a3e6;
+}
+
+.push {
+  width: 108px;
+  height: 108px;
+  margin-bottom: 26px;
+  font-size: 46px;
+  background: #ff7455;
+}
+
+.pad .held {
+  opacity: 1;
+  transform: scale(0.92);
+  filter: brightness(1.1);
+}
+
+@media (max-width: 640px) {
+  .meter {
+    width: 92px;
+    height: 12px;
+  }
+  .time {
+    font-size: 32px;
+  }
+  .bigword {
+    font-size: 38px;
+  }
+  .huge {
+    font-size: 88px;
+  }
+  .stage .tools {
+    top: 118px;
+  }
+  .pad {
+    height: 170px;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+  .dirs,
+  .acts {
+    gap: 10px;
+  }
+  .dirs button,
+  .jump {
+    width: 72px;
+    height: 72px;
+  }
+  .push {
+    width: 88px;
+    height: 88px;
+    font-size: 38px;
+  }
+}
+
+/* 手机横着拿 */
+@media (max-height: 480px) and (orientation: landscape) {
+  .time {
+    font-size: 34px;
+  }
+  .stage .tools {
+    top: 60px;
+    flex-direction: row;
+  }
+  .stage .tools button {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+  .pad {
+    height: 150px;
+    padding-bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .dirs button,
+  .jump {
+    width: 72px;
+    height: 72px;
+  }
+  .push {
+    width: 84px;
+    height: 84px;
+    margin-bottom: 18px;
+    font-size: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bigword {
+    animation: none;
+  }
+}

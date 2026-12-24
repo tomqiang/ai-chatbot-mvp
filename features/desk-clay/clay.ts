@@ -284,6 +284,7 @@ export function book(w: number, d: number, h: number, color: string, title: stri
   const spine = box(w * 0.07, h, d, 0.05, color)
   spine.position.x = -w * 0.465
   g.add(spine)
+  if (!title) return g
   const t = new T.Mesh(new T.PlaneGeometry(w * 0.7, w * 0.3), new T.MeshStandardMaterial({ map: label(title, 420, 180, 104, COLORS.ink, '#fff6e6'), roughness: 0.7 }))
   t.rotation.x = -Math.PI / 2
   t.position.set(w * 0.04, h / 2 + 0.005, -d * 0.2)

@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl'
 
 export interface AppInfo {
   id: AppId
@@ -179,6 +179,15 @@ export const APPS: AppInfo[] = [
     accent: 'rgba(255, 138, 104, 0.92)',
   },
   {
+    id: 'desk-brawl',
+    name: '课桌乱斗',
+    shortName: '课桌乱斗',
+    desc: '两个软陶小人在课桌上互相推，掉下去就输。蓄力、扒边、台子会塌。两台设备实时对战，也能和电脑练手，键盘、手柄、触屏都行。',
+    href: '/apps/desk-brawl',
+    gradient: 'linear-gradient(135deg, #ffb35c 0%, #45a3e6 100%)',
+    accent: 'rgba(255, 170, 96, 0.92)',
+  },
+  {
     id: 'lianliankan',
     name: '连连看',
     shortName: '连连看',
@@ -222,7 +231,7 @@ export interface AppGroup {
 const GROUPS: { name: string; ids: AppId[] }[] = [
   { name: '日常', ids: ['workout', 'climb', 'japanese', 'ski', 'swing', 'blender'] },
   { name: '故事', ids: ['story', 'adventure', 'cottage'] },
-  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'lianliankan'] },
+  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'desk-brawl', 'lianliankan'] },
   { name: '更多', ids: ['overview', 'decider', 'website-lab', 'playground'] },
 ]
 

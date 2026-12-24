@@ -144,6 +144,14 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M16.5 8.5 20.5 5M18 11.5l3.5-1M14 6.5l1.2-3.5" strokeOpacity="0.55" />
     </>
   ),
+  'desk-brawl': (
+    <>
+      <path d="M2.5 17.5h19M5 17.5V21M19 17.5V21" strokeOpacity="0.55" />
+      <rect x="4" y="8.5" width="6" height="6.5" rx="1.8" />
+      <path d="M10 11h3" />
+      <path d="M17.5 6.5c2 2.3 3 3.7 3 5.2a3 3 0 0 1-6 0c0-1.5 1-2.9 3-5.2Z" />
+    </>
+  ),
   lianliankan: (
     <>
       <rect x="2.5" y="12" width="7" height="8" rx="1.2" />

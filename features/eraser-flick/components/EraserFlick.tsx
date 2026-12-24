@@ -9,7 +9,7 @@ import { Session, type AimMsg } from '../lib/session'
 import type { Level } from '../lib/bot'
 import { sounds } from '../lib/sounds'
 import { FlickView } from '../lib/view'
-import styles from './EraserFlick.module.css'
+import styles from '@/features/desk-clay/ui.module.css'
 
 const LEVELS: { id: Level; name: string }[] = [
   { id: 'easy', name: '手抖的' },
