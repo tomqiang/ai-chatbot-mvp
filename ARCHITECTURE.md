@@ -21,6 +21,7 @@ shared/
   lib/aiLimit.ts        全站 AI 每日上限（按账号，游戏另有小上限）
   lib/aiUsage.ts        应用总览账本：打开次数、最后使用、AI token 与估算成本
   lib/recentApps.ts     首页「最近用过」cookie（只记顺序，无时间）
+  online/               两台设备联机（房间、收发、进房界面），所有双人游戏共用，见 docs/online.md
   ui/                   AppFrame、AppGlyph 图标、RecentAppsTracker 等
 public/games/           静态游戏：ashlight（原生 JS）、animal-bomb-party /
                         animal-gold-miners（Godot 网页导出），next.config.js 重定向进入
