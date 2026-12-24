@@ -137,7 +137,7 @@ export const APPS: AppInfo[] = [
     id: 'animal-gold-miners',
     name: '一二布布：黄金矿洞',
     shortName: '黄金矿洞',
-    desc: '两个人一起放钩挖金子：七座矿洞、商店和四档难度。键盘 S 和 ↓ 放钩，iPad 上点屏幕左右两边。',
+    desc: '两个人一起放钩挖金子：七座矿洞、商店和四档难度。共用一台时键盘 S 和 ↓ 放钩、iPad 点左右两边；也可以各用一台设备。',
     href: '/apps/animal-gold-miners',
     gradient: 'linear-gradient(135deg, #6b3f1d 0%, #f4c94d 100%)',
     accent: 'rgba(244, 201, 77, 0.92)',
