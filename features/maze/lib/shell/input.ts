@@ -13,6 +13,7 @@ export interface InputFrame {
   players: Pair<PlayerInput>
   menu: { dir: Dir | null; ok: boolean; back: boolean; restart: boolean; hint: boolean }
   fingers: { x: number; y: number }[] // 现在按在屏幕上的每一个点
+  shift: boolean // 按着 Shift 或手柄右边的扳机：跑
   digit: number // 刚按下的数字键，0 是没有
   taps: { x: number; y: number }[]
   sticks: Pair<Stick | null>
@@ -28,6 +29,7 @@ export function emptyFrame(): InputFrame {
       { dirs: [], action: false },
     ],
     menu: { dir: null, ok: false, back: false, restart: false, hint: false },
+    shift: false,
     digit: 0,
     fingers: [],
     taps: [],
@@ -48,7 +50,7 @@ const MOVE: Record<string, [0 | 1, Dir]> = {
   ArrowDown: [1, 2],
   ArrowLeft: [1, 3],
 }
-const ACTION: Record<string, 0 | 1> = { KeyE: 0, KeyQ: 0, Space: 0, Enter: 1, NumpadEnter: 1, Slash: 1, ShiftRight: 1, Numpad0: 1 }
+const ACTION: Record<string, 0 | 1> = { KeyE: 0, KeyQ: 0, Space: 0, Enter: 1, NumpadEnter: 1, Slash: 1, Numpad0: 1 }
 
 // 摇杆推向哪边。斜着推时两个方向都给，先走更明显的那个。
 export function stickDirs(dx: number, dy: number, dead: number): Dir[] {
@@ -76,6 +78,7 @@ export class Input {
   private quick: Pair<{ dir: Dir; at: number }[]> = [[], []] // 两帧之间按下又松开的，也要走一格
   private next = emptyFrame()
   private touches = new Map<number, { who: 0 | 1 | -1; x: number; y: number; ox: number; oy: number; moved: boolean }>()
+  private shift = false
   private pads = new Map<number, PadMemory>()
   private off: (() => void)[] = []
 
@@ -85,7 +88,10 @@ export class Input {
       this.off.push(() => target.removeEventListener(type, fn as unknown as EventListener, opt))
     }
     on(win, 'keydown', (e: KeyboardEvent) => this.key(e))
-    on(win, 'keyup', (e: KeyboardEvent) => this.keyUp(e.code))
+    on(win, 'keyup', (e: KeyboardEvent) => {
+      this.shift = e.shiftKey
+      this.keyUp(e.code)
+    })
     on(win, 'blur', () => this.clear())
     const at = (e: PointerEvent) => {
       const r = el.getBoundingClientRect()
@@ -133,6 +139,7 @@ export class Input {
   }
 
   private key(e: KeyboardEvent) {
+    this.shift = e.shiftKey
     if (e.isComposing || e.ctrlKey || e.metaKey || e.altKey) return
     // 焦点在顶栏的链接上时，回车归链接。
     if ((e.target as HTMLElement | null)?.closest?.('a,button,input,select,textarea')) return
@@ -171,12 +178,14 @@ export class Input {
   clear() {
     this.held = [[], []]
     this.quick = [[], []]
+    this.shift = false
     this.touches.clear()
   }
 
   // 每帧开头取一次。
   frame(now: number, pads: (Gamepad | null)[] = []): InputFrame {
     const f = this.next
+    f.shift = this.shift
     this.next = { ...emptyFrame(), touch: f.touch, usingKeys: f.usingKeys }
     for (let who = 0; who < 2; who++) {
       const dirs = f.players[who].dirs
@@ -211,6 +220,7 @@ export class Input {
         f.touch = this.next.touch = false
       }
       if (edge(0) || edge(2)) f.players[who].action = true
+      if (down(5) || down(7)) f.shift = true
       if (!this.playing) {
         if (edge(0)) f.menu.ok = true
         const d = dirs[0] ?? null

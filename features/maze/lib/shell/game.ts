@@ -57,7 +57,7 @@ export interface Play {
   overlay(s: Scene): void // 画在最上面的按键
   marks(): [string, boolean][] // 顶上的小星星：颜色和拿到没有
   count(tiny: boolean): { s: string; good: boolean }
-  result(): { stars: number; score: number; head: string; why: string[]; winner?: 0 | 1 } // stars 是 -1：对战，不算星星
+  result(): { stars: number; score: number; head: string; why: string[]; winner?: 0 | 1 | null } // stars 是 -1：对战，不算星星；winner 是 null：打平
   badge?(c: Ctx, x: number, y: number, k: number): void // 对战赢了以后画赢家
   help(who: 0 | 1, pad: boolean): string // 一台设备上这个人用什么键
   helpOnline(): string
@@ -74,6 +74,7 @@ export interface Game {
   ready: boolean
   levels(): { name: string }[]
   kinds: [string, string][] // 随机地图的档：代号和名字
+  duo?: boolean // 只能两台设备玩
   rules?: string[] // 没有关卡的游戏：选档页面上写几句规则
   open(spec: Spec, link: Link | null, tools: Tools, o: { epoch: number; announce: boolean }): Play
 }

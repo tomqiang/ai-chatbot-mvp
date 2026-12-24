@@ -4,6 +4,8 @@
 import type { Link, Msg } from '../link'
 import { drawLamp } from '../borrow/draw'
 import { BORROW } from '../borrow/play'
+import { guardArt, thiefArt } from '../corner/draw'
+import { CORNER } from '../corner/play'
 import { drawBird } from '../half/draw'
 import { HALF } from '../half/play'
 import { gemArt, seedArt } from '../push/draw'
@@ -19,15 +21,11 @@ const FAINT = 'rgba(245,240,226,0.42)'
 
 type Screen = 'home' | 'levels' | 'play'
 
-const later = (id: string, name: string, line: string, tag: string, color: string): Game => ({
-  id, name, line, tag, color, ready: false, levels: () => [], kinds: [], open: BORROW.open,
-})
-
 export const GAMES: Game[] = [
   BORROW,
   HALF,
   PUSH,
-  later('corner', '拐角有人', '小偷躲守卫，每局互换', '一追一逃', '#a79bff'),
+  CORNER,
 ]
 
 export function saveKey(game: string, spec: Spec): string | null {
@@ -75,6 +73,11 @@ export class MazeApp {
   }
 
   start(spec: Spec) {
+    if (this.game.duo && !this.link) {
+      this.toast('这个游戏要两台设备，先叫搭档来')
+      this.pairUp?.()
+      return
+    }
     if (this.current) this.current.start(spec)
     else this.current = this.game.open(spec, this.link, this.tools, { epoch: this.epoch + 1, announce: true })
     this.enter()
@@ -369,24 +372,40 @@ export class MazeApp {
       seedArt(c, cx + T * 1.5, cy + T - 4 * s, 1.05 * s, 1)
       return
     }
-    const color = GAMES.find((k) => k.id === id)!.color
-    c.fillStyle = `${color}24`
+    // 拐角有人：一束光扫过拐角，小偷贴着墙
+    c.fillStyle = '#143a63'
     c.fillRect(a.x, a.y, a.w, a.h)
-    c.strokeStyle = color
-    c.lineWidth = 7 * s
-    c.lineCap = 'round'
-    c.lineJoin = 'round'
+    c.strokeStyle = 'rgba(150,205,255,0.14)'
+    c.lineWidth = 1
+    const G = 30 * s
     c.beginPath()
-    const P = (x: number, y: number) => [cx + x * s, cy + y * s] as const
-    {
-      c.moveTo(...P(-60, -34))
-      c.lineTo(...P(-6, -34))
-      c.lineTo(...P(-6, 44))
-      c.moveTo(...P(26, -34))
-      c.lineTo(...P(26, 10))
-      c.lineTo(...P(64, 10))
+    for (let x = a.x; x < a.x + a.w; x += G) {
+      c.moveTo(x, a.y)
+      c.lineTo(x, a.y + a.h)
+    }
+    for (let y = a.y; y < a.y + a.h; y += G) {
+      c.moveTo(a.x, y)
+      c.lineTo(a.x + a.w, y)
     }
     c.stroke()
+    const look = 0.12 + Math.sin(t * 0.9) * 0.22
+    const [gx, gy] = [cx - 78 * s, cy + 44 * s]
+    const ray = c.createRadialGradient(gx, gy, 0, gx, gy, 200 * s)
+    ray.addColorStop(0, 'rgba(255,238,170,0.8)')
+    ray.addColorStop(1, 'rgba(255,205,90,0)')
+    c.fillStyle = ray
+    c.beginPath()
+    c.moveTo(gx, gy)
+    c.arc(gx, gy, 200 * s, look - 0.34, look + 0.34)
+    c.fill()
+    c.fillStyle = '#4f8fd0'
+    round(c, cx - 14 * s, a.y - 20, 44 * s, cy + 14 * s - a.y + 20, 8 * s)
+    c.fill()
+    c.strokeStyle = 'rgba(215,240,255,0.7)'
+    c.lineWidth = 2 * s
+    c.stroke()
+    guardArt(c, gx, gy, 1.5 * s, look, t * 6)
+    thiefArt(c, cx + 60 * s, cy - 22 * s, 1.5 * s, Math.PI, 0, 2)
   }
 
   // 没有关卡的对战游戏：几句规则，再选打几件。
@@ -530,7 +549,7 @@ export class MazeApp {
     this.wonAt = this.ui.time
     this.sounds.win()
     const { stars, score, winner } = p.result()
-    if (winner !== undefined) this.tally[winner]++
+    if (winner === 0 || winner === 1) this.tally[winner]++
     const key = saveKey(this.game.id, p.spec)
     const old = key ? this.progress.scores[key] : undefined
     this.best = { stars, record: !!old && score < old.steps }
