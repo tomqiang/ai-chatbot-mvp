@@ -112,6 +112,17 @@ const PATHS: Record<AppId, JSX.Element> = {
       <path d="M20.5 8.5c.8.9.8 3.1 0 4M22 7c1.4 1.6 1.4 5.4 0 7" strokeOpacity="0.8" />
     </>
   ),
+  toyshop: (
+    <>
+      <circle cx="7" cy="6" r="2.2" />
+      <circle cx="17" cy="6" r="2.2" />
+      <circle cx="12" cy="11.5" r="7" />
+      <circle cx="9.6" cy="10" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="14.4" cy="10" r="0.9" fill="currentColor" stroke="none" />
+      <circle cx="12" cy="13" r="1.4" fill="currentColor" stroke="none" />
+      <path d="M12 14.2v2.6M10.9 16.8h2.2" />
+    </>
+  ),
   maze: (
     <>
       <path d="M12 3v6M12 15v6" />

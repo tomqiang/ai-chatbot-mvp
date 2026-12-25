@@ -1,0 +1,22 @@
+.stage {
+  height: calc(100dvh - 57px - env(safe-area-inset-top));
+  min-height: 260px;
+  overflow: hidden;
+  background: #4a323b;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
+}
+
+/* 手机上开局以后：盖住网站顶栏，只留刘海和圆角那一点。回到标题顶栏就回来。 */
+.stage[data-full] {
+  position: fixed;
+  inset: 0;
+  z-index: 210;
+  height: 100dvh;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) max(0px, calc(env(safe-area-inset-bottom) - 12px))
+    env(safe-area-inset-left);
+}

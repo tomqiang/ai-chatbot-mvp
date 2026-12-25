@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl' | 'toyshop'
 
 export interface AppInfo {
   id: AppId
@@ -143,6 +143,15 @@ export const APPS: AppInfo[] = [
     accent: 'rgba(244, 201, 77, 0.92)',
   },
   {
+    id: 'toyshop',
+    name: '打烊以后',
+    shortName: '打烊以后',
+    desc: '双人密室逃脱：玩具店明天搬走，玩具们把门锁了。两个人各用一台设备，一个在店面，一个在修理间，看到的不一样，把线索说给对方听才出得去。每局答案都会变。',
+    href: '/apps/toyshop',
+    gradient: 'linear-gradient(135deg, #2f6a6c 0%, #e2706c 60%, #f0b44c 100%)',
+    accent: 'rgba(240, 180, 76, 0.92)',
+  },
+  {
     id: 'maze',
     name: '双人迷宫',
     shortName: '双人迷宫',
@@ -231,7 +240,7 @@ export interface AppGroup {
 const GROUPS: { name: string; ids: AppId[] }[] = [
   { name: '日常', ids: ['workout', 'climb', 'japanese', 'ski', 'swing', 'blender'] },
   { name: '故事', ids: ['story', 'adventure', 'cottage'] },
-  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'desk-brawl', 'lianliankan'] },
+  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'toyshop', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'desk-brawl', 'lianliankan'] },
   { name: '更多', ids: ['overview', 'decider', 'website-lab', 'playground'] },
 ]
 
