@@ -283,6 +283,7 @@ export function dayOptions(c: Context, date: string): DayOptions {
       if (p.gym.perWeek !== null) score += inWeek('gym') >= p.gym.perWeek ? -18 : 6
       if (isToday && c.body.armsTired) score -= 16
       const n = inWeek('gym')
+      const thisWeek = weekStart(date) === weekStart(c.today)
       options.push(
         make({
           id: 'gym',
@@ -290,9 +291,9 @@ export function dayOptions(c: Context, date: string): DayOptions {
           title: areas.length ? `练${areas.map((a) => a.name).join('和')}` : '去健身',
           minutes: minutesOr(p.gym.minutes ?? usual ?? 60, free),
           reasons: [
-            areas.length ? (areas.every((a) => a.sets === 0) ? `这周还没练过${areas.map((a) => a.name).join('和')}。` : `这周${areas.map((a) => `${a.name} ${a.sets} 组`).join('、')}，练得最少。`) : '',
+            areas.length && thisWeek ? (areas.every((a) => a.sets === 0) ? `这周还没练过${areas.map((a) => a.name).join('和')}。` : `这周${areas.map((a) => `${a.name} ${a.sets} 组`).join('、')}，练得最少。`) : '',
             skipLegs ? (nextBig ? `${relativeDay(nextBig.date, c.today)}安排了${nextBig.title}，先不练腿。` : c.body.legsTired ? '你说腿累，先不练腿。' : `${c.body.legsUsed}，先不练腿。`) : '',
-            p.gym.perWeek !== null ? `这周健身 ${n} 次，目标 ${p.gym.perWeek} 次。` : '',
+            p.gym.perWeek !== null ? `${thisWeek ? '这' : '那'}周健身 ${n} 次，目标 ${p.gym.perWeek} 次。` : '',
           ].filter(Boolean),
           score,
         })

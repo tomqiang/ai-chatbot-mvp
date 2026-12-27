@@ -27,6 +27,7 @@ export type AiUse =
   | 'analysis'
   | 'summary'
   | 'gym-chart'
+  | 'sports'
 
 // AI 用途归到哪个 app 名下，总览按 app 汇总成本。
 export const AI_USE_APP: Record<AiUse, AppId> = {
@@ -37,6 +38,7 @@ export const AI_USE_APP: Record<AiUse, AppId> = {
   analysis: 'workout',
   summary: 'workout',
   'gym-chart': 'workout',
+  sports: 'workout',
   zeroday: 'zeroday',
   interrogation: 'interrogation',
 }

@@ -7,6 +7,7 @@ import { isEasy, isSki } from '@/features/workout/lib/kind'
 import { musclesFor } from '@/features/workout/lib/muscles'
 import type { Entry, Settings } from '@/features/workout/lib/schema'
 import { groupSessions } from '@/features/workout/lib/sessions'
+import { overlaps } from './clash'
 import { daysBetween } from './dates'
 import { confirmed, KIND_NAME, type Plan, type PlanKind, type PlanStatus, type SportType, type SwingLink } from './schema'
 
@@ -253,18 +254,7 @@ export function resolvePlans(plans: Plan[], activities: Activity[]): LivePlan[] 
   return out
 }
 
-/** 同一天、时间撞上的计划。没写开始时间的不算撞。 */
-export function overlaps(a: Pick<Plan, 'date' | 'start' | 'minutes'>, b: Pick<Plan, 'date' | 'start' | 'minutes'>): boolean {
-  if (a.date !== b.date || !a.start || !b.start) return false
-  const at = (p: Pick<Plan, 'start' | 'minutes'>) => {
-    const [h, m] = p.start!.split(':').map(Number)
-    return [h * 60 + m, h * 60 + m + (p.minutes ?? 60)]
-  }
-  const [a0, a1] = at(a)
-  const [b0, b1] = at(b)
-  return a0 < b1 && b0 < a1
-}
-
+export { overlaps }
 export const conflicts = (plan: Pick<Plan, 'id' | 'date' | 'start' | 'minutes'>, plans: Plan[]) => plans.filter((p) => p.id !== plan.id && confirmed(p) && overlaps(plan, p))
 
 // ---- 挥杆该归哪次练习 ----

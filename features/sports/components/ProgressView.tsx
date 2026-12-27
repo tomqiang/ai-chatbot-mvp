@@ -1,24 +1,226 @@
 'use client'
 
 import Link from 'next/link'
-import { useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Loading, Trouble } from '@/shared/ui/States'
 import type { ClubDay, ClubView } from '../lib/clubs'
-import { shortDay } from '../lib/dates'
+import { duration, relativeDay, shortDay } from '../lib/dates'
+import type { GoalView } from '../lib/goals'
 import type { GolfDesk } from '../lib/golfDesk'
 import { LOOK } from '../lib/look'
+import { sportsApi } from './CoachContext'
+import { GoalRow, GoalSheet } from './Goals'
 import { Shell } from './Shell'
 import { useDesk } from './useDesk'
 import s from './coach.module.css'
 
 const RESULT = { worked: '管用', not: '不管用', unclear: '看不出来' }
 
-/** 进步。现在是高尔夫这一块。 */
-export function ProgressView() {
-  const { desk, error, reload } = useDesk()
-  if (!desk) return <Shell look={LOOK.golf_practice}>{error ? <Trouble onRetry={() => void reload()}>没读出来：{error}</Trouble> : <Loading />}</Shell>
+interface Data {
+  today: string
+  goals: GoalView[]
+  strength: { id: string; title: string; detail: string; pct: number; done: boolean }[]
+  ski: { days: number; minutes: number; goal: number | null; months: { month: number; days: number }[]; skills: { id: string; name: string; state: string; goal: boolean; days: number }[]; list: { id: string; name: string }[] }
+  gym: { perWeek: number | null; weeks: { from: string; times: number; legs: number }[] }
+  body: { date: string; legs: number | null; overall: number | null; sleep: number | null }[]
+  missing: string[]
+}
+const PARTS = [
+  ['goals', '目标'],
+  ['golf', '高尔夫'],
+  ['ski', '滑雪'],
+  ['gym', '健身'],
+] as const
+type Part = (typeof PARTS)[number][0]
+
+/** 进步：先看目标，再一种一种看。高尔夫的材料多，点开才读。 */
+export function ProgressView({ part: first }: { part?: string }) {
+  const [part, setPart] = useState<Part>(PARTS.find(([id]) => id === first)?.[0] ?? 'goals')
+  const [data, setData] = useState<Data | null>(null)
+  const [error, setError] = useState('')
+  const load = useCallback(async () => {
+    setError('')
+    try {
+      setData(await sportsApi<Data>('/api/sports/progress'))
+    } catch (e) {
+      setError((e as Error).message)
+    }
+  }, [])
+  useEffect(() => void load(), [load])
   return (
-    <Shell look={LOOK.golf_practice}>
+    <Shell look={part === 'golf' ? LOOK.golf_practice : part === 'ski' ? LOOK.ski : part === 'gym' ? LOOK.gym : LOOK.custom}>
+      <div className={s.chips} role="group" aria-label="看哪一块">
+        {PARTS.map(([id, name]) => (
+          <button key={id} type="button" aria-pressed={part === id} onClick={() => setPart(id)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      {part === 'golf' ? <Golf /> : !data ? error ? <Trouble onRetry={() => void load()}>没读出来：{error}</Trouble> : <Loading /> : part === 'goals' ? <Goals data={data} reload={load} /> : part === 'ski' ? <Ski data={data} /> : <Gym data={data} />}
+      {part !== 'golf' && !!data?.missing.length && <p className={s.hint}>{data.missing.join('、')}这次没读出来。</p>}
+    </Shell>
+  )
+}
+
+function Goals({ data, reload }: { data: Data; reload: () => Promise<void> }) {
+  const [open, setOpen] = useState<GoalView | 'new' | null>(null)
+  return (
+    <>
+      <h1 className={s.h1}>目标</h1>
+      {data.goals.length === 0 && <p className={s.hint}>还没有目标。定一个，进度会从你的记录里自己数。</p>}
+      <div className={s.cols}>
+        <div>
+          {data.goals.map((g) => (
+            <GoalRow key={g.id} goal={g} onClick={() => setOpen(g)} />
+          ))}
+          <div className={s.actions}>
+            <button type="button" className={s.small} onClick={() => setOpen('new')}>
+              定一个目标
+            </button>
+          </div>
+        </div>
+        <div>
+          {data.strength.length > 0 && (
+            <section className={s.block}>
+              <header>
+                <h2>健身记录里的目标</h2>
+                <Link href="/apps/workout/progress">去改</Link>
+              </header>
+              {data.strength.map((g) => (
+                <div key={g.id} className={s.goal}>
+                  <span className={s.goalTop}>
+                    <b>{g.title}</b>
+                    <small>{g.done ? '做到了' : ''}</small>
+                  </span>
+                  <span className={s.goalBar} aria-hidden="true">
+                    <i style={{ width: `${Math.round(g.pct * 100)}%` }} />
+                  </span>
+                  <small>{g.detail}</small>
+                </div>
+              ))}
+            </section>
+          )}
+          {data.body.length > 1 && (
+            <section className={s.block}>
+              <header>
+                <h2>这两周的身体</h2>
+              </header>
+              <ul className={s.notes}>
+                {[...data.body].reverse().map((b) => (
+                  <li key={b.date}>
+                    {relativeDay(b.date, data.today)}：{[b.legs ? `腿累 ${b.legs}/5` : '', b.overall ? `整体 ${b.overall}/5` : '', b.sleep ? `睡眠 ${b.sleep}/5` : ''].filter(Boolean).join('，') || '记过'}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+      </div>
+      {open && <GoalSheet goal={open === 'new' ? null : open} today={data.today} skills={data.ski.list} close={() => setOpen(null)} saved={reload} />}
+    </>
+  )
+}
+
+function Ski({ data }: { data: Data }) {
+  const k = data.ski
+  const most = Math.max(1, ...k.months.map((m) => m.days))
+  return (
+    <>
+      <h1 className={s.h1}>滑雪</h1>
+      <p className={s.big}>
+        {k.days}
+        <small>
+          天{k.minutes ? `，${duration(k.minutes)}` : ''}
+          {k.goal ? `，目标 ${k.goal} 天` : ''}
+        </small>
+      </p>
+      <div className={s.cols}>
+        <section className={s.block}>
+          <header>
+            <h2>每个月</h2>
+          </header>
+          <Bars list={k.months.map((m) => ({ key: String(m.month), name: `${m.month}月`, value: m.days }))} most={most} unit="天" />
+        </section>
+        <section className={s.block}>
+          <header>
+            <h2>技能</h2>
+            <Link href="/apps/ski/skills">全部</Link>
+          </header>
+          {k.skills.length === 0 ? (
+            <p className={s.hint}>还没评过。练到哪一步自己选。</p>
+          ) : (
+            <ul className={s.outList}>
+              {k.skills.map((x) => (
+                <li key={x.id}>
+                  <span>
+                    <b>{x.name}</b>
+                    {x.goal ? '，想练' : ''}
+                  </span>
+                  <span>
+                    {x.state}
+                    {x.days ? `，练过 ${x.days} 天` : ''}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+      <div className={s.actions}>
+        <Link href="/apps/ski/season" className={s.small}>
+          看雪季总结
+        </Link>
+      </div>
+    </>
+  )
+}
+
+function Gym({ data }: { data: Data }) {
+  const { weeks, perWeek } = data.gym
+  const now = weeks[weeks.length - 1]
+  return (
+    <>
+      <h1 className={s.h1}>健身</h1>
+      <p className={s.big}>
+        {now.times}
+        <small>这周几次{perWeek ? `，目标 ${perWeek} 次` : ''}</small>
+      </p>
+      <section className={s.block}>
+        <header>
+          <h2>最近 8 周</h2>
+        </header>
+        <Bars list={weeks.map((w) => ({ key: w.from, name: `${Number(w.from.slice(5, 7))}/${Number(w.from.slice(8))}`, value: w.times }))} most={Math.max(1, perWeek ?? 0, ...weeks.map((w) => w.times))} unit="次" />
+        <p className={s.hint}>下面写的是周一的日期。8 周里练腿 {weeks.reduce((n, w) => n + w.legs, 0)} 次。</p>
+      </section>
+      <div className={s.actions}>
+        <Link href="/apps/workout/progress" className={s.small}>
+          看重量和肌群
+        </Link>
+      </div>
+    </>
+  )
+}
+
+/** 小柱子，数字直接写在上面，不用点就能读。 */
+function Bars({ list, most, unit }: { list: { key: string; name: string; value: number }[]; most: number; unit: string }) {
+  return (
+    <ol className={s.bars}>
+      {list.map((b) => (
+        <li key={b.key} aria-label={`${b.name} ${b.value} ${unit}`}>
+          <b aria-hidden="true">{b.value || ''}</b>
+          <i style={{ height: `${Math.max(2, (b.value / most) * 100)}%` }} aria-hidden="true" />
+          <small aria-hidden="true">{b.name}</small>
+        </li>
+      ))}
+    </ol>
+  )
+}
+
+function Golf() {
+  const { desk, error, reload } = useDesk()
+  if (!desk) return error ? <Trouble onRetry={() => void reload()}>没读出来：{error}</Trouble> : <Loading />
+  return (
+    <>
       <h1 className={s.h1}>高尔夫</h1>
       {desk.missing.length > 0 && <p className={s.hint}>{desk.missing.join('、')}这次没读出来。</p>}
       <div className={s.cols}>
@@ -32,7 +234,7 @@ export function ProgressView() {
           <Experiments desk={desk} />
         </div>
       </div>
-    </Shell>
+    </>
   )
 }
 

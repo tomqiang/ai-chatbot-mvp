@@ -18,10 +18,11 @@ import type { Checkin } from '../lib/schema'
 import { useCoach } from './CoachContext'
 import { dateLine, DayBar, Progress, Week } from './Pieces'
 import { CheckinSheet, SwapSheet, TimeSheet } from './Sheets'
+import { SkipSheet } from './PlanSheets'
 import { Dot, Shell } from './Shell'
 import s from './coach.module.css'
 
-type Open = 'swap' | 'time' | 'body' | null
+type Open = 'swap' | 'skip' | 'time' | 'body' | null
 
 export function TodayView() {
   const { data, error, reload } = useCoach()
@@ -96,9 +97,8 @@ function Loaded({ data }: { data: Overview }) {
     if (to) router.push(to.href)
   }
 
-  async function skip(p: LivePlan) {
-    if (!(await ask(`今天不${p.kind === 'rest' ? '休息' : p.title.replace(/^(今天|下午)?去?/, '去')}了？`, { yes: '跳过', no: '再想想' }))) return
-    await send({ action: 'patch', id: p.id, patch: { status: 'skipped' }, rev: p.rev }, '跳过了。')
+  async function skip(p: LivePlan, reason: string) {
+    if (await send({ action: 'patch', id: p.id, patch: { status: 'skipped', reason }, rev: p.rev }, '跳过了。')) setSheet(null)
   }
 
   const dismiss = async (o: Option, reason: FeedbackReason) => {
@@ -185,7 +185,7 @@ function Loaded({ data }: { data: Overview }) {
                     改时间
                   </button>
                 )}
-                <button type="button" className={s.ghost} disabled={busy} onClick={() => void skip(plan)}>
+                <button type="button" className={s.ghost} disabled={busy} onClick={() => setSheet('skip')}>
                   跳过
                 </button>
               </div>
@@ -253,7 +253,7 @@ function Loaded({ data }: { data: Overview }) {
             </header>
             <Week week={data.week} today={today} />
             <p className={s.hint}>
-              <Link href="/apps/workout/coach/compare">周末滑雪还是打球</Link>
+              <Link href="/apps/workout/coach/plan">排这几天</Link>，<Link href="/apps/workout/coach/compare">周末滑雪还是打球</Link>
             </p>
           </section>
 
@@ -312,6 +312,7 @@ function Loaded({ data }: { data: Overview }) {
         </div>
       </div>
 
+      {sheet === 'skip' && plan && <SkipSheet title={plan.title} busy={busy} close={() => setSheet(null)} skip={(reason) => void skip(plan, reason)} />}
       {sheet === 'swap' && (
         <SwapSheet
           current={hero.mode === 'suggest' ? option : null}

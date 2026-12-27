@@ -31,7 +31,7 @@ export function ExperimentView({ start }: { start: Start }) {
     return (
       <Shell look={LOOKS}>
         <p className={s.hint}>
-          这次小实验已经不在了。<Link href="/apps/workout/coach/progress">回去看别的</Link>
+          这次小实验已经不在了。<Link href="/apps/workout/coach/progress?part=golf">回去看别的</Link>
         </p>
       </Shell>
     )
@@ -66,13 +66,13 @@ function Edit({ desk, old, start }: { desk: GolfDesk; old?: Experiment; start: S
   async function go(next: number) {
     if (!(await send({ action: 'experiment', experiment: e }, next > 4 ? '存好了。' : ''))) return
     set({ rev: e.rev + 1 })
-    if (next > 4) return router.push('/apps/workout/coach/progress')
+    if (next > 4) return router.push('/apps/workout/coach/progress?part=golf')
     setStep(next)
     window.scrollTo(0, 0)
   }
   async function drop() {
     if (!(await ask('删掉这次小实验？', { yes: '删掉', no: '留着', danger: true }))) return
-    if (await send({ action: 'drop-experiment', id: e.id }, '删掉了。')) router.push('/apps/workout/coach/progress')
+    if (await send({ action: 'drop-experiment', id: e.id }, '删掉了。')) router.push('/apps/workout/coach/progress?part=golf')
   }
   const [a, b] = [groupFacts(e.a), groupFacts(e.b)]
   const few = Math.min(a.balls, b.balls) < 10

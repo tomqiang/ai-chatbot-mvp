@@ -368,6 +368,15 @@
   gap: 12px;
 }
 
+.page .block header a {
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--app);
+  font-size: 15px;
+}
+
 .block h2 {
   margin: 0;
   font-size: 17px;
@@ -561,6 +570,7 @@
   color: #fff;
   font-size: 15px;
   text-decoration: none;
+  white-space: nowrap;
 }
 
 /* 选项 */
@@ -1130,6 +1140,304 @@
   gap: 10px;
 }
 
+/* 计划 */
+.planTop {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.planTop > div {
+  display: flex;
+  gap: 8px;
+}
+
+.planTop > div .small {
+  padding: 0 13px;
+}
+
+.adjust {
+  margin-top: 18px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  background: rgba(251, 191, 36, 0.15);
+}
+
+.adjust p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.adjust b {
+  display: block;
+  font-size: 16px;
+}
+
+.adjust .actions {
+  margin-top: 12px;
+}
+
+.planDays {
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.planDay {
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.planDay header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.planDay h2 {
+  margin: 0;
+  font-size: 17px;
+}
+
+.planDay h2 small {
+  margin-left: 8px;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.planToday h2 {
+  color: var(--app);
+}
+
+.planOver {
+  background: color-mix(in srgb, var(--app) 16%, transparent);
+}
+
+.page .plus {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--soft);
+  font-size: 26px;
+  line-height: 1;
+}
+
+.page .planItem,
+.planHint {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 0;
+  border: 0;
+  background: none;
+  color: #fff;
+  text-align: left;
+  text-decoration: none;
+}
+
+.planItem small,
+.planHint small {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.planDone b {
+  font-weight: 600;
+}
+
+.planSkipped {
+  opacity: 0.62;
+}
+
+.planHint {
+  margin-top: 4px;
+  padding: 8px 10px;
+  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+}
+
+.planHint > div {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+
+.planHint .small {
+  padding: 0 13px;
+}
+
+.planHint .link {
+  white-space: nowrap;
+}
+
+.lock {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+}
+
+.planNote,
+.planClash {
+  margin: 4px 0 0;
+  color: var(--soft);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.planClash {
+  color: #ffc58a;
+}
+
+/* 目标 */
+.page .goal {
+  display: block;
+  width: 100%;
+  padding: 14px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: none;
+  color: #fff;
+  text-align: left;
+}
+
+.goal > small {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.goalTop {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 16px;
+}
+
+.goalTop small {
+  flex: none;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.goalBar,
+.monthBar {
+  display: block;
+  height: 8px;
+  margin: 9px 0 7px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+}
+
+.goalBar i,
+.monthBar i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--app);
+}
+
+/* 小柱子 */
+.bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 150px;
+  max-width: 520px;
+  margin: 14px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.bars li {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  height: 100%;
+  min-width: 0;
+}
+
+.bars b {
+  font-size: 14px;
+}
+
+.bars i {
+  width: 100%;
+  max-width: 34px;
+  min-height: 3px;
+  margin: 4px 0 6px;
+  border-radius: 5px 5px 2px 2px;
+  background: var(--app);
+  flex-shrink: 1;
+}
+
+.bars small {
+  color: var(--soft);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+/* 复盘 */
+.month {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.month li {
+  padding: 8px 0;
+  font-size: 15px;
+}
+
+.month small {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.prose {
+  max-width: 640px;
+  margin: 12px 0 0;
+  font-size: 16px;
+  line-height: 1.7;
+  white-space: pre-line;
+}
+
+.askBox {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 640px;
+  margin-top: 16px;
+}
+
+.askBox .jot {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.askBox .small {
+  flex: none;
+}
+
 /* 提示 */
 .toast {
   position: fixed;
@@ -1313,6 +1621,46 @@
   .tabOn {
     flex: none;
     padding: 11px 16px;
+  }
+
+  /* 七天并排，能拖 */
+  .planDays {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .planDay {
+    min-height: 280px;
+    padding: 10px;
+    border: 1px solid var(--line);
+    border-radius: 16px;
+  }
+
+  .planDay h2 small {
+    display: block;
+    margin: 0;
+  }
+
+  .page .planItem,
+  .planHint {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+
+  .planItem[draggable='true'] {
+    cursor: grab;
+  }
+
+  .planItem .rowTwo,
+  .planHint .rowTwo {
+    flex: none;
+    width: 100%;
+  }
+
+  .planHint > div {
+    flex-wrap: wrap;
   }
 }
 

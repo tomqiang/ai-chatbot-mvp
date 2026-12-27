@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { CLUBS } from '@/features/workout/lib/constants'
 import { DateString } from '@/shared/lib/dateString'
 import { HOME_ZONE, validZone } from './dates'
+import { METRIC_IDS, METRICS } from './metrics'
 import { AREA_IDS, FAMILIES, GOLF_AREAS, PLAN_KINDS, REASONS } from './names'
 
 // 运动教练自己只存这些：档案、计划、每天的身体状态、对建议的反馈、目标、挥杆和练习的关联。
@@ -148,6 +149,7 @@ export const Plan = PlanInput.extend({
   activity: z.string().max(120).nullable().default(null), // 完成后对上的那条记录，写法见 activity.ts
   unlinked: z.array(z.string().max(120)).max(20).default([]), // 用户说过「不是这条」的
   reason: text(200), // 为什么跳过
+  kept: text(200), // 天气变了但点过「保留原计划」，记下当时的原因，情况没变就不再问
   createdAt: z.string().max(40),
   updatedAt: z.string().max(40),
   rev: z.number().int().min(1).default(1),
@@ -208,6 +210,34 @@ export const Experiment = z.object({
 })
 export type Experiment = z.infer<typeof Experiment>
 
+// ---- 目标 ----
+const goalFields = z.object({
+  id: Id,
+  metric: z.enum(METRIC_IDS),
+  target: z.number().min(0).max(1000),
+  title: text(80), // 只有自己定的要写
+  skill: z.string().max(40).nullable().default(null),
+  deadline: DateString.nullable().default(null),
+  active: z.boolean().default(true),
+  doneAt: DateString.nullable().default(null), // 只有自己定的才自己打勾
+  rev: z.number().int().min(0).default(0),
+})
+export const Goal = goalFields.extend({
+  baseline: z.number().nullable().default(null), // 定目标那天是多少，服务器量的
+  createdAt: z.string().max(40).default(''),
+})
+export type Goal = z.infer<typeof Goal>
+export const GoalInput = goalFields.superRefine((g, ctx) => {
+  const m = METRICS[g.metric]
+  if (g.metric === 'own' ? !g.title : g.target < m.min || g.target > m.max) ctx.addIssue({ code: 'custom', message: g.metric === 'own' ? '写一下是什么目标' : `目标要在 ${m.min} 到 ${m.max} 之间` })
+  if (g.metric === 'ski-skill' && !g.skill) ctx.addIssue({ code: 'custom', message: '选一个技能' })
+})
+export type GoalInput = z.infer<typeof GoalInput>
+
+// ---- AI 写过的，数据没变就用存的 ----
+export const AiNote = z.object({ key: z.string().max(40), text: z.string().max(1200), at: z.string().max(40), question: z.string().max(200).default('') })
+export type AiNote = z.infer<typeof AiNote>
+
 // ---- 页面能发来的改动 ----
 export const PlanPatch = z
   .object({
@@ -225,6 +255,7 @@ export const PlanPatch = z
     status: PlanStatus,
     reason: z.string().trim().max(200),
     practice: Practice.nullable(),
+    kept: z.string().trim().max(200),
   })
   .partial()
 export type PlanPatch = z.infer<typeof PlanPatch>
@@ -236,6 +267,12 @@ export const Change = z.discriminatedUnion('action', [
   z.object({ action: z.literal('plan'), plan: PlanInput, coach: z.boolean().default(false) }),
   z.object({ action: z.literal('patch'), id: Id, patch: PlanPatch, rev: z.number().int().min(1).optional() }),
   z.object({ action: z.literal('unplan'), id: Id }),
+  // 接受调整：旧的取消、新的排上，一步做完
+  z.object({ action: z.literal('adjust'), id: Id, rev: z.number().int().min(1), why: z.string().trim().max(200), plan: PlanInput }),
+  // 把几条建议一起排上
+  z.object({ action: z.literal('plans'), plans: z.array(PlanInput).min(1).max(14) }),
+  z.object({ action: z.literal('goal'), goal: GoalInput }),
+  z.object({ action: z.literal('drop-goal'), id: Id }),
   z.object({ action: z.literal('match'), id: Id, activity: z.string().max(120).nullable() }), // null = 断开
   z.object({ action: z.literal('feedback'), feedback: Feedback.omit({ at: true }) }),
   z.object({ action: z.literal('link'), link: SwingLink.omit({ at: true }) }),
