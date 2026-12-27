@@ -112,7 +112,7 @@ export function EraserFlick() {
           if (s.mode !== 'menu') {
             if (g.phase === 'over') (s.mode === 'pass' || g.loser !== s.me ? sounds.win : sounds.lose).call(sounds)
             else if (g.phase === 'aim' && g.flicks === 0 && g.round > 1) say(LAYOUTS.find((l) => l.id === g.layout)!.name)
-            if (g.phase === 'over' && s.mode !== 'pass') keepScore(s.mode, g.loser !== s.me)
+            if (g.phase === 'over' && s.mode !== 'pass' && s.counts) keepScore(s.mode, g.loser !== s.me)
           }
         } else if (g.phase === 'aim' && s.mode === 'online' && s.mine) sounds.turn()
         lobby?.hush(s.mode === 'bot' || s.mode === 'pass')

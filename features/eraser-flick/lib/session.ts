@@ -39,6 +39,7 @@ export class Session {
   mode: Mode = 'menu'
   game: Game = newGame(1)
   match = 0 // 这一盘的编号，新的一盘更大
+  counts = false // 这一盘是看着打完的。在结束画面刷新，不能把同一盘的输赢再记一次
   me: Side = 0
   level: Level = 'normal'
   mateAim: AimMsg | null = null
@@ -75,7 +76,7 @@ export class Session {
   }
 
   get paused(): boolean {
-    return this.mode === 'online' && this.wire.state !== 'on'
+    return this.mode === 'online' && (this.wire.state !== 'on' || !this.match)
   }
 
   private fresh(mode: Mode, seed: number) {
@@ -87,6 +88,7 @@ export class Session {
     this.queue = []
     this.sums.clear()
     this.mateAim = null
+    this.counts = false
     this.stage()
   }
 
@@ -114,7 +116,16 @@ export class Session {
       // 座位 1 先摆着，收到座位 0 的整局就换掉
       this.match = this.me === 0 ? Math.max(at, this.match + 1) : 0
       if (this.me === 0) this.tellAll()
-    } else this.stage()
+    } else {
+      // 刷新或者换游戏回来的，不确定对方手上还有没有这一盘，问一声
+      if (!this.match) this.ask()
+      this.stage()
+    }
+  }
+
+  // 「我这儿没有整局」。对方有就发过来；对方也没有，就由座位 0 重新开一盘
+  private ask() {
+    this.wire.send({ k: 'none' })
   }
 
   quit() {
@@ -130,6 +141,7 @@ export class Session {
   }
 
   private stage() {
+    if (this.game.phase !== 'over' && (this.mode !== 'online' || this.match)) this.counts = true
     this.clock = TURN_SECONDS
     this.waitBot = 0.9
     this.drawAt = 1.6
@@ -171,7 +183,14 @@ export class Session {
   private hear(m: Msg) {
     if (m.k === '@mate') {
       // 只有真有一盘在玩时才发；座位 1 刚开始还没收到时 match 是 0
-      if (m.fresh && this.mode === 'online' && this.match) this.tellAll()
+      if (this.mode !== 'online') return
+      if (!this.match) this.ask()
+      else if (m.fresh) this.tellAll()
+    } else if (m.k === 'none') {
+      if (this.mode !== 'online') return
+      if (this.match) this.tellAll()
+      else if (this.me === 0) this.startOnline(true)
+      else this.ask()
     } else if (m.k === 'full') {
       if (this.mode !== 'online') return
       const g = m.g as Game

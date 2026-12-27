@@ -227,7 +227,7 @@ export function DeskBrawl() {
           const won = g.loser !== s.me
           if (s.mode === 'pass' || won) sounds.win()
           else sounds.lose()
-          if (s.mode !== 'pass') keepScore(s.mode, won)
+          if (s.mode !== 'pass' && s.counts) keepScore(s.mode, won)
         }
         if (was === s.mode && phase === 'pick' && g.phase === 'ready' && g.loser < 0) say(STAGES[g.stage].name)
         lobby.hush(s.mode === 'bot' || s.mode === 'pass')

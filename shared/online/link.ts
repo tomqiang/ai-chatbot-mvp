@@ -47,6 +47,8 @@ export interface LinkOptions {
 
 const SAVED = 'online:seat'
 const STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478']
+const FAST_GAP = 90 // 走中转时，画面快照最多隔这么久发一次
+const BEAT = 15_000 // 隔多久跟服务器报到一次
 const DIRECT_MAX = 14_000 // 太大的消息走中转，免得有的浏览器发不出去
 
 interface Saved {
@@ -93,6 +95,10 @@ export class OnlineLink implements Link {
   private postedAt = 0
   private postTimer: ReturnType<typeof setTimeout> | null = null
   private failUntil = 0
+  private beatAt = 0
+  private posts = 0 // 上次报到以后发了几次
+  private starved = false
+  tight = false // 这个月的中转用得差不多了：没直连时不再发画面快照，省下额度给别的应用
   private fails = 0
   // 直连
   private rtc: Rtc | null = null
@@ -135,6 +141,11 @@ export class OnlineLink implements Link {
 
   get direct(): boolean {
     return this.rtc?.r?.readyState === 'open'
+  }
+
+  // 没连成直连，中转又不发画面了：实时游戏会停住，进房界面要说清楚为什么。
+  get held(): boolean {
+    return this.tight && this.starved && !this.direct && this.state === 'on'
   }
 
   get game(): string {
@@ -245,6 +256,8 @@ export class OnlineLink implements Link {
     this.met = false
     this.wasOn = false
     this.streamFails = 0
+    this.beatAt = 0
+    this.posts = 0
     writeSaved({ client: this.client, room: d.room, code: d.code })
     this.state = 'waiting'
     this.openStream()
@@ -436,6 +449,10 @@ export class OnlineLink implements Link {
       }
     }
     if (e.t === 'f') {
+      if (this.tight) {
+        this.starved = true
+        return
+      }
       const i = this.outbox.findIndex((x) => x.t === 'f' && x.d.k === e.d.k)
       if (i >= 0) this.outbox.splice(i, 1)
     }
@@ -447,9 +464,13 @@ export class OnlineLink implements Link {
   private async flush(beat = false) {
     const now = Date.now()
     if (this.state === 'off' || !this.room || (!beat && !this.outbox.length)) return
-    const wait = Math.max(this.failUntil - now, this.postedAt + 45 - now)
+    // 只有画面快照在等，就慢一点攒着发：每发一次都要花数据库的额度。
+    const gap = this.outbox.some((e) => e.t !== 'f') ? 45 : FAST_GAP
+    const wait = Math.max(this.failUntil - now, this.postedAt + gap - now)
     if (wait > 0 || this.posting >= 3) {
-      if (!this.postTimer && this.posting < 3) {
+      if (this.posting < 3) {
+        // 原来按慢的等着，现在来了急的，就重新定时
+        if (this.postTimer) clearTimeout(this.postTimer)
         this.postTimer = setTimeout(() => {
           this.postTimer = null
           void this.flush()
@@ -460,14 +481,31 @@ export class OnlineLink implements Link {
     const batch = this.outbox.splice(0, 60)
     this.posting++
     this.postedAt = now
+    this.posts++
+    const n = now - this.beatAt > BEAT ? this.posts : 0
+    if (n) {
+      this.beatAt = now
+      this.posts = 0
+    }
     try {
-      const res = await this.post({ do: 'say', room: this.room, msgs: batch })
+      const res = await this.post({ do: 'say', room: this.room, msgs: batch, n })
       if (this.dead()) return
       if (res.status === 404) return this.gone()
       if (res.status === 400) console.error('联机消息被退回', await res.text())
       else if (!res.ok) throw new Error(String(res.status))
       this.fails = 0
+      if (n) {
+        const tight = (await res.json().catch(() => null))?.tight === true
+        if (tight !== this.tight && !this.dead()) {
+          this.tight = tight
+          this.changed()
+        }
+      }
     } catch {
+      if (n) {
+        this.beatAt = 0
+        this.posts += n
+      }
       this.fails++
       this.failUntil = Date.now() + Math.min(250 * 2 ** this.fails, 4000)
       if (!this.dead()) this.outbox.unshift(...batch.filter((e) => e.t !== 'f' && e.t !== 'p' && e.t !== 'q'))

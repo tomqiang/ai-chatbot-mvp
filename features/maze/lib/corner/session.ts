@@ -51,6 +51,8 @@ export class CornerSession {
   private lastSent = ''
   private n = 0
   private seen = 0
+  private readonly page = Math.floor(Math.random() * 1e9) // 对方刷新后编号从头数，靠它认出来是新的一页
+  private from: unknown = 0
 
   constructor(spec: Spec, link: Link | null, o: { epoch?: number; announce?: boolean } = {}) {
     if (!validSpec(spec) || !link) throw new Error('没有这一局')
@@ -155,7 +157,8 @@ export class CornerSession {
     }
     if (m.r !== this.round) return true
     if (m.k === 'gun' && this.phase === 'ready') this.gun()
-    if (m.k === 'pos' && Array.isArray(m.p) && typeof m.n === 'number' && m.n > this.seen) {
+    if (m.k === 'pos' && Array.isArray(m.p) && typeof m.n === 'number' && (m.n > this.seen || m.s !== this.from)) {
+      this.from = m.s
       this.seen = m.n
       this.place(this.mate, m.p)
       this.mate.running = m.run === true
@@ -262,7 +265,7 @@ export class CornerSession {
     if (this.sentAt > 0.07 || key !== this.lastSent) {
       this.sentAt = 0
       this.lastSent = key
-      this.link.fast({ k: 'pos', e: this.epoch, r: this.round, n: ++this.n, p: [me.at, me.to, Math.round(me.t * 1000) / 1000, me.dir], run: me.running, go: me.moving })
+      this.link.fast({ k: 'pos', e: this.epoch, r: this.round, s: this.page, n: ++this.n, p: [me.at, me.to, Math.round(me.t * 1000) / 1000, me.dir], run: me.running, go: me.moving })
     }
 
     // 对方跑起来的脚步声

@@ -47,8 +47,11 @@ export class Netplay {
   private sums = new Map<number, number>()
   private readonly wire: Wire
 
-  constructor(wire: Wire) {
+  private readonly now: () => number
+
+  constructor(wire: Wire, now: () => number = () => Date.now()) {
     this.wire = wire
+    this.now = now
   }
 
   // 座位 0 开新的一盘
@@ -58,10 +61,16 @@ export class Netplay {
     this.tell()
   }
 
-  // 座位 1 等着
-  wait() {
+  // 等对方把整局发来。ask：自己是刷新或者换游戏回来的，不确定对方手上还有没有，问一声
+  wait(ask = false) {
     this.me = this.wire.seat
     this.match = 0
+    if (ask) this.ask()
+  }
+
+  // 「我这儿没有整局」。对方有就发过来；对方也没有，就由座位 0 重新开一盘，免得两边一直等
+  private ask() {
+    this.wire.send({ k: 'none' })
   }
 
   get ready(): boolean {
@@ -99,7 +108,12 @@ export class Netplay {
   hear(m: Msg) {
     if (m.k === '@mate') {
       // 对方是新开的页面：我这儿有整局就发过去
-      if (m.fresh && this.ready) this.resync()
+      if (!this.ready) this.ask()
+      else if (m.fresh) this.resync()
+    } else if (m.k === 'none') {
+      if (this.ready) this.resync()
+      else if (this.me === 0) this.begin(this.now(), this.now())
+      else this.ask()
     } else if (m.k === 'full') {
       const match = Number(m.match) || 0
       const g = m.g as Game

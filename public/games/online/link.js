@@ -2,6 +2,8 @@
 import { Peer, token } from './peer.js';
 const SAVED = 'online:seat';
 const STUN = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
+const FAST_GAP = 90;
+const BEAT = 15000;
 const DIRECT_MAX = 14000;
 export class OnlineLink {
     constructor(o) {
@@ -29,6 +31,10 @@ export class OnlineLink {
         this.postedAt = 0;
         this.postTimer = null;
         this.failUntil = 0;
+        this.beatAt = 0;
+        this.posts = 0;
+        this.starved = false;
+        this.tight = false;
         this.fails = 0;
         this.rtc = null;
         this.rtcAt = 0;
@@ -70,6 +76,9 @@ export class OnlineLink {
     }
     get direct() {
         return this.rtc?.r?.readyState === 'open';
+    }
+    get held() {
+        return this.tight && this.starved && !this.direct && this.state === 'on';
     }
     get game() {
         return this.o.game;
@@ -168,6 +177,8 @@ export class OnlineLink {
         this.met = false;
         this.wasOn = false;
         this.streamFails = 0;
+        this.beatAt = 0;
+        this.posts = 0;
         writeSaved({ client: this.client, room: d.room, code: d.code });
         this.state = 'waiting';
         this.openStream();
@@ -352,6 +363,10 @@ export class OnlineLink {
             }
         }
         if (e.t === 'f') {
+            if (this.tight) {
+                this.starved = true;
+                return;
+            }
             const i = this.outbox.findIndex((x) => x.t === 'f' && x.d.k === e.d.k);
             if (i >= 0)
                 this.outbox.splice(i, 1);
@@ -363,9 +378,12 @@ export class OnlineLink {
         const now = Date.now();
         if (this.state === 'off' || !this.room || (!beat && !this.outbox.length))
             return;
-        const wait = Math.max(this.failUntil - now, this.postedAt + 45 - now);
+        const gap = this.outbox.some((e) => e.t !== 'f') ? 45 : FAST_GAP;
+        const wait = Math.max(this.failUntil - now, this.postedAt + gap - now);
         if (wait > 0 || this.posting >= 3) {
-            if (!this.postTimer && this.posting < 3) {
+            if (this.posting < 3) {
+                if (this.postTimer)
+                    clearTimeout(this.postTimer);
                 this.postTimer = setTimeout(() => {
                     this.postTimer = null;
                     void this.flush();
@@ -376,8 +394,14 @@ export class OnlineLink {
         const batch = this.outbox.splice(0, 60);
         this.posting++;
         this.postedAt = now;
+        this.posts++;
+        const n = now - this.beatAt > BEAT ? this.posts : 0;
+        if (n) {
+            this.beatAt = now;
+            this.posts = 0;
+        }
         try {
-            const res = await this.post({ do: 'say', room: this.room, msgs: batch });
+            const res = await this.post({ do: 'say', room: this.room, msgs: batch, n });
             if (this.dead())
                 return;
             if (res.status === 404)
@@ -387,8 +411,19 @@ export class OnlineLink {
             else if (!res.ok)
                 throw new Error(String(res.status));
             this.fails = 0;
+            if (n) {
+                const tight = (await res.json().catch(() => null))?.tight === true;
+                if (tight !== this.tight && !this.dead()) {
+                    this.tight = tight;
+                    this.changed();
+                }
+            }
         }
         catch {
+            if (n) {
+                this.beatAt = 0;
+                this.posts += n;
+            }
             this.fails++;
             this.failUntil = Date.now() + Math.min(250 * 2 ** this.fails, 4000);
             if (!this.dead())

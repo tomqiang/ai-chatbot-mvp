@@ -257,6 +257,7 @@
       if (G.souls && G.souls.colossusTrials) m.appendChild(btn('沉钟巨像 <small>沉钟之庭 · Boss 练习</small>', '', () => G.souls.colossusTrials()));
       m.appendChild(btn('操作说明', '', () => U.showHelp()));
       m.appendChild(btn('设置', '', () => U.showSettings()));
+      m.appendChild(btn('回应用中心', '', () => location.assign('/')));
     }, { cls: 'title', closable: false, dim: false });
   };
 

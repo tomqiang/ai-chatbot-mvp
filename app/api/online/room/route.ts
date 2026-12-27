@@ -3,10 +3,24 @@ import { NextResponse } from 'next/server'
 import { badRequest, withUser } from '@/features/workout/lib/api'
 import { ownerKey } from '@/features/workout/lib/auth'
 import { db } from '@/shared/online/redis'
-import { back, create, isCode, isGame, isId, join, leave, MAX_BATCH, MAX_MSGS, RoomError, say, seatOf, waiting } from '@/shared/online/room'
+import { back, create, isCode, isGame, isId, join, leave, MAX_BATCH, MAX_MSGS, meter, MONTHLY_COMMANDS, RoomError, say, seatOf, waiting, type SeatNo } from '@/shared/online/room'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
+
+// 实时游戏一秒发十几次，不必每次都去问座位还在不在：问过一次，记十秒。
+const seats = new Map<string, { seat: SeatNo; until: number }>()
+async function seatNow(room: string, client: string): Promise<SeatNo | null> {
+  const key = `${room}:${client}`
+  const now = Date.now()
+  const known = seats.get(key)
+  if (known && known.until > now) return known.seat
+  const seat = await seatOf(db, room, client)
+  if (seats.size > 200) seats.clear()
+  if (seat === null) seats.delete(key)
+  else seats.set(key, { seat, until: now + 10_000 })
+  return seat
+}
 
 const GONE = { error: '这个房间已经结束了。' }
 
@@ -23,13 +37,14 @@ export async function GET(request: Request) {
 //   { do: 'create', client, game, name }   开一间，拿到四位房间码
 //   { do: 'join', client, code }           用房间码进去
 //   { do: 'back', client, room, game, name } 刷新或换游戏后回到原来的座位
-//   { do: 'say', client, room, msgs: [] }  发一批消息给搭档；msgs 为空就是心跳
+//   { do: 'say', client, room, msgs: [], n }  发一批消息给搭档；msgs 为空就是心跳。
+//                                          n：0 是普通的一批；大于 0 是顺便报到，数字是上次报到后发了几次；不写是旧页面
 //   { do: 'bye', client, room, forever, s } 离开
 export async function POST(request: Request) {
   return withUser(async (user) => {
     const text = await request.text()
     if (text.length > MAX_BATCH) return badRequest('消息太长。')
-    let body: { do?: unknown; client?: unknown; room?: unknown; code?: unknown; msgs?: unknown; forever?: unknown; s?: unknown; game?: unknown; name?: unknown }
+    let body: { do?: unknown; client?: unknown; room?: unknown; code?: unknown; msgs?: unknown; forever?: unknown; s?: unknown; n?: unknown; game?: unknown; name?: unknown }
     try {
       body = JSON.parse(text)
     } catch {
@@ -57,15 +72,18 @@ export async function POST(request: Request) {
       const seat = await back(db, client, id, where)
       return seat ? NextResponse.json(seat) : NextResponse.json(GONE, { status: 404 })
     }
-    const seat = await seatOf(db, id, client)
+    const seat = body.do === 'say' ? await seatNow(id, client) : await seatOf(db, id, client)
     if (seat === null) return NextResponse.json(GONE, { status: 404 })
     if (body.do === 'say') {
       if (!Array.isArray(body.msgs) || body.msgs.length > MAX_MSGS) return badRequest('消息格式不对。')
-      await say(db, id, seat, body.msgs.length ? JSON.stringify(body.msgs) : null)
-      return NextResponse.json({ ok: true })
+      const beat = body.n !== 0
+      await say(db, id, seat, body.msgs.length ? JSON.stringify(body.msgs) : null, beat)
+      if (!beat || typeof body.n !== 'number') return NextResponse.json({ ok: true })
+      return NextResponse.json({ ok: true, tight: await meter(db, body.n, Number(process.env.ONLINE_MONTHLY_COMMANDS) || MONTHLY_COMMANDS) })
     }
     if (body.do === 'bye') {
       const forever = body.forever === true
+      seats.delete(`${id}:${client}`)
       await leave(db, id, seat, forever, JSON.stringify([{ t: 'bye', s: isId(body.s) ? body.s : '', forever }]))
       return NextResponse.json({ ok: true })
     }

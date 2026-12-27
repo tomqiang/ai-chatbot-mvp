@@ -14,6 +14,7 @@ import { trackerBody } from './tracker'
 const linesKey = (u: string) => `climb:${ownerKey(u)}:lines`
 
 export class LineError extends Error {}
+export class BusyError extends Error {} // 只是有别的保存在进行，等一下就好
 
 export async function getLines(user: string): Promise<Line[]> {
   const raw = await (await redis()).hVals(linesKey(user))
@@ -44,7 +45,7 @@ async function locked<T>(user: string, work: () => Promise<T>): Promise<T> {
   const token = randomUUID()
   const until = Date.now() + 8000
   while (!(await c.set(key, token, { NX: true, PX: 30_000 }))) {
-    if (Date.now() > until) throw new LineError('另一台设备正在保存，稍后再试。')
+    if (Date.now() > until) throw new BusyError('另一台设备正在保存，稍后会自动再存。')
     await new Promise((r) => setTimeout(r, 60))
   }
   try {

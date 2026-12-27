@@ -8,7 +8,8 @@
 //   online:code:{code}          四位房间码 -> 房间编号
 //   online:room:{room}          哈希：code、s0 / s1（两个座位上的设备编号）、game / name（先开的人在哪个游戏里等）
 //   online:here:{room}:{seat}   这台设备最近还在（45 秒没动静就没了）
-//   online:msg:{room}           Stream，最近的消息
+//   online:msg:{room}:{seat}    Stream，这个座位最近发的消息。两边分开放，自己发的不会把自己的流也叫醒
+//   online:used:{年月}          这个月中转大约用了多少次 Redis 命令
 //   online:waiting              有序集合，还在等人的房间
 //   online:tries:{who}:{分钟}   猜房间码的次数
 //
@@ -45,7 +46,7 @@ export const isGame = (v: unknown): v is string => typeof v === 'string' && /^[a
 export const isCode = (v: unknown): v is string => typeof v === 'string' && /^\d{4}$/.test(v)
 
 const roomKey = (id: string) => `online:room:${id}`
-const msgKey = (id: string) => `online:msg:${id}`
+const msgKey = (id: string, from: SeatNo) => `online:msg:${id}:${from}`
 const codeKey = (code: string) => `online:code:${code}`
 const WAITING = 'online:waiting'
 
@@ -86,8 +87,8 @@ if redis.call('HEXISTS', 'online:room:' .. id, 's1') == 1 then redis.call('ZREM'
 return {seat, seats[3]}
 `
 
-async function lastId(db: Db, id: string): Promise<string> {
-  const rows = (await db.call(['XREVRANGE', msgKey(id), '+', '-', 'COUNT', '1'])) as [string, string[]][] | null
+async function lastId(db: Db, id: string, from: SeatNo): Promise<string> {
+  const rows = (await db.call(['XREVRANGE', msgKey(id, from), '+', '-', 'COUNT', '1'])) as [string, string[]][] | null
   return rows?.[0]?.[0] ?? '0-0'
 }
 
@@ -106,7 +107,8 @@ async function sit(db: Db, client: string, id: string, take: boolean): Promise<S
   const [seat, code] = (await db.call(['EVAL', SIT, '0', client, id, take ? '1' : '0'])) as [number, string]
   if (Number(seat) === -2) return 'full'
   if (Number(seat) < 0) return 'gone'
-  return { room: id, code: String(code), seat: Number(seat) as SeatNo, after: await lastId(db, id) }
+  const mine = Number(seat) as SeatNo
+  return { room: id, code: String(code), seat: mine, after: await lastId(db, id, (1 - mine) as SeatNo) }
 }
 
 // 用房间码进房。who 是账号的哈希，只用来限制乱猜的次数。
@@ -147,12 +149,34 @@ export async function seatOf(db: Db, id: string, client: string): Promise<SeatNo
   return s0 === client ? 0 : s1 === client ? 1 : null
 }
 
-// 发一批消息（batch 是一段 JSON 数组），顺便当心跳。msgs 为空就只是心跳。
-export async function say(db: Db, id: string, seat: SeatNo, batch: string | null): Promise<void> {
-  const jobs = [db.call(['SET', `online:here:${id}:${seat}`, '1', 'EX', String(HERE_TTL)])]
-  if (batch) jobs.push(db.call(['XADD', msgKey(id), 'MAXLEN', '~', '200', '*', 's', String(seat), 'm', batch]))
-  jobs.push(db.call(['EXPIRE', msgKey(id), String(ROOM_TTL)]), db.call(['EXPIRE', roomKey(id), String(ROOM_TTL)]))
+// 发一批消息（batch 是一段 JSON 数组）。实时游戏一秒发十几次，所以平时只有 XADD 这一条命令；
+// 「我还在」和续期由 beat 决定，浏览器隔十几秒带一次。
+export async function say(db: Db, id: string, seat: SeatNo, batch: string | null, beat = true): Promise<void> {
+  const jobs: Promise<unknown>[] = []
+  if (batch) jobs.push(db.call(['XADD', msgKey(id, seat), 'MAXLEN', '~', '200', '*', 'm', batch]))
+  if (beat) {
+    jobs.push(
+      db.call(['SET', `online:here:${id}:${seat}`, '1', 'EX', String(HERE_TTL)]),
+      db.call(['EXPIRE', msgKey(id, seat), String(ROOM_TTL)]),
+      db.call(['EXPIRE', roomKey(id), String(ROOM_TTL)]),
+    )
+  }
   await Promise.all(jobs)
+}
+
+// 中转每个月最多用多少次命令。整个网站共用一个数据库，免费档一个月 50 万次；
+// 用完了日记、健身、故事也会读不出来，所以联机最多占一半。换了付费档可以用环境变量调高。
+export const MONTHLY_COMMANDS = 250_000
+const PER_POST = 2 // 一次发送：一条 XADD，加上对面那条流的一次 XREAD
+const PER_BEAT = 5
+
+// posts：上次报到以后发了几次。返回这个月是不是已经用得差不多了。
+export async function meter(db: Db, posts: number, limit = MONTHLY_COMMANDS, now = Date.now()): Promise<boolean> {
+  const key = `online:used:${new Date(now).toISOString().slice(0, 7)}`
+  const add = Math.max(0, Math.min(1000, Math.round(posts))) * PER_POST + PER_BEAT
+  const used = Number(await db.call(['INCRBY', key, String(add)]))
+  if (used === add) await db.call(['EXPIRE', key, String(40 * 86_400)])
+  return used > limit
 }
 
 // 离开。forever 是主动退出，座位也让出来；不然只是页面关了或刷新，座位留着。
@@ -178,6 +202,7 @@ export async function stream(reader: Db, id: string, seat: SeatNo, o: StreamOpti
   const born = Date.now()
   const life = o.lifeMs ?? 48_000
   const block = o.blockMs ?? 5000
+  const mate = (1 - seat) as SeatNo
   let after = /^\d+-\d+$/.test(o.after) ? o.after : '0-0'
   let told = false
   let waits = true // 有的 Redis 服务不支持 BLOCK，马上就回空；那就改成隔一会儿问一次
@@ -194,7 +219,7 @@ export async function stream(reader: Db, id: string, seat: SeatNo, o: StreamOpti
     const wait = Math.min(block, told ? 1000 : Math.max(200, life - age + 50))
     let got: [string, [string, string[]][]][] | null
     try {
-      got = (await reader.call(['XREAD', 'COUNT', '50', ...(waits ? ['BLOCK', String(wait)] : []), 'STREAMS', msgKey(id), after])) as typeof got
+      got = (await reader.call(['XREAD', 'COUNT', '50', ...(waits ? ['BLOCK', String(wait)] : []), 'STREAMS', msgKey(id, mate), after])) as typeof got
     } catch (error) {
       if (waits && error instanceof Error && /block/i.test(error.message)) {
         waits = false
@@ -208,10 +233,8 @@ export async function stream(reader: Db, id: string, seat: SeatNo, o: StreamOpti
       after = entry
       const f: Record<string, string> = {}
       for (let i = 0; i < fields.length; i += 2) f[fields[i]] = fields[i + 1]
-      if (Number(f.s) !== seat) {
-        o.send('msg', f.m, entry)
-        sent = true
-      }
+      o.send('msg', f.m, entry)
+      sent = true
     }
     if (sent) idleSince = Date.now()
     else if (Date.now() - idleSince >= Math.min(block, 5000) - 50) {

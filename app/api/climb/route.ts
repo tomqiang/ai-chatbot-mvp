@@ -5,7 +5,7 @@ import { localDay, addDays } from '@/features/workout/lib/dates'
 import { getSettings, listUpTo } from '@/features/workout/lib/storage'
 import { projects } from '@/features/workout/lib/training'
 import { Change } from '@/features/climb/lib/schema'
-import { changeLine, getLines, LineError, view } from '@/features/climb/lib/storage'
+import { BusyError, changeLine, getLines, LineError, view } from '@/features/climb/lib/storage'
 
 export const dynamic = 'force-dynamic'
 
@@ -31,6 +31,8 @@ export async function POST(request: Request) {
       const { line, warning } = await changeLine(user, change)
       return NextResponse.json({ line: line && view(line), warning })
     } catch (error) {
+      // 只是正忙，不是记录有问题：浏览器会留着，过一会儿再存
+      if (error instanceof BusyError) return NextResponse.json({ error: error.message }, { status: 503 })
       if (error instanceof LineError) return NextResponse.json({ error: error.message }, { status: 422 })
       throw error
     }

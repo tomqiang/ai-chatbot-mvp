@@ -70,6 +70,7 @@ interface Room {
   name: string
 }
 
+const HELD = '两台设备没能直连，这个月的服务器中转也快用完了，实时画面先停了。连到同一个 Wi-Fi 再试。'
 const ROLE_KEY = 'online:role'
 
 export class Lobby {
@@ -92,6 +93,7 @@ export class Lobby {
   private drawn = ''
   private gone = false // 搭档是自己退出的，不是掉线
   private dead = false
+  private told = false // 「中转快用完了」点掉过
 
   constructor(private readonly o: LobbyOptions) {
     this.host = document.createElement('div')
@@ -359,6 +361,9 @@ export class Lobby {
     } else if (what === 'hush') {
       this.hushed = v
       this.draw()
+    } else if (what === 'told') {
+      this.told = true
+      this.draw()
     } else if (what === 'swap') {
       this.swap = !this.swap
       this.swapN++
@@ -394,6 +399,9 @@ export class Lobby {
       const room = s === 'off' && !this.quiet ? this.rooms.find((r) => r.code !== this.hushed) : undefined
       if (room) {
         out += `<div class="toast float" role="status"><span>${this.waitText(room)}</span><span style="display:flex"><button class="t" data-do="hush" data-v="${room.code}">先不</button><button class="b" data-do="join" data-v="${room.code}">${room.game && room.game !== this.gameId ? '过去' : '加入'}</button></span></div>`
+      }
+      if (link.held && !this.told) {
+        out += `<div class="toast float" role="status"><span>${HELD}</span><button class="t" data-do="told">知道了</button></div>`
       }
       if (s !== 'off' && s !== 'joining' && pill !== 'none') {
         const [dot, text] = s === 'on' ? ['', link.ping >= 0 ? `已连上 · ${Math.max(1, Math.round(link.ping / 2 / 5) * 5)}ms` : '已连上'] : s === 'lost' ? ['r', '正在重连'] : s === 'waiting' ? ['w', '等搭档进来'] : ['w', '搭档不在']
@@ -440,7 +448,7 @@ export class Lobby {
     if (s === 'away') return `${this.seats('wait', '等 TA')}<h2>${this.gone ? '搭档退出了房间' : '搭档不在，正在等 TA 回来'}</h2><p>${this.gone ? 'TA 再打开这个游戏，输房间码就能回来。' : 'TA 重新打开这个游戏就会自己接上。'}</p>${code}<div class="row" style="margin-top:8px">${quit}</div>`
     const speed = link.ping >= 0 ? `延迟约 ${Math.max(1, Math.round(link.ping / 2))} 毫秒${link.direct ? '，两台设备直连' : ''}` : '正在量延迟…'
     const swap = this.o.roles && !this.started ? `<button class="b g" data-do="swap">互换角色</button>` : ''
-    return `${this.seats('on')}<h2>${this.started ? '正在一起玩' : '连上了'}</h2>${this.o.hint && !this.started ? `<p>${esc(this.o.hint)}</p>` : ''}<p style="font-size:13px;color:#7f8aa8">${speed}</p><div class="row">${swap}<button class="b" data-do="${this.started ? 'close' : 'go'}">${this.started ? '继续' : '开始'}</button></div><div class="row" style="margin-top:4px">${quit}</div>`
+    return `${this.seats('on')}<h2>${this.started ? '正在一起玩' : '连上了'}</h2>${this.o.hint && !this.started ? `<p>${esc(this.o.hint)}</p>` : ''}<p style="font-size:13px;color:#7f8aa8">${link.held ? HELD : speed}</p><div class="row">${swap}<button class="b" data-do="${this.started ? 'close' : 'go'}">${this.started ? '继续' : '开始'}</button></div><div class="row" style="margin-top:4px">${quit}</div>`
   }
 }
 

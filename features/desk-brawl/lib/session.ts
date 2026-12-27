@@ -21,6 +21,7 @@ export class Session {
   alpha = 1
   before: { men: Pose[]; floor: Pose[] } = { men: [], floor: [] }
   stuck = 0 // 等对方等了几秒
+  counts = false // 这一盘是看着打完的。在结束画面刷新，不能把同一盘的输赢再记一次
   private solo: Game = newGame(1)
   private bot: Bot | null = null
   private acc = 0
@@ -31,7 +32,7 @@ export class Session {
   constructor(wire: Wire, now: () => number = () => Date.now()) {
     this.wire = wire
     this.now = now
-    this.net = new Netplay(wire)
+    this.net = new Netplay(wire, now)
     this.mark()
   }
 
@@ -68,18 +69,19 @@ export class Session {
     if (fresh) {
       if (this.me === 0) this.net.begin(this.now(), Math.max(this.now(), this.net.match + 1))
       else this.net.wait()
-    } else if (was !== 'online') this.net.wait() // 刷新回来：等对方把整局发过来
+    } else if (was !== 'online') this.net.wait(true) // 刷新回来：等对方把整局发过来
     this.reset()
   }
 
   quit() {
     this.mode = 'menu'
-    this.net = new Netplay(this.wire)
+    this.net = new Netplay(this.wire, this.now)
     this.solo = newGame(1)
     this.reset()
   }
 
   private reset() {
+    this.counts = false
     this.acc = 0
     this.alpha = 1
     this.slow = 0
@@ -96,6 +98,7 @@ export class Session {
   update(dt: number, keys: number, second: number): Event[] {
     for (const m of this.wire.take()) if (this.mode === 'online') this.net.hear(m)
     if (this.mode === 'menu') return []
+    if (this.game.phase !== 'over' && !(this.mode === 'online' && !this.net.ready)) this.counts = true
     // 分出胜负的那一下慢一点看，两台设备都这么慢，不影响对齐
     this.slow = Math.max(0, this.slow - dt)
     this.acc += Math.min(dt, 0.1) * (this.slow > 0 ? 0.4 : 1)

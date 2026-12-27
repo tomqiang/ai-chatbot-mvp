@@ -15,6 +15,20 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-26',
+    title: '双人联机更稳，也更省数据库',
+    kind: '修复',
+    apps: ['desk-brawl', 'eraser-flick', 'maze', 'climb', 'ashlight', 'animal-bomb-party', 'animal-gold-miners'],
+    items: [
+      '两台设备连不成直连时，联机用掉的数据库次数少了八成，每个月还有上限，不会再把日记、健身和故事拖下水。到了上限会告诉你原因，连同一个 Wi-Fi 就能继续。',
+      '课桌乱斗和弹橡皮：两个人都去玩别的再回来，会自动重新开一盘，不再一直「等搭档」。',
+      '双人迷宫「拐角有人」：一方刷新以后，对方看到的 TA 马上接着动，不会定住。',
+      '课桌乱斗和弹橡皮：在结束画面刷新，不会把同一盘的输赢记两次。',
+      '磕线：两台设备同时保存时，后来的那次会留着自动再存，不会丢。',
+      '烬灯的标题菜单、动物爆爆派对和黄金矿洞的左边，都加了「回应用中心」。',
+    ],
+  },
+  {
+    date: '2026-12-26',
     title: '球场日记：打卡进度和区域徽章',
     kind: '新功能',
     apps: ['golf'],
