@@ -19,6 +19,13 @@ const PATHS: Record<AppId, JSX.Element> = {
       <circle cx="15" cy="5.6" r="1.2" fill="currentColor" stroke="none" />
     </>
   ),
+  golf: (
+    <>
+      <path d="M10 19.5V3.5l8.5 3.6L10 10.8" />
+      <path d="M4 19.5c0-1.7 3.6-3 8-3s8 1.3 8 3" strokeOpacity="0.7" />
+      <circle cx="15.5" cy="20.3" r="1.1" fill="currentColor" stroke="none" />
+    </>
+  ),
   swing: (
     <>
       <circle cx="13" cy="6.2" r="2.2" />

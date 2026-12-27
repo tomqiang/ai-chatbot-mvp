@@ -5,10 +5,11 @@ import { weekStart } from '@/features/workout/lib/dates'
 import { isDaily, journey, localTime, type Chapter, type Day, type Diary, type Journey } from './journey'
 import { normalizeChapter, writeStory } from './story'
 import { takeAiCall } from '@/shared/lib/aiLimit'
-import type { MomentEdit } from './photo'
+import { isDiaryPhoto, type MomentEdit } from './photo'
 
 const key = (user: string) => 'adventure:' + ownerKey(user)
 type Profile = { zone: string; start: string }
+const MAX_MOMENT = 1200
 
 export async function enroll(user: string, zone: string, now: Date) {
   const db = await redis()
@@ -64,6 +65,30 @@ export async function saveMoment(user: string, date: string, edit: MomentEdit) {
       arguments: [date, moment, previous, previousPhoto, photoId, photo ?? ''],
     }
   )
+}
+
+// 别的应用往某一天的随记后面加一句（球场日记用）。已经有这句就不再加；
+// 那天没有照片时才放照片。故事正在生成时返回 false，调用的人稍后再试。
+export async function appendMoment(user: string, date: string, line: string, photo: string | null = null): Promise<boolean> {
+  const db = await redis()
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const [previous, previousPhoto] = await Promise.all([
+      db.hGet(key(user) + ':moments', date).then((v) => v ?? ''),
+      db.hGet(key(user) + ':photoIds', date).then((v) => v ?? ''),
+    ])
+    if (previous.includes(line)) return true
+    const moment = previous ? previous + '\n' + line : line
+    if (moment.length > MAX_MOMENT) return true // 那天已经写满了，不硬挤
+    const result = await saveMoment(user, date, {
+      moment,
+      previous,
+      previousPhoto,
+      ...(photo && !previousPhoto && isDiaryPhoto(photo) ? { photo } : {}),
+    })
+    if (result === 1) return true
+    if (result === -1) return false
+  }
+  return false
 }
 
 function fingerprint(day: Day) {

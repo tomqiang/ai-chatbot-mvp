@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl' | 'toyshop'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl' | 'toyshop' | 'golf'
 
 export interface AppInfo {
   id: AppId
@@ -15,6 +15,15 @@ export interface AppInfo {
 }
 
 export const APPS: AppInfo[] = [
+  {
+    id: 'golf',
+    name: '球场日记',
+    shortName: '球场日记',
+    desc: '西雅图附近 43 个球场的地图和资料。打完记一篇，半分钟就够，自动存进健身记录；下次再去，先看到上次写的「下次记住」。',
+    href: '/apps/golf',
+    gradient: 'linear-gradient(135deg, #0e2a26 0%, #4c8a3f 60%, #ffd440 100%)',
+    accent: 'rgba(255, 212, 64, 0.92)',
+  },
   {
     id: 'climb',
     name: '磕线',
@@ -238,7 +247,7 @@ export interface AppGroup {
 
 // The groups on the home page, in order. An app that is not listed here shows up in the last group.
 const GROUPS: { name: string; ids: AppId[] }[] = [
-  { name: '日常', ids: ['workout', 'climb', 'japanese', 'ski', 'swing', 'blender'] },
+  { name: '日常', ids: ['workout', 'climb', 'japanese', 'ski', 'golf', 'swing', 'blender'] },
   { name: '故事', ids: ['story', 'adventure', 'cottage'] },
   { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'toyshop', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'desk-brawl', 'lianliankan'] },
   { name: '更多', ids: ['overview', 'decider', 'website-lab', 'playground'] },

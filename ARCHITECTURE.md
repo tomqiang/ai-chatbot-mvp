@@ -15,7 +15,8 @@ app/
   home/                 启动器组件
 features/<appId>/       每个应用自己的组件/逻辑/存储；应用之间不互相 import
                         （例外：健身/日记复用故事书的 OpenAI client；
-                        磕线把每天的尝试写进健身记录，用健身的存储和照片）
+                        磕线把每天的尝试写进健身记录，用健身的存储和照片；
+                        球场日记也写进健身记录和布布一二的日记，读挥杆和雪票规则）
 shared/
   apps.ts               应用注册表与分组
   lib/aiLimit.ts        全站 AI 每日上限（按账号，游戏另有小上限）
@@ -23,6 +24,7 @@ shared/
   lib/recentApps.ts     首页「最近用过」cookie（只记顺序，无时间）
   online/               两台设备联机（房间、收发、进房界面），所有双人游戏共用，见 docs/online.md
   ui/                   AppFrame、AppGlyph 图标、RecentAppsTracker 等
+public/golf/            球场日记的页面（原生 JS）和球场表 courses.mjs
 public/games/           静态游戏：ashlight（原生 JS）、animal-bomb-party /
                         animal-gold-miners（Godot 网页导出），next.config.js 重定向进入
 tests/                  node:test，npm test 跑全部
