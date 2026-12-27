@@ -100,6 +100,31 @@ test('milestones follow the dates, not the order they were written', () => {
   assert.ok(![...F.milestones([round('2026-09-01', 45, { holes: 9 })]).values()].flat().some((t) => t.includes('破')))
 })
 
+test('check-ins count each course once, and an area is complete on the day of its last course', () => {
+  const tacoma = [round('2026-06-10', null, { course: 'home-course' }), round('2026-05-01', null, { course: 'chambers-bay' }), round('2026-05-20', null, { course: 'meadow-park' })]
+  const p = F.progress([...tacoma, round('2026-09-01', null, { course: 'chambers-bay' }), round('2026-09-02', null, { course: null, name: 'Pebble Beach' })])
+  assert.deepEqual([p.done, p.total, p.full, p.first.get('chambers-bay')], [3, 43, 1, '2026-05-01'])
+  assert.deepEqual(p.areas.filter((a) => a.full).map((a) => [a.area, a.on]), [['塔科马', '2026-06-10']])
+  assert.equal(p.areas.reduce((n, a) => n + a.list.length, 0), 43)
+  // 徽章记在最后打的那一场上，删掉一场就没了
+  assert.equal(F.milestones(tacoma).get(tacoma[0].id)![0], '集齐塔科马')
+  assert.ok(![...F.milestones(tacoma.slice(1)).values()].flat().some((t) => t.startsWith('集齐')))
+  const all = COURSES.map((c, i) => round(`2026-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, null, { course: c.id, name: c.name }))
+  assert.equal(F.progress(all).full, 7)
+  assert.equal([...F.milestones(all).values()].flat().filter((t) => t === '43 个球场全部集齐').length, 1)
+  assert.deepEqual(F.nextStops(all), [])
+})
+
+test('the next stop prefers wished-for courses, then the area closest to done, and only open ones', () => {
+  const played = [round('2026-05-01', null, { course: 'chambers-bay' }), round('2026-05-20', null, { course: 'meadow-park' }), round('2026-05-21', null, { course: 'bellevue' })]
+  const winter = '2026-12-26'
+  assert.deepEqual([F.nextStops(played, [], winter)[0].c.id, F.nextStops(played, [], winter)[0].why], ['home-course', '打完这个，塔科马就集齐了'])
+  assert.equal(F.nextStops(played, ['white-horse'], winter)[0].c.id, 'white-horse')
+  assert.equal(F.nextStops([], [], winter)[0].why, '离市区近，适合当第一站')
+  assert.ok(!F.nextStops(played, ['green-lake'], winter).some((s) => ['green-lake', 'crossroads', 'chambers-bay'].includes(s.c.id)))
+  assert.equal(F.nextStops(played, ['green-lake'], '2026-07-01')[0].c.id, 'green-lake')
+})
+
 test('the hole card adds up, and finds birdies, greens and putts', () => {
   const pars = [...'534454344'].map(Number)
   const scores = [4, 3, 5, 6, 5, 4, 1, 4, 4]

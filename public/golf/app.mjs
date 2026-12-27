@@ -1,7 +1,7 @@
 // 球场日记的页面：地图在上，内容在下；电脑上是列表、地图、内容三栏。
 import { CHECKED, COURSES } from './courses.mjs'
 import * as F from './format.mjs'
-import { flag, icons, scene, skyIcon } from './art.mjs'
+import { badge, icons, scene, skyIcon } from './art.mjs'
 import { createMap } from './map.mjs'
 import { createQueue, openStore } from './queue.mjs'
 import { formView } from './form.mjs'
@@ -9,7 +9,6 @@ import { formView } from './form.mjs'
 const { esc } = F
 // 西雅图现在几点。中午以后不再把今天当成能去的一天
 const clock = () => +new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Los_Angeles', hour: '2-digit', hourCycle: 'h23' }).format(new Date())
-const AREAS = ['西雅图', '东边', '雪谷', '南边', '北边', '塔科马', '过海']
 const json = (text, fallback) => {
   try {
     return JSON.parse(text) ?? fallback
@@ -61,6 +60,7 @@ export function mount(root, { request, owner }) {
   let weekend = null
   let weekendDay = 0
   let year = null
+  let stop = 0 // 下一站换到第几个
   let form = null
   let map = null
   const weather = new Map()
@@ -114,7 +114,7 @@ export function mount(root, { request, owner }) {
       form.close()
       form = null
     }
-    root.dataset.page = isForm ? 'form' : ['c', 'r', 'list', 'stats'].includes(route[0]) ? route[0] : 'home'
+    root.dataset.page = isForm ? 'form' : ['c', 'r', 'list', 'stats', 'progress'].includes(route[0]) ? route[0] : 'home'
     if (isForm) openForm()
     else render()
     if (route[0] === 'c') {
@@ -134,8 +134,8 @@ export function mount(root, { request, owner }) {
     const only = filter === 'played' ? new Set(count.keys()) : filter === 'want' ? new Set(want) : null
     map?.update({ visits: count, want: new Set(want), show: only, selected: route[0] === 'c' ? route[1] : null })
     if (form) return
-    const page = { c: () => coursePage(route[1], rounds, want), r: () => roundPage(route[1], rounds), stats: () => statsPage(rounds) }[route[0]]
-    main.innerHTML = page ? page() : home(rounds)
+    const page = { c: () => coursePage(route[1], rounds, want), r: () => roundPage(route[1], rounds), stats: () => statsPage(rounds), progress: () => progressPage(rounds, want) }[route[0]]
+    main.innerHTML = page ? page() : home(rounds, want)
   }
 
   // ---- 顶上：筛选和搜索 ----
@@ -168,7 +168,7 @@ export function mount(root, { request, owner }) {
       const list = rounds.filter((r) => !r.course && r.name === n)
       return `<button type="button" class="gd-row" data-go="r/${list[0].id}"><span><b>${esc(n)}</b><small>打过 ${list.length} 次，不在这张地图上</small></span></button>`
     })
-    const html = part('打过的', played) + (extra.length ? `<h3>别处的球场</h3>${extra.join('')}` : '') + AREAS.map((a) => part(a, rest.filter((c) => c.area === a))).join('')
+    const html = part('打过的', played) + (extra.length ? `<h3>别处的球场</h3>${extra.join('')}` : '') + F.AREAS.map((a) => part(a, rest.filter((c) => c.area === a))).join('')
     return html || `<p class="gd-empty">${filter === 'want' ? '还没有标过想去的球场。点开一个球场，按右上角的星星。' : filter === 'played' ? '还没有打过的球场。记下第一场，地图上就会插一面旗。' : '没有找到这个球场。记一场的时候可以直接写它的名字。'}</p>`
   }
   const list = (rounds, want) => `<div class="gd-head">${backButton()}<h2>球场</h2></div>
@@ -226,20 +226,51 @@ export function mount(root, { request, owner }) {
   const roundRow = (r, tags = [], here = false) =>
     `<button type="button" class="gd-row pic" data-go="r/${r.id}">${thumb(r)}<span><b>${here ? F.showDate(r.date) : esc(r.name)}</b><small>${[here ? '' : F.showDate(r.date), r.waiting ? '还没发出去' : '', tags.length ? esc(tags[0]) : here ? esc((r.good || r.note).slice(0, 24)) : ''].filter(Boolean).join('，')}</small></span>${r.score ? `<span class="gd-num">${r.score}<small>杆</small></span>` : ''}</button>`
 
-  function home(rounds) {
+  function home(rounds, want) {
     const marks = F.milestones(rounds)
     const old = F.backThen(rounds)
     const goal = F.nextGoal(rounds)
     const s = F.scoresOf(rounds)
-    const places = visits(rounds).size
     const loose = (data.loose ?? []).filter((e) => !ops().some((o) => o.body.adopt === e.entry))
     return `<div class="gd-panel">${notices()}${weekendCard()}
       ${rounds.length ? `<section><div class="gd-line"><h3>最近一场</h3><button type="button" class="gd-link" data-go="stats">全部 ${rounds.length} 场</button></div>${roundRow(rounds[0], marks.get(rounds[0].id))}</section>` : loaded ? `<section class="gd-first"><h3>还没有日记</h3><p>打完一场，选球场、写个杆数就能存，半分钟的事。地图上会插一面旗，健身记录里也自动多一条。</p></section>` : '<p class="gd-empty">正在读你的日记。</p>'}
+      ${loaded ? progressCard(rounds, want) : ''}
       ${loose.length ? `<section class="gd-card"><h3>健身记录里有 ${loose.length} 场还没写日记</h3>${loose.slice(0, 3).map((e) => `<button type="button" class="gd-row" data-loose="${esc(e.entry)}"><span><b>${esc(e.course ?? '没写球场')}</b><small>${F.showDate(e.date)}${e.score ? `，${e.score} 杆` : ''}</small></span><em>补一篇</em></button>`).join('')}</section>` : ''}
       ${old ? `<section class="gd-card"><h3>${+F.today().slice(0, 4) - +old.date.slice(0, 4) === 1 ? '去年' : old.date.slice(0, 4) + ' 年'}这时候</h3>${roundRow(old)}<p class="gd-quote">${esc((old.good || old.note).slice(0, 90))}</p></section>` : ''}
-      ${rounds.length ? `<section><div class="gd-facts"><div><b class="gd-num">${rounds.length}</b><small>场</small></div><div><b class="gd-num">${places}<i>/${COURSES.length}</i></b><small>个球场</small></div><div><b class="gd-num">${s.best ?? '—'}</b><small>18 洞最好</small></div></div>${goal ? `<p class="gd-verdict">下一个目标是破 ${goal.mark}，最好成绩再少 ${goal.need} 杆就到。</p>` : ''}</section>` : ''}
+      ${rounds.length ? `<section><div class="gd-facts"><div><b class="gd-num">${rounds.length}</b><small>场</small></div><div><b class="gd-num">${s.best ?? '—'}</b><small>18 洞最好</small></div><div><b class="gd-num">${s.average ?? '—'}</b><small>18 洞平均</small></div></div>${goal ? `<p class="gd-verdict">下一个目标是破 ${goal.mark}，最好成绩再少 ${goal.need} 杆就到。</p>` : ''}</section>` : ''}
       <button type="button" class="gd-cta gd-stick" data-go="new">记一场</button>
       <footer class="gd-foot">球场资料 ${CHECKED.replace(/-0?/g, '/')} 核对，去之前看一眼官网。Contains data from OpenGolfAPI (opengolfapi.org)。海岸线 © OpenStreetMap contributors。天气 Open-Meteo。</footer></div>`
+  }
+
+  // ---- 打卡进度 ----
+  function nextStop(rounds, want) {
+    const list = F.nextStops(rounds, want).slice(0, 8)
+    if (!list.length) return ''
+    const { c, why } = list[stop % list.length]
+    return `<div class="gd-stop"><button type="button" class="gd-row pic" data-go="c/${c.id}"><span class="gd-thumb">${scene(c, 54, 54)}</span><span><small>下一站</small><b>${esc(c.name)}</b><small>${esc(why)}</small></span></button>${list.length > 1 ? `<button type="button" class="gd-link" data-stop="${(stop + 1) % list.length}" aria-label="换一个下一站">换一个</button>` : ''}</div>`
+  }
+  const bar = (done, total) => `<div class="gd-bar" role="img" aria-label="${total} 个打过 ${done} 个"><i style="width:${(done / total) * 100}%"></i></div>`
+
+  function progressCard(rounds, want) {
+    const p = F.progress(rounds)
+    return `<section class="gd-card"><div class="gd-line"><h3>打卡进度</h3><button type="button" class="gd-link" data-go="progress">还差哪些</button></div>
+      <p class="gd-tally"><b class="gd-num">${p.done}</b><span class="gd-num">/${p.total}</span><small>个球场${p.full ? `，徽章 ${p.full} 枚` : ''}</small></p>${bar(p.done, p.total)}${nextStop(rounds, want)}</section>`
+  }
+
+  function progressPage(rounds, want) {
+    const p = F.progress(rounds)
+    const left = p.total - p.done
+    const item = (c) => {
+      const day = p.first.get(c.id)
+      return `<button type="button" class="gd-row" data-go="c/${c.id}"><span><b>${esc(c.name)}</b><small>${day ? `${F.showDate(day)}第一次打` : [c.city, `${c.holes} 洞`, c.months ? `${c.months[0]} 到 ${c.months[1]} 月去` : ''].filter(Boolean).join('，')}</small></span>${day ? `<span class="gd-check">${icons.check}<span class="gd-sr">打过</span></span>` : want.includes(c.id) ? `<span class="gd-wanted">${icons.starOn}<span class="gd-sr">想去</span></span>` : ''}</button>`
+    }
+    return `<div class="gd-panel"><div class="gd-head">${backButton()}<h2>打卡进度</h2></div>
+      <section><p class="gd-tally big"><b class="gd-num">${p.done}</b><span class="gd-num">/${p.total}</span><small>${left ? `还差 ${left} 个` : '全部打完了'}</small></p>${bar(p.done, p.total)}</section>
+      ${left ? `<section class="gd-card">${nextStop(rounds, want)}</section>` : ''}
+      <section><h3>徽章</h3><div class="gd-badges">${p.areas.map((a) => `<button type="button" data-area="${a.area}" aria-label="${a.area}，${a.list.length} 个打过 ${a.done} 个">${badge(a.area, a.done, a.list.length)}<b>${a.area}</b><small>${a.full ? F.showDate(a.on) : `${a.done}/${a.list.length}`}</small></button>`).join('')}<div>${badge('全部', p.done, p.total)}<b>大满贯</b><small>${p.done}/${p.total}</small></div></div>
+        <p class="gd-sub">一个区域里的球场都记过日记，徽章就点亮。</p></section>
+      ${p.areas.map((a) => `<section id="gd-area-${a.area}"><div class="gd-line"><h3>${a.area} ${a.done}/${a.list.length}</h3><button type="button" class="gd-link" data-onmap="${a.area}">在地图上看</button></div><div>${[...a.list].sort((x, y) => +p.first.has(x.id) - +p.first.has(y.id)).map(item).join('')}</div></section>`).join('')}
+      <p class="gd-sub">写过日记的球场才算打卡，以前打过的可以补一篇，日期往前选。同一家的几个场分开算，不在这 ${p.total} 个里的不算。</p></div>`
   }
 
   // ---- 球场页 ----
@@ -523,6 +554,7 @@ export function mount(root, { request, owner }) {
     form?.close()
     form = null
     forget(d, editing)
+    stop = 0
     const tags = F.milestones(state().rounds).get(d.id) ?? []
     say(editing ? '改好了。' : tags.length ? `记下了。${tags[0]}！` : '记下了。')
     go('r/' + d.id, true)
@@ -572,6 +604,22 @@ export function mount(root, { request, owner }) {
       filter = d.filter
       render()
       return map?.fitAll()
+    }
+    if (d.stop) {
+      stop = +d.stop
+      render()
+      return main.querySelector('[data-stop]')?.focus({ preventScroll: true })
+    }
+    if (d.area) return main.querySelector('#gd-area-' + d.area)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' })
+    if (d.onmap) {
+      const ids = COURSES.filter((c) => c.area === d.onmap).map((c) => c.id)
+      filter = 'all'
+      // 手机上地图在首页，先回去；电脑上地图就在旁边
+      if (!$('.gd-box').clientWidth) {
+        homeScroll = 0
+        go('')
+      } else render()
+      return requestAnimationFrame(() => map?.show(ids))
     }
     if (d.weekend) {
       weekendDay = +d.weekend

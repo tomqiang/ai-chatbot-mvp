@@ -27,6 +27,7 @@ export function createMap(box, { onPick, onGroup }) {
   let h = 0
   let view = null
   let state = { visits: new Map(), want: new Set(), show: null, selected: null }
+  let waiting = null // 地图还没显示时先记着要看哪些
   let frame = 0
   let fly = 0
 
@@ -95,10 +96,13 @@ export function createMap(box, { onPick, onGroup }) {
     h = nh
     view = first ? all() : clampView(view, w, h)
     draw()
+    if (waiting) {
+      const ids = waiting
+      waiting = null
+      api.show(ids)
+    }
   }
   const watch = new ResizeObserver(size)
-  watch.observe(box)
-  size()
 
   // ---- 手势 ----
   const down = new Map()
@@ -182,7 +186,7 @@ export function createMap(box, { onPick, onGroup }) {
   box.addEventListener('wheel', wheel, { passive: false })
   box.addEventListener('click', click)
 
-  return {
+  const api = {
     update(next) {
       state = { ...state, ...next }
       draw()
@@ -196,6 +200,12 @@ export function createMap(box, { onPick, onGroup }) {
       const k = Math.max(view.k, 1.4)
       go(clampView({ k, cx: s.at[0], cy: s.at[1] }, w, h))
     },
+    // 把这几个球场一起放进画面
+    show(ids) {
+      const list = SPOTS.filter((o) => ids.includes(o.c.id))
+      if (!w) return void (waiting = ids)
+      if (list.length) go(fit(list.map((o) => o.at), w, h, Math.min(w, h) / 5, 4))
+    },
     fitAll: () => w && go(all()),
     destroy() {
       cancelAnimationFrame(frame)
@@ -203,5 +213,8 @@ export function createMap(box, { onPick, onGroup }) {
       watch.disconnect()
     },
   }
+  watch.observe(box)
+  size()
+  return api
 }
 export { WORLD }

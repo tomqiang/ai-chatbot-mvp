@@ -52,6 +52,7 @@ const line = (d, extra = '') => svg(`<g fill="none" stroke="currentColor" stroke
 export const icons = {
   back: line('M14.5 5.5 8 12l6.5 6.5'),
   search: line('M15.5 15.5 20 20', '<circle cx="10.5" cy="10.5" r="6"/>'),
+  check: line('M5 12.5 10 17.5 19 7'),
   close: line('M6 6l12 12M18 6 6 18'),
   plus: line('M12 5v14M5 12h14'),
   minus: line('M5 12h14'),
@@ -61,3 +62,22 @@ export const icons = {
   bird: svg('<path fill="currentColor" d="M3 13c3 .3 5-.6 6.5-2.5C11 8 13 6.5 15.5 6.5c2 0 3.3 1 3.700 2.5l2.3.8-2.2 1.2c-.3 4-3.3 7-7.8 7-3.700 0-6.700-1.8-8.5-5Z"/>', 18, 24),
 }
 export const flag = (n) => `<svg viewBox="0 0 34 44" width="34" height="44" aria-hidden="true"><ellipse cx="6" cy="41" rx="6" ry="2.4" fill="#0007"/><path d="M6 41V6" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/><path d="M6 5h27l-6 9 6 9H6Z" fill="#ffd440"/><text x="${n > 9 ? 16 : 17}" y="19.2" text-anchor="middle" font-size="14" font-weight="800" fill="#2a2300">${n}</text></svg>`
+
+// 每个区域一枚徽章：底色、图案，外圈是打了几成。没集齐时是灰的。
+const PATCH = {
+  西雅图: ['#2f7fa3', '<path d="M31 45 32 25l1 20Z M24 24h16l-4 4h-8Z M29 21h6l-1-3h-4Z M31.5 12h1v6h-1Z" fill="#fff"/><path d="M17 46h30v3H17Z" fill="#ffffff88"/>'],
+  东边: ['#7a5aa6', '<path d="M15 38h34v3H15Z" fill="#fff"/><path d="M24 24v20M40 24v20M15 37Q20 36 24 25 32 41 40 25 44 36 49 37" fill="none" stroke="#fff" stroke-width="2"/>'],
+  雪谷: ['#3d8f83', '<path d="M14 45 27 21l7 12 4-6 12 18Z" fill="#fff"/><path d="M27 21l4.5 7.7-3 2-2.5-2-3 1.5Z" fill="#3d8f83" opacity=".45"/>'],
+  南边: ['#c2603c', '<path d="M12 45Q24 34 28 23q4-4 8 0 4 11 16 22Z" fill="#fff"/><path d="M27 26l3 5 2-3 3 4 2-5q-1-4-5-5-4 0-5 4Z" fill="#c2603c" opacity=".4"/>'],
+  北边: ['#4c8a3f', '<path d="M32 15 24 27h4l-6 9h5l-6 9h22l-6-9h5l-6-9h4Z" fill="#fff"/><path d="M30.5 45h3v5h-3Z" fill="#fff"/>'],
+  塔科马: ['#a88d2f', '<path d="M12 44q8-9 17-4 8-10 23 1v5H12Z" fill="#fff"/><path d="M34 37V18l10 4-10 4" fill="#fff" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>'],
+  过海: ['#2b5fa8', '<path d="M14 36h36l-5 8H19Z M20 29h24v5H20Z M28 22h9v5h-9Z" fill="#fff"/><path d="M13 48q4-3 8 0t8 0 8 0 8 0 6-1" fill="none" stroke="#ffffff99" stroke-width="2"/>'],
+  全部: ['#e0a800', '<path d="M22 17h20v8q0 11-10 13-10-2-10-13Z" fill="#fff"/><path d="M22 20h-5q0 9 7 10M42 20h5q0 9-7 10" fill="none" stroke="#fff" stroke-width="2.5"/><path d="M30.5 37h3v6h-3Z M24 43h16v4H24Z" fill="#fff"/>'],
+}
+export function badge(area, done, total) {
+  const [color, inner] = PATCH[area]
+  const full = done >= total
+  const r = 29
+  const round = 2 * Math.PI * r
+  return `<svg class="gd-patch${full ? ' full' : ''}" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="25" fill="${full ? color : '#1f463d'}"/><g${full ? '' : ' opacity=".42"'}>${inner}</g><circle cx="32" cy="32" r="${r}" fill="none" stroke="#ffffff1f" stroke-width="4"/>${done ? `<circle cx="32" cy="32" r="${r}" fill="none" stroke="#ffd440" stroke-width="4" stroke-linecap="${full ? 'butt' : 'round'}" stroke-dasharray="${((round * done) / total).toFixed(1)} ${round.toFixed(1)}" transform="rotate(-90 32 32)"/>` : ''}</svg>`
+}

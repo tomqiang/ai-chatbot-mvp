@@ -138,6 +138,12 @@ export function milestones(rounds) {
     const place = r.course ?? r.name.trim().toLowerCase()
     if (!places.has(place)) {
       places.add(place)
+      const c = byId(r.course)
+      if (c) {
+        const got = (list) => list.every((x) => places.has(x.id))
+        if (got(COURSES)) tags.unshift(`${COURSES.length} 个球场全部集齐`)
+        else if (got(COURSES.filter((x) => x.area === c.area))) tags.unshift(`集齐${c.area}`)
+      }
       if (count > 1) tags.push(places.size % 5 === 0 ? `第 ${places.size} 个球场` : '这个球场的第一篇')
     }
     const holes = holesOf(r)
@@ -178,6 +184,45 @@ export function nextGoal(rounds) {
   if (!best) return null
   const mark = MARKS.find((m) => best >= m)
   return mark ? { mark, best, need: best - mark + 1, count } : null
+}
+
+// ---- 打卡进度 ----
+export const AREAS = ['西雅图', '东边', '雪谷', '南边', '北边', '塔科马', '过海']
+const inMonths = (c, date) => !c.months || (+date.slice(5, 7) >= c.months[0] && +date.slice(5, 7) <= c.months[1])
+
+/** 每个球场第一次打的日子，和每个区域打过几个、哪天集齐。只算表里的球场，同一家的几个场分开算。 */
+export function progress(rounds) {
+  const first = new Map()
+  for (const r of rounds) if (r.course && byId(r.course) && !(first.get(r.course) <= r.date)) first.set(r.course, r.date)
+  const areas = AREAS.map((area) => {
+    const list = COURSES.filter((c) => c.area === area)
+    const done = list.filter((c) => first.has(c.id))
+    const full = done.length === list.length
+    return { area, list, done: done.length, left: list.length - done.length, full, on: full ? done.map((c) => first.get(c.id)).sort().at(-1) : null }
+  })
+  return { first, done: first.size, total: COURSES.length, areas, full: areas.filter((a) => a.full).length }
+}
+
+/**
+ * 下一站的候选，最前面的先推荐。先挑标过想去的，再挑快要集齐的区域，都没有就从离市区近的开始。
+ * 这个月不开的不推荐。
+ */
+export function nextStops(rounds, want = [], date = today()) {
+  const p = progress(rounds)
+  const area = new Map(p.areas.map((a) => [a.area, a]))
+  const from = place(47.606, -122.332)
+  const far = (c) => Math.hypot(place(c.lat, c.lon)[0] - from[0], place(c.lat, c.lon)[1] - from[1])
+  const why = (c) => {
+    const a = area.get(c.area)
+    if (a.left === 1) return `打完这个，${c.area}就集齐了`
+    if (want.includes(c.id)) return a.done ? `你标过想去，${c.area}还差 ${a.left} 个` : '你标过想去'
+    return a.done ? `${c.area}打过 ${a.done} 个，还差 ${a.left} 个` : p.done ? `${c.area}还没去过` : '离市区近，适合当第一站'
+  }
+  const rank = (c) => [want.includes(c.id) ? 0 : 1, area.get(c.area).done ? area.get(c.area).left : 99, c.holes === 18 ? 0 : 1, far(c)]
+  return COURSES.filter((c) => !p.first.has(c.id) && inMonths(c, date))
+    .map((c) => ({ c, rank: rank(c), why: why(c) }))
+    .sort((a, b) => a.rank.map((v, i) => v - b.rank[i]).find((d) => d) ?? 0)
+    .map(({ c, why }) => ({ c, why }))
 }
 
 // ---- 统计 ----
