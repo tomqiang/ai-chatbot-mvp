@@ -19,8 +19,8 @@ const golf = (id: string, date: string, more: object = {}, rest: object = {}): E
 const card = (scores: (number | null)[], pars: number[]): Round['card'] => scores.map((score, i) => ({ hole: i + 1, par: pars[i], score, putts: null, fairway: null, penalty: 0 }))
 
 test('the course table is complete and its hole pars add up', () => {
-  assert.equal(COURSES.length, 52)
-  assert.equal(new Set(COURSES.map((c) => c.id)).size, 52)
+  assert.equal(COURSES.length, 64)
+  assert.equal(new Set(COURSES.map((c) => c.id)).size, 64)
   for (const c of COURSES as any[]) {
     assert.ok(c.lat > 47 && c.lat < 48.2 && c.lon > -122.9 && c.lon < -121.7, c.id)
     assert.ok(c.site === undefined || c.site.startsWith('https://'), c.id)
@@ -44,6 +44,8 @@ test('a course is found by the names people type, and never guessed between two'
   assert.equal(id('Jackson Park Par 3'), 'jackson-short')
   assert.equal(id('Battle Creek Golf Course'), 'battle-creek')
   assert.equal(id('Williams Nine'), 'meadow-park-williams')
+  assert.equal(id('High Cedars Golf Club'), 'high-cedars')
+  assert.equal(id('North Shore Golf Course'), 'cedar-irons')
   // 每个球场用自己的名字都能找回自己
   for (const c of COURSES) assert.equal(id(c.name), c.id, c.name)
   assert.equal(F.sameCourse('West Seattle GC', 'west-seattle', 'West Seattle'), true)
@@ -51,7 +53,7 @@ test('a course is found by the names people type, and never guessed between two'
 })
 
 test('a nine-hole course next to an eighteen is its own course, with its own holes and check-in', () => {
-  for (const [big, short] of [['jackson-park', 'jackson-short'], ['bill-wright', 'bill-wright-short'], ['meadow-park', 'meadow-park-williams'], ['battle-creek', 'battle-creek-short']]) {
+  for (const [big, short] of [['jackson-park', 'jackson-short'], ['bill-wright', 'bill-wright-short'], ['meadow-park', 'meadow-park-williams'], ['battle-creek', 'battle-creek-short'], ['high-cedars', 'high-cedars-short']]) {
     const c = F.byId(short)!
     assert.deepEqual([c.holes, c.pars!.length, F.siblings(F.byId(big)).map((x: any) => x.id)], [9, 9, [short]])
   }
@@ -124,23 +126,26 @@ test('milestones follow the dates, not the order they were written', () => {
   assert.ok(![...F.milestones([round('2026-09-01', 45, { holes: 9 })]).values()].flat().some((t) => t.includes('破')))
 })
 
+// 塔科马除了三个大场以外的
+const REST = COURSES.filter((c) => c.area === '塔科马' && !['chambers-bay', 'meadow-park', 'home-course'].includes(c.id)).map((c) => c.id)
+
 test('check-ins count each course once, and an area is complete on the day of its last course', () => {
-  const tacoma = [round('2026-06-10', null, { course: 'home-course' }), round('2026-05-01', null, { course: 'chambers-bay' }), round('2026-05-20', null, { course: 'meadow-park' }), ...['meadow-park-williams', 'highlands', 'high-cedars-short'].map((course) => round('2026-04-02', null, { course, holes: 9 }))]
+  const tacoma = [round('2026-06-10', null, { course: 'home-course' }), round('2026-05-01', null, { course: 'chambers-bay' }), round('2026-05-20', null, { course: 'meadow-park' }), ...REST.map((course) => round('2026-04-02', null, { course, holes: 9 }))]
   const p = F.progress([...tacoma, round('2026-09-01', null, { course: 'chambers-bay' }), round('2026-09-02', null, { course: null, name: 'Pebble Beach' })])
-  assert.deepEqual([p.done, p.total, p.full, p.first.get('chambers-bay')], [6, 52, 1, '2026-05-01'])
+  assert.deepEqual([p.done, p.total, p.full, p.first.get('chambers-bay')], [tacoma.length, 64, 1, '2026-05-01'])
   assert.deepEqual(p.areas.filter((a) => a.full).map((a) => [a.area, a.on]), [['塔科马', '2026-06-10']])
-  assert.equal(p.areas.reduce((n, a) => n + a.list.length, 0), 52)
+  assert.equal(p.areas.reduce((n, a) => n + a.list.length, 0), 64)
   // 徽章记在最后打的那一场上，删掉一场就没了
   assert.equal(F.milestones(tacoma).get(tacoma[0].id)![0], '集齐塔科马')
   assert.ok(![...F.milestones(tacoma.slice(1)).values()].flat().some((t) => t.startsWith('集齐')))
   const all = COURSES.map((c, i) => round(`2026-${String(1 + (i % 12)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`, null, { course: c.id, name: c.name }))
   assert.equal(F.progress(all).full, 7)
-  assert.equal([...F.milestones(all).values()].flat().filter((t) => t === '52 个球场全部集齐').length, 1)
+  assert.equal([...F.milestones(all).values()].flat().filter((t) => t === '64 个球场全部集齐').length, 1)
   assert.deepEqual(F.nextStops(all), [])
 })
 
 test('the next stop prefers wished-for courses, then the area closest to done, and only open ones', () => {
-  const played = [round('2026-05-01', null, { course: 'chambers-bay' }), round('2026-05-20', null, { course: 'meadow-park' }), round('2026-05-21', null, { course: 'bellevue' }), ...['meadow-park-williams', 'highlands', 'high-cedars-short'].map((course) => round('2026-04-02', null, { course, holes: 9 }))]
+  const played = [round('2026-05-01', null, { course: 'chambers-bay' }), round('2026-05-20', null, { course: 'meadow-park' }), round('2026-05-21', null, { course: 'bellevue' }), ...REST.map((course) => round('2026-04-02', null, { course, holes: 9 }))]
   const winter = '2026-12-26'
   assert.deepEqual([F.nextStops(played, [], winter)[0].c.id, F.nextStops(played, [], winter)[0].why], ['home-course', '打完这个，塔科马就集齐了'])
   assert.equal(F.nextStops(played, ['white-horse'], winter)[0].c.id, 'white-horse')

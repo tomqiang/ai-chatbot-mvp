@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-26',
+    title: '球场日记：补上 12 个漏掉的 18 洞场',
+    kind: '改进',
+    apps: ['golf'],
+    items: [
+      '加了 High Cedars、Allenmore、Madrona Links、Cedar Irons（原 North Shore）、Oakbrook、Lake Spanaway、The Classic、Eagles Pride、Gleneagle、Horseshoe Lake、Village Greens 和 Rolling Hills，一共 64 个球场，都有每洞标准杆和发球台。',
+      '多数在塔科马一带，所以塔科马的区域徽章现在要打 14 个才亮。',
+    ],
+  },
+  {
+    date: '2026-12-26',
     title: '球场日记：9 洞的场都能记，湖画成真的形状',
     kind: '改进',
     apps: ['golf'],
