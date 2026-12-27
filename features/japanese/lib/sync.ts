@@ -104,20 +104,4 @@ export function applyWords(cards: Record<string, Card>, ops: WordOp[]): Record<s
 
 // ---------- 留在这台设备上 ----------
 
-export function keep(key: string, value: unknown) {
-  try {
-    if (value === undefined) window.localStorage.removeItem(key)
-    else window.localStorage.setItem(key, JSON.stringify(value))
-  } catch {
-    // 存储满了或被浏览器禁用：这次开着页面时仍会补存
-  }
-}
-
-export function kept<T>(key: string): T | undefined {
-  try {
-    const raw = window.localStorage.getItem(key)
-    return raw ? (JSON.parse(raw) as T) : undefined
-  } catch {
-    return undefined
-  }
-}
+export { keep, kept } from '@/shared/lib/localKeep'

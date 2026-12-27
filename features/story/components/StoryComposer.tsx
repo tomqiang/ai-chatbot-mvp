@@ -2,6 +2,7 @@
 
 import { useState, KeyboardEvent, useEffect, useRef } from 'react'
 import { DEFAULT_WORLD_UI } from '@/features/story/lib/worlds'
+import { useDraft } from '@/shared/lib/useDraft'
 
 interface StoryComposerProps {
   onGenerate: (message: string, allowFinal: boolean) => Promise<boolean> // true once the chapter is written
@@ -9,13 +10,21 @@ interface StoryComposerProps {
   initialValue?: string
   onValueChange?: (value: string) => void
   placeholder?: string
+  draftKey: string // 写到一半的那句话留在这台设备上，按故事分开
 }
 
-export default function StoryComposer({ onGenerate, disabled, initialValue = '', onValueChange, placeholder }: StoryComposerProps) {
+export default function StoryComposer({ onGenerate, disabled, initialValue = '', onValueChange, placeholder, draftKey }: StoryComposerProps) {
   const [input, setInput] = useState(initialValue)
   const [allowFinal, setAllowFinal] = useState(false)
   const maxLength = 200
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const [restored, setRestored] = useState(false)
+  useDraft<string>(draftKey, input.trim() ? input : undefined, (text) => {
+    if (typeof text !== 'string' || !text.trim()) return
+    setInput(text)
+    onValueChange?.(text)
+    setRestored(true)
+  })
 
   // Update input when initialValue changes (for suggestion selection)
   useEffect(() => {
@@ -39,6 +48,7 @@ export default function StoryComposer({ onGenerate, disabled, initialValue = '',
     if (input.trim() && !disabled && input.length <= maxLength) {
       if (!(await onGenerate(input, allowFinal))) return
       setInput('')
+      setRestored(false)
       onValueChange?.('')
       setAllowFinal(false)
     }
@@ -81,6 +91,7 @@ export default function StoryComposer({ onGenerate, disabled, initialValue = '',
           <span className={`char-counter ${isOverLimit ? 'over-limit' : ''}`}>
             {remainingChars} / {maxLength}
           </span>
+          {restored && <span role="status">草稿已恢复</span>}
           <label className="final-chapter-checkbox">
             <input
               type="checkbox"

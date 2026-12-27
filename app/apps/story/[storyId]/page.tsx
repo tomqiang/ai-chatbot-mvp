@@ -12,6 +12,7 @@ import RewriteModal from '@/features/story/components/RewriteModal'
 import SettingsDrawer from '@/features/story/components/SettingsDrawer'
 import { Loading, Trouble } from '@/shared/ui/States'
 import { getWorldById, DEFAULT_WORLD_UI, type WorldUI } from '@/features/story/lib/worlds'
+import { writeChapter } from '@/features/story/lib/writeChapter'
 
 interface StoryEntryData {
   day: number
@@ -68,6 +69,8 @@ export default function StoryPage() {
   const [storyExists, setStoryExists] = useState<boolean | null>(null)
   const [worldUI, setWorldUI] = useState<WorldUI>(DEFAULT_WORLD_UI)
   const latestRef = useRef<HTMLDivElement>(null)
+  const [lostLine, setLostLine] = useState(false) // 写到一半断了线，正在问写好了没有
+  const knownDay = useRef<number>() // 服务器说写到第几章；没读到之前不带章数
 
   // Debug utility: detect standalone mode (dev only)
   useEffect(() => {
@@ -177,6 +180,7 @@ export default function StoryPage() {
       const response = await accountFetch(`/api/story/${storyId}/state`)
       if (response.ok) {
         const data = await response.json()
+        knownDay.current = data.day || 0
         setSnapshotState({
           day: data.day || 0,
           summary: data.summary || '',
@@ -194,25 +198,22 @@ export default function StoryPage() {
 
     setIsLoading(true)
     setError(null)
+    setLostLine(false)
 
     try {
-      const response = await accountFetch(`/api/story/${storyId}/chat`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          message: userEvent,
-          allowFinal,
-        }),
+      const day = knownDay.current === undefined ? undefined : knownDay.current + 1
+      const data = await writeChapter({
+        send: () =>
+          accountFetch(`/api/story/${storyId}/chat`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ message: userEvent, allowFinal, day }),
+          }),
+        onLost: () => setLostLine(true),
+        onBehind: () => Promise.all([loadStory(), loadState()]),
       })
+      knownDay.current = data.day
 
-      if (!response.ok) {
-        throw new Error(await readErrorMessage(response, 'Failed to generate story'))
-      }
-
-      const data = await response.json()
-      
       // Update snapshot state from POST response
       if (data.summary !== undefined) {
         setSnapshotState({
@@ -232,12 +233,12 @@ export default function StoryPage() {
         revision: 1,
         createdAt: new Date().toISOString(),
       }
-      setEntries((prev) => [...prev, newEntry])
+      setEntries((prev) => [...prev.filter((e) => e.day !== newEntry.day), newEntry])
       setArrived((n) => n + 1)
       return true
     } catch (error) {
       console.error('Error:', error)
-      setError((error instanceof Error ? error.message : '生成故事时出错。') + ' 你写的那句话还在上面，可以直接再试。')
+      setError(error instanceof Error ? error.message : '生成故事时出错。')
       return false
     } finally {
       setIsLoading(false)
@@ -302,7 +303,12 @@ export default function StoryPage() {
       setArrived((n) => n + 1)
     } catch (error) {
       console.error('Error:', error)
-      setError(error instanceof Error ? error.message : '重写失败，请稍后再试。')
+      // 断线时服务器可能已经改好了，读一遍最新的，别让人对着旧的那版再重写一次
+      if (error instanceof TypeError) {
+        void loadStory()
+        void loadState()
+        setError('连接断了一下，已经重新读了最新一章。没变的话再重写一次。')
+      } else setError(error instanceof Error ? error.message : '重写失败，请稍后再试。')
       throw error
     } finally {
       setIsRewriting(false)
@@ -343,6 +349,7 @@ export default function StoryPage() {
             disabled={isLoading}
             initialValue={composerValue}
             onValueChange={setComposerValue}
+            draftKey={`story-draft:${storyId}`}
             placeholder={worldUI.todaysEventPlaceholder}
           />
           
@@ -355,7 +362,7 @@ export default function StoryPage() {
           {isLoading && (
             <div className="chronicle-loading">
               <div className="writing-state">
-                <Loading>正在写这一章…</Loading>
+                <Loading>{lostLine ? '连接断了一下，正在看这一章写好了没有…' : '正在写这一章…'}</Loading>
               </div>
             </div>
           )}

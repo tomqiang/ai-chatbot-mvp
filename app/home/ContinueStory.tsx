@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { getApp } from '@/shared/apps'
 import { AppGlyph } from '@/shared/ui/AppGlyph'
+import { storyLine } from '@/features/story/lib/recentKey'
 import { getRecentStory } from '@/features/story/lib/recentStory'
 import styles from './home.module.css'
 
@@ -16,8 +17,7 @@ export async function ContinueStory() {
       <span className={styles.storyInfo}>
         <span className={styles.storyLabel}>继续上次的故事</span>
         <span className={styles.storyTitle}>
-          {recent.lastDay > 0 && `第 ${recent.lastDay} 章 · `}
-          {recent.title || '未命名故事'}
+          {storyLine(recent)}
         </span>
       </span>
       <span className={styles.storyGo}>接着写</span>

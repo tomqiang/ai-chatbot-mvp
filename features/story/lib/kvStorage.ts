@@ -3,6 +3,7 @@ import { randomUUID } from 'crypto'
 import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared/lib/redisErrors'
 
 import { storyScope } from './scope'
+import type { RecentStory } from './recentKey'
 import { safeJsonField } from '@/shared/lib/safeJson'
 
 // Story metadata structure
@@ -42,6 +43,12 @@ export interface StoryEntry {
   event_keywords?: string[] // Keywords extracted from userEvent for title anchoring
   // 这一章之后的权威摘要。重写下一章时直接用，不再重算全部章节的摘要。
   summaryAfter?: string
+}
+
+// 首页「继续上次的故事」读的那一份，见 recentKey.ts
+function recentValue(storyId: string, worldId: string | undefined, day: number, chapter: string, at: string) {
+  const recent: RecentStory = { storyId, worldId: worldId || 'middle_earth', day, chapter, at }
+  return JSON.stringify(recent)
 }
 
 // Redis client singleton for serverless (reused across invocations in the same container)
@@ -298,6 +305,7 @@ export async function createStory(
       .hSet(keys.state(storyId), { day: '0', summary: initialSummary, worldId: worldId })
       .zAdd(keys.index, { score: Date.now(), value: storyId })
       .set(keys.active, storyId)
+      .set(keys.recent, recentValue(storyId, worldId, 0, '', now))
       .exec()
   } catch (error) {
     throw toRedisFailure('保存新故事时 Redis 出错', error)
@@ -331,7 +339,7 @@ export async function loadStoryState(storyId: string): Promise<StoryState> {
 }
 
 // Save story state for a specific storyId
-export async function saveStoryState(storyId: string, state: StoryState): Promise<void> {
+export async function saveStoryState(storyId: string, state: StoryState, chapter = ''): Promise<void> {
   try {
     const keys = await storyScope()
     const client = await getRedisClient()
@@ -346,6 +354,7 @@ export async function saveStoryState(storyId: string, state: StoryState): Promis
         worldVersion: state.worldVersion || '',
       })
       .hSet(keys.meta(storyId), { updatedAt: now, lastDay: String(state.day), lastSummary: state.summary })
+      .set(keys.recent, recentValue(storyId, state.worldId, state.day, chapter, now))
       .exec()
   } catch (error) {
     console.error(`Error saving story state for ${storyId}:`, error)
@@ -423,6 +432,7 @@ export async function saveChapter(storyId: string, entry: StoryEntry, state: Sto
       worldVersion: state.worldVersion || '',
     })
     .hSet(keys.meta(storyId), { updatedAt: now, lastDay: String(state.day), lastSummary: state.summary })
+    .set(keys.recent, recentValue(storyId, state.worldId, state.day, entry.title || '', now))
     .exec()
 }
 

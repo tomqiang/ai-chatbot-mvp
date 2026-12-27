@@ -28,7 +28,8 @@ export async function getPhoto(user: string, id: string) {
   return (await redis()).hGet(key(user) + ':photos', id)
 }
 
-export async function saveMoment(user: string, date: string, edit: MomentEdit) {
+// keepChapter：别的应用自动加的一句，不能把已经写好的那章清掉。留着的那章会标「记录后来改过」。
+export async function saveMoment(user: string, date: string, edit: MomentEdit, keepChapter = false) {
   const db = await redis()
   const { moment, previous, photo, previousPhoto = '' } = edit
   const prefix = key(user)
@@ -58,11 +59,11 @@ export async function saveMoment(user: string, date: string, edit: MomentEdit) {
     end
     if ARGV[2] == "" then redis.call("HDEL",KEYS[1],ARGV[1])
     else redis.call("HSET",KEYS[1],ARGV[1],ARGV[2]) end
-    redis.call("HDEL",KEYS[2],ARGV[1])
+    if ARGV[7] ~= "1" then redis.call("HDEL",KEYS[2],ARGV[1]) end
     return 1`,
     {
       keys: [':moments', ':book', ':lock', ':photoIds', ':photos'].map((suffix) => prefix + suffix),
-      arguments: [date, moment, previous, previousPhoto, photoId, photo ?? ''],
+      arguments: [date, moment, previous, previousPhoto, photoId, photo ?? '', keepChapter ? '1' : ''],
     }
   )
 }
@@ -79,12 +80,12 @@ export async function appendMoment(user: string, date: string, line: string, pho
     if (previous.includes(line)) return true
     const moment = previous ? previous + '\n' + line : line
     if (moment.length > MAX_MOMENT) return true // 那天已经写满了，不硬挤
-    const result = await saveMoment(user, date, {
-      moment,
-      previous,
-      previousPhoto,
-      ...(photo && !previousPhoto && isDiaryPhoto(photo) ? { photo } : {}),
-    })
+    const result = await saveMoment(
+      user,
+      date,
+      { moment, previous, previousPhoto, ...(photo && !previousPhoto && isDiaryPhoto(photo) ? { photo } : {}) },
+      true
+    )
     if (result === 1) return true
     if (result === -1) return false
   }

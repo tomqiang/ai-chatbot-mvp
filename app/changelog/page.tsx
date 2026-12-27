@@ -14,7 +14,12 @@ const KIND_CLASS: Record<ChangeKind, string> = {
   设计: styles.kindDesign,
 }
 
-export default function ChangelogPage() {
+// 一次只给最近的，全部记录有三百多 kB，手机上打开会慢
+const RECENT = 20
+
+export default function ChangelogPage({ searchParams }: { searchParams: { all?: string } }) {
+  const all = searchParams.all !== undefined
+  const shown = all ? CHANGELOG : CHANGELOG.slice(0, RECENT)
   return (
     <div className={styles.page}>
       <div className={styles.glow} aria-hidden="true" />
@@ -30,7 +35,7 @@ export default function ChangelogPage() {
         </header>
 
         <main className={styles.timeline}>
-          {CHANGELOG.map((entry) => (
+          {shown.map((entry) => (
             <article key={`${entry.date}-${entry.title}`} className={styles.entry}>
               <time className={styles.date} dateTime={entry.date}>
                 {entry.date}
@@ -48,6 +53,11 @@ export default function ChangelogPage() {
               </div>
             </article>
           ))}
+          {!all && CHANGELOG.length > RECENT && (
+            <Link href="/changelog?all" className={styles.back} prefetch={false} scroll={false}>
+              看更早的 {CHANGELOG.length - RECENT} 条 ↓
+            </Link>
+          )}
         </main>
       </div>
     </div>

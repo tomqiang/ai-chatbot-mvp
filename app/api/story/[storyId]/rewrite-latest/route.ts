@@ -165,7 +165,7 @@ export async function POST(
 
       // Update story state
       state.summary = bundle.next_story_state_summary
-      await saveStoryState(storyId, state)
+      await saveStoryState(storyId, state, bundle.title)
 
       // Return the rewritten entry
       return NextResponse.json({

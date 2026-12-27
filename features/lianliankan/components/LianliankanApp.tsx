@@ -24,6 +24,8 @@ import {
 } from '../lib/engine'
 import { ICONS, ORANGE_ICONS } from '../lib/icons'
 import { sounds } from '../lib/sounds'
+import { keep, kept } from '@/shared/lib/localKeep'
+import { scoreBox } from '../lib/unsent'
 import styles from './Lianliankan.module.css'
 
 type Status = 'playing' | 'paused' | 'won' | 'lost'
@@ -47,6 +49,7 @@ interface Game {
 }
 
 const SOUND_KEY = 'llk-sound'
+const UNSENT_KEY = 'llk-unsent'
 const fmt = (s: number) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`
 const same = (a: Point | null, b: Point) => !!a && a[0] === b[0] && a[1] === b[1]
 
@@ -95,6 +98,17 @@ export function LianliankanApp() {
   const [area, setArea] = useState({ w: 900, h: 600 })
   const areaRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout>>()
+  const [scores] = useState(() =>
+    scoreBox<{ bests: Bests; record?: boolean }>(
+      { read: () => kept(accountKey(UNSENT_KEY)), write: (list) => keep(accountKey(UNSENT_KEY), list) },
+      (score) =>
+        accountFetch('/api/lianliankan/best', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(score),
+        }),
+    ),
+  )
 
   // ---- saved things: best scores (per Google account) and the sound switch (this browser) ----
   useEffect(() => {
@@ -105,7 +119,15 @@ export function LianliankanApp() {
       .then((res) => res.json())
       .then((data) => (data.bests ? setBests(data.bests) : setBestError(data.error || '读不到最好成绩')))
       .catch(() => setBestError('读不到最好成绩'))
-  }, [])
+      // 上次没存上的成绩，连上网就补发
+      .then(() => scores.send())
+      .then((answer) => {
+        if (!answer) return
+        setBests(answer.bests)
+        setBestError('')
+      })
+      .catch(() => {})
+  }, [scores])
   useEffect(() => {
     sounds.enabled = soundOn
     try {
@@ -181,20 +203,17 @@ export function LianliankanApp() {
     const result = { difficulty: g.difficulty, layout: g.layout, left, used: g.limit - left }
     setGame({ ...g, status: 'won', pausedLeft: left * 1000 })
     sounds.win()
+    scores.add(result)
     try {
-      const res = await accountFetch('/api/lianliankan/best', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(result),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || '没存上')
-      setBests(data.bests)
-      setGame((cur) => (cur && cur.status === 'won' ? { ...cur, record: data.record } : cur))
+      const answer = await scores.send()
+      if (!answer) return
+      setBests(answer.bests)
+      setBestError('')
+      setGame((cur) => (cur && cur.status === 'won' ? { ...cur, record: answer.record } : cur))
     } catch {
-      setBestError('这局成绩没存上，下一局会再试')
+      setBestError('成绩先存在这台设备上，连上网会自动补上')
     }
-  }, [])
+  }, [scores])
 
   const tap = (p: Point) => {
     if (!game || game.status !== 'playing') return

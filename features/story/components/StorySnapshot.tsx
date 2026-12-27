@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { DEFAULT_WORLD_UI } from '@/features/story/lib/worlds'
+import { copyText } from '@/shared/ui/say'
 
 interface StorySnapshotProps {
   day: number
@@ -18,13 +19,8 @@ export default function StorySnapshot({ day, summary, updatedAt, questLabel, que
   const text = questText || DEFAULT_WORLD_UI.questText
 
   const handleCopy = () => {
-    const copyText = `故事快照 - 第 ${day} 章\n\n${summary}`
-    navigator.clipboard.writeText(copyText).then(() => {
-      // Could add a toast notification here
-      alert('已复制到剪贴板')
-    }).catch(() => {
-      alert('复制失败')
-    })
+    const text = `故事快照 - 第 ${day} 章\n\n${summary}`
+    void copyText(text)
   }
 
   const isEmpty = day === 0

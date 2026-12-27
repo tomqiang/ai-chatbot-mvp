@@ -26,16 +26,8 @@ body {
   padding: 0;
 }
 
-/* iOS Standalone Mode: Apply safe-area padding only in standalone mode
- * This prevents content from being hidden behind the iPhone notch/status bar
- * when the app is launched from the home screen (standalone mode).
- * In normal Safari browser mode, no extra padding is applied.
- */
-.ios-standalone body {
-  padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
-  min-height: calc(100vh - env(safe-area-inset-top) - env(safe-area-inset-bottom));
-}
+/* 刘海和底部横条由各页自己让开（外框的 --app-bar、首页的 .wrap 等），这里不再给 body 加，
+ * 不然从主屏幕打开会空两次，整屏的游戏还会能上下滚。 */
 
 /* 全站同一个「确定吗」，见 shared/ui/ask.ts */
 .ask {
@@ -95,4 +87,38 @@ body {
 .ask button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+
+/* 全站同一句「轻轻说一声」，见 shared/ui/say.ts */
+.say {
+  position: fixed;
+  z-index: 1000;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 40px);
+  padding: 10px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 999px;
+  background: #171a23;
+  color: #f4f5f7;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  transform: translate(-50%, 8px);
+  transition: opacity 0.18s ease, transform 0.18s ease;
+  pointer-events: none;
+}
+
+.say[data-on] {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .say {
+    transform: translate(-50%, 0);
+    transition: none;
+  }
 }

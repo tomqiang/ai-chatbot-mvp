@@ -1,5 +1,7 @@
 'use client'
 
+import { copyText } from '@/shared/ui/say'
+
 interface StoryEntryProps {
   entry: {
     day: number
@@ -41,10 +43,7 @@ export default function StoryEntry({ entry, onSuggestionSelect, onRewrite, isLat
   const handleCopy = () => {
     const titleText = entry.title ? `第 ${entry.day} 章 · ${entry.title}` : `第 ${entry.day} 章`
     const text = `${titleText}\n\n${entry.userEvent}\n\n${entry.storyText}`
-    navigator.clipboard.writeText(text).then(() => {
-      // Could add a toast notification here
-      alert('已复制到剪贴板')
-    })
+    void copyText(text)
   }
 
   // Fallback title for backward compatibility

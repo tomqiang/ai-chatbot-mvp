@@ -14,6 +14,7 @@ export function storyKeys(owner: string) {
   return {
     prefix,
     active: prefix + 'active',
+    recent: prefix + 'recent',
     index: prefix + 'index',
     meta: (story: string) => prefix + 'meta:' + story,
     state: (story: string) => prefix + 'state:' + story,

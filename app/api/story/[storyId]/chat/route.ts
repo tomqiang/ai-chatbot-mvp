@@ -6,11 +6,11 @@ import {
   loadStoryState,
   saveChapter,
   getStoryEntryByDay,
-  
   withStoryLock,
   StoryBusyError,
 } from '@/app/lib/storyState'
 import { generateChapterBundle, storyDeadline } from '@/app/lib/openaiHelper'
+import { repeatOf } from '@/features/story/lib/repeat'
 
 export const maxDuration = 60
 
@@ -79,6 +79,27 @@ export async function POST(
       // Load current story state
       const state = await loadStoryState(storyId)
       const currentDay = state.day + 1
+      // 带上上一章结尾，连续性比只靠 2-3 句摘要好得多（多约 300 字输入）。
+      const latestEntry = state.day > 0 ? await getStoryEntryByDay(storyId, state.day) : null
+
+      const repeat = repeatOf(body?.day, userEvent, state.day, latestEntry)
+      if (repeat === 'saved' && latestEntry) {
+        return NextResponse.json({
+          day: latestEntry.day,
+          title: latestEntry.title,
+          storyText: latestEntry.storyText,
+          summary: state.summary,
+          anchors: latestEntry.anchors,
+          suggestions: latestEntry.suggestions,
+          updatedAt: latestEntry.updatedAt ?? latestEntry.createdAt,
+        })
+      }
+      if (repeat === 'behind') {
+        return NextResponse.json(
+          { error: `这个故事已经写到第 ${state.day} 章了，已经帮你更新到最新。`, behind: true },
+          { status: 409 }
+        )
+      }
 
       console.log(`Generating story for ${storyId}, Day ${currentDay}, allowFinal: ${allowFinal}`)
 
@@ -87,8 +108,6 @@ export async function POST(
 
       await takeAiCall(user, 'story')
 
-      // 带上上一章结尾，连续性比只靠 2-3 句摘要好得多（多约 300 字输入）。
-      const latestEntry = state.day > 0 ? await getStoryEntryByDay(storyId, state.day) : null
       const bundle = await generateChapterBundle(
         state.summary,
         userEvent,
@@ -139,7 +158,7 @@ export async function POST(
 
     if (error instanceof StoryBusyError) {
       return NextResponse.json(
-        { error: '上一章还在生成中，请稍等。' },
+        { error: '上一章还在生成中，请稍等。', busy: true },
         { status: 409 }
       )
     }

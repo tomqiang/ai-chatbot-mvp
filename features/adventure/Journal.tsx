@@ -8,6 +8,8 @@ import Image from 'next/image'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatDay } from '@/features/workout/lib/dates'
 import { shrinkImage, shrinkForStorage } from '@/features/workout/components/client'
+import { useDraft } from '@/shared/lib/useDraft'
+import { isMomentDraft, mergeMomentDraft, type MomentDraft } from './draft'
 import { maxPhotoChars, type MomentEdit } from './photo'
 import { isDaily, attributes, sports, xpPerSport, nightHour, type Diary } from './journey'
 import s from './journal.module.css'
@@ -123,7 +125,7 @@ function Moments({
   const [processing, setProcessing] = useState(false)
   const [photoError, setPhotoError] = useState('')
   const [date, setDate] = useState('')
-  const [draft, setDraft] = useState<MomentEdit & { date: string }>()
+  const [draft, setDraft] = useState<MomentDraft>()
   const [status, setStatus] = useState('')
   const when = draft?.date || date || book.today
   const record = book.days.find((day) => day.date === when)
@@ -134,6 +136,19 @@ function Moments({
   const dirty = text !== edit.previous || (edit.photo !== undefined && Boolean(edit.photo || edit.previousPhoto))
   const removing = !text && !preview
   const disabled = busy || processing
+  // 写到一半切走，手机把页面收掉也不丢。照片太大存不下时至少留住字。
+  useDraft<MomentDraft>(
+    'diary-draft',
+    dirty ? draft : undefined,
+    (found) => {
+      if (!isMomentDraft(found) || found.date > book.today) return
+      const day = book.days.find((d) => d.date === found.date)
+      const { draft, merged } = mergeMomentDraft(found, { moment: day?.moment || '', photoId: day?.photoId || undefined })
+      setDraft(draft)
+      setStatus(merged ? '草稿已恢复，也带上了别处新加的内容，看一眼再保存。' : '草稿已恢复，还没保存。')
+    },
+    (full) => ({ ...full, photo: undefined })
+  )
   async function attach(file: File) {
     // A mobile picker can trigger the tab's account refresh before its change event.
     if (processing) return

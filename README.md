@@ -1,6 +1,6 @@
 # 应用中心（bubuqishi.com）
 
-布布和一二的私人应用中心：一个 Next.js 站点里装了 17 个小应用，
+布布和一二的私人应用中心：一个 Next.js 站点里装了 24 个小应用，
 用受邀的 Google 账号登录一次就能全部打开。数据按账号隔离存在 Redis，
 AI 功能走 OpenAI，并有全站每日调用上限。
 
@@ -10,9 +10,9 @@ AI 功能走 OpenAI，并有全站每日调用上限。
 
 | 分组 | 应用 |
 | --- | --- |
-| 日常 | 健身记录、动漫日语、滑雪 · Summit at Snoqualmie、挥杆分析 |
+| 日常 | 健身记录（含运动教练）、磕线、动漫日语、滑雪 · Summit at Snoqualmie、球场日记、挥杆分析、Blender 素材库 |
 | 故事 | 故事书、布布和一二的日记、布布和一二的小屋 |
-| 游戏 | 烬灯 ASHLIGHT、动物爆爆派对、一二布布：黄金矿洞、暗网潜行：Zero-Day Duo、双人审讯室、连连看 |
+| 游戏 | 烬灯 ASHLIGHT、动物爆爆派对、一二布布：黄金矿洞、打烊以后、双人迷宫、暗网潜行：Zero-Day Duo、双人审讯室、弹橡皮、课桌乱斗、连连看 |
 | 更多 | 应用总览、一二布布决策转盘、Website Lab · 网站实验室、一二宝宝的游乐场 |
 
 - **应用总览**（`/apps/overview`）：每个应用最后使用时间、打开次数、
@@ -21,13 +21,15 @@ AI 功能走 OpenAI，并有全站每日调用上限。
   `features/overview/resources.ts`）。
 - 烬灯、动物爆爆派对、黄金矿洞是静态游戏（`public/games/`），
   `/apps/<id>` 由 `next.config.js` 重定向到游戏的 `index.html`。
+  两个 Godot 游戏共用 `public/games/godot-4.7.1/` 里的引擎；重新导出时引擎没换，
+  就别把新的 `index.wasm` 提交进来。
 - 挥杆分析的视频只在设备上分析，不上传；保存的只是数字。
 
 ## 技术栈
 
 Next.js 14（App Router）+ React 18 + TypeScript，Redis（`redis` 客户端），
 NextAuth v4（Google 登录 + 邀请名单），OpenAI API，Three.js（小屋），
-Vercel Blob（健身照片）。部署在 Vercel，域名 bubuqishi.com。
+Vercel Blob（照片和素材）。部署在 Vercel，域名 bubuqishi.com。
 
 ## 本地开发
 
@@ -62,6 +64,7 @@ Google 登录五项（`GOOGLE_CLIENT_ID/SECRET`、`NEXTAUTH_SECRET/URL`、
 ## 更多
 
 - 架构与约定：`ARCHITECTURE.md`
+- 全站检查和打分：`docs/product-audit.md`
 - 更新日志：站内 `/changelog`，数据源 `app/changelog/entries.ts`
   （每条要写 `apps` 归属，应用总览靠它找最近更新）
 - 日记夜间任务：`docs/adventure.md`；登录配置：`docs/website-lab-login.md`
