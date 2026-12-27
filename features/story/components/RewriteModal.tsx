@@ -65,7 +65,7 @@ export default function RewriteModal({
             onClick={onClose} 
             className="modal-close"
             disabled={isRewriting}
-            aria-label="Close modal"
+            aria-label="关闭"
           >
             ×
           </button>

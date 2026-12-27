@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useRef, useState } from 'react'
 import { change, coverUrl, download, type Reply } from '../lib/client'
 import { ROLE_LABEL, TYPE_LABEL, assetSize, extension, formatSize, mapRole, splitTags, type Asset, type AssetFile } from '../lib/library'
@@ -57,14 +58,14 @@ export function DetailDialog({
       if (!cover) throw new Error('这张图片读不出来，换一张 JPG 或 PNG 试试。')
       onChanged(await change({ action: 'edit', id: asset.id, cover }))
     })
-  const removeFile = (file: AssetFile) => {
-    if (window.confirm(`删掉文件「${file.name}」？删了找不回来。`)) run(async () => onChanged(await change({ action: 'removeFile', id: asset.id, fileId: file.id })))
+  const removeFile = async (file: AssetFile) => {
+    if (await ask(`删掉文件「${file.name}」？删了找不回来。`, { yes: '删掉', danger: true })) run(async () => onChanged(await change({ action: 'removeFile', id: asset.id, fileId: file.id })))
   }
-  const remove = () => {
-    if (window.confirm(`删掉「${asset.name}」和它的 ${asset.files.length} 个文件？删了找不回来。`)) run(async () => onRemoved(await change({ action: 'remove', id: asset.id })))
+  const remove = async () => {
+    if (await ask(`删掉「${asset.name}」和它的 ${asset.files.length} 个文件？删了找不回来。`, { yes: '删掉', danger: true })) run(async () => onRemoved(await change({ action: 'remove', id: asset.id })))
   }
-  function close() {
-    if (dirty && !window.confirm('有改动还没保存，要直接关掉吗？')) return
+  async function close() {
+    if (dirty && !(await ask('有改动还没保存，要直接关掉吗？', { yes: '不保存', no: '接着改' }))) return
     onClose()
   }
 

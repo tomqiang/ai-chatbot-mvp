@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { accountFetch } from '@/shared/lib/accountClient'
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -493,8 +494,8 @@ export default function Cottage() {
                       <button
                         disabled={busy}
                         className={s.primary}
-                        onClick={() => {
-                          if (confirm('确定结束合住吗？家具和明信片留在原小屋。')) void send({ type: 'leave' })
+                        onClick={async () => {
+                          if (await ask('确定结束合住吗？家具和明信片留在原小屋。', { yes: '结束合住' })) void send({ type: 'leave' })
                         }}
                       >
                         结束合住

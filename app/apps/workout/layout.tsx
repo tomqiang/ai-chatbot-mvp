@@ -33,7 +33,7 @@ export const metadata: Metadata = {
 
 export default function WorkoutLayout({ children }: { children: ReactNode }) {
   return (
-    <AppFrame appId="workout" hideBarWhenInstalled>
+    <AppFrame appId="workout" menu={[{ href: '/apps/workout/settings', label: '健身设置' }]} hideBarWhenInstalled>
       <SettingsProvider>
         <WorkoutShell>{children}</WorkoutShell>
       </SettingsProvider>

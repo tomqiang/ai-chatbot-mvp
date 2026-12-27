@@ -1,5 +1,7 @@
-/* Dark glass frame shared by the app pages: same look as the home page. */
+/* 每个 app 共用的外框，和首页同一套深色玻璃。顶上的颜色跟着图标走。 */
 .frame {
+  --on-app: #07100e;
+  --app-bar: calc(57px + env(safe-area-inset-top));
   position: relative;
   min-height: 100vh;
   background: #07080c;
@@ -10,13 +12,15 @@
   overflow-x: clip;
 }
 
-.glow {
+.wash {
   position: absolute;
-  inset: 0;
+  inset: 0 0 auto;
+  height: 380px;
   pointer-events: none;
-  background:
-    radial-gradient(560px 380px at 12% 0%, rgba(124, 92, 255, 0.3), transparent 70%),
-    radial-gradient(480px 340px at 92% 4%, rgba(45, 190, 170, 0.18), transparent 70%);
+  background: var(--app-gradient);
+  opacity: 0.6;
+  -webkit-mask-image: linear-gradient(#000, transparent);
+  mask-image: linear-gradient(#000, transparent);
 }
 
 .body {
@@ -27,83 +31,116 @@
   position: sticky;
   top: 0;
   z-index: 200;
-  display: flex;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: calc(12px + env(safe-area-inset-top)) 20px 12px;
-  background: rgba(7, 8, 12, 0.72);
-  -webkit-backdrop-filter: saturate(160%) blur(16px);
-  backdrop-filter: saturate(160%) blur(16px);
-  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  height: var(--app-bar);
+  padding: env(safe-area-inset-top) calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+  background: rgba(7, 8, 12, 0.2);
+  -webkit-backdrop-filter: saturate(160%) blur(18px);
+  backdrop-filter: saturate(160%) blur(18px);
 }
 
-.left {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  min-width: 0;
-}
-
-.home {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 7px 12px;
-  border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.05);
-  color: rgba(255, 255, 255, 0.75);
-  font-size: 13px;
-  text-decoration: none;
-  transition: background 0.2s ease, color 0.2s ease;
-}
-
-.home:hover {
-  background: rgba(255, 255, 255, 0.12);
+/* 看得见的圆是 36，手指能点到的是 44 */
+.round {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.1);
   color: #fff;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 
-.home:focus-visible {
-  outline: 2px solid #7ee0c8;
+.round::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+}
+
+.round:hover,
+.round[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.round:focus-visible,
+.menu a:focus-visible {
+  outline: 2px solid var(--app);
   outline-offset: 2px;
 }
 
 .title {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 10px;
   min-width: 0;
-  font-size: 15px;
-  font-weight: 600;
   color: #fff;
 }
 
-.title span {
+.name {
   overflow: hidden;
+  font-size: 16px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .icon {
   flex-shrink: 0;
+  display: grid;
+  place-items: center;
   width: 30px;
   height: 30px;
   border-radius: 9px;
-  display: grid;
-  place-items: center;
   color: #fff;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.right {
-  flex-shrink: 0;
+.more {
+  position: relative;
 }
 
-/* opened from its own home-screen icon: no way back to the app center is
-   needed, so the bar goes and only the notch space stays */
+.menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  min-width: 168px;
+  padding: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
+  background: #171a23;
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
+}
+
+.menu a {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 12px;
+  color: #f4f5f7;
+  font-size: 15px;
+  text-decoration: none;
+}
+
+.menu a:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+/* 从自己的主屏幕图标打开：不用回应用中心，顶栏收起来，只留刘海的位置 */
 @media (display-mode: standalone) {
+  .installable {
+    --app-bar: env(safe-area-inset-top);
+  }
+
   .installable .bar {
     display: none;
   }

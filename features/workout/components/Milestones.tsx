@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useState } from 'react'
 import { Measurement, type awards } from '../lib/training'
 import { localDay } from '../lib/dates'
@@ -56,7 +57,7 @@ function Body() {
       setError('选择今天或以前的日期，至少填一项有效数据。')
       return
     }
-    if (remove && !confirm('删除 ' + remove + ' 的体测记录？')) return
+    if (remove && !(await ask('删除 ' + remove + ' 的体测记录？', { yes: '删除', danger: true }))) return
     setBusy(true)
     try {
       setData(await edit<Measurement>('measurements', remove ? undefined : parsed.data, remove))

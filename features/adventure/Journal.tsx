@@ -1,5 +1,7 @@
 'use client'
 
+import { Loading } from '@/shared/ui/States'
+import { ask } from '@/shared/ui/ask'
 import { accountFetch } from '@/shared/lib/accountClient'
 import Link from 'next/link'
 import Image from 'next/image'
@@ -152,8 +154,8 @@ function Moments({
       setProcessing(false)
     }
   }
-  const change = (value: string) => {
-    if (dirty && !confirm('放弃这次还没有保存的修改吗？')) return
+  const change = async (value: string) => {
+    if (dirty && !(await ask('放弃这次还没有保存的修改吗？', { yes: '放弃', no: '接着写' }))) return
     setDate(value)
     setDraft(undefined)
     setStatus('')
@@ -168,11 +170,12 @@ function Moments({
         const writeNow = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'write'
         if (
           (record?.title || removing) &&
-          !confirm(
+          !(await ask(
             removing
               ? '删除这天的随记、附图和原有章节？健身记录不会改变。'
-              : '保存后，这一天原有的章节会清除，可以重新生成。确定继续吗？'
-          )
+              : '保存后，这一天原有的章节会清除，可以重新生成。确定继续吗？',
+            { yes: removing ? '删除' : '继续保存', danger: removing }
+          ))
         )
           return
         if (
@@ -419,7 +422,7 @@ export default function Journal() {
           {error}
         </p>
       )}
-      {!book && !error && <p role="status">正在翻开日记…</p>}
+      {!book && !error && <Loading>正在翻开日记…</Loading>}
       {book && (
         <div className={s.columns}>
           <article className={s.reader} id="reader" aria-busy={busy}>
@@ -483,8 +486,8 @@ export default function Journal() {
                     <button
                       className={s.secondary}
                       disabled={busy}
-                      onClick={() => {
-                        if (confirm('按现在的记录重写这一章？原来的内容会被替换，找不回来。')) void load('rewrite', day.date)
+                      onClick={async () => {
+                        if (await ask('按现在的记录重写这一章？原来的内容会被替换，找不回来。', { yes: '重写', danger: true })) void load('rewrite', day.date)
                       }}
                     >
                       按新记录重写

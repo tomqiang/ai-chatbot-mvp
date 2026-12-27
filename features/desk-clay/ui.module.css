@@ -11,8 +11,8 @@
   --red: #ff7455;
   --blue: #45a3e6;
   position: relative;
-  height: calc(100vh - 56px - env(safe-area-inset-top));
-  height: calc(100dvh - 56px - env(safe-area-inset-top));
+  height: calc(100vh - var(--app-bar));
+  height: calc(100dvh - var(--app-bar));
   min-height: 300px;
   overflow: hidden;
   background: #86c4b8;

@@ -97,9 +97,7 @@ export default function StoryComposer({ onGenerate, disabled, initialValue = '',
           className="generate-button"
         >
           {disabled ? (
-            <>
-              <span className="writing-indicator">✍️</span> 写作中...
-            </>
+            '正在写…'
           ) : (
             '生成下一章'
           )}

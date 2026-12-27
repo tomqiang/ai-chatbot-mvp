@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useRef, useState } from 'react'
 import { describeStored, isRefused, outboxPrefix, refusedPrefix } from '../lib/outbox'
 import { SaveRequest } from '../lib/schema'
@@ -122,11 +123,11 @@ export function SyncStatus() {
       events.forEach((e) => window.removeEventListener(e, sync))
     }
   }, [owner, settings.weightUnit])
-  const settle = (id: string, again: boolean) => {
+  const settle = async (id: string, again: boolean) => {
+    if (!again && !(await ask('删掉这条没存上的记录？删了就找不回来。', { yes: '删掉', danger: true }))) return
     try {
       const from = refusedPrefix(owner) + id
       const raw = localStorage.getItem(from)
-      if (!again && !window.confirm('删掉这条没存上的记录？删了就找不回来。')) return
       if (again && raw) localStorage.setItem(outboxPrefix(owner) + id, raw)
       localStorage.removeItem(from)
     } catch {}

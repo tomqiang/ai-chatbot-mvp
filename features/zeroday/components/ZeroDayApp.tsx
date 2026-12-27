@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { accountFetch } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { COLS, ROWS, type IntelId } from '../lib/level'
@@ -639,8 +640,8 @@ export function ZeroDayApp() {
           <h2 id="mission-title">{objective(g)}</h2>
           <p className={styles.note}>倒计时、摄像头和设备状态已暂停。{side ? '两边谁点继续都行。' : '继续后，按方向键移动，回车进入终端。'}</p>
           <button className={styles.go} disabled={!!side && !mateHere} onClick={resume}>{side && !mateHere ? '等搭档回来' : '继续行动'}</button>
-          <button className={styles.reset} onClick={() => {
-            if (window.confirm('放弃这次行动并重新开始？')) restart()
+          <button className={styles.reset} onClick={async () => {
+            if (await ask('放弃这次行动并重新开始？', { yes: '重新开始' })) restart()
           }}>重新开始</button>
         </div>
       )}

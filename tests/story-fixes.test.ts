@@ -32,7 +32,7 @@ test('clear-all server action refuses a missing or wrong secret', async () => {
     for (const secret of [undefined, '', 'wrong-secret', 'right-secre']) {
       const result = await clearAllDataAction('DELETE', secret)
       assert.equal(result.ok, false)
-      assert.equal(result.error, 'Invalid admin clear secret')
+      assert.equal(result.error, '清空密钥不对。')
     }
   } finally {
     if (previous === undefined) delete process.env.ADMIN_CLEAR_SECRET

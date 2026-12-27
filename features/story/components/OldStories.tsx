@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useState } from 'react'
 import { accountFetch } from '@/shared/lib/accountClient'
 import { getWorldById } from '@/features/story/lib/worlds'
@@ -25,7 +26,7 @@ export function OldStories({ onTaken }: { onTaken: () => void }) {
   }, [])
 
   const take = async () => {
-    if (!window.confirm(`把这 ${stories.length} 个旧故事放进你现在登录的账号？放进去后，别的账号就看不到了。`)) return
+    if (!(await ask(`把这 ${stories.length} 个旧故事放进你现在登录的账号？放进去后，别的账号就看不到了。`, { yes: '放进来' }))) return
     setBusy(true)
     setMessage('')
     try {

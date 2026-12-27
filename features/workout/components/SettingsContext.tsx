@@ -1,5 +1,6 @@
 'use client'
 
+import { Loading, Trouble } from '@/shared/ui/States'
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import { DEFAULT_EXERCISES, DEFAULT_GYMS } from '../lib/constants'
 import type { Settings } from '../lib/schema'
@@ -103,8 +104,8 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
   }, [owner])
 
   // Do not mount pages (including cached template lists) until the owner is known.
-  if (!loaded) return <p role="status">正在读取训练记录…</p>
-  if (!owner) return <button onClick={() => void reload()}>账号信息读取失败，点此重试</button>
+  if (!loaded) return <Loading>正在读取训练记录…</Loading>
+  if (!owner) return <div style={{ padding: 16 }}><Trouble onRetry={() => void reload()}>没有读到账号，训练记录都还在。</Trouble></div>
   return (
     <Ctx.Provider key={owner} value={{ owner, settings, loaded, reload, update }}>
       {masked && <p role="status">正在确认账号… <button onClick={() => window.location.reload()}>重新加载</button></p>}

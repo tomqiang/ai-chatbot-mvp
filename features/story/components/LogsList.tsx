@@ -69,7 +69,7 @@ export default function LogsList({ adminKey, onClose }: LogsListProps) {
       }
       setNextCursor(data.nextCursor)
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to load logs')
+      setError(err instanceof Error ? err.message : '日志读不出来，请稍后再试。')
     } finally {
       setLoading(false)
       setLoadingMore(false)
@@ -87,7 +87,7 @@ export default function LogsList({ adminKey, onClose }: LogsListProps) {
   }
 
   const formatTimestamp = (ts: number) => {
-    return new Date(ts).toLocaleString()
+    return new Date(ts).toLocaleString('zh-CN')
   }
 
   const formatLatency = (ms: number) => {
@@ -108,21 +108,21 @@ export default function LogsList({ adminKey, onClose }: LogsListProps) {
   return (
     <div className="logs-list">
       <div className="logs-list-header">
-        <h3>LLM Call Logs</h3>
+        <h3>最近的调用</h3>
         <button className="logs-close-btn" onClick={onClose}>
-          Close
+          关闭
         </button>
       </div>
 
       {loading && logs.length === 0 ? (
-        <div className="logs-loading">Loading logs...</div>
+        <div className="logs-loading">正在读取…</div>
       ) : error ? (
         <div className="logs-error">
           <p>{error}</p>
-          <button onClick={() => fetchLogs()}>Retry</button>
+          <button onClick={() => fetchLogs()}>再试一次</button>
         </div>
       ) : logs.length === 0 ? (
-        <div className="logs-empty">No logs found</div>
+        <div className="logs-empty">还没有日志</div>
       ) : (
         <>
           <div className="logs-items">
@@ -135,7 +135,7 @@ export default function LogsList({ adminKey, onClose }: LogsListProps) {
                 <div className="logs-item-header">
                   <span className="logs-item-op">{log.op}</span>
                   <span className={`logs-item-status logs-status-${log.status}`}>
-                    {log.status}
+                    {log.status === 'success' ? '成功' : '失败'}
                   </span>
                 </div>
                 <div className="logs-item-meta">
@@ -155,7 +155,7 @@ export default function LogsList({ adminKey, onClose }: LogsListProps) {
               onClick={handleLoadMore}
               disabled={loadingMore}
             >
-              {loadingMore ? 'Loading...' : 'Load More'}
+              {loadingMore ? '正在读取…' : '再看 20 条'}
             </button>
           )}
         </>

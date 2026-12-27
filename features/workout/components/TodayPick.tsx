@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { addDays } from '../lib/dates'
@@ -46,11 +47,11 @@ export function useTodayPick({ today, todayEntries, active }: { today: string; t
     [earlier, todayEntries, todays, settings, today]
   )
 
-  function start() {
+  async function start() {
     if (!pick) return
     try {
       if (localStorage.getItem(draftKey(owner))) {
-        if (window.confirm('你还有训练在进行。先回去完成它？')) router.push('/apps/workout/live')
+        if (await ask('你还有训练在进行。先回去完成它？', { yes: '回去训练' })) router.push('/apps/workout/live')
         return
       }
       const moves = pick.moves.map((m) => ({

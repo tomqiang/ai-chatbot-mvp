@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { SPORTS, MAX_IMAGES, MAX_INPUT_CHARS, MAX_TOTAL_IMAGE_CHARS, type Sport } from '../lib/constants'
@@ -172,11 +173,11 @@ export function LogPage() {
     if (pending) setPending({ ...pending, ...change, id: crypto.randomUUID(), touched: true })
   }
 
-  const discard = () => {
+  const discard = async () => {
     if (!pending) return
     const back = pending.typed.trim() || pending.images.length > 0
     const question = back ? '放弃这些卡片？你写的文字和照片会放回输入框。' : '放弃这些卡片？填的内容不会保存。'
-    if ((pending.source !== 'manual' || pending.touched) && !window.confirm(question)) return
+    if ((pending.source !== 'manual' || pending.touched) && !(await ask(question, { yes: '放弃', no: '留着' }))) return
     setText(pending.typed)
     if (pending.images.length) setImages(pending.images)
     setNotice(null)

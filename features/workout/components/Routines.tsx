@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Routine, routineFrom } from '../lib/training'
@@ -18,10 +19,10 @@ export function Repeat({ entries }: { entries: Entry[] }) {
   const [error, setError] = useState('')
   const moves = routineFrom(entries, settings.weightUnit)
   if (!moves.length || !owner) return null
-  function repeat() {
+  async function repeat() {
     try {
       if (localStorage.getItem(draftKey(owner))) {
-        if (window.confirm('你还有训练在进行。先回去完成它？')) router.push('/apps/workout/live')
+        if (await ask('你还有训练在进行。先回去完成它？', { yes: '回去训练' })) router.push('/apps/workout/live')
         return
       }
       sessionStorage.setItem(repeatKey(owner), JSON.stringify({ moves, unit: settings.weightUnit, rest: 90 }))
@@ -225,7 +226,7 @@ export function RoutineLibrary({ start, seed, close }: { start?: (plan: Plan) =>
                 <button
                   className={s.remove}
                   onClick={async () => {
-                    if (confirm('删除模板「' + r.name + '」？已完成的记录会保留。')) {
+                    if (await ask('删除模板「' + r.name + '」？已完成的记录会保留。', { yes: '删除', danger: true })) {
                       try {
                         setData(await edit<Routine>('routines', undefined, r.id))
                       } catch (e) {

@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { ANGLE_NAMES, ANGLES, CLUBS, GRADES, SPORTS, sportColor, type Sport } from '../lib/constants'
 import type { ClimbProblem, Draft, GolfShot, GymSet, Settings } from '../lib/schema'
@@ -105,7 +106,7 @@ function hasNumbers(d: Draft): boolean {
   if (g.mode === 'session') return g.balls !== null || !!g.place || g.clubs.length > 0
   return g.score !== null || !!g.course
 }
-const okToClear = (filled: boolean) => !filled || window.confirm('切换后，这里已经填的内容会清空。要切换吗？')
+const okToClear = async (filled: boolean) => !filled || ask('切换后，这里已经填的内容会清空。要切换吗？', { yes: '切换' })
 
 export function DraftEditor({
   draft,
@@ -124,8 +125,8 @@ export function DraftEditor({
   const color = sportColor(draft.sport)
   const exerciseNames = settings.exercises.map((e) => e.name)
 
-  const setSport = (sport: Sport) => {
-    if (sport === draft.sport || !okToClear(hasNumbers(draft))) return
+  const setSport = async (sport: Sport) => {
+    if (sport === draft.sport || !(await okToClear(hasNumbers(draft)))) return
     onChange({ ...emptyDraft(sport, settings), key: draft.key, note: draft.note, minutes: draft.minutes })
   }
 
@@ -163,8 +164,8 @@ export function DraftEditor({
                   key={mode}
                   type="button"
                   className={draft.golf.mode === mode ? s.toggleOn : ''}
-                  onClick={() => {
-                    if (mode === draft.golf.mode || !okToClear(hasNumbers(draft))) return
+                  onClick={async () => {
+                    if (mode === draft.golf.mode || !(await okToClear(hasNumbers(draft)))) return
                     onChange({
                       ...draft,
                       golf:
@@ -412,14 +413,14 @@ function GymEditor({
       <button
         type="button"
         className={!gym.session ? s.toggleOn : ''}
-        onClick={() => gym.session && okToClear(gym.exercise.trim() !== '') && onChange({ ...draft, gym: { ...gym, session: undefined, exercise: '', sets: [{ reps: null, weight: null }] } })}
+        onClick={async () => gym.session && (await okToClear(gym.exercise.trim() !== '')) && onChange({ ...draft, gym: { ...gym, session: undefined, exercise: '', sets: [{ reps: null, weight: null }] } })}
       >
         按组记
       </button>
       <button
         type="button"
         className={gym.session ? s.toggleOn : ''}
-        onClick={() => !gym.session && okToClear(gym.sets.some((x) => x.weight !== null || x.reps !== null)) && onChange({ ...draft, unknownExercise: null, resolution: undefined, gym: { ...gym, session: true, sets: [] } })}
+        onClick={async () => !gym.session && (await okToClear(gym.sets.some((x) => x.weight !== null || x.reps !== null))) && onChange({ ...draft, unknownExercise: null, resolution: undefined, gym: { ...gym, session: true, sets: [] } })}
       >
         只记练了什么
       </button>

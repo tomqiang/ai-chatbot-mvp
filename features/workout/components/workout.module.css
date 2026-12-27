@@ -3,13 +3,13 @@
    From 860px wide: tabs at the top and a centred column. */
 
 .shell {
-  --mint: #7ee0c8;
+  --mint: var(--app, #7ee0c8);
   --line: rgba(255, 255, 255, 0.1);
   --muted: rgba(255, 255, 255, 0.62);
   --glass: linear-gradient(180deg, rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.025));
   --nav-h: 62px;
   position: relative;
-  min-height: calc(100vh - 60px);
+  min-height: calc(100vh - var(--app-bar));
   padding-bottom: calc(var(--nav-h) + env(safe-area-inset-bottom) + 24px);
 }
 

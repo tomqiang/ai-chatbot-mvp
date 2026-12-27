@@ -1,5 +1,6 @@
 'use client'
 
+import { Loading, Trouble } from '@/shared/ui/States'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { coverUrl, download, loadLibrary, type Reply } from '../lib/client'
 import { LIMITS, TYPES, TYPE_LABEL, WINDOW_DAYS, formatSize, pick, subtitle, type Asset, type Filter, type Sort, type Usage } from '../lib/library'
@@ -157,17 +158,10 @@ export function BlenderApp() {
       </div>
 
       {error && (
-        <p className={styles.error} role="alert">
-          {error}{' '}
-          {!assets && (
-            <button type="button" className={styles.ghost} onClick={load}>
-              重新读取
-            </button>
-          )}
-        </p>
+        <Trouble onRetry={assets ? undefined : load}>{error}</Trouble>
       )}
 
-      {!assets && !error && <p className={styles.empty}>正在读取素材…</p>}
+      {!assets && !error && <Loading>正在读取素材…</Loading>}
       {assets && assets.length === 0 && (
         <button type="button" className={styles.drop} disabled={!usage} onClick={() => picker.current?.click()}>
           <CubeIcon />

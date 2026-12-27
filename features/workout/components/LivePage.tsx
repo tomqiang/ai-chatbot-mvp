@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import Link from 'next/link'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { addDays, localDay } from '../lib/dates'
@@ -392,9 +393,9 @@ export function LivePage() {
     }))
   }
 
-  const removeExercise = (ex: number) => {
+  const removeExercise = async (ex: number) => {
     const count = live?.exercises[ex]?.sets.length ?? 0
-    if (count && !window.confirm(`移除这个动作和已完成的 ${count} 组？`)) return
+    if (count && !(await ask(`移除这个动作和已完成的 ${count} 组？`, { yes: '移除', danger: true }))) return
     update((v) => {
       const exercises = v.exercises.filter((_, i) => i !== ex)
       return {
@@ -445,8 +446,8 @@ export function LivePage() {
     }
   }
 
-  const discard = () => {
-    if (!window.confirm('放弃这次训练？已经记的组不会保存。')) return
+  const discard = async () => {
+    if (!(await ask('放弃这次训练？已经记的组不会保存。', { yes: '放弃训练', no: '继续练', danger: true }))) return
     writeLiveSession(owner, null)
     setLive(null)
     setPlans({})

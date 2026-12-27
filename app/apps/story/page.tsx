@@ -3,11 +3,11 @@
 import { accountFetch, pageOwner } from '@/shared/lib/accountClient'
 import { useState, useEffect, Suspense } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
-import Link from 'next/link'
 import { WORLDS, type World } from '@/features/story/lib/worlds'
 import { startNewStory, continueStory } from '@/app/actions/storyActions'
 import type { StoryMeta } from '@/app/lib/storyState'
 import { OldStories } from '@/features/story/components/OldStories'
+import { Loading, Trouble } from '@/shared/ui/States'
 import { WorldDetails } from '@/features/story/components/WorldDetails'
 
 // Get vibe tags for a world
@@ -66,7 +66,7 @@ function CreateStoryContent() {
 
   const handleStartNewStory = async () => {
     if (!selectedWorldId) {
-      setError('Please select a world')
+      setError('先选一个世界。')
       return
     }
 
@@ -81,7 +81,7 @@ function CreateStoryContent() {
         router.push(`/apps/story/${result.storyId}`)
       }
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Failed to create story')
+      setError(error instanceof Error ? error.message : '没有创建成功，请再试一次。')
     } finally {
       setIsCreating(false)
     }
@@ -99,7 +99,7 @@ function CreateStoryContent() {
         router.push(`/apps/story/${result.storyId}`)
       }
     } catch (error) {
-      setError(error instanceof Error ? error.message : 'Failed to continue story')
+      setError(error instanceof Error ? error.message : '没有打开成功，请再试一次。')
     } finally {
       setIsContinuing(null)
     }
@@ -122,149 +122,107 @@ function CreateStoryContent() {
     })
   }
 
+  // 最近写过的排最前面
+  const time = (story: StoryMeta) => Date.parse(story.updatedAt) || Date.parse(story.createdAt) || 0
+  const [latest, ...others] = [...pastStories].sort((a, b) => time(b) - time(a))
+  const nameOf = (story: StoryMeta) => story.title || (WORLDS.find((w) => w.id === story.worldId) || WORLDS[0]).displayName
+  const line = (story: StoryMeta) => `${(WORLDS.find((w) => w.id === story.worldId) || WORLDS[0]).displayName} · 第 ${story.lastDay} 章 · ${formatDate(story.createdAt)}`
+
+  const shelf = (
+    <section className="shelf">
+      <h2>{latest ? '继续上次的故事' : '故事架'}</h2>
+      <OldStories onTaken={loadPastStories} />
+      {isLoadingStories ? (
+        <Loading>正在读取故事架…</Loading>
+      ) : storiesError ? (
+        <Trouble onRetry={loadPastStories}>{storiesError}</Trouble>
+      ) : !latest ? (
+        <p className="shelf-note">还没有故事，先挑一个世界开始吧。</p>
+      ) : (
+        <div className="shelf-list">
+          {[latest, ...others].map((story, i) => (
+            <div key={story.storyId} className="shelf-card">
+              <h3>{nameOf(story)}</h3>
+              <p className="shelf-note">{line(story)}</p>
+              {story.lastSummary && <p>{story.lastSummary.length > 100 ? `${story.lastSummary.slice(0, 100)}…` : story.lastSummary}</p>}
+              <div className="shelf-actions">
+                <button
+                  type="button"
+                  className={i === 0 ? 'generate-button' : 'action-button'}
+                  onClick={() => handleContinueStory(story.storyId)}
+                  disabled={isContinuing === story.storyId}
+                >
+                  {isContinuing === story.storyId ? '正在打开…' : '接着写'}
+                </button>
+                <button type="button" className="action-button" onClick={() => handleViewStory(story.storyId)}>
+                  只看看
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
+  )
+
+  const create = (
+    <section className="shelf">
+      <h2>开始新故事</h2>
+      <div className="shelf-list">
+        {WORLDS.map((world) => {
+          const vibeTags = getWorldVibeTags(world.id)
+          return (
+            <div key={world.id} className={`shelf-card world-pick ${selectedWorldId === world.id ? 'on' : ''}`}>
+              <label>
+                <input
+                  type="radio"
+                  name="world"
+                  value={world.id}
+                  checked={selectedWorldId === world.id}
+                  onChange={(e) => setSelectedWorldId(e.target.value)}
+                />
+                <div>
+                  <h3>{world.displayName}</h3>
+                  {vibeTags.length > 0 && (
+                    <div className="world-tags">
+                      {vibeTags.map((tag) => (
+                        <span key={tag}>{tag}</span>
+                      ))}
+                    </div>
+                  )}
+                  <p>{world.description}</p>
+                  <p className="shelf-note">{getWorldPreview(world.initialSummary)}</p>
+                </div>
+              </label>
+              <button type="button" className="action-button" onClick={() => setDetailsWorld(world)}>
+                看设定
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      <button type="button" className="generate-button" style={{ marginTop: 16 }} onClick={handleStartNewStory} disabled={!selectedWorldId || isCreating}>
+        {isCreating ? '正在创建…' : selectedWorldId ? '用这个世界开始' : '先选一个世界'}
+      </button>
+    </section>
+  )
+
   return (
     <div className="chronicle-app">
-      <header className="story-header">
-        <div className="header-content">
-          <div className="header-main">
-            <h1 className="chronicle-title">故事书</h1>
-            <p className="quest-subtitle">故事库</p>
-          </div>
-          <div className="header-meta">
-            <Link
-              href="/"
-              className="back-to-library-btn"
-              aria-label="返回应用"
-              title="返回应用"
-            >
-              ← 返回应用
-            </Link>
-          </div>
-        </div>
-      </header>
-
       <main className="chronicle-main">
-        <div className="chronicle-content" style={{ maxWidth: '900px', margin: '0 auto' }}>
-          {error && (
-            <div className="chronicle-error" style={{ marginBottom: '24px' }}>
-              <p>❌ {error}</p>
-            </div>
+        <div className="chronicle-content" style={{ gap: 36 }}>
+          {error && <Trouble>{error}</Trouble>}
+          {!isLoadingStories && !storiesError && !latest ? (
+            <>
+              {create}
+              {shelf}
+            </>
+          ) : (
+            <>
+              {shelf}
+              {create}
+            </>
           )}
-
-          {/* Section A: Create Story */}
-          <section style={{ marginBottom: '48px' }}>
-            <h2 style={{ fontSize: '24px', fontWeight: 700, color: '#2c3e50', marginBottom: '24px' }}>
-              创建新故事
-            </h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-              {WORLDS.map((world) => {
-                const vibeTags = getWorldVibeTags(world.id)
-                const preview = getWorldPreview(world.initialSummary)
-                return (
-                  <div
-                    key={world.id}
-                    style={{
-                      display: 'flex',
-                      alignItems: 'flex-start',
-                      gap: '12px',
-                      padding: '20px',
-                      border: `2px solid ${selectedWorldId === world.id ? '#667eea' : '#e8e6e3'}`,
-                      borderRadius: '12px',
-                      transition: 'all 0.2s',
-                      background: selectedWorldId === world.id ? '#f0f7ff' : 'white',
-                    }}
-                  >
-                    <label
-                      style={{
-                        display: 'flex',
-                        alignItems: 'flex-start',
-                        gap: '12px',
-                        flex: 1,
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <input
-                        type="radio"
-                        name="world"
-                        value={world.id}
-                        checked={selectedWorldId === world.id}
-                        onChange={(e) => setSelectedWorldId(e.target.value)}
-                        style={{ marginTop: '4px' }}
-                      />
-                      <div style={{ flex: 1 }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px', flexWrap: 'wrap' }}>
-                          <h3 style={{ fontSize: '18px', fontWeight: 600, color: '#2c3e50', margin: 0 }}>
-                            {world.displayName}
-                          </h3>
-                          {vibeTags.length > 0 && (
-                            <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
-                              {vibeTags.map((tag, idx) => (
-                                <span
-                                  key={idx}
-                                  style={{
-                                    fontSize: '11px',
-                                    fontWeight: 500,
-                                    color: '#667eea',
-                                    background: '#f0f7ff',
-                                    padding: '2px 8px',
-                                    borderRadius: '12px',
-                                    border: '1px solid #e0e7ff',
-                                  }}
-                                >
-                                  {tag}
-                                </span>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                        <p style={{ fontSize: '14px', color: '#666', marginBottom: '6px', lineHeight: 1.6 }}>
-                          {world.description}
-                        </p>
-                        <p style={{ fontSize: '13px', color: '#888', fontStyle: 'italic', margin: 0, lineHeight: 1.5 }}>
-                          {preview}
-                        </p>
-                      </div>
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => setDetailsWorld(world)}
-                      style={{
-                        alignSelf: 'center',
-                        padding: '6px 14px',
-                        borderRadius: '8px',
-                        border: '1px solid #d6d6d6',
-                        background: 'white',
-                        fontSize: '12px',
-                        cursor: 'pointer',
-                        boxShadow: '0 2px 6px rgba(0,0,0,0.08)',
-                      }}
-                    >
-                      查看设定
-                    </button>
-                  </div>
-                )
-              })}
-            </div>
-            <button
-              onClick={handleStartNewStory}
-              disabled={!selectedWorldId || isCreating}
-              style={{
-                marginTop: '24px',
-                padding: '12px 24px',
-                background: selectedWorldId && !isCreating ? 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)' : '#ccc',
-                color: 'white',
-                border: 'none',
-                borderRadius: '8px',
-                fontSize: '16px',
-                fontWeight: 600,
-                cursor: selectedWorldId && !isCreating ? 'pointer' : 'not-allowed',
-                transition: 'all 0.2s',
-              }}
-            >
-              {isCreating ? '创建中...' : '开始新故事'}
-            </button>
-          </section>
-
           {detailsWorld && (
             <WorldDetails
               world={detailsWorld}
@@ -273,97 +231,6 @@ function CreateStoryContent() {
               onSelect={handleSelectFromDetails}
             />
           )}
-
-          {/* Section B: Past Stories */}
-          <section>
-            <h2 style={{ fontSize: '24px', fontWeight: 700, color: '#2c3e50', marginBottom: '24px' }}>
-              历史故事
-            </h2>
-            <OldStories onTaken={loadPastStories} />
-            {isLoadingStories ? (
-              <div style={{ textAlign: 'center', padding: '40px', color: '#888' }}>
-                加载中...
-              </div>
-            ) : storiesError ? (
-              <div className="chronicle-error" role="alert">
-                <p>{storiesError}</p>
-                <button type="button" className="action-button" style={{ marginTop: '12px' }} onClick={loadPastStories}>
-                  重新读取
-                </button>
-              </div>
-            ) : pastStories.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '40px', color: '#888' }}>
-                还没有故事，在上方创建你的第一个故事吧！
-              </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                {pastStories.map((story) => {
-                  const world = WORLDS.find(w => w.id === story.worldId) || WORLDS[0]
-                  return (
-                    <div
-                      key={story.storyId}
-                      style={{
-                        padding: '20px',
-                        border: '1px solid #e8e6e3',
-                        borderRadius: '12px',
-                        background: 'white',
-                        boxShadow: '0 2px 8px rgba(0, 0, 0, 0.08)',
-                      }}
-                    >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '12px' }}>
-                        <div style={{ flex: 1 }}>
-                          <h3 style={{ fontSize: '18px', fontWeight: 600, color: '#2c3e50', marginBottom: '4px' }}>
-                            {story.title || world.displayName}
-                          </h3>
-                          <p style={{ fontSize: '14px', color: '#888', marginBottom: '8px' }}>
-                            {world.displayName} · 第 {story.lastDay} 章 · {formatDate(story.createdAt)}
-                          </p>
-                          {story.lastSummary && (
-                            <p style={{ fontSize: '14px', color: '#666', lineHeight: 1.6, marginTop: '8px' }}>
-                              {story.lastSummary.slice(0, 100)}...
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div style={{ display: 'flex', gap: '12px', marginTop: '16px' }}>
-                        <button
-                          onClick={() => handleViewStory(story.storyId)}
-                          style={{
-                            padding: '8px 16px',
-                            background: '#f5f5f5',
-                            border: '1px solid #e0e0e0',
-                            borderRadius: '6px',
-                            fontSize: '14px',
-                            color: '#666',
-                            cursor: 'pointer',
-                            transition: 'all 0.2s',
-                          }}
-                        >
-                          查看
-                        </button>
-                        <button
-                          onClick={() => handleContinueStory(story.storyId)}
-                          disabled={isContinuing === story.storyId}
-                          style={{
-                            padding: '8px 16px',
-                            background: isContinuing === story.storyId ? '#ccc' : 'linear-gradient(135deg, #667eea 0%, #764ba2 100%)',
-                            border: 'none',
-                            borderRadius: '6px',
-                            fontSize: '14px',
-                            color: 'white',
-                            cursor: isContinuing === story.storyId ? 'not-allowed' : 'pointer',
-                            transition: 'all 0.2s',
-                          }}
-                        >
-                          {isContinuing === story.storyId ? '加载中...' : '继续'}
-                        </button>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            )}
-          </section>
         </div>
       </main>
     </div>
@@ -372,15 +239,7 @@ function CreateStoryContent() {
 
 export default function StoryLibraryPage() {
   return (
-    <Suspense fallback={
-      <div className="chronicle-app">
-        <main className="chronicle-main">
-          <div className="chronicle-content" style={{ textAlign: 'center', padding: '40px', color: '#888' }}>
-            加载中...
-          </div>
-        </main>
-      </div>
-    }>
+    <Suspense fallback={<Loading>正在读取故事架…</Loading>}>
       <CreateStoryContent />
     </Suspense>
   )

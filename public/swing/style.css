@@ -1,5 +1,5 @@
 /* Swing analysis, in the dark look of the app center. Everything sits under .sw. */
-.sw { --mint: #7ee0c8; --warm: #ff9a5c; --soft: #a4a9b3; --line: rgba(255, 255, 255, 0.12); max-width: 1180px; margin: 0 auto; padding: 0 0 calc(28px + env(safe-area-inset-bottom)); color: #f4f5f7; font: 16px/1.55 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif; }
+.sw { --mint: var(--app, #7ee0c8); --warm: #ff9a5c; --soft: #a4a9b3; --line: rgba(255, 255, 255, 0.12); max-width: 1180px; margin: 0 auto; padding: 0 0 calc(28px + env(safe-area-inset-bottom)); color: #f4f5f7; font: 16px/1.55 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif; }
 .sw *, .sw *::before { box-sizing: border-box; min-width: 0; }
 .sw [hidden] { display: none !important; }
 .sw h1 { margin: 0; font-size: 28px; line-height: 1.2; }

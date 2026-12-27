@@ -1,5 +1,6 @@
 'use client'
 
+import { ask as sure } from '@/shared/ui/ask'
 import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useEffect, useRef, useState } from 'react'
 import { useDuo, type Duo } from '@/shared/online/useDuo'
@@ -329,10 +330,10 @@ export function InterrogationApp() {
     setMemoDraft('')
   }
 
-  function restart() {
+  async function restart() {
     if (thinking || (online && !mateHere)) return
     if (!over && (game.turn || game.memo.length || draft || memoDraft) &&
-      !window.confirm('重新开始会清空本局对话、线索和备忘。确定重新开始吗？')) return
+      !(await sure('重新开始会清空本局对话、线索和备忘。确定重新开始吗？', { yes: '重新开始' }))) return
     setShowEvidence(false)
     setDraft('')
     setMemoDraft('')

@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useState } from 'react'
 import { CLUBS, GRADES } from '../lib/constants'
 import { formatDay, localDay } from '../lib/dates'
@@ -87,7 +88,7 @@ export function GoalsCard() {
   }
 
   const remove = async (id: string) => {
-    if (!window.confirm('删掉这个目标？')) return
+    if (!(await ask('删掉这个目标？', { yes: '删掉', danger: true }))) return
     try {
       const res = await api.removeGoal(id, today)
       setGoals(res.goals)

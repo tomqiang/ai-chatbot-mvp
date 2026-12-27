@@ -11,7 +11,7 @@
   --teal: #6cc3b5;
   background: var(--bg);
   color: var(--text);
-  min-height: calc(100dvh - 58px);
+  min-height: calc(100dvh - var(--app-bar));
   padding: 14px 18px 18px;
   display: flex;
   flex-direction: column;

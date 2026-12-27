@@ -43,11 +43,11 @@ export default function SettingsDrawer({ isOpen, onClose, onDataCleared }: Setti
         <div className="settings-drawer-header">
           {view === 'logs' && (
             <button className="settings-back-btn" onClick={handleBack}>
-              ← Back
+              ← 返回
             </button>
           )}
-          <h2 className="settings-drawer-title">Settings</h2>
-          <button className="settings-close-btn" onClick={onClose}>
+          <h2 className="settings-drawer-title">{view === 'logs' ? 'AI 调用日志' : '设置'}</h2>
+          <button className="settings-close-btn" onClick={onClose} aria-label="关闭">
             ×
           </button>
         </div>
@@ -56,49 +56,49 @@ export default function SettingsDrawer({ isOpen, onClose, onDataCleared }: Setti
           {view === 'main' ? (
             <div className="settings-main">
               <div className="settings-section">
-                <h3 className="settings-section-title">Admin</h3>
+                <h3 className="settings-section-title">管理员</h3>
                 <div className="settings-field">
-                  <label htmlFor="admin-key">Admin Key</label>
+                  <label htmlFor="admin-key">管理员密钥</label>
                   <input
                     id="admin-key"
                     type="password"
                     value={adminKey}
                     onChange={(e) => setAdminKey(e.target.value)}
-                    placeholder="Enter admin key (stored in session)"
+                    placeholder="只在这次打开时有效"
                     className="settings-input"
                   />
                   <p className="settings-hint">
-                    Required for accessing logs in production
+                    线上看日志要填这个密钥
                   </p>
                 </div>
               </div>
 
               <div className="settings-section">
-                <h3 className="settings-section-title">Logs</h3>
+                <h3 className="settings-section-title">日志</h3>
                 {isLoggingEnabled ? (
                   <button
                     className="settings-action-btn"
                     onClick={handleLogsClick}
                   >
-                    View LLM Logs
+                    看 AI 调用日志
                   </button>
                 ) : (
                   <p className="settings-disabled">
-                    Logging is disabled. Set LOG_LLM=true to enable.
+                    日志没有打开。把 LOG_LLM 设成 true 就会记录。
                   </p>
                 )}
               </div>
 
               <div className="settings-section">
-                <h3 className="settings-section-title">Danger Zone</h3>
+                <h3 className="settings-section-title">清空</h3>
                 <button
                   className="settings-action-btn settings-danger-btn"
                   onClick={() => setIsClearModalOpen(true)}
                 >
-                  Clean All Data
+                  清空全部数据
                 </button>
                 <p className="settings-hint">
-                  Permanently delete all story data, logs, and app state
+                  永久删除所有故事、日志和状态，找不回来
                 </p>
               </div>
             </div>

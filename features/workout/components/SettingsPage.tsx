@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useState } from 'react'
 import { MUSCLES, type MuscleId, type MuscleSplit } from '../lib/constants'
 import { musclesFor, muscleName } from '../lib/muscles'
@@ -106,8 +107,8 @@ export function SettingsPage() {
                 <button
                   type="button"
                   className={s.edit}
-                  onClick={() => {
-                    if (!window.confirm(`从列表里去掉“${ex.name}”？已经记的数据不会删。`)) return
+                  onClick={async () => {
+                    if (!(await ask(`从列表里去掉“${ex.name}”？已经记的数据不会删。`, { yes: '去掉' }))) return
                     void save({ ...settings, exercises: settings.exercises.filter((x) => x.name !== ex.name) })
                   }}
                 >

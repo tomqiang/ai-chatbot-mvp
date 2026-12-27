@@ -47,18 +47,18 @@ export default function StorySnapshot({ day, summary, updatedAt, questLabel, que
             <button
               onClick={handleCopy}
               className="snapshot-action-button"
-              aria-label="Copy summary to clipboard"
+              aria-label="复制故事快照"
             >
-              📋 Copy
+              复制
             </button>
           )}
           {!isEmpty && (
             <button
               onClick={() => setIsExpanded(!isExpanded)}
               className="snapshot-action-button"
-              aria-label={isExpanded ? 'Collapse summary' : 'Expand summary'}
+              aria-label={isExpanded ? '收起故事快照' : '展开故事快照'}
             >
-              {isExpanded ? '▲ Collapse' : '▼ Expand'}
+              {isExpanded ? '收起 ↑' : '展开 ↓'}
             </button>
           )}
         </div>
@@ -75,7 +75,7 @@ export default function StorySnapshot({ day, summary, updatedAt, questLabel, que
       {updatedAt && !isEmpty && (
         <div className="snapshot-footer">
           <time className="snapshot-timestamp">
-            Updated: {new Date(updatedAt).toLocaleString('zh-CN')}
+            更新于 {new Date(updatedAt).toLocaleString('zh-CN')}
           </time>
         </div>
       )}

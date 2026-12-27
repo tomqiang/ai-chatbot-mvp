@@ -111,7 +111,7 @@ export default function StoryEntry({ entry, onSuggestionSelect, onRewrite, isLat
                 key={index}
                 onClick={() => onSuggestionSelect(suggestion)}
                 className="suggestion-chip"
-                aria-label={`Select suggestion: ${suggestion}`}
+                aria-label={`用这条建议：${suggestion}`}
               >
                 {suggestion}
               </button>

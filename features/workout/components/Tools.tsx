@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { localDay } from '../lib/dates'
 import { call, get, peek } from './client'
@@ -29,13 +30,14 @@ export function Sheet({
   }, [])
 
   // slide away, then close
-  const dismiss = () => {
+  const dismiss = async () => {
     const el = ref.current
     if (!el || leaving.current) return
-    if (unsaved && !window.confirm('改动还没保存，关掉就没了。要关掉吗？')) {
+    if (unsaved) {
+      // 往下拖着关的，先弹回去再问
       el.style.transition = 'transform 0.18s ease-out'
       el.style.transform = ''
-      return
+      if (!(await ask('改动还没保存，关掉就没了。要关掉吗？', { yes: '不保存', no: '接着改' })) || leaving.current || !el.isConnected) return
     }
     leaving.current = true
     const phone = window.matchMedia('(max-width: 600px)').matches

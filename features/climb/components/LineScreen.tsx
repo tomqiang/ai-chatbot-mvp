@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useMemo, useState } from 'react'
 import { ANGLE_NAMES, type ClimbGym } from '@/features/workout/lib/constants'
 import { findGym, problemLabel } from '@/features/workout/lib/climb'
@@ -384,8 +385,8 @@ export function LineScreen({
               </button>
               <button
                 disabled={busy}
-                onClick={() => {
-                  if (window.confirm(`删掉「${line.name}」和它的照片？健身记录里的抱石记录会留着。`)) void run(onRemove)
+                onClick={async () => {
+                  if (await ask(`删掉「${line.name}」和它的照片？健身记录里的抱石记录会留着。`, { yes: '删掉', danger: true })) void run(onRemove)
                 }}
               >
                 删掉

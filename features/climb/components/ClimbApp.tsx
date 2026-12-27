@@ -1,5 +1,6 @@
 'use client'
 
+import { Loading, Trouble } from '@/shared/ui/States'
 import { useCallback, useEffect, useState } from 'react'
 import { ENOUGH_FALLS, plan, stepName, summary, weakness } from '../lib/plan'
 import { DRILLS, SOURCES } from '../lib/drills'
@@ -74,14 +75,9 @@ export function ClimbApp() {
     return (
       <div className={s.page}>
         {climb.error ? (
-          <div className={s.card}>
-            <p role="alert">{climb.error}</p>
-            <button className={s.go} onClick={() => void climb.load()}>
-              重新读取
-            </button>
-          </div>
+          <Trouble onRetry={() => void climb.load()}>{climb.error}</Trouble>
         ) : (
-          <p className={s.dim}>正在读取…</p>
+          <Loading>正在读取你的线…</Loading>
         )}
       </div>
     )

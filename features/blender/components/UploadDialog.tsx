@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { sendFiles, type Reply } from '../lib/client'
 import { MAX_FILES, TYPES, TYPE_LABEL, formatSize, guessName, guessType, splitTags, uploadBlocked, type Asset, type AssetType, type Usage } from '../lib/library'
@@ -108,8 +109,8 @@ export function UploadDialog({
     }
   }
 
-  function close() {
-    if (busy && !window.confirm('还在上传，要停下来吗？没传完的文件不会保存。')) return
+  async function close() {
+    if (busy && !(await ask('还在上传，要停下来吗？没传完的文件不会保存。', { yes: '停下来', no: '继续传' }))) return
     stop.current?.abort()
     onClose()
   }

@@ -1,5 +1,5 @@
 .stage {
-  height: calc(100dvh - 57px - env(safe-area-inset-top));
+  height: calc(100dvh - var(--app-bar));
   min-height: 260px;
   overflow: hidden;
   background: #14172b;

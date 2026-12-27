@@ -10,6 +10,7 @@ import StorySnapshot from '@/features/story/components/StorySnapshot'
 import StoryEmptyState from '@/features/story/components/StoryEmptyState'
 import RewriteModal from '@/features/story/components/RewriteModal'
 import SettingsDrawer from '@/features/story/components/SettingsDrawer'
+import { Loading, Trouble } from '@/shared/ui/States'
 import { getWorldById, DEFAULT_WORLD_UI, type WorldUI } from '@/features/story/lib/worlds'
 
 interface StoryEntryData {
@@ -44,7 +45,7 @@ async function readErrorMessage(response: Response, fallback: string): Promise<s
   } catch {
     // not JSON
   }
-  return `${fallback} (HTTP ${response.status})`
+  return `${fallback}（${response.status}）`
 }
 
 export default function StoryPage() {
@@ -148,7 +149,7 @@ export default function StoryPage() {
   const showLatest = () => {
     if (!latestRef.current) return
     // the header stays on top of the page and its height depends on the screen
-    const header = document.querySelector<HTMLElement>('.story-header')?.offsetHeight ?? 0
+    const header = document.querySelector<HTMLElement>('[data-app] > header')?.offsetHeight ?? 0
     window.scrollTo({ top: latestRef.current.getBoundingClientRect().top + window.scrollY - header - 16, behavior: 'smooth' })
   }
 
@@ -311,63 +312,22 @@ export default function StoryPage() {
   const currentDay = entries.length > 0 ? entries[entries.length - 1].day : 0
   const latestEntry = entries.length > 0 ? entries[entries.length - 1] : null
 
-  // Show loading or error state
-  if (storyExists === false) {
-    return (
-      <div className="chronicle-app">
-        <main className="chronicle-main">
-          <div className="chronicle-content">
-            <div className="chronicle-error">
-              <p>故事未找到，正在跳转到故事库...</p>
-            </div>
-          </div>
-        </main>
-      </div>
-    )
-  }
-
+  if (storyExists === false) return <Loading>这个故事找不到了，正在回故事库…</Loading>
   if (loadError) {
     return (
-      <div className="chronicle-app">
-        <main className="chronicle-main">
-          <div className="chronicle-content">
-            <div className="chronicle-error" role="alert">
-              <p>{loadError}</p>
-              <button type="button" className="action-button" style={{ marginTop: '12px' }} onClick={loadAll}>
-                重新读取
-              </button>
-            </div>
-          </div>
-        </main>
+      <div style={{ maxWidth: 800, margin: '0 auto', padding: '20px 16px' }}>
+        <Trouble onRetry={loadAll}>{loadError}</Trouble>
       </div>
     )
   }
-
-  if (storyExists === null) {
-    return (
-      <div className="chronicle-app">
-        <main className="chronicle-main">
-          <div className="chronicle-content">
-            <div style={{ textAlign: 'center', padding: '40px', color: '#888' }}>
-              加载故事中...
-            </div>
-          </div>
-        </main>
-      </div>
-    )
-  }
+  if (storyExists === null) return <Loading>正在打开故事…</Loading>
 
   return (
     <div className="chronicle-app">
-      <StoryHeader 
-        currentDay={currentDay} 
-        onSettingsClick={() => setIsSettingsOpen(true)}
-        onBackToLibrary={() => router.push('/apps/story')}
-        worldUI={worldUI}
-      />
-      
       <main className="chronicle-main">
         <div className="chronicle-content">
+          <StoryHeader currentDay={currentDay} onSettingsClick={() => setIsSettingsOpen(true)} worldUI={worldUI} />
+
           {/* Story Snapshot */}
           <StorySnapshot
             day={snapshotState.day}
@@ -388,17 +348,14 @@ export default function StoryPage() {
           
           {/* Error display */}
           {error && (
-            <div className="chronicle-error">
-              <p>❌ {error}</p>
-            </div>
+            <Trouble>{error}</Trouble>
           )}
           
           {/* Loading state */}
           {isLoading && (
             <div className="chronicle-loading">
               <div className="writing-state">
-                <span className="writing-icon">✍️</span>
-                <span>写作中...</span>
+                <Loading>正在写这一章…</Loading>
               </div>
             </div>
           )}

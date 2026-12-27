@@ -6,65 +6,30 @@ import { type WorldUI, DEFAULT_WORLD_UI } from '@/features/story/lib/worlds'
 interface StoryHeaderProps {
   currentDay?: number
   onSettingsClick?: () => void
-  onBackToLibrary?: () => void
   worldUI?: WorldUI
 }
 
-export default function StoryHeader({ currentDay, onSettingsClick, onBackToLibrary, worldUI }: StoryHeaderProps) {
+// 返回应用中心在外框的顶栏里，这里只放这个故事自己的东西。
+export default function StoryHeader({ currentDay, onSettingsClick, worldUI }: StoryHeaderProps) {
   const ui = worldUI || DEFAULT_WORLD_UI
-
   return (
-    <header className="story-header">
-      <div className="header-content">
-        <div className="header-main">
-          <h1 className="chronicle-title">{ui.storyTitle}</h1>
-          <p className="quest-subtitle">{ui.questLabel}：{ui.questText}</p>
-        </div>
-        <div className="header-meta">
-          <div className="character-chips">
-            <span className="character-chip">一二</span>
-            <span className="character-chip">布布</span>
-          </div>
-          {currentDay !== undefined && currentDay > 0 && (
-            <span className="day-badge">第 {currentDay} 章</span>
-          )}
-          {onBackToLibrary && (
-            <>
-              <span
-                className="world-badge"
-                title={ui.worldBadge}
-              >
-                {ui.worldBadge}
-              </span>
-              <Link
-                href="/apps/story"
-                className="back-to-library-btn"
-                aria-label="故事库"
-                title="故事库"
-              >
-                📚 故事库
-              </Link>
-              <Link
-                href="/"
-                className="back-to-library-btn"
-                aria-label="返回应用"
-                title="返回应用"
-              >
-                🏠 返回应用
-              </Link>
-            </>
-          )}
-          {onSettingsClick && (
-            <button
-              className="settings-gear-btn"
-              onClick={onSettingsClick}
-              aria-label="Settings"
-              title="Settings"
-            >
-              ⚙️
-            </button>
-          )}
-        </div>
+    <header className="story-head">
+      <div>
+        <h1>{ui.storyTitle}</h1>
+        <p>
+          {ui.questLabel}：{ui.questText}
+        </p>
+      </div>
+      <div className="story-head-side">
+        <span className="character-chip">一二</span>
+        <span className="character-chip">布布</span>
+        {currentDay !== undefined && currentDay > 0 && <span className="day-badge">第 {currentDay} 章</span>}
+        <Link href="/apps/story">故事库</Link>
+        {onSettingsClick && (
+          <button type="button" onClick={onSettingsClick}>
+            设置
+          </button>
+        )}
       </div>
     </header>
   )

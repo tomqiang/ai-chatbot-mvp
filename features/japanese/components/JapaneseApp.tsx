@@ -1,5 +1,6 @@
 'use client'
 
+import { Loading, Trouble } from '@/shared/ui/States'
 import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ANIME, PHRASES, SCENES, animeName, sceneOf, type AnimeId, type Phrase, type SceneId } from '../lib/phrases'
@@ -16,7 +17,7 @@ import dynamic from 'next/dynamic'
 import type { VocabCards } from './VocabSection'
 
 const VocabSection = dynamic(() => import('./VocabSection').then((m) => m.VocabSection), {
-  loading: () => <p>听词加载中…</p>,
+  loading: () => <Loading>正在打开听词…</Loading>,
 })
 import type { Card, Rating } from '../lib/srs'
 import styles from './japanese.module.css'
@@ -398,9 +399,7 @@ export function JapaneseApp() {
       )}
 
       {loading && (
-        <p className={styles.sub} role="status">
-          读取进度…
-        </p>
+        <Loading>正在读取进度…</Loading>
       )}
       {!loading &&
         tab === 'today' &&
@@ -420,9 +419,7 @@ export function JapaneseApp() {
             vocab={vocabLoaded ? vocab : undefined}
           />
         ) : (
-          <button className={styles.tool} onClick={() => window.location.reload()}>
-            重新读取学习进度
-          </button>
+          <Trouble onRetry={() => window.location.reload()}>学习进度没有读出来，进度都还在。</Trouble>
         ))}
       {!loading && tab === 'kana' && <KanaSection scores={progress.kana} onScore={scoreKana} audio={speech} />}
       {!loading && tab === 'vocab' && (

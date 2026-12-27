@@ -1,9 +1,9 @@
-.page { min-height:calc(100vh - 60px); background:transparent; color:#f4f5f7; padding:0 5vw 64px; }
+.page { min-height:calc(100vh - var(--app-bar)); background:transparent; color:#f4f5f7; padding:0 5vw 64px; }
 .header { max-width:1320px; margin:auto; padding:28px 0; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #dddfd8; gap:16px; }
 .header a { color:inherit; text-decoration:none; font-size:14px; }
 .header span,.eyebrow { font-size:11px; letter-spacing:2px; font-weight:700; }
 .intro { max-width:1320px; margin:48px auto 36px; }
-.eyebrow { color:#7ee0c8; }
+.eyebrow { color:var(--app); }
 .intro h1 { font-family:Georgia,serif; font-weight:400; font-size:clamp(36px,5vw,64px); letter-spacing:-2px; margin:14px 0; line-height:1.1; }
 .intro > p:last-child { color:rgba(255,255,255,.6); line-height:1.6; }
 .workspace { max-width:1320px; margin:auto; display:grid; grid-template-columns:320px minmax(0,1fr); gap:30px; align-items:start; }
@@ -23,7 +23,7 @@
 .note { color:#70796f; font-size:12px; line-height:1.7; margin:8px 0 0; }
 .toolbar { display:flex; gap:12px; justify-content:space-between; align-items:center; margin:0 0 14px; }
 .toolbar > span { font-size:13px; display:flex; gap:8px; align-items:center; color:rgba(255,255,255,.75); }
-.toolbar i { width:7px; height:7px; border-radius:50%; background:#7ee0c8; box-shadow:0 0 8px #7ee0c8; }
+.toolbar i { width:7px; height:7px; border-radius:50%; background:var(--app); box-shadow:0 0 8px var(--app); }
 .canvas { padding:22px; background:rgba(255,255,255,.06); border-radius:20px; border:1px solid rgba(255,255,255,.1); }
 .website { width:100%; max-width:100%; margin:auto; border-radius:10px; overflow:hidden; box-shadow:0 10px 30px #263b2910; transition:background .2s; overflow-wrap:anywhere; }
 .mobile { max-width:375px; }
@@ -39,6 +39,6 @@
 .lesson { display:flex; gap:18px; padding:20px 4px; font-size:13px; line-height:1.6; color:rgba(255,255,255,.6); }
 .lesson strong { white-space:nowrap; color:#fff; }
 .lesson p { margin:0; }
-.page :is(button,a,input,textarea):focus-visible { outline:3px solid #7ee0c8; outline-offset:3px; }
+.page :is(button,a,input,textarea):focus-visible { outline:3px solid var(--app); outline-offset:3px; }
 @media(max-width:850px) { .workspace { grid-template-columns:1fr; } .intro { margin-top:32px; } .header span { font-size:9px; letter-spacing:1px; } .canvas { padding:12px; } }
 @media(prefers-reduced-motion:reduce) { .website { transition:none; } }

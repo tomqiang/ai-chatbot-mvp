@@ -16,7 +16,7 @@ export async function clearAllDataAction(confirmText: string, adminSecret?: stri
       ok: false,
       deleted: 0,
       tookMs: 0,
-      error: 'Invalid confirmation text',
+      error: '要输入 DELETE 才会清空。',
     }
   }
 
@@ -28,7 +28,7 @@ export async function clearAllDataAction(confirmText: string, adminSecret?: stri
         ok: false,
         deleted: 0,
         tookMs: 0,
-        error: 'Admin clear secret not configured',
+        error: '网站还没有设清空密钥，清空不了。',
       }
     }
   } else if (typeof adminSecret !== 'string' || !secretsMatch(adminSecret, expectedSecret)) {
@@ -36,7 +36,7 @@ export async function clearAllDataAction(confirmText: string, adminSecret?: stri
       ok: false,
       deleted: 0,
       tookMs: 0,
-      error: 'Invalid admin clear secret',
+      error: '清空密钥不对。',
     }
   }
 

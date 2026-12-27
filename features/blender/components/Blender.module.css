@@ -7,7 +7,7 @@
 .top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .heading { display: flex; align-items: baseline; gap: 14px; margin-right: auto; flex-wrap: wrap; }
 .heading h1 { margin: 0; font-size: 34px; line-height: 1.2; }
-.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: #fff; color: #0a0b10 !important; font-weight: 600 !important; white-space: nowrap; }
+.primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; background: var(--app); color: #0a0b10 !important; font-weight: 600 !important; white-space: nowrap; }
 .primary:not(:disabled):hover { background: #ffe3c9; }
 
 .usage { position: relative; color: #9699a5; font-size: 14px; }

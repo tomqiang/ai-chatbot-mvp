@@ -15,6 +15,19 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-26',
+    title: '统一外框：每个 app 用自己图标的颜色',
+    kind: '设计',
+    apps: 'all',
+    items: [
+      '每个 app 的返回、名字和「更多」都在同一个位置。点开哪个图标，页面顶部和主按钮就是哪个颜色。',
+      '故事书换成深色和中文，打开先看到上次的故事，点「接着写」就能继续。',
+      '删除、放弃、重新开始之前，都是同一个确认窗口；删了找不回来的，按钮是红色的。',
+      '正在读取和没读出来的提示也统一了，没读出来可以直接再试一次。',
+      '右上角「更多」里可以去应用总览和更新日志，健身和故事书还多了自己的入口。',
+    ],
+  },
+  {
+    date: '2026-12-26',
     title: '双人联机更稳，也更省数据库',
     kind: '修复',
     apps: ['desk-brawl', 'eraser-flick', 'maze', 'climb', 'ashlight', 'animal-bomb-party', 'animal-gold-miners'],

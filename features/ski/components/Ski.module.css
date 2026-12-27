@@ -507,8 +507,8 @@
 }
 .primary {
   border: 0;
-  background: #3b82f6;
-  color: #fff;
+  background: var(--app);
+  color: var(--on-app);
   font-weight: 600;
 }
 .ghost {

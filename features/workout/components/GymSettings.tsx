@@ -1,5 +1,6 @@
 'use client'
 
+import { ask } from '@/shared/ui/ask'
 import { useState } from 'react'
 import { GRADES, HOLD_COLORS, gradeValue, type Grade } from '../lib/constants'
 import { circuitLabel, holdColor } from '../lib/climb'
@@ -49,8 +50,8 @@ export function GymSettings({ settings, save, onError }: { settings: Settings; s
           home={gi === 0}
           onChange={(next) => setGyms(gyms.map((x, j) => (j === gi ? next : x)))}
           onHome={() => setGyms([g, ...gyms.filter((_, j) => j !== gi)])}
-          onRemove={() => {
-            if (!window.confirm(`去掉“${g.name}”的颜色表？已经记的数据不会删。`)) return
+          onRemove={async () => {
+            if (!(await ask(`去掉“${g.name}”的颜色表？已经记的数据不会删。`, { yes: '去掉' }))) return
             void setGyms(gyms.filter((_, j) => j !== gi))
           }}
         />

@@ -28,7 +28,7 @@
 .page :focus-visible,
 .screen :focus-visible,
 .editor :focus-visible {
-  outline: 2px solid var(--mint);
+  outline: 2px solid var(--app);
   outline-offset: 2px;
 }
 .page a {
@@ -102,7 +102,7 @@
 .form .go {
   border: 0;
   border-radius: 16px;
-  background: var(--mint);
+  background: var(--app);
   color: #07201a;
   font-weight: 800;
 }
@@ -280,8 +280,8 @@
 .screen {
   display: flex;
   flex-direction: column;
-  height: calc(100vh - 57px - env(safe-area-inset-top));
-  height: calc(100dvh - 57px - env(safe-area-inset-top));
+  height: calc(100vh - var(--app-bar));
+  height: calc(100dvh - var(--app-bar));
   min-height: 560px;
 }
 .screen > .stage {
@@ -712,8 +712,8 @@
   .editStage {
     flex: 1;
     position: sticky;
-    top: 57px;
-    height: calc(100vh - 57px);
+    top: var(--app-bar);
+    height: calc(100vh - var(--app-bar));
   }
   .form {
     width: 440px;

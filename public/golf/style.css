@@ -1,6 +1,6 @@
 /* 球场日记。所有样式都在 .gd 下面。 */
 @font-face { font-family: 'Golf Numbers'; src: url('/golf/numbers.woff') format('woff'); font-weight: 700; font-display: swap; }
-.gd { --bg: #0e2a26; --card: #173a33; --line: #ffffff1f; --soft: #a9c4b8; --ink: #f7faf4; --yellow: #ffd440; --dark: #2a2300; --coral: #ff6b4a; --mint: #7ee0c8; --bar: calc(55px + env(safe-area-inset-top)); position: relative; min-height: calc(100vh - 55px); min-height: calc(100dvh - var(--bar)); background: var(--bg); color: var(--ink); font: 16px/1.55 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif; }
+.gd { --bg: #0e2a26; --card: #173a33; --line: #ffffff1f; --soft: #a9c4b8; --ink: #f7faf4; --yellow: #ffd440; --dark: #2a2300; --coral: #ff6b4a; --mint: #7ee0c8; --bar: var(--app-bar, calc(57px + env(safe-area-inset-top))); position: relative; min-height: calc(100vh - 57px); min-height: calc(100dvh - var(--bar)); background: var(--bg); color: var(--ink); font: 16px/1.55 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', 'Segoe UI', sans-serif; }
 .gd *, .gd *::before, .gd *::after { box-sizing: border-box; min-width: 0; }
 .gd [hidden] { display: none !important; }
 .gd h2, .gd h3, .gd p { margin: 0; }
@@ -283,7 +283,7 @@ h2 + .gd-sub { margin-top: 2px !important; }
 }
 /* 平板和电脑：列表、地图、内容 */
 @media (min-width: 900px) {
-  .gd { display: grid; grid-template-columns: minmax(270px, 330px) minmax(0, 1fr) minmax(350px, 410px); height: calc(100vh - 55px); height: calc(100dvh - var(--bar)); min-height: 0; overflow: hidden; }
+  .gd { display: grid; grid-template-columns: minmax(270px, 330px) minmax(0, 1fr) minmax(350px, 410px); height: calc(100vh - 57px); height: calc(100dvh - var(--bar)); min-height: 0; overflow: hidden; }
   .gd-side, .gd-main { height: 100%; overflow-y: auto; overscroll-behavior: contain; }
   .gd-side .gd-head .gd-back, .gd-map .gd-top { display: none; }
   .gd-map { height: 100%; }

@@ -33,7 +33,7 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
         onSuccess()
         onClose()
       } else {
-        setError(result.error || 'Failed to clear data')
+        setError(result.error || '没有清空成功，请稍后再试。')
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : '出了点问题，请稍后再试。')
@@ -60,9 +60,10 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
       {/* Modal */}
       <div className="clear-all-modal">
         <div className="clear-all-modal-header">
-          <h2 className="clear-all-modal-title">⚠️ Clear All Data</h2>
+          <h2 className="clear-all-modal-title">清空全部数据</h2>
           <button 
-            className="clear-all-modal-close" 
+            className="clear-all-modal-close"
+            aria-label="关闭"
             onClick={handleClose}
             disabled={isLoading}
           >
@@ -73,22 +74,22 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
         <div className="clear-all-modal-content">
           <div className="clear-all-warning">
             <p className="clear-all-warning-text">
-              This action will <strong>permanently delete</strong> all app data:
+              这会<strong>永久删除</strong>下面这些：
             </p>
             <ul className="clear-all-warning-list">
-              <li>All story entries and chapters</li>
-              <li>Story state and summary</li>
-              <li>All LLM call logs</li>
-              <li>All locks and temporary data</li>
+              <li>所有故事和章节</li>
+              <li>故事的状态和摘要</li>
+              <li>所有 AI 调用日志</li>
+              <li>锁和临时数据</li>
             </ul>
             <p className="clear-all-warning-text">
-              <strong>This cannot be undone.</strong>
+              <strong>删了找不回来。</strong>
             </p>
           </div>
 
           <div className="clear-all-confirm-section">
             <label htmlFor="confirm-input" className="clear-all-confirm-label">
-              Type <strong>DELETE</strong> to confirm:
+              要继续，请输入 <strong>DELETE</strong>：
             </label>
             <input
               id="confirm-input"
@@ -106,7 +107,7 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
               }}
             />
             <label htmlFor="admin-secret-input" className="clear-all-confirm-label">
-              Admin clear secret (ADMIN_CLEAR_SECRET):
+              管理员清空密钥（ADMIN_CLEAR_SECRET）：
             </label>
             <input
               id="admin-secret-input"
@@ -132,7 +133,7 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
 
           {isLoading && (
             <div className="clear-all-loading">
-              Clearing all data...
+              正在清空…
             </div>
           )}
         </div>
@@ -143,14 +144,14 @@ export default function ClearAllDataModal({ isOpen, onClose, onSuccess }: ClearA
             onClick={handleClose}
             disabled={isLoading}
           >
-            Cancel
+            取消
           </button>
           <button
             className="clear-all-btn clear-all-btn-confirm"
             onClick={handleConfirm}
             disabled={!canConfirm}
           >
-            {isLoading ? 'Clearing...' : 'Clear All Data'}
+            {isLoading ? '正在清空…' : '清空全部数据'}
           </button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 .wrap {
   --gold:#ffdaa0;
-  --mint:#87e4d2;
+  --mint:var(--app,#87e4d2);
   --muted:#a6b2c4;
   --line:1px solid #c8dfff1c;
   max-width:1120px;

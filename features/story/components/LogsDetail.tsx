@@ -58,7 +58,7 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
         const data = await response.json()
         setLog(data)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to load log')
+        setError(err instanceof Error ? err.message : '日志读不出来，请稍后再试。')
       } finally {
         setLoading(false)
       }
@@ -72,7 +72,7 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
   }
 
   const formatTimestamp = (ts: number) => {
-    return new Date(ts).toLocaleString()
+    return new Date(ts).toLocaleString('zh-CN')
   }
 
   const formatLatency = (ms: number) => {
@@ -88,14 +88,14 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
   }
 
   if (loading) {
-    return <div className="logs-loading">Loading log details...</div>
+    return <div className="logs-loading">正在读取…</div>
   }
 
   if (error) {
     return (
       <div className="logs-error">
         <p>{error}</p>
-        <button onClick={onBack}>Back</button>
+        <button onClick={onBack}>返回</button>
       </div>
     )
   }
@@ -108,37 +108,37 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
     <div className="logs-detail">
       <div className="logs-detail-header">
         <button className="logs-back-btn" onClick={onBack}>
-          ← Back
+          ← 返回
         </button>
-        <h3>Log Details</h3>
+        <h3>这次调用</h3>
       </div>
 
       <div className="logs-detail-content">
         <div className="logs-detail-meta">
           <div className="logs-detail-meta-row">
-            <span className="logs-detail-label">Operation:</span>
+            <span className="logs-detail-label">做什么：</span>
             <span className="logs-detail-value">{log.op}</span>
           </div>
           <div className="logs-detail-meta-row">
-            <span className="logs-detail-label">Route:</span>
+            <span className="logs-detail-label">接口：</span>
             <span className="logs-detail-value">{log.route}</span>
           </div>
           <div className="logs-detail-meta-row">
-            <span className="logs-detail-label">Model:</span>
+            <span className="logs-detail-label">模型：</span>
             <span className="logs-detail-value">{log.model}</span>
           </div>
           <div className="logs-detail-meta-row">
-            <span className="logs-detail-label">Status:</span>
+            <span className="logs-detail-label">结果：</span>
             <span className={`logs-detail-value logs-status-${log.status}`}>
-              {log.status}
+              {log.status === 'success' ? '成功' : '失败'}
             </span>
           </div>
           <div className="logs-detail-meta-row">
-            <span className="logs-detail-label">Latency:</span>
+            <span className="logs-detail-label">用时：</span>
             <span className="logs-detail-value">{formatLatency(log.latencyMs)}</span>
           </div>
           <div className="logs-detail-meta-row">
-            <span className="logs-detail-label">Timestamp:</span>
+            <span className="logs-detail-label">时间：</span>
             <span className="logs-detail-value">{formatTimestamp(log.ts)}</span>
           </div>
           {log.day && (
@@ -149,25 +149,25 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
           )}
           {log.revision && (
             <div className="logs-detail-meta-row">
-              <span className="logs-detail-label">Revision:</span>
+              <span className="logs-detail-label">第几版：</span>
               <span className="logs-detail-value">{log.revision}</span>
             </div>
           )}
           {log.requestId && (
             <div className="logs-detail-meta-row">
-              <span className="logs-detail-label">Request ID:</span>
+              <span className="logs-detail-label">请求编号：</span>
               <span className="logs-detail-value">{log.requestId}</span>
             </div>
           )}
           {log.tokensIn !== undefined && (
             <div className="logs-detail-meta-row">
-              <span className="logs-detail-label">Tokens In:</span>
+              <span className="logs-detail-label">输入 token：</span>
               <span className="logs-detail-value">{log.tokensIn}</span>
             </div>
           )}
           {log.tokensOut !== undefined && (
             <div className="logs-detail-meta-row">
-              <span className="logs-detail-label">Tokens Out:</span>
+              <span className="logs-detail-label">输出 token：</span>
               <span className="logs-detail-value">{log.tokensOut}</span>
             </div>
           )}
@@ -180,13 +180,13 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
                 className="logs-detail-section-toggle"
                 onClick={() => toggleSection('input')}
               >
-                {expandedSections.input ? '▼' : '▶'} Input
+                {expandedSections.input ? '▼' : '▶'} 输入
               </button>
               <button
                 className="logs-detail-copy-btn"
                 onClick={() => copyToClipboard(log.input)}
               >
-                Copy
+                复制
               </button>
             </div>
             {expandedSections.input && (
@@ -201,13 +201,13 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
                   className="logs-detail-section-toggle"
                   onClick={() => toggleSection('output')}
                 >
-                  {expandedSections.output ? '▼' : '▶'} Output
+                  {expandedSections.output ? '▼' : '▶'} 输出
                 </button>
                 <button
                   className="logs-detail-copy-btn"
                   onClick={() => copyToClipboard(log.output!)}
                 >
-                  Copy
+                  复制
                 </button>
               </div>
               {expandedSections.output && (
@@ -223,13 +223,13 @@ export default function LogsDetail({ logId, adminKey, onBack }: LogsDetailProps)
                   className="logs-detail-section-toggle"
                   onClick={() => toggleSection('error')}
                 >
-                  {expandedSections.error ? '▼' : '▶'} Error
+                  {expandedSections.error ? '▼' : '▶'} 错误
                 </button>
                 <button
                   className="logs-detail-copy-btn"
                   onClick={() => copyToClipboard(log.error!)}
                 >
-                  Copy
+                  复制
                 </button>
               </div>
               {expandedSections.error && (
