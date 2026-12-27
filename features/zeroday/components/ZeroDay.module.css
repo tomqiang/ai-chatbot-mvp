@@ -436,7 +436,7 @@
   font-size: 12.5px;
 }
 .card h4 {
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 1.5px;
   color: var(--muted);
   font-weight: 400;
@@ -610,7 +610,7 @@
 @media (max-width: 600px) {
   .radar { width: 96px; top: 4px; right: 8px; }
   .chips { gap: 3px; }
-  .chipOk, .chipBad { padding: 2px 4px; font-size: 11px; }
+  .chipOk, .chipBad { padding: 2px 4px; font-size: 12px; }
   .toast { font-size: 12px; padding: 4px 6px; }
   .top {
     gap: 8px 12px;

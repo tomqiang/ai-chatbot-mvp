@@ -4,7 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: '应用中心',
     short_name: '应用中心',
-    description: '挥杆分析、滑雪、故事书、健身记录、日记、游戏和动漫日语都在这里',
+    description: '运动、日记、故事书、小屋、日语和两个人一起玩的游戏，都在这里',
     start_url: '/',
     display: 'standalone',
     background_color: '#07080c',

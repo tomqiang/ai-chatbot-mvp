@@ -306,3 +306,11 @@
     outline: 3px dashed #ff3b30;
   }
 }
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .chip {
+    height: auto;
+    min-height: 44px;
+  }
+}

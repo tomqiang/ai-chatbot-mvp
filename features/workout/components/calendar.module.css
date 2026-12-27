@@ -113,3 +113,14 @@
 @media (min-width: 860px) and (min-height: 740px) {
   .history .card { position: sticky; top: 76px; }
 }
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .history button.link,
+  .card > .grid button,
+  .history .card button,
+  .history .switch button {
+    height: auto;
+    min-height: 44px;
+  }
+}

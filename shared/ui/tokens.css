@@ -1,0 +1,45 @@
+/* 全站共用的尺寸和颜色。怎么选、什么时候不用，见 docs/design-system.md。
+ * 各 app 自己的颜色在 --app（shared/apps.ts 的 tint），不在这里。 */
+:root {
+  /* 间距：一组东西里面用小的，组和组之间用大的 */
+  --gap-1: 4px;
+  --gap-2: 8px;
+  --gap-3: 12px;
+  --gap-4: 16px;
+  --gap-5: 20px;
+  --gap-6: 28px;
+  --gap-7: 40px;
+
+  /* 圆角 */
+  --r-chip: 999px;
+  --r-row: 14px;
+  --r-card: 20px;
+  --r-sheet: 24px;
+
+  /* 字号：正文 16，说明 14，再小只给图表刻度和角标 */
+  --t-title: 28px;
+  --t-head: 20px;
+  --t-body: 16px;
+  --t-sub: 14px;
+  --t-tiny: 12px;
+
+  /* 文字：在 #07080c 和玻璃卡片上，最浅的一档也过 4.5:1 */
+  --ink: #f4f5f7;
+  --ink-2: rgba(255, 255, 255, 0.78);
+  --ink-3: rgba(255, 255, 255, 0.6);
+
+  /* 面 */
+  --page: #07080c;
+  --panel-solid: #171a23;
+  --glass: rgba(255, 255, 255, 0.07);
+  --glass-2: rgba(255, 255, 255, 0.12);
+  --hair: rgba(255, 255, 255, 0.13);
+
+  /* 有意思的颜色：只用来说好、小心、坏 */
+  --good: #7ee0c8;
+  --care: #ffcf7a;
+  --bad: #ff9c92;
+
+  --tap: 44px;
+  --quick: 0.18s;
+}

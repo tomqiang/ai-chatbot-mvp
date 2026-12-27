@@ -388,3 +388,20 @@
     animation: none;
   }
 }
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .link,
+  .tools > button,
+  .tools > a,
+  .strip > .row > a,
+  .strip > .row > button,
+  .strip > button,
+  .sheet details summary,
+  .sheet button,
+  .sheet select,
+  .sync button {
+    height: auto;
+    min-height: 44px;
+  }
+}

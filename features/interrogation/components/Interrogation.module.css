@@ -501,7 +501,7 @@
   border-radius: 999px;
   background: var(--amber);
   color: #1a1205;
-  font-size: 11px;
+  font-size: 12px;
 }
 .log,
 .memoList {
@@ -822,5 +822,14 @@
   .card,
   .butler {
     transition: none;
+  }
+}
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .roleBtn,
+  .tabs button {
+    height: auto;
+    min-height: 44px;
   }
 }

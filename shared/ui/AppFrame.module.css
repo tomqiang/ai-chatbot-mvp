@@ -70,7 +70,8 @@
 }
 
 .round:focus-visible,
-.menu a:focus-visible {
+.menu a:focus-visible,
+.menu button:focus-visible {
   outline: 2px solid var(--app);
   outline-offset: 2px;
 }
@@ -120,7 +121,8 @@
   box-shadow: 0 18px 44px rgba(0, 0, 0, 0.5);
 }
 
-.menu a {
+.menu a,
+.menu button {
   display: flex;
   align-items: center;
   min-height: 44px;
@@ -131,7 +133,17 @@
   text-decoration: none;
 }
 
-.menu a:hover {
+.menu button {
+  width: 100%;
+  border: 0;
+  background: none;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu a:hover,
+.menu button:hover {
   background: rgba(255, 255, 255, 0.08);
 }
 

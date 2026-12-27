@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
+import { AppSwitcherHost } from '@/shared/ui/AppSwitcherHost'
 import { IosStandaloneGuard } from '@/shared/ui/IosStandaloneGuard'
 import { RecentAppsTracker } from '@/shared/ui/RecentAppsTracker'
 import { SignOutSync } from '@/features/website-lab/auth/AuthButtons'
@@ -10,7 +11,7 @@ export const metadata: Metadata = {
     default: '应用中心',
     template: '%s · 应用中心',
   },
-  description: '挥杆分析、滑雪、故事书、健身记录、日记、游戏和动漫日语都在这里',
+  description: '运动、日记、故事书、小屋、日语和两个人一起玩的游戏，都在这里',
   appleWebApp: {
     capable: true,
     statusBarStyle: 'black-translucent',
@@ -26,7 +27,6 @@ export const viewport: Viewport = {
   themeColor: '#07080c',
   width: 'device-width',
   initialScale: 1,
-  maximumScale: 1,
   viewportFit: 'cover',
 }
 
@@ -42,6 +42,7 @@ export default async function RootLayout({
         <IosStandaloneGuard />
         <SignOutSync />
         <RecentAppsTracker />
+        <AppSwitcherHost />
         {children}
       </body>
     </html>

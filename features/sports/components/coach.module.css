@@ -1685,3 +1685,11 @@
     transition: none;
   }
 }
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .home .homeTop button {
+    height: auto;
+    min-height: 44px;
+  }
+}

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useEffect, useRef, useState } from 'react'
 import styles from './AppFrame.module.css'
+import { openApps } from './openApps'
 
 export interface MenuLink {
   href: string
@@ -46,6 +47,15 @@ export function AppMenu({ links = [] }: { links?: MenuLink[] }) {
       </button>
       {open && (
         <nav className={styles.menu} aria-label="更多">
+          <button
+            type="button"
+            onClick={() => {
+              setOpen(false)
+              openApps()
+            }}
+          >
+            换个 app
+          </button>
           {all.map((link) => (
             <Link key={link.href} href={link.href} onClick={() => setOpen(false)}>
               {link.label}

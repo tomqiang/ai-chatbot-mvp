@@ -15,6 +15,21 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-27',
+    title: '哪里都能换 app，手机上更好点',
+    kind: '改进',
+    apps: 'all',
+    items: [
+      '每个 app 右上角「更多」里多了「换个 app」，打中文、英文、拼音或首字母都能找到。电脑上按 Ctrl 或 Command 加 K。',
+      '点了图标马上换到那个 app，不用对着没反应的首页等。',
+      '手机和 iPad 上，偏小的按钮都加大到手指好点的尺寸；点输入框时页面不再突然放大。',
+      '页面可以双指放大了。两只手一起按的游戏除外。',
+      '太淡的小字调亮了一些，几处 9 到 11 号的字放大到 12 号。',
+      '走错网址、页面出错时有中文说明和回去的路。',
+      '应用总览打开更快，读数据库的次数从 61 次降到 6 次。',
+    ],
+  },
+  {
+    date: '2026-12-27',
     title: '写到一半的东西不会丢了',
     kind: '修复',
     apps: ['story', 'adventure', 'lianliankan', 'animal-bomb-party', 'animal-gold-miners'],

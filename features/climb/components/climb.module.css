@@ -720,3 +720,12 @@
     margin: 0;
   }
 }
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .more summary,
+  .toast button {
+    height: auto;
+    min-height: 44px;
+  }
+}

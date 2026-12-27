@@ -1,0 +1,15 @@
+.blank {
+  min-height: 100vh;
+  background: #07080c;
+}
+
+/* 很快就打开的页面，不要闪一下「正在打开」 */
+.late {
+  animation: show 0.2s 0.35s both;
+}
+
+@keyframes show {
+  from {
+    opacity: 0;
+  }
+}

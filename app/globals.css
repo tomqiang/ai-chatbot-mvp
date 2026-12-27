@@ -1,3 +1,5 @@
+@import '../shared/ui/tokens.css';
+
 * {
   box-sizing: border-box;
   padding: 0;
@@ -28,6 +30,16 @@ body {
 
 /* 刘海和底部横条由各页自己让开（外框的 --app-bar、首页的 .wrap 等），这里不再给 body 加，
  * 不然从主屏幕打开会空两次，整屏的游戏还会能上下滚。 */
+
+/* iPhone 上输入框的字小于 16px，点进去整页会放大一截，还不会自己缩回来。
+ * 触屏上一律至少 16px。本来就更大的输入框在自己的样式里写 --input-size: 22px。 */
+@media (pointer: coarse) {
+  input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='button'], [type='submit']),
+  textarea,
+  select {
+    font-size: max(16px, var(--input-size, 16px)) !important;
+  }
+}
 
 /* 全站同一个「确定吗」，见 shared/ui/ask.ts */
 .ask {

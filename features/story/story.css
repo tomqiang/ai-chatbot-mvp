@@ -160,7 +160,7 @@
 }
 
 .snapshot-timestamp {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.58);
 }
 
@@ -530,7 +530,7 @@
   padding: 4px 10px;
   background: rgba(255, 255, 255, 0.08);
   border-radius: 20px;
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.74);
   font-weight: 500;
   margin-left: auto;
@@ -1538,7 +1538,7 @@
 .composer-textarea::placeholder,
 .modal-textarea::placeholder,
 .settings-input::placeholder {
-  color: rgba(255, 255, 255, 0.45);
+  color: rgba(255, 255, 255, 0.6);
 }
 
 .generate-button,
@@ -1746,5 +1746,18 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .modal-close {
+    position: relative;
+  }
+
+  .modal-close::after {
+    content: '';
+    position: absolute;
+    inset: -6px;
   }
 }

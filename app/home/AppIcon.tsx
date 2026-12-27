@@ -1,13 +1,14 @@
-import Link from 'next/link'
 import type { CSSProperties } from 'react'
 import type { AppInfo } from '@/shared/apps'
 import { AppGlyph } from '@/shared/ui/AppGlyph'
+import { AppLink } from '@/shared/ui/AppLink'
 import styles from './home.module.css'
 
 export function AppIcon({ app }: { app: AppInfo }) {
   return (
-    <Link
+    <AppLink
       href={app.href}
+      whole={app.staticGame}
       className={styles.app}
       style={{ '--accent': app.accent } as CSSProperties}
       aria-label={`打开 ${app.name}${app.needsKeyboard ? '，需要键盘' : ''}`}
@@ -23,6 +24,6 @@ export function AppIcon({ app }: { app: AppInfo }) {
         )}
       </span>
       <span className={styles.name}>{app.shortName}</span>
-    </Link>
+    </AppLink>
   )
 }

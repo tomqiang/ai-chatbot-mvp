@@ -153,5 +153,14 @@
 }
 @media (max-width: 359px) {
   .rules summary { gap: 4px; font-size: 13px; }
-  .rules small { font-size: 11px; }
+  .rules small { font-size: 12px; }
+}
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .rules summary,
+  .rules > label {
+    height: auto;
+    min-height: 44px;
+  }
 }

@@ -110,3 +110,12 @@
   .attachment small {order:1;flex-basis:100%}
 }
 @media(max-width:560px){.moments {padding:13px}.moments>div:first-child{flex-wrap:wrap;gap:7px}.moments label{font-size:14px}.moments input{font-size:13px;padding:6px}.moments small{font-size:12px}}
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .attachment button,
+  .moments .momentActions button {
+    height: auto;
+    min-height: 44px;
+  }
+}

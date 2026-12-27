@@ -1062,3 +1062,13 @@
 .choiceRow + .stats {
   margin-top: 14px;
 }
+
+/* 手指点的时候，按钮至少 44px */
+@media (pointer: coarse) {
+  .gear label,
+  .choice,
+  .choiceOn {
+    height: auto;
+    min-height: 44px;
+  }
+}

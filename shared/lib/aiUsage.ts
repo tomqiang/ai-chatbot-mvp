@@ -230,6 +230,38 @@ export function summarizeUsage(
   return out
 }
 
+interface UsageDay {
+  open: Record<string, string>
+  ai: Record<string, string>
+}
+
+// 过完两天的日子不会再变，读过一次就合成一份存着（overview:past:{u}，field = 日期），
+// 以后打开总览只读最近两天，不用把 30 天各读两遍（61 次变成 6 次）。纯函数，方便测试。
+export function settledDays(dates: readonly string[], past: Record<string, string>): { days: Record<string, UsageDay>; missing: string[] } {
+  const days: Record<string, UsageDay> = {}
+  const missing: string[] = []
+  dates.forEach((date, i) => {
+    if (i >= 2 && past[date]) {
+      try {
+        const day = JSON.parse(past[date]) as UsageDay
+        if (day?.open && day?.ai) {
+          days[date] = day
+          return
+        }
+      } catch {
+        // 坏了就重读
+      }
+    }
+    missing.push(date)
+  })
+  return { days, missing }
+}
+
+// 总览只按 app 汇总，「{app}:{用途}:项目」那层细分不用存
+function appLevel(hash: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(Object.entries(hash).filter(([field]) => field.split(':').length === 2))
+}
+
 // 读一个账号最近 30 天的全部用量。Redis 连不上时抛错，由页面降级展示。
 export async function readUsage(
   user: string,
@@ -239,14 +271,28 @@ export async function readUsage(
   const u = ownerHash(user)
   const dates = lastLaDates(30, now)
   const db = await redis()
-  const multi = db.multi()
-  multi.hGetAll(`overview:last:${u}`)
-  for (const date of dates) multi.hGetAll(`overview:open:${u}:${date}`)
-  for (const date of dates) multi.hGetAll(`overview:ai:${u}:${date}`)
-  const results = (await multi.exec()) as unknown as Record<string, string>[]
-  const last = results[0] ?? {}
-  const openDays = results.slice(1, 1 + dates.length)
-  const aiDays = results.slice(1 + dates.length)
+  const pastKey = `overview:past:${u}`
+  const [last, past] = await Promise.all([db.hGetAll(`overview:last:${u}`), db.hGetAll(pastKey)])
+  const { days, missing } = settledDays(dates, past)
+  const rows = await Promise.all(
+    missing.map((date) => Promise.all([db.hGetAll(`overview:open:${u}:${date}`), db.hGetAll(`overview:ai:${u}:${date}`)])),
+  )
+  const settled: Record<string, string> = {}
+  missing.forEach((date, i) => {
+    days[date] = { open: rows[i][0], ai: appLevel(rows[i][1]) }
+    if (dates.indexOf(date) >= 2) settled[date] = JSON.stringify(days[date])
+  })
+  if (Object.keys(settled).length > 0) {
+    // 记不下来只是下次再多读几天，不影响这次
+    await Promise.all([
+      db.hSet(pastKey, settled),
+      Object.keys(past).some((date) => !dates.includes(date))
+        ? db.hDel(pastKey, Object.keys(past).filter((date) => !dates.includes(date)))
+        : null,
+    ]).catch((error) => console.error('总览的旧日子没记下来:', error))
+  }
+  const openDays = dates.map((date) => days[date].open)
+  const aiDays = dates.map((date) => days[date].ai)
   return summarizeUsage(appIds, last, openDays, aiDays)
 }
 
