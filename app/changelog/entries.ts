@@ -15,6 +15,18 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-26',
+    title: '应用总览：全站用了多少资源',
+    kind: '新功能',
+    apps: ['overview'],
+    items: [
+      '最上面多了「全站资源」：数据库、文件和 AI 各有一张走势图，数据库和文件画着免费上限，点图上任意一天看那天的数。',
+      '记满 3 个整天以后，会告诉你照这个速度哪天到上限。数据库次数从今天开始数。',
+      '网站在 Vercel 用了多少这里读不到，所以列出免费上限，点一下去 Vercel 看。',
+      '显示的是整个网站的总数，受邀的人都能看到，看不到谁用了多少。',
+    ],
+  },
+  {
+    date: '2026-12-26',
     title: '球场日记：补上 12 个漏掉的 18 洞场',
     kind: '改进',
     apps: ['golf'],

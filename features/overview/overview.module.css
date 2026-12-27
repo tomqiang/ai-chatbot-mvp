@@ -5,6 +5,12 @@
   color: #e8ecf4;
 }
 
+.heading {
+  margin: 4px 4px 8px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
 .intro {
   margin: 4px 0 16px;
   font-size: 14px;

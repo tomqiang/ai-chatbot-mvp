@@ -1,3 +1,6 @@
+// 每个 Redis 客户端都用下面的连接选项，所以在这里带上计数，新 app 不用自己接。
+import './dbMeter'
+
 // Helpers for turning Redis failures into messages that are safe to show on
 // the page. Connection errors from the `redis` client are often wrapped
 // (ReconnectStrategyError -> socketError, Node's AggregateError -> errors[]),

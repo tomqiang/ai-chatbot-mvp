@@ -17,6 +17,8 @@ AI 功能走 OpenAI，并有全站每日调用上限。
 
 - **应用总览**（`/apps/overview`）：每个应用最后使用时间、打开次数、
   AI 调用/token/估算成本、最近更新。记录从 2026-12-22 开始，只看自己账号。
+  最上面的「全站资源」是整个网站的总数和免费上限（上限写在
+  `features/overview/resources.ts`）。
 - 烬灯、动物爆爆派对、黄金矿洞是静态游戏（`public/games/`），
   `/apps/<id>` 由 `next.config.js` 重定向到游戏的 `index.html`。
 - 挥杆分析的视频只在设备上分析，不上传；保存的只是数字。

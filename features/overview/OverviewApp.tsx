@@ -14,6 +14,7 @@ import {
   type SortKey,
   type WindowKey,
 } from './lib'
+import { ResourcePanel } from './ResourcePanel'
 import styles from './overview.module.css'
 
 const SORTS: { key: SortKey; label: string }[] = [
@@ -67,6 +68,9 @@ export function OverviewApp({
 
   return (
     <div className={styles.wrap}>
+      <ResourcePanel />
+
+      <h2 className={styles.heading}>每个应用</h2>
       <p className={styles.intro}>
         共 {rows.length + 1} 个应用，这里汇总其余 {rows.length} 个。打开和 AI 用量从
         2026-12-22 开始记录，只看你自己账号的；没有记录就写「尚无记录」，不编数字。

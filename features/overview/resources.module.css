@@ -1,0 +1,265 @@
+.panel {
+  margin-bottom: 28px;
+}
+
+.heading {
+  margin: 4px 4px 10px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.tabs button {
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(232, 236, 244, 0.8);
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.tabs button.on {
+  border-color: transparent;
+  background: var(--app);
+  color: var(--on-app);
+  font-weight: 650;
+}
+
+.mark {
+  margin-left: 8px;
+  color: #f7b53c;
+  font-size: 13px;
+}
+
+.tabs button.on .mark {
+  color: inherit;
+}
+
+.tabs button:focus-visible,
+.chart svg:focus-visible,
+.panel a:focus-visible {
+  outline: 2px solid var(--app);
+  outline-offset: 2px;
+}
+
+.card {
+  margin-bottom: 12px;
+  padding: 16px 18px;
+  border: 1px solid rgba(255, 255, 255, 0.13);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.label {
+  color: var(--app);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.big {
+  margin: 4px 0 2px;
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.big span {
+  color: rgba(232, 236, 244, 0.66);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.say,
+.warn,
+.note {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.say {
+  color: rgba(232, 236, 244, 0.78);
+}
+
+.warn {
+  color: #f7b53c;
+}
+
+.note {
+  margin-top: 14px;
+  color: rgba(232, 236, 244, 0.66);
+  font-size: 13px;
+}
+
+.panel a {
+  color: var(--app);
+}
+
+.chart {
+  margin-top: 10px;
+}
+
+.chart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  border-radius: 8px;
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+
+.axis {
+  stroke: rgba(255, 255, 255, 0.2);
+  stroke-width: 2;
+}
+
+.limit {
+  stroke: rgba(232, 236, 244, 0.6);
+  stroke-width: 2;
+  stroke-dasharray: 8 8;
+}
+
+.limitText,
+.tick {
+  fill: rgba(232, 236, 244, 0.72);
+  font-size: 22px;
+}
+
+.area {
+  fill: var(--app);
+  opacity: 0.16;
+}
+
+.line,
+.guess {
+  fill: none;
+  stroke: var(--app);
+  stroke-width: 4;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.guess {
+  stroke-dasharray: 2 10;
+  opacity: 0.8;
+}
+
+.cursor {
+  stroke: rgba(255, 255, 255, 0.45);
+  stroke-width: 2;
+}
+
+.dot {
+  fill: var(--app);
+  stroke: #10141b;
+  stroke-width: 4;
+}
+
+.reading {
+  min-height: 21px;
+  margin: 8px 0 0;
+  color: rgba(232, 236, 244, 0.66);
+  font-size: 13px;
+}
+
+.meter,
+.meterNear,
+.row {
+  margin-bottom: 14px;
+}
+
+.meter > div,
+.meterNear > div,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 12px;
+  font-size: 14px;
+}
+
+.meter span,
+.meterNear span,
+.row span {
+  color: rgba(232, 236, 244, 0.72);
+}
+
+.meter strong,
+.meterNear strong {
+  margin-left: 10px;
+  color: #fff;
+}
+
+.meter > i,
+.meterNear > i {
+  display: block;
+  height: 8px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--app) 18%, transparent);
+}
+
+.meter > i > i,
+.meterNear > i > i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  background: var(--app);
+}
+
+.meterNear > i {
+  background: rgba(247, 181, 60, 0.18);
+}
+
+.meterNear > i > i {
+  background: #f7b53c;
+}
+
+.limits {
+  margin: 12px 0 16px;
+}
+
+.limits > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 11px 0;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 15px;
+}
+
+.limits small {
+  display: block;
+  margin-top: 2px;
+  color: rgba(232, 236, 244, 0.66);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.limits dd {
+  margin: 0;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.panel .go {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  border-radius: 999px;
+  background: var(--app);
+  color: var(--on-app);
+  font-weight: 650;
+  text-decoration: none;
+}

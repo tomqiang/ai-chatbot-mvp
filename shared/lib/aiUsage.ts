@@ -2,6 +2,7 @@ import { AsyncLocalStorage } from 'async_hooks'
 import { createHash } from 'crypto'
 import { redis } from '@/features/workout/lib/storage'
 import type { AppId } from '@/shared/apps'
+import { laDate } from './laDate'
 
 // 「总览」app 的数据账本：每个 app 打开了几次、最后一次打开是什么时候、
 // 真实 AI 调用用了多少 token、估算花了多少钱。全部按账号哈希存 Redis，
@@ -76,9 +77,7 @@ export function estimateCostUsd(
   return (fresh * price.in + cached * (price.cachedIn ?? price.in) + tokensOut * price.out) / 1_000_000
 }
 
-export function laDate(now = new Date()): string {
-  return now.toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' })
-}
+export { laDate }
 
 // 从今天往前数 n 天的洛杉矶日期，最新在前。用 UTC 正午做日期运算避开夏令时边界。
 export function lastLaDates(n: number, now = new Date()): string[] {
@@ -247,4 +246,61 @@ export async function readUsage(
   const openDays = results.slice(1, 1 + dates.length)
   const aiDays = results.slice(1 + dates.length)
   return summarizeUsage(appIds, last, openDays, aiDays)
+}
+
+export interface AiDay {
+  costMicro: number
+  calls: number
+  unknown: number
+}
+
+// 全站（所有受邀账号加起来）每天的 AI 花费，不分是谁花的。
+// 过完两天的日子不会再变，算过一次就存成总数，以后不用每个账号每天各读一遍：
+//   overview:res:ai   hash，field = 日期，value = {costMicro, calls, unknown}
+const SITE_AI = 'overview:res:ai'
+
+export function sumAiDay(hashes: Record<string, string>[]): AiDay {
+  const day: AiDay = { costMicro: 0, calls: 0, unknown: 0 }
+  for (const hash of hashes) {
+    for (const [field, value] of Object.entries(hash)) {
+      // 只加「{app}:项目」这一层；「{app}:{用途}:项目」是同一笔的细分，加了就重复。
+      const parts = field.split(':')
+      if (parts.length !== 2) continue
+      if (parts[1] === 'costMicro') day.costMicro += num(value)
+      else if (parts[1] === 'calls') day.calls += num(value)
+      else if (parts[1] === 'unknownCost') day.unknown += num(value)
+    }
+  }
+  return day
+}
+
+// dates 最新在前。
+export async function readSiteAi(users: readonly string[], dates: readonly string[]): Promise<Record<string, AiDay>> {
+  const db = await redis()
+  const kept = await db.hGetAll(SITE_AI)
+  const out: Record<string, AiDay> = {}
+  const missing: string[] = []
+  dates.forEach((date, i) => {
+    if (i >= 2 && kept[date]) {
+      try {
+        out[date] = JSON.parse(kept[date]) as AiDay
+        return
+      } catch {
+        // 坏了就重算
+      }
+    }
+    missing.push(date)
+  })
+  if (users.length === 0 || missing.length === 0) return out
+  // 不放进事务：这里只读，事务还要多算两次。
+  const rows = await Promise.all(
+    missing.map((date) => Promise.all(users.map((user) => db.hGetAll(`overview:ai:${ownerHash(user)}:${date}`)))),
+  )
+  const done: Record<string, string> = {}
+  missing.forEach((date, i) => {
+    out[date] = sumAiDay(rows[i])
+    if (dates.indexOf(date) >= 2) done[date] = JSON.stringify(out[date])
+  })
+  if (Object.keys(done).length > 0) await db.hSet(SITE_AI, done)
+  return out
 }

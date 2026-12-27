@@ -251,7 +251,7 @@ export const APPS: AppInfo[] = [
     id: 'overview',
     name: '应用总览',
     shortName: '总览',
-    desc: '一眼看完所有应用：每个上次什么时候打开、打开了多少次、AI 调用和估算成本、最近一次更新。只看你自己账号的数据。',
+    desc: '整个网站用了多少资源、离免费上限还有多远；再看每个应用上次什么时候打开、AI 花了多少、最近更新了什么。',
     href: '/apps/overview',
     gradient: 'linear-gradient(135deg, #1e293b 0%, #0ea5e9 60%, #a5f3fc 100%)',
     tint: '#7cc7f8',
