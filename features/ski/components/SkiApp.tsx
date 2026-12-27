@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Conditions } from '../lib/conditions'
 import {
   AREAS,
+  peakName,
   HOURS_READ_ON,
   LINKS,
   PASS_NAME,
@@ -213,12 +214,15 @@ export function SkiApp() {
     setEditing(false)
   }, [selected, selectedLog?.note, selectedLog?.area, selectedLog?.minutes])
 
+  // 西雅图现在几点；每分钟的 tick 会让页面重画，排名和时间条跟着更新。
+  const now = nowInSeattle()
+
   // 未来 7 天排名：能去的按分数排前面，去不了的放最后。
   const ranked = useMemo(() => {
     const days = cond?.snow.ok ? cond.snow.days.map((d) => ({ date: d.date, snowCm: d.snowCm, maxC: d.maxC })) : []
     const m = cond?.measured?.ok ? cond.measured.new24Cm : null
-    return rankWeek(today, days, m).sort((a, b) => b.score - a.score || a.date.localeCompare(b.date))
-  }, [today, cond])
+    return rankWeek(today, now, days, m).sort((a, b) => b.score - a.score || a.date.localeCompare(b.date))
+  }, [today, now, cond])
   const best = ranked.find((r) => r.score >= 0)
 
   // 日期条：今天起 14 天。
@@ -241,7 +245,6 @@ export function SkiApp() {
   const forecast = cond?.forecast.ok ? cond.forecast : null
   const measured = cond?.measured?.ok ? cond.measured : null
   const maxSnow = Math.max(1, ...(snow?.days.map((d) => d.snowCm) ?? [1]))
-  const now = nowInSeattle()
   const lateToday = selected === today && plan.until && now >= plan.until
 
   const toggleGear = (item: string) => {
@@ -278,7 +281,7 @@ export function SkiApp() {
         {skiable && (
           <>
             <p className={styles.heroSub}>
-              {plan.peak ? '高峰日，雪票 9:00–15:00 不能用' : '非高峰日，雪票全天能用'} · 能滑 {plan.from}–{plan.until}，约 {plan.hours} 小时
+              {plan.peak ? `${peakName(plan.date)}，雪票 9:00–15:00 不能用` : '非高峰日，雪票全天能用'} · 能滑 {plan.from}–{plan.until}，约 {plan.hours} 小时
               {lateToday ? '（今天已经关门了）' : ''}
             </p>
             <Timeline plan={plan} now={selected === today ? now : ''} />
@@ -384,7 +387,7 @@ export function SkiApp() {
                 <button type="button" className={r.date === selected ? styles.rankOn : ''} onClick={() => setSelected(r.date)}>
                   <b>{r.date === today ? '今天' : `${WEEK_FULL[weekday(r.date)]} ${shortDate(r.date)}`}</b>
                   <span className={`${styles.rankTag} ${styles['bar_' + r.plan.status]}`}>{STATUS_LABEL[r.plan.status]}</span>
-                  <small>{r.reasons.slice(r.plan.status === 'full' || r.plan.status === 'after3' ? 1 : 0).join('，') || '—'}</small>
+                  <small>{r.reasons.join('，') || '—'}</small>
                 </button>
               </li>
             ))}

@@ -77,6 +77,23 @@ export function isPeakDay(date: string): boolean {
   return false
 }
 
+/** 假期叫什么：圣诞新年（12/18–1/3）、马丁·路德·金纪念日（1/18）、总统日（2/15）；不是假期返回 null。 */
+export function holidayName(date: string): string | null {
+  if (date >= HOLIDAY_RANGE[0] && date <= HOLIDAY_RANGE[1]) return '圣诞新年假期'
+  if (date === '2027-01-18') return '马丁·路德·金纪念日'
+  if (date === '2027-02-15') return '总统日'
+  return null
+}
+
+/** 高峰日为什么是高峰：雪场的 Off-Peak 规则里分三种。不是高峰日返回 null。 */
+export function peakName(date: string): string | null {
+  if (!isPeakDay(date)) return null
+  if (date >= '2026-12-26' && date <= '2027-01-01') return '圣诞新年高峰日'
+  if (date === '2027-01-18') return '马丁·路德·金纪念日，高峰日'
+  if (date === '2027-02-15') return '总统日，高峰日'
+  return '1、2 月的周末是高峰日'
+}
+
 export function isHoliday(date: string): boolean {
   return HOLIDAYS.includes(date) || (date >= HOLIDAY_RANGE[0] && date <= HOLIDAY_RANGE[1])
 }
@@ -156,7 +173,7 @@ function names(list: AreaHours[]): string {
 /** 给出发时间的建议，一两句话。 */
 export function departureTip(plan: DayPlan): string {
   if (plan.status === 'closed') return '这天官网日历上哪个区都不开。'
-  if (plan.status === 'nopass') return '这天是高峰日，雪票 15:00 起才能用，可没有哪个区开到 16:00 以后，等于滑不上。'
+  if (plan.status === 'nopass') return `${peakName(plan.date) ?? '高峰日'}，雪票 15:00 起才能用，可没有哪个区开到 16:00 以后，等于滑不上。`
   const nights = plan.areas.filter((a) => a.open && a.night)
   const w = weekday(plan.date)
   const weekend = w === 0 || w === 6 || plan.holiday
@@ -166,7 +183,10 @@ export function departureTip(plan: DayPlan): string {
   }
   const dayAreas = plan.areas.filter((a) => a.open && a.from <= '09:00')
   if (!dayAreas.length) return `平日白天没有区开，${names(plan.areas.filter((a) => a.open))} 从 ${plan.from} 开到 ${plan.until}，适合下班后去。`
-  if (weekend) return `${plan.holiday ? '假期' : '周末'}人多，停车场早上很快满，建议 7:30 前出门。`
+  const holiday = holidayName(plan.date)
+  const isWeekendDay = w === 0 || w === 6
+  if (holiday === '圣诞新年假期' && !isWeekendDay) return '圣诞新年假期里的平日，比周末人少一些，停车场还是会满，建议 8 点前出门。'
+  if (weekend) return `${holiday ? (isWeekendDay ? `${holiday}的周末` : holiday) : '周末'}人多，停车场早上很快满，建议 7:30 前出门。`
   if (nights.length) return `平日人少，白天随时去都行；下班后也能去，${names(nights)} 开到 ${plan.until}。`
   return `平日人少，9 点前到就能早点上缆车；这天最晚 ${plan.until} 关门。`
 }
