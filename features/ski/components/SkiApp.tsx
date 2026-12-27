@@ -4,6 +4,7 @@ import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Conditions } from '../lib/conditions'
 import {
+  AREAS,
   HOURS_READ_ON,
   LINKS,
   PASS_NAME,
@@ -18,17 +19,31 @@ import {
   planDay,
   todayInSeattle,
   weekday,
+  type AreaId,
   type DayPlan,
 } from '../lib/pass'
+import { rankWeek } from '../lib/rank'
 import styles from './Ski.module.css'
 
 interface SkiDay {
   date: string
   note: string
+  area?: AreaId | null
+  minutes?: number | null
+  workoutId?: string
 }
 interface SkiLog {
   days: SkiDay[]
   settings: { passPrice: number; origin: string }
+  workoutError?: string
+}
+
+// 滑了多久的选项（分钟）。
+const DURATIONS = [60, 120, 180, 240, 300, 360, 420]
+
+function hoursText(minutes: number) {
+  const h = minutes / 60
+  return `${Number.isInteger(h) ? h : h.toFixed(1)} 小时`
 }
 
 // 四驱结论用哪种颜色：绿、黄、橙、红。
@@ -97,6 +112,9 @@ export function SkiApp() {
   const [logError, setLogError] = useState('')
   const [saving, setSaving] = useState(false)
   const [note, setNote] = useState('')
+  const [area, setArea] = useState<AreaId | null>(null)
+  const [minutes, setMinutes] = useState<number | null>(null)
+  const [editing, setEditing] = useState(false)
   const [gear, setGear] = useState<string[]>([])
   const [showSettings, setShowSettings] = useState(false)
   const [priceInput, setPriceInput] = useState('')
@@ -190,7 +208,18 @@ export function SkiApp() {
 
   useEffect(() => {
     setNote(selectedLog?.note ?? '')
-  }, [selected, selectedLog?.note])
+    setArea(selectedLog?.area ?? null)
+    setMinutes(selectedLog?.minutes ?? null)
+    setEditing(false)
+  }, [selected, selectedLog?.note, selectedLog?.area, selectedLog?.minutes])
+
+  // 未来 7 天排名：能去的按分数排前面，去不了的放最后。
+  const ranked = useMemo(() => {
+    const days = cond?.snow.ok ? cond.snow.days.map((d) => ({ date: d.date, snowCm: d.snowCm, maxC: d.maxC })) : []
+    const m = cond?.measured?.ok ? cond.measured.new24Cm : null
+    return rankWeek(today, days, m).sort((a, b) => b.score - a.score || a.date.localeCompare(b.date))
+  }, [today, cond])
+  const best = ranked.find((r) => r.score >= 0)
 
   // 日期条：今天起 14 天。
   const strip = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(today, i)), [today])
@@ -337,34 +366,118 @@ export function SkiApp() {
         </label>
       </div>
 
-      {/* 记一笔 */}
+      {/* 未来 7 天哪天最值得去 */}
+      {ranked.length > 0 && (
+        <section className={styles.card}>
+          <h2 className={styles.h2}>未来 7 天哪天最值得去</h2>
+          {best ? (
+            <p className={styles.big}>
+              {best.date === today ? '今天' : best.date === addDays(today, 1) ? '明天' : dayLabel(best.date)}
+              <span>{best.reasons.join('，')}</span>
+            </p>
+          ) : (
+            <p className={styles.small}>这 7 天雪票都用不上。</p>
+          )}
+          <ol className={styles.rankList}>
+            {ranked.map((r) => (
+              <li key={r.date}>
+                <button type="button" className={r.date === selected ? styles.rankOn : ''} onClick={() => setSelected(r.date)}>
+                  <b>{r.date === today ? '今天' : `${WEEK_FULL[weekday(r.date)]} ${shortDate(r.date)}`}</b>
+                  <span className={`${styles.rankTag} ${styles['bar_' + r.plan.status]}`}>{STATUS_LABEL[r.plan.status]}</span>
+                  <small>{r.reasons.slice(r.plan.status === 'full' || r.plan.status === 'after3' ? 1 : 0).join('，') || '—'}</small>
+                </button>
+              </li>
+            ))}
+          </ol>
+          <p className={styles.small}>按雪票能滑多久、新雪多少、人多不多和气温排；新雪用的是预报，今天用测站实测。</p>
+        </section>
+      )}
+
+      {/* 记一笔：在哪个区、滑了多久，也同步进健身记录 */}
       {selected <= today && skiable && (
         <section className={styles.card}>
-          <div className={styles.logBox}>
-            {selectedLog ? (
-              <>
-                <p>✓ {selected === today ? '今天' : '这天'}记过了{selectedLog.note ? `：${selectedLog.note}` : ''}</p>
-                <button type="button" className={styles.ghost} disabled={saving} onClick={() => change({ action: 'remove', date: selected })}>
-                  删掉这条
-                </button>
-              </>
-            ) : (
-              <>
+          {selectedLog && !editing ? (
+            <div className={styles.logBox}>
+              <p>
+                ✓ {selected === today ? '今天' : '这天'}记过了
+                {[
+                  selectedLog.area ? AREAS.find((x) => x.id === selectedLog.area)?.short : '',
+                  selectedLog.minutes ? hoursText(selectedLog.minutes) : '',
+                  selectedLog.note,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+                  .replace(/^/, '：')
+                  .replace(/^：$/, '')}
+                {selectedLog.workoutId ? <span className={styles.synced}>已记进健身记录</span> : null}
+              </p>
+              <button type="button" className={styles.ghost} disabled={saving} onClick={() => setEditing(true)}>
+                改一下
+              </button>
+              <button type="button" className={styles.ghost} disabled={saving} onClick={() => change({ action: 'remove', date: selected })}>
+                删掉这条
+              </button>
+            </div>
+          ) : (
+            <div className={styles.logForm}>
+              <p className={styles.formLabel}>在哪个区滑的</p>
+              <div className={styles.choiceRow}>
+                {plan.areas
+                  .filter((x) => x.open)
+                  .map((x) => (
+                    <button
+                      key={x.area.id}
+                      type="button"
+                      className={area === x.area.id ? styles.choiceOn : styles.choice}
+                      aria-pressed={area === x.area.id}
+                      onClick={() => setArea(area === x.area.id ? null : x.area.id)}
+                    >
+                      {x.area.short}
+                    </button>
+                  ))}
+              </div>
+              <p className={styles.formLabel}>滑了多久</p>
+              <div className={styles.choiceRow}>
+                {DURATIONS.map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    className={minutes === m ? styles.choiceOn : styles.choice}
+                    aria-pressed={minutes === m}
+                    onClick={() => setMinutes(minutes === m ? null : m)}
+                  >
+                    {m / 60} 小时
+                  </button>
+                ))}
+              </div>
+              <div className={styles.logBox}>
                 <input
                   className={styles.input}
                   id="ski-note"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder="一句备注（可不填），比如：Central 粉雪"
+                  placeholder="一句备注（可不填），比如：粉雪、人少"
                   maxLength={200}
                 />
-                <button type="button" className={styles.primary} disabled={saving || !log} onClick={() => change({ action: 'add', date: selected, note })}>
-                  记下{selected === today ? '今天' : '这天'}滑了
+                <button
+                  type="button"
+                  className={styles.primary}
+                  disabled={saving || !log}
+                  onClick={() => change({ action: 'add', date: selected, note, area, minutes })}
+                >
+                  {selectedLog ? '保存' : `记下${selected === today ? '今天' : '这天'}滑了`}
                 </button>
-              </>
-            )}
-          </div>
+                {selectedLog && (
+                  <button type="button" className={styles.ghost} disabled={saving} onClick={() => setEditing(false)}>
+                    取消
+                  </button>
+                )}
+              </div>
+              <p className={styles.small}>会同时在健身记录里记一条「滑雪」，带上区域和时长。</p>
+            </div>
+          )}
           {logError && <p className={styles.error}>没存上：{logError}</p>}
+          {log?.workoutError && <p className={styles.error}>{log.workoutError}</p>}
         </section>
       )}
       {logError && !(selected <= today && skiable) && <p className={styles.error}>{logError}</p>}
@@ -542,7 +655,11 @@ export function SkiApp() {
                 <button type="button" onClick={() => { setSelected(d.date); window.scrollTo({ top: 0, behavior: 'smooth' }) }}>
                   {dayLabel(d.date)}
                 </button>
-                {d.note && <span>{d.note}</span>}
+                {(d.area || d.minutes || d.note) && (
+                  <span>
+                    {[d.area ? AREAS.find((x) => x.id === d.area)?.short : '', d.minutes ? hoursText(d.minutes) : '', d.note].filter(Boolean).join(' · ')}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

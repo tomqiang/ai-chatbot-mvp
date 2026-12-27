@@ -657,3 +657,102 @@
 .ev p {
   margin: 4px 0 0;
 }
+
+.logForm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.formLabel {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.choiceRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.choice,
+.choiceOn {
+  font: inherit;
+  font-size: 14px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: rgba(255, 255, 255, 0.85);
+}
+.choiceOn {
+  border-color: #93c5fd;
+  background: rgba(96, 165, 250, 0.24);
+  color: #fff;
+}
+.choice:focus-visible,
+.choiceOn:focus-visible,
+.rankList button:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+.synced {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  background: rgba(74, 222, 128, 0.16);
+  color: #86efac;
+}
+
+.rankList {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.rankList button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px 10px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.04);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rankList button.rankOn {
+  border-color: #93c5fd;
+  background: rgba(96, 165, 250, 0.14);
+}
+.rankList b {
+  font-size: 14px;
+  white-space: nowrap;
+}
+.rankList small {
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.rankTag {
+  font-size: 11px;
+  padding: 2px 8px 4px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  white-space: nowrap;
+}
+@media (max-width: 420px) {
+  .rankList button {
+    grid-template-columns: auto auto;
+  }
+  .rankList small {
+    grid-column: 1 / -1;
+  }
+}

@@ -40,9 +40,15 @@ async function redis(): Promise<Client> {
 
 const DateStr = DateString
 
+const AreaIdSchema = z.enum(['west', 'central', 'silverfir', 'east', 'alpental'])
+const Minutes = z.number().int().min(0).max(1440).nullable()
+
 export const SkiDay = z.object({
   date: DateStr,
   note: z.string().max(200).default(''),
+  area: AreaIdSchema.nullable().optional(), // 在哪个区滑的
+  minutes: Minutes.optional(), // 滑了多久
+  workoutId: z.string().max(64).optional(), // 同步到健身记录的那条记录
 })
 export type SkiDay = z.infer<typeof SkiDay>
 
@@ -59,7 +65,13 @@ export const SkiLog = z.object({
 export type SkiLog = z.infer<typeof SkiLog>
 
 export const LogChange = z.discriminatedUnion('action', [
-  z.object({ action: z.literal('add'), date: DateStr, note: z.string().max(200).optional() }),
+  z.object({
+    action: z.literal('add'),
+    date: DateStr,
+    note: z.string().max(200).optional(),
+    area: AreaIdSchema.nullable().optional(),
+    minutes: Minutes.optional(),
+  }),
   z.object({ action: z.literal('remove'), date: DateStr }),
   z.object({ action: z.literal('settings'), passPrice: z.number().min(0).max(10000).optional(), origin: z.string().max(200).optional() }),
 ])
@@ -74,11 +86,18 @@ export async function getLog(user: string): Promise<SkiLog> {
   return SkiLog.parse(JSON.parse(raw))
 }
 
-export function applyLogChange(log: SkiLog, change: LogChange): SkiLog {
+export function applyLogChange(log: SkiLog, change: LogChange, workoutId?: string): SkiLog {
   const next: SkiLog = { days: [...log.days], settings: { ...log.settings } }
   if (change.action === 'add') {
     const rest = next.days.filter((d) => d.date !== change.date)
-    next.days = [...rest, { date: change.date, note: (change.note ?? '').trim() }].sort((a, b) => a.date.localeCompare(b.date))
+    const day: SkiDay = {
+      date: change.date,
+      note: (change.note ?? '').trim(),
+      area: change.area ?? null,
+      minutes: change.minutes ?? null,
+      ...(workoutId ? { workoutId } : {}),
+    }
+    next.days = [...rest, day].sort((a, b) => a.date.localeCompare(b.date))
   } else if (change.action === 'remove') {
     next.days = next.days.filter((d) => d.date !== change.date)
   } else {
@@ -88,7 +107,7 @@ export function applyLogChange(log: SkiLog, change: LogChange): SkiLog {
   return next
 }
 
-export async function changeLog(user: string, change: LogChange): Promise<SkiLog> {
+export async function changeLog(user: string, change: LogChange, workoutId?: string): Promise<SkiLog> {
   const c = await redis()
   // WATCH 重试：两个页面同时改时不互相覆盖。
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -98,7 +117,7 @@ export async function changeLog(user: string, change: LogChange): Promise<SkiLog
         try {
           const raw = await db.get(key(user))
           const log = raw ? SkiLog.parse(JSON.parse(raw)) : SkiLog.parse({})
-          const next = applyLogChange(log, change)
+          const next = applyLogChange(log, change, workoutId)
           await db.multi().set(key(user), JSON.stringify(next)).exec()
           return next
         } finally {
