@@ -21,7 +21,8 @@ const plain = (s) =>
     .replace(/\b(the|at|golf|course|club|links|complex|center|centre|gc|country|municipal|memorial|public|park)\b/g, ' ')
     .replace(/[^a-z0-9\u4e00-\u9fff]+/g, ' ')
     .trim()
-const NICK = { 'bill-wright': ['jefferson', 'jefferson park', 'bill wright'], tolt: ['blue heron', 'tolt'], 'green-lake': ['green lake', 'greenlake', 'green lake pitch putt'], crossroads: ['crossroads', 'crossroads par 3'], 'gold-olympic': ['gold mountain olympic', 'olympic'], 'gold-cascade': ['gold mountain cascade'], 'home-course': ['home'] }
+const NICK = { 'bill-wright': ['jefferson', 'jefferson park', 'bill wright'], tolt: ['blue heron', 'tolt'], 'green-lake': ['green lake', 'greenlake', 'green lake pitch putt'], crossroads: ['crossroads', 'crossroads par 3'], 'gold-olympic': ['gold mountain olympic', 'olympic'], 'gold-cascade': ['gold mountain cascade'], 'home-course': ['home'],
+  'jackson-short': ['jackson executive', 'jackson short', 'jackson par 3', 'jackson par three'], 'bill-wright-short': ['bill wright par 3', 'bill wright executive', 'bill wright short', 'jefferson par 3', 'jefferson executive'], 'battle-creek-short': ['battle creek par 3', 'battle creek short'], 'meadow-park-williams': ['williams nine', 'williams 9', 'meadow williams nine', 'meadow williams 9'], 'high-cedars-short': ['high cedars', 'high cedars executive', 'high cedars executive nine'], 'blue-boy-west': ['blue boy'], 'tapps-island': ['lake tapps'] }
 const names = (c) => [plain(c.name), ...(NICK[c.id] ?? [])].filter(Boolean)
 
 /** 随手写的名字对到球场表里的一个；对不上或者有两个都像就是 null。 */
@@ -38,6 +39,9 @@ export function sameCourse(text, id, name) {
   if (plain(text) && plain(text) === plain(name)) return true
   return !!id && matchCourse(text)?.id === id
 }
+
+/** 同一家的另外几个场，比如 Jackson Park 的 18 洞和 9 洞短场。 */
+export const siblings = (c) => (c?.group ? COURSES.filter((x) => x.group === c.group && x.id !== c.id) : [])
 
 export function searchCourses(text) {
   const t = text.trim().toLowerCase()
@@ -309,6 +313,16 @@ export function backThen(rounds, now = today()) {
     return Math.min(d, 365 - d) <= 10
   })
   return near.sort(byDate)[0] ?? null
+}
+
+/**
+ * 下多少雨或雪，一句话。rain 是雨雪化成水的总毫米，snow 是厘米（1 厘米雪约 1.4 毫米水）。
+ * 天气是雪、雪量又小的时候不能把那点水说成雨。
+ */
+export function wet(x, none = '不下雨') {
+  if (x.snow >= 1) return `下雪 ${x.snow} 厘米`
+  if (sky(x.code)[0] === 'snow') return x.rain - (x.snow ?? 0) * 1.4 >= 2 ? `雨夹雪，一共 ${x.rain} 毫米` : '不到 1 厘米'
+  return x.rain >= 0.5 ? `雨 ${x.rain} 毫米` : none
 }
 
 // ---- 天气 ----

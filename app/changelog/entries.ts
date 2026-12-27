@@ -15,6 +15,19 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-26',
+    title: '球场日记：9 洞的场都能记，湖画成真的形状',
+    kind: '改进',
+    apps: ['golf'],
+    items: [
+      'Jackson Park、Bill Wright、Battle Creek 和 Meadow Park 的 9 洞场，以前只在 18 洞场的页面里提一句，现在各是一个球场，有自己的标准杆、价格和记分卡。另外补了 Tapps Island、Blue Boy West、Highlands、High Cedars 和 Vashon Island 五个 9 洞场，一共 52 个。',
+      '打卡进度里每个 9 洞场单独算一个，区域徽章也要把它们打完才亮。',
+      '同一处有几个场的，球场页下面能互相点过去；记一场时选了 18 洞的场又选 9 洞，会问是不是打的旁边那个短场。',
+      '地图上的华盛顿湖和萨马米什湖换成真实湖岸，加上了默瑟岛、联合湖、运河和绿湖。',
+      '山口下小雪时不再写成「雨」。',
+    ],
+  },
+  {
+    date: '2026-12-26',
     title: '滑雪：今天关门后不再排第一，假期写清楚',
     kind: '修复',
     apps: ['ski'],

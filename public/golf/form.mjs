@@ -7,6 +7,7 @@ import { icons } from './art.mjs'
 const { esc } = F
 export const MAX_PHOTOS = 4
 
+const SHORT = [60, 90, 120] // 短场走一圈
 const MINUTES = { 9: [120, 150, 180], 18: [240, 270, 300] }
 const ASKS = ['推杆怎么样', '哪一杆最想再看一遍', '丢分丢在哪', '天气和场地', '和谁聊了什么']
 
@@ -117,8 +118,16 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
 
   const photosBox = () => `<div class="gd-lab"><span>照片</span><small>最多 ${MAX_PHOTOS} 张</small></div><div class="gd-shots">${d.photos.map((p) => `<div><img src="${esc(p.src)}" alt="选好的照片"><button type="button" data-f="drop" data-v="${p.id}" aria-label="去掉这张照片">${icons.close}</button></div>`).join('')}${d.photos.length < MAX_PHOTOS ? `<label class="gd-add${busy ? ' busy' : ''}">${busy ? '处理中' : icons.plus}<input type="file" accept="image/*" multiple aria-label="加照片"></label>` : ''}</div>`
 
+  // 18 洞的场选了 9 洞，可能打的是旁边那个 9 洞场
+  function holesBox() {
+    const c = course()
+    const short = d.holes === 9 && c?.holes === 18 ? F.siblings(c).filter((x) => x.holes === 9) : []
+    return seg('holes', [[9, '9 洞'], [18, '18 洞']], d.holes) + short.map((x) => `<button type="button" class="gd-link" data-f="pick" data-v="${x.id}">打的是 ${esc(x.name.split(' · ')[1] ?? x.name)}</button>`).join('')
+  }
+
   function minutesBox() {
-    const list = MINUTES[d.holes] ?? MINUTES[18]
+    const c = course()
+    const list = d.holes === 9 && c?.holes === 9 && c.par <= 30 ? SHORT : (MINUTES[d.holes] ?? MINUTES[18])
     const odd = d.minutes && !list.includes(d.minutes)
     return `<div class="gd-lab"><span>打了多久</span><small>健身记录按时长算消耗</small></div>${seg('minutes', [...list.map((m) => [m, F.hours(m)]), ...(odd ? [[d.minutes, F.hours(d.minutes)]] : [])], d.minutes)}`
   }
@@ -142,7 +151,7 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
     const old = editing ? rounds.find((r) => r.id === d.id) : null
     fields.innerHTML = `
       <div class="gd-where"><span><b>${esc(d.name)}</b><small>${course() ? esc(course().city) : '不在地图上'}</small></span><button type="button" class="gd-link" data-f="change">换球场</button></div>
-      <div class="gd-when"><label><span class="gd-sr">日期</span><input type="date" name="date" value="${d.date}" max="${F.today()}" required></label><div id="gd-holes">${seg('holes', [[9, '9 洞'], [18, '18 洞']], d.holes)}</div></div>
+      <div class="gd-when"><label><span class="gd-sr">日期</span><input type="date" name="date" value="${d.date}" max="${F.today()}" required></label><div id="gd-holes">${holesBox()}</div></div>
       <section id="gd-scorebox">${scoreBox()}</section>
       <section id="gd-cardbox">${cardBox()}</section>
       <section id="gd-minutes">${minutesBox()}</section>
@@ -222,7 +231,7 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
     if (f === 'holes') {
       d.holes = +v
       if (d.useCard) d.card = refit(1)
-      paint('gd-holes', seg('holes', [[9, '9 洞'], [18, '18 洞']], d.holes))
+      paint('gd-holes', holesBox())
       paint('gd-minutes', minutesBox())
       paintCard()
       paintScore()

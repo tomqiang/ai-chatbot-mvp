@@ -20,7 +20,7 @@ export const APPS: AppInfo[] = [
     id: 'golf',
     name: '球场日记',
     shortName: '球场日记',
-    desc: '西雅图附近 43 个球场的地图和资料。打完记一篇，半分钟就够，自动存进健身记录；下次再去，先看到上次写的「下次记住」。',
+    desc: '西雅图附近 52 个球场，9 洞的短场也在里面，有地图和资料。打完记一篇，半分钟就够，自动存进健身记录；下次再去，先看到上次写的「下次记住」。',
     href: '/apps/golf',
     gradient: 'linear-gradient(135deg, #0e2a26 0%, #4c8a3f 60%, #ffd440 100%)',
     tint: '#ffd440',

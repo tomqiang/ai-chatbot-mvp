@@ -207,9 +207,8 @@ export function mount(root, { request, owner }) {
     const at = Math.min(weekendDay, days.length - 1)
     const d = days[at]
     const name = (date) => (date === now ? '今天' : date === F.plusDays(now, 1) ? '明天' : '周' + F.weekday(date))
-    const wet = (x) => (x.snow >= 1 ? `下雪 ${x.snow} 厘米` : x.rain >= 0.5 ? `雨 ${x.rain} 毫米` : '不下雨')
     const golf = d.golf
-    const tile = (kind, title, x, extra) => `<div class="gd-tile${d.pick === kind || d.pick === 'both' ? ' on' : ''}">${skyIcon(F.sky(x.code)[0])}<div><b>${title} ${x.hi}°</b><small>${F.sky(x.code)[1]}，${wet(x)}</small>${extra ? `<small>${extra}</small>` : ''}</div></div>`
+    const tile = (kind, title, x, extra) => `<div class="gd-tile${d.pick === kind || d.pick === 'both' ? ' on' : ''}">${skyIcon(F.sky(x.code)[0])}<div><b>${title} ${x.hi}°</b><small>${F.sky(x.code)[1]}，${F.wet(x)}</small>${extra ? `<small>${extra}</small>` : ''}</div></div>`
     const words = {
       golf: d.ski ? '更适合打球' : '适合打球',
       ski: '更适合滑雪',
@@ -300,7 +299,7 @@ export function mount(root, { request, owner }) {
     const name = (x) => (x.date === now ? '今天' : '周' + F.weekday(x.date))
     const tee = F.lastTee(d.sunset, c.holes)
     return `<div class="gd-week">${w.days.map((x, i) => `<button type="button" data-day="${i}" aria-pressed="${x === d}" aria-label="${name(x)}，${F.sky(x.code)[1]}，${x.hi} 度"><small>${name(x)}</small>${skyIcon(F.sky(x.code)[0], 24)}<b>${x.hi}°</b></button>`).join('')}</div>
-      <p class="gd-verdict">${name(d)}${F.sky(d.code)[1]}，${d.lo} 到 ${d.hi} 度，${d.snow >= 1 ? `下雪 ${d.snow} 厘米` : d.rain >= 0.5 ? `雨 ${d.rain} 毫米` : '基本不下雨'}${d.wind >= 25 ? `，风 ${d.wind} 公里` : ''}。${tee ? `${c.holes} 洞最晚 ${tee} 开球，${d.sunset} 日落。` : ''}</p>`
+      <p class="gd-verdict">${name(d)}${F.sky(d.code)[1]}，${d.lo} 到 ${d.hi} 度，${F.wet(d, '基本不下雨')}${d.wind >= 25 ? `，风 ${d.wind} 公里` : ''}。${tee ? `${c.holes} 洞最晚 ${tee} 开球，${d.sunset} 日落。` : ''}</p>`
   }
   const paintWeather = (id) => {
     const el = main.querySelector('.gd-weather')
@@ -323,6 +322,7 @@ export function mount(root, { request, owner }) {
     const mine = F.at(rounds, { course: c.id, name: c.name })
     const marks = F.milestones(rounds)
     const s = F.scoresOf(mine, c.holes)
+    const near = F.siblings(c)
     const next = mine.find((r) => r.next)
     const photo = mine.find((r) => r.photos?.length)?.photos[0]
     const history = F.holeHistory(mine)
@@ -340,7 +340,6 @@ export function mount(root, { request, owner }) {
       c.designer ? `${c.designer} 设计` : '',
       c.range ? '有练习场' : '',
       c.walkOnly ? '只能走路' : c.cartIncluded ? '价格含球车' : '',
-      c.extra ?? '',
     ].filter(Boolean)
     return `<article><div class="gd-hero">${photo ? `<img src="${esc(photo.src)}" alt="上次来的照片">` : scene(c)}<div class="gd-over">${backButton()}<button type="button" class="gd-round" data-want="${c.id}" aria-pressed="${on}" aria-label="${on ? '不再标为想去' : '标为想去'}">${on ? icons.starOn : icons.star}</button></div></div>
     <div class="gd-panel up"><div class="gd-line top"><h2>${esc(c.name)}</h2>${mine.length ? `<span class="gd-badge">打过 ${mine.length} 次</span>` : on ? '<span class="gd-badge want">想去</span>' : ''}</div>
@@ -354,6 +353,7 @@ export function mount(root, { request, owner }) {
       <section class="gd-card"><h3>球场资料</h3>${c.fee ? `<p>平日 ${F.money(c.fee.weekday)}${c.fee.weekend ? `，周末 ${F.money(c.fee.weekend)}` : ''}${c.fee.note ? `。${esc(c.fee.note)}` : ''}${c.fee.season ? `。这是 ${esc(c.fee.season)} 的价` : ''}。</p>` : '<p>官网只有实时价，订场时才看得到。</p>'}
         ${about.length ? `<p>${esc(about.join('，'))}。</p>` : ''}${c.tip ? `<p>${esc(c.tip)}。</p>` : ''}
         ${c.unsure?.length ? `<p class="gd-sub">没能在官网核对的：${esc(c.unsure.join('；'))}。</p>` : ''}</section>
+      ${near.length ? `<section><h3>同一处的球场</h3>${near.map((x) => row(x, F.at(rounds, { course: x.id, name: x.name }), want.includes(x.id))).join('')}</section>` : ''}
       <div class="gd-two">${c.site ? `<a class="gd-ghost" href="${esc(c.site)}" target="_blank" rel="noopener noreferrer">去官网订</a>` : ''}<a class="gd-ghost" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.maps)}" target="_blank" rel="noopener noreferrer">导航过去</a></div>
       <button type="button" class="gd-cta gd-stick" data-go="new/${c.id}">记一场</button></div></article>`
   }
@@ -387,7 +387,7 @@ export function mount(root, { request, owner }) {
       ${compare ? `<p class="gd-verdict">${compare}</p>` : ''}
       ${tags.length ? `<div class="gd-tags">${tags.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}
       ${line ? `<p>${esc(line)}</p>` : ''}
-      ${r.weather ? `<p class="gd-sky">${skyIcon(F.sky(r.weather.code)[0], 22)}<span>那天${F.sky(r.weather.code)[1]}，${r.weather.lo} 到 ${r.weather.hi} 度${r.weather.rain >= 0.5 ? `，下了 ${r.weather.rain} 毫米雨` : ''}</span></p>` : ''}
+      ${r.weather ? `<p class="gd-sky">${skyIcon(F.sky(r.weather.code)[0], 22)}<span>那天${F.sky(r.weather.code)[1]}，${r.weather.lo} 到 ${r.weather.hi} 度${r.weather.rain >= 0.5 && F.sky(r.weather.code)[0] !== 'snow' ? `，下了 ${r.weather.rain} 毫米雨` : ''}</span></p>` : ''}
       ${say('打得好的', r.good)}${say('那天', r.note)}
       ${r.next ? `<section class="gd-next"><small>下次记住</small><p>${esc(r.next)}</p></section>` : ''}
       ${r.card?.some((h) => h.score) ? `<section><h3>记分卡</h3>${cardTable(r.card)}<p class="gd-sub">${[stats?.putts ? `每洞 ${stats.putts} 推` : '', stats?.greens != null ? `标准杆上果岭 ${stats.greens}%` : '', stats?.fairways != null ? `上球道 ${stats.fairways}%` : '', stats?.penalty ? `罚 ${stats.penalty} 杆` : ''].filter(Boolean).join('，')}</p></section>` : ''}
