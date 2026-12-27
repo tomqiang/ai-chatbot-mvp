@@ -7,35 +7,30 @@
 export const PASS_NAME = 'Off-Peak'
 export const PASS_PRICE = 439 // Tom 买 Off-Peak 实际花的钱（美元），可在页面里改
 
-export const SEASON_START = '2026-12-01'
-export const SEASON_END = '2027-04-25' // 预计，以雪场公布为准
+import { HOURS_READ_ON, officialHours, type AreaId } from './hours'
 
-export type AreaId = 'west' | 'central' | 'east' | 'alpental'
+export { HOURS_READ_ON }
+export type { AreaId }
+
+export const SEASON_START = '2026-12-20' // 官网日历上第一天开门
+export const SEASON_END = '2027-04-25' // 官网日历上最后一个确定开门的日子（Alpental 5/1、5/2 写着「待定」）
 
 export interface Area {
   id: AreaId
   name: string
   short: string
-  open: string // 白天开门
-  close: string // 白天关门（没有夜场的日子）
-  nightUntil: string // 有夜场时开到几点
-  nightDays: number[] // 0=周日 … 6=周六，有夜场的星期
-  openDays: number[] | 'all' // 哪几天营业（East 只在周末和假期）
 }
 
-// 夜场时间来自雪场「Night Skiing」页面：West 周三到周日、Central 周三到周一、Alpental 周四到周日开到 21:00。
-// 白天时间雪场没有公开成能读的格式，这里按 9:00-16:00 估，以官网为准。
+// 五个区，顺序按 Tom 最常去的排。Silver Fir 在 Central 旁边，但官网单独列时间。
 export const AREAS: Area[] = [
-  { id: 'west', name: 'Summit West', short: 'West', open: '09:00', close: '16:00', nightUntil: '21:00', nightDays: [3, 4, 5, 6, 0], openDays: 'all' },
-  { id: 'central', name: 'Summit Central', short: 'Central', open: '09:00', close: '16:00', nightUntil: '21:00', nightDays: [3, 4, 5, 6, 0, 1], openDays: 'all' },
-  { id: 'east', name: 'Summit East', short: 'East', open: '09:00', close: '16:00', nightUntil: '16:00', nightDays: [], openDays: [5, 6, 0] },
-  { id: 'alpental', name: 'Alpental', short: 'Alpental', open: '09:00', close: '16:00', nightUntil: '21:00', nightDays: [4, 5, 6, 0], openDays: 'all' },
+  { id: 'west', name: 'Summit West', short: 'West' },
+  { id: 'central', name: 'Summit Central', short: 'Central' },
+  { id: 'silverfir', name: 'Silver Fir', short: 'Silver Fir' },
+  { id: 'east', name: 'Summit East', short: 'East' },
+  { id: 'alpental', name: 'Alpental', short: 'Alpental' },
 ]
 
-// 夜场主要在 1、2 月，12 月假期也开；3 月只有部分区域部分日子，这里按到 3 月底算。
-const NIGHT_UNTIL = '2027-03-31'
-
-// 假期：East 也开，停车场每天收费。
+// 假期：停车场每天收费，人也多。
 const HOLIDAYS = ['2027-01-18', '2027-02-15']
 const HOLIDAY_RANGE: [string, string] = ['2026-12-18', '2027-01-03']
 
@@ -95,31 +90,9 @@ export interface AreaHours {
   open: boolean
   from: string
   until: string
-  night: boolean
-}
-
-export function areaHours(date: string): AreaHours[] {
-  const w = weekday(date)
-  const holiday = isHoliday(date)
-  return AREAS.map((area) => {
-    const open = area.openDays === 'all' || area.openDays.includes(w) || holiday
-    const night = open && date <= NIGHT_UNTIL && area.nightDays.includes(w)
-    return { area, open, from: area.open, until: night ? area.nightUntil : area.close, night }
-  })
-}
-
-export type DayStatus = 'full' | 'after3' | 'closed'
-
-export interface DayPlan {
-  date: string
-  status: DayStatus
-  peak: boolean
-  from: string // 雪票几点开始能用（并且雪场开着）
-  until: string // 最晚的区域几点关
-  hours: number // 能滑几小时
-  areas: AreaHours[]
-  night: boolean // 有没有区域开夜场
-  holiday: boolean
+  night: boolean // 开到 21:00 算夜场
+  passFrom: string // 雪票这天在这个区几点起能用（高峰日 15:00）
+  passOk: boolean // 雪票这天在这个区能不能滑上
 }
 
 function toMinutes(t: string): number {
@@ -127,47 +100,81 @@ function toMinutes(t: string): number {
   return h * 60 + m
 }
 
+export function areaHours(date: string): AreaHours[] {
+  const peak = isPeakDay(date)
+  return AREAS.map((area) => {
+    const w = officialHours(area.id, date)
+    if (!w) return { area, open: false, from: '', until: '', night: false, passFrom: '', passOk: false }
+    const [from, until] = w
+    const passFrom = peak && from < '15:00' ? '15:00' : from
+    return { area, open: true, from, until, night: until >= '21:00', passFrom, passOk: toMinutes(until) - toMinutes(passFrom) >= 60 }
+  })
+}
+
+// full：雪票全天能用；after3：高峰日 15:00 后；nopass：雪场开但雪票这天滑不上（高峰日没有区开到 16:00 以后）；closed：哪个区都不开。
+export type DayStatus = 'full' | 'after3' | 'nopass' | 'closed'
+
+export interface DayPlan {
+  date: string
+  status: DayStatus
+  peak: boolean
+  from: string // 雪票最早几点能用（并且有区开着）
+  until: string // 能滑的区里最晚几点关
+  hours: number // 能滑几小时
+  areas: AreaHours[]
+  night: boolean // 雪票能用的区里有没有夜场
+  holiday: boolean
+}
+
 export function planDay(date: string): DayPlan {
   const areas = areaHours(date)
   const peak = isPeakDay(date)
   const holiday = isHoliday(date)
-  if (!inSeason(date)) {
-    return { date, status: 'closed', peak, from: '', until: '', hours: 0, areas: areas.map((a) => ({ ...a, open: false })), night: false, holiday }
-  }
-  const openAreas = areas.filter((a) => a.open)
-  const until = openAreas.reduce((max, a) => (a.until > max ? a.until : max), '00:00')
-  const from = peak ? '15:00' : '09:00'
-  const hours = Math.max(0, (toMinutes(until) - toMinutes(from)) / 60)
+  const open = areas.filter((a) => a.open)
+  if (!open.length) return { date, status: 'closed', peak, from: '', until: '', hours: 0, areas, night: false, holiday }
+  const usable = open.filter((a) => a.passOk)
+  if (!usable.length) return { date, status: 'nopass', peak, from: '', until: '', hours: 0, areas, night: false, holiday }
+  const from = usable.reduce((min, a) => (a.passFrom < min ? a.passFrom : min), '23:59')
+  const until = usable.reduce((max, a) => (a.until > max ? a.until : max), '00:00')
   return {
     date,
     status: peak ? 'after3' : 'full',
     peak,
     from,
     until,
-    hours,
+    hours: Math.max(0, (toMinutes(until) - toMinutes(from)) / 60),
     areas,
-    night: openAreas.some((a) => a.night),
+    night: usable.some((a) => a.night),
     holiday,
   }
 }
 
+function names(list: AreaHours[]): string {
+  return list.map((a) => a.area.short).join('、')
+}
+
 /** 给出发时间的建议，一两句话。 */
 export function departureTip(plan: DayPlan): string {
-  if (plan.status === 'closed') return '这天雪场不营业。'
+  if (plan.status === 'closed') return '这天官网日历上哪个区都不开。'
+  if (plan.status === 'nopass') return '这天是高峰日，雪票 15:00 起才能用，可没有哪个区开到 16:00 以后，等于滑不上。'
+  const nights = plan.areas.filter((a) => a.open && a.night)
   const w = weekday(plan.date)
   const weekend = w === 0 || w === 6 || plan.holiday
   if (plan.peak) {
-    if (plan.night) return `雪票 15:00 起能用，夜场开到 ${plan.until}。大约 13:30 从西雅图出门，正好赶上。`
-    return '雪票 15:00 起能用，但这天没有夜场，只能滑到 16:00 左右，不太值得跑一趟。'
+    if (!nights.length) return `雪票 15:00 起能用，但这天最晚 ${plan.until} 就关门，只能滑 ${plan.hours} 小时左右，不太值得跑一趟。`
+    return `雪票 15:00 起能用，${names(nights)} 开到 ${plan.until}。大约 13:30 从西雅图出门，正好赶上。`
   }
+  const dayAreas = plan.areas.filter((a) => a.open && a.from <= '09:00')
+  if (!dayAreas.length) return `平日白天没有区开，${names(plan.areas.filter((a) => a.open))} 从 ${plan.from} 开到 ${plan.until}，适合下班后去。`
   if (weekend) return `${plan.holiday ? '假期' : '周末'}人多，停车场早上很快满，建议 7:30 前出门。`
-  if (plan.night) return `平日人少，白天随时去都行；下班后也能去，夜场开到 ${plan.until}。`
-  return '平日人少，9 点前到就能早点上缆车。'
+  if (nights.length) return `平日人少，白天随时去都行；下班后也能去，${names(nights)} 开到 ${plan.until}。`
+  return `平日人少，9 点前到就能早点上缆车；这天最晚 ${plan.until} 关门。`
 }
 
 export const STATUS_LABEL: Record<DayStatus, string> = {
   full: '全天可滑',
   after3: '15:00 后',
+  nopass: '票用不上',
   closed: '不营业',
 }
 

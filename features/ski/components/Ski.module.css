@@ -30,7 +30,8 @@
   background: linear-gradient(135deg, rgba(245, 158, 11, 0.26), rgba(234, 88, 12, 0.12));
   border-color: rgba(251, 191, 36, 0.45);
 }
-.hero.closed {
+.hero.closed,
+.hero.nopass {
   background: rgba(148, 163, 184, 0.12);
 }
 
@@ -236,7 +237,8 @@
 .bar_after3 {
   box-shadow: inset 0 -3px #f59e0b;
 }
-.bar_closed {
+.bar_closed,
+.bar_nopass {
   opacity: 0.45;
 }
 .stripDay.sel {

@@ -67,11 +67,24 @@ export interface Snow {
   days: SnowDay[] // 今天起未来 7 天
 }
 
+// 实测积雪：NRCS 的 Olallie Meadows SNOTEL 测站（4010 ft，在雪场南边几英里，自动每小时测一次）。
+// 新雪用积雪深度的增加量估：雪会压实，所以通常比雪场量的新雪少一点。
+export interface Measured {
+  ok: true
+  station: string
+  depthCm: number
+  new24Cm: number
+  new48Cm: number
+  tempC: number | null
+  observedAt: string // 测站本地时间 'YYYY-MM-DD HH:MM'
+}
+
 export interface Conditions {
   fetchedAt: string
   road: RoadReport | Fail
   forecast: Forecast | Fail
   snow: Snow | Fail
+  measured: Measured | Fail
 }
 
 // 不用 Next 的 revalidate：它过期后会先把旧数据给出去，隔几小时再打开，看到的就是几小时前的路况。
@@ -243,6 +256,55 @@ async function getForecast(): Promise<Timed<Forecast>> {
   }
 }
 
+const SNOTEL_CSV =
+  'https://wcc.sc.egov.usda.gov/reportGenerator/view_csv/customSingleStationReport/hourly/672:WA:SNTL/-167,0/WTEQ::value,SNWD::value,PREC::value,TOBS::value'
+
+async function getText(url: string): Promise<{ at: number; data: string }> {
+  const hit = recent.get(url)
+  if (hit && Date.now() - hit.at < FRESH_MS) return hit as { at: number; data: string }
+  const res = await fetch(url, { headers: { 'User-Agent': UA }, cache: 'no-store', signal: AbortSignal.timeout(8000) })
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const fresh = { at: Date.now(), data: await res.text() }
+  recent.set(url, fresh)
+  return fresh
+}
+
+/** 解析 SNOTEL 的逐小时 CSV：'#' 开头是说明，第一行是表头，后面每行 日期,雪水当量,积雪(in),降水,气温(F)。 */
+export function parseSnotel(csv: string): Omit<Measured, 'ok' | 'station'> {
+  const rows = csv
+    .split(/\r?\n/)
+    .filter((l) => l.trim() && !l.startsWith('#'))
+    .slice(1)
+    .map((l) => l.split(','))
+    .map(([date, , depth, , temp]) => ({ date: date.trim(), depth: Number.parseFloat(depth), temp: Number.parseFloat(temp) }))
+    .filter((r) => /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(r.date) && Number.isFinite(r.depth))
+  if (!rows.length) throw new Error('SNOTEL 没有积雪数据')
+  const last = rows[rows.length - 1]
+  const lastT = Date.parse(last.date.replace(' ', 'T') + ':00Z')
+  const gain = (hours: number) => {
+    const since = rows.filter((r) => lastT - Date.parse(r.date.replace(' ', 'T') + ':00Z') <= hours * 3600_000)
+    const low = Math.min(...since.map((r) => r.depth))
+    return Math.max(0, last.depth - low)
+  }
+  const cm = (inch: number) => Math.round(inch * 2.54)
+  return {
+    depthCm: cm(last.depth),
+    new24Cm: cm(gain(24)),
+    new48Cm: cm(gain(48)),
+    tempC: Number.isFinite(last.temp) ? Math.round(((last.temp - 32) * 5) / 9) : null,
+    observedAt: last.date,
+  }
+}
+
+async function getMeasured(): Promise<Timed<Measured>> {
+  try {
+    const { at, data } = await getText(SNOTEL_CSV)
+    return { at, value: { ok: true, station: 'Olallie Meadows（4010 ft）', ...parseSnotel(data) } }
+  } catch (error) {
+    return { at: Date.now(), value: fail(error) }
+  }
+}
+
 async function getSnow(today: string): Promise<Timed<Snow>> {
   try {
     const q = new URLSearchParams({
@@ -301,8 +363,8 @@ async function getSnow(today: string): Promise<Timed<Snow>> {
 }
 
 export async function getConditions(today: string): Promise<Conditions> {
-  const [road, forecast, snow] = await Promise.all([getRoad(), getForecast(), getSnow(today)])
-  // 页面写的更新时间取三份里最早抓的那份，不拿「现在」充数。
-  const fetchedAt = new Date(Math.min(road.at, forecast.at, snow.at)).toISOString()
-  return { fetchedAt, road: road.value, forecast: forecast.value, snow: snow.value }
+  const [road, forecast, snow, measured] = await Promise.all([getRoad(), getForecast(), getSnow(today), getMeasured()])
+  // 页面写的更新时间取几份里最早抓的那份，不拿「现在」充数。
+  const fetchedAt = new Date(Math.min(road.at, forecast.at, snow.at, measured.at)).toISOString()
+  return { fetchedAt, road: road.value, forecast: forecast.value, snow: snow.value, measured: measured.value }
 }

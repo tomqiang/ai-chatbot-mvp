@@ -4,6 +4,7 @@ import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Conditions } from '../lib/conditions'
 import {
+  HOURS_READ_ON,
   LINKS,
   PASS_NAME,
   PASS_PRICE,
@@ -67,6 +68,11 @@ function Timeline({ plan, now }: { plan: DayPlan; now: string }) {
       </div>
     </div>
   )
+}
+
+function shortDate(date: string) {
+  const [, m, d] = date.split('-').map(Number)
+  return `${m}/${d}`
 }
 
 function dayLabel(date: string) {
@@ -176,6 +182,7 @@ export function SkiApp() {
   }, [])
 
   const plan = useMemo(() => planDay(selected), [selected])
+  const skiable = plan.status === 'full' || plan.status === 'after3'
   const loggedSet = useMemo(() => new Set(log?.days.map((d) => d.date) ?? []), [log])
   const selectedLog = log?.days.find((d) => d.date === selected)
   const price = log?.settings.passPrice ?? PASS_PRICE
@@ -203,6 +210,7 @@ export function SkiApp() {
   const snow = cond?.snow.ok ? cond.snow : null
   const road = cond?.road.ok ? cond.road : null
   const forecast = cond?.forecast.ok ? cond.forecast : null
+  const measured = cond?.measured?.ok ? cond.measured : null
   const maxSnow = Math.max(1, ...(snow?.days.map((d) => d.snowCm) ?? [1]))
   const now = nowInSeattle()
   const lateToday = selected === today && plan.until && now >= plan.until
@@ -236,22 +244,22 @@ export function SkiApp() {
           {dayLabel(selected)}
         </h1>
         <p className={styles.verdict}>
-          {plan.status === 'closed' ? '雪场不营业' : plan.status === 'full' ? '雪票全天能用' : '雪票 15:00 起能用'}
+          {plan.status === 'closed' ? '雪场不营业' : plan.status === 'nopass' ? '雪票这天用不上' : plan.status === 'full' ? '雪票全天能用' : '雪票 15:00 起能用'}
         </p>
-        {plan.status !== 'closed' && (
+        {skiable && (
           <>
             <p className={styles.heroSub}>
-              {plan.peak ? '高峰日，雪票 9:00–15:00 不能用' : '非高峰日，雪票 9:00 起就能用'} · {plan.from}–{plan.until}，约 {plan.hours} 小时
+              {plan.peak ? '高峰日，雪票 9:00–15:00 不能用' : '非高峰日，雪票全天能用'} · 能滑 {plan.from}–{plan.until}，约 {plan.hours} 小时
               {lateToday ? '（今天已经关门了）' : ''}
             </p>
             <Timeline plan={plan} now={selected === today ? now : ''} />
           </>
         )}
         <p className={styles.heroTip}>{departureTip(plan)}</p>
-        {plan.status !== 'closed' && (
+        {skiable && (
           <a className={styles.heroCheck} href={LINKS.report} target="_blank" rel="noreferrer">
             <b>出门前先看雪场公告 ↗</b>
-            <span>这里只按雪票规则和平时的营业时间算，不知道当天停电、关缆车或少开区域。</span>
+            <span>营业时间照官网日历（{shortDate(HOURS_READ_ON)} 读取）算，不知道当天停电、关缆车或少开区域。</span>
           </a>
         )}
       </section>
@@ -259,9 +267,15 @@ export function SkiApp() {
       {/* 四个小卡片 */}
       <section className={styles.tiles}>
         <div className={styles.tile}>
-          <small>新雪 24 小时</small>
-          <b>{snow ? `${snow.past24Cm} cm` : cond ? '—' : '…'}</b>
-          <em>{snow ? `48 小时 ${snow.past48Cm} cm · 积雪约 ${snow.depthCm ?? '—'} cm` : '模型估计'}</em>
+          <small>新雪 24 小时{measured ? '（实测）' : ''}</small>
+          <b>{measured ? `${measured.new24Cm} cm` : snow ? `${snow.past24Cm} cm` : cond ? '—' : '…'}</b>
+          <em>
+            {measured
+              ? `48 小时 ${measured.new48Cm} cm · 积雪 ${measured.depthCm} cm`
+              : snow
+                ? `模型估计 · 48 小时 ${snow.past48Cm} cm`
+                : '模型估计'}
+          </em>
         </div>
         <div className={styles.tile}>
           <small>山口天气</small>
@@ -281,11 +295,11 @@ export function SkiApp() {
       </section>
 
       {/* 各区域 */}
-      <section className={styles.areaChips} aria-label="平时的营业时间">
-        <small>平时的时间，当天以雪场为准</small>
+      <section className={styles.areaChips} aria-label="各区营业时间">
+        <small>官网日历的时间（{shortDate(HOURS_READ_ON)} 读取），当天以雪场为准</small>
         {plan.areas.map((a) => (
           <span key={a.area.id} className={a.open ? styles.areaOn : ''}>
-            {a.area.short} {a.open ? `${a.until === '21:00' ? '到 21:00 夜场' : `到 ${a.until}`}` : '不开'}
+            {a.area.short} {a.open ? `${a.from === '09:00' ? '' : `${a.from} `}到 ${a.until}${a.night ? ' 夜场' : ''}` : '不开'}
           </span>
         ))}
       </section>
@@ -324,7 +338,7 @@ export function SkiApp() {
       </div>
 
       {/* 记一笔 */}
-      {selected <= today && plan.status !== 'closed' && (
+      {selected <= today && skiable && (
         <section className={styles.card}>
           <div className={styles.logBox}>
             {selectedLog ? (
@@ -353,7 +367,7 @@ export function SkiApp() {
           {logError && <p className={styles.error}>没存上：{logError}</p>}
         </section>
       )}
-      {logError && !(selected <= today && plan.status !== 'closed') && <p className={styles.error}>{logError}</p>}
+      {logError && !(selected <= today && skiable) && <p className={styles.error}>{logError}</p>}
 
       {/* 路况和雪况 */}
       <section className={styles.grid2}>
@@ -404,9 +418,32 @@ export function SkiApp() {
 
         <div className={styles.card}>
           <h2 className={styles.h2}>雪况</h2>
+          {measured ? (
+            <>
+              <p className={styles.sub}>
+                实测：{measured.station} 测站，{measured.observedAt.slice(5).replace('-', '/')} 的数据
+              </p>
+              <div className={styles.stats}>
+                <div>
+                  <b>{measured.new24Cm}</b>
+                  <small>24 小时新雪 cm</small>
+                </div>
+                <div>
+                  <b>{measured.new48Cm}</b>
+                  <small>48 小时新雪 cm</small>
+                </div>
+                <div>
+                  <b>{measured.depthCm}</b>
+                  <small>积雪深度 cm</small>
+                </div>
+              </div>
+            </>
+          ) : (
+            <p className={styles.small}>{cond ? '实测积雪暂时拿不到，下面是模型估计。' : condError ? `读取失败：${condError}` : '读取中…'}</p>
+          )}
           {snow ? (
             <>
-              <div className={styles.stats}>
+              {!measured && <div className={styles.stats}>
                 <div>
                   <b>{snow.past24Cm}</b>
                   <small>24 小时新雪 cm</small>
@@ -419,8 +456,8 @@ export function SkiApp() {
                   <b>{snow.depthCm ?? '—'}</b>
                   <small>积雪 cm（模型）</small>
                 </div>
-              </div>
-              <p className={styles.sub}>未来 7 天降雪（cm）</p>
+              </div>}
+              <p className={styles.sub}>未来 7 天降雪预报（cm）</p>
               <div className={styles.bars}>
                 {snow.days.map((d) => (
                   <div key={d.date} className={styles.barCol}>
@@ -437,10 +474,10 @@ export function SkiApp() {
           ) : (
             <p className={styles.small}>{cond ? '降雪数据暂时拿不到。' : condError ? `读取失败：${condError}` : '读取中…'}</p>
           )}
-          <p className={styles.small}>降雪和积雪是 Open-Meteo 的模型估计，雪场实测看官网。</p>
+          <p className={styles.small}>实测来自 NRCS 的自动测站，新雪按积雪深度的增加算，雪压实后会比雪场量的少一点；预报来自 Open-Meteo。哪些缆车开着，雪场没有公开能读的数据，点下面看官网。</p>
           <p className={styles.links}>
             <a href={LINKS.report} target="_blank" rel="noreferrer">
-              雪场雪况和缆车 ↗
+              雪场实测雪况和缆车 ↗
             </a>
             <a href={LINKS.webcams} target="_blank" rel="noreferrer">
               山上摄像头 ↗
