@@ -3,6 +3,7 @@
 import { COURSES } from './courses.mjs'
 import * as F from './format.mjs'
 import { icons } from './art.mjs'
+import * as D from './draft.mjs'
 
 const { esc } = F
 export const MAX_PHOTOS = 4
@@ -43,7 +44,7 @@ async function shrink(file) {
   }
 }
 
-export function formView(main, { draft: d, editing, rounds, say, keep, keepPhotos, cancel, save }) {
+export function formView(main, { draft: d, editing, rounds, say, ask, keep, keepPhotos, cancel, save }) {
   const others = rounds.filter((r) => r.id !== d.id)
   let picking = !d.name
   let query = ''
@@ -104,7 +105,8 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
     const total = d.card.reduce((n, x) => n + x.par, 0)
     const guess = F.parOf(c, h.hole) === null && !past().some((r) => r.card?.some((x) => x.hole === h.hole && x.score))
     return `<div class="gd-lab"><span>记分卡</span><button type="button" class="gd-link" data-f="card-off">不逐洞记了</button></div>
-      ${d.holes === 9 && c?.holes === 18 ? seg('start', [[1, '前九'], [10, '后九']], d.card[0].hole) : ''}
+      ${d.holes === 9 && c?.holes !== 9 ? seg('start', [[1, '前九'], [10, '后九']], d.card[0].hole) : ''}
+      ${aside()}
       <div class="gd-grid" role="group" aria-label="选一个洞">${d.card.map((x, i) => `<button type="button" data-f="at" data-v="${i}" aria-pressed="${i === hole}" class="${x.score ? 'd' + Math.max(-2, Math.min(2, x.score - x.par)) : ''}" aria-label="第 ${x.hole} 洞，${x.score ? `${x.score} 杆` : '还没记'}"><small>${x.hole}</small><b class="gd-num">${x.score ?? '·'}</b></button>`).join('')}</div>
       <div class="gd-hole"><div class="gd-line"><h3>第 ${h.hole} 洞</h3><small>${h.score ? F.holeName(h) : best ? `你最好 ${best.best}，平均 ${best.average}` : ''}</small></div>
         <div class="gd-lab"><span>标准杆${guess ? '<small>没查到，照记分卡改</small>' : ''}</span>${seg('par', [[3, '3'], [4, '4'], [5, '5']], h.par)}</div>
@@ -114,6 +116,14 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
         <div class="gd-lab"><span>罚杆</span>${small('penalty', h.penalty, 0)}</div>
         <button type="button" class="gd-cta" data-f="next-hole"${hole === d.card.length - 1 ? ' hidden' : ''}>下一洞</button></div>
       ${c && total !== c.par && d.holes === c.holes ? `<p class="gd-hint">各洞标准杆加起来是 ${total}，这个球场是 ${c.par}，看看哪一洞不对。</p>` : ''}`
+  }
+
+  // 换了洞数以后暂时排不进来的成绩，说清楚还在
+  function aside() {
+    const left = D.leftOut(d)
+    if (!left.length) return ''
+    const back = d.holes === 9 && course()?.holes !== 9
+    return `<p class="gd-hint">${left.length > 3 ? `第 ${left[0].hole} 到 ${left.at(-1).hole} 洞里有 ${left.length} 个` : `第 ${left.map((h) => h.hole).join('、')} 洞`}的成绩先收着，没算进来。${back ? '选 18 洞或者另外九洞就回来。' : '换回原来的球场就回来。'}</p>`
   }
 
   const photosBox = () => `<div class="gd-lab"><span>照片</span><small>最多 ${MAX_PHOTOS} 张</small></div><div class="gd-shots">${d.photos.map((p) => `<div><img src="${esc(p.src)}" alt="选好的照片"><button type="button" data-f="drop" data-v="${p.id}" aria-label="去掉这张照片">${icons.close}</button></div>`).join('')}${d.photos.length < MAX_PHOTOS ? `<label class="gd-add${busy ? ' busy' : ''}">${busy ? '处理中' : icons.plus}<input type="file" accept="image/*" multiple aria-label="加照片"></label>` : ''}</div>`
@@ -186,25 +196,18 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
     d.name = c?.name ?? name
     if (!same) {
       const last = past()[0]
-      if (c) d.holes = c.holes
+      // 正在打的 9 洞不因为换球场变成 18 洞
+      if (c && !(d.useCard && d.holes === 9)) d.holes = c.holes
       d.tee = last?.tee ?? null
       // 换了球场，已经记的杆数留着，标准杆换成新球场的
-      if (d.useCard) d.card = refit(d.card[0]?.hole ?? 1)
+      if (d.useCard) D.relay(d, { past: past(), moved: true })
+      hole = Math.min(hole, Math.max(0, d.card.length - 1))
     }
     picking = false
     query = ''
     touch(true)
     draw()
   }
-  function refit(start) {
-    const old = d.card
-    hole = Math.min(hole, (d.holes === 9 ? 9 : 18) - 1)
-    return F.blankCard(course(), d.holes, d.holes === 9 && course()?.holes !== 9 ? start : 1, past()).map((h) => {
-      const was = old.find((x) => x.hole === h.hole)
-      return was ? { ...was, par: h.par } : h
-    })
-  }
-
   // ---- 按钮 ----
   function onClick(e) {
     const b = e.target.closest('[data-f]')
@@ -229,8 +232,8 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
     if (f === 'custom') return setCourse(F.searchCourses(query).find((c) => c.name.toLowerCase() === query.trim().toLowerCase()) ?? null, query.trim().slice(0, 80))
     if (f === 'again-name') return setCourse(null, v)
     if (f === 'holes') {
-      d.holes = +v
-      if (d.useCard) d.card = refit(1)
+      D.setHoles(d, +v, past())
+      hole = Math.min(hole, Math.max(0, d.card.length - 1))
       paint('gd-holes', holesBox())
       paint('gd-minutes', minutesBox())
       paintCard()
@@ -245,8 +248,8 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
     if (f === 'card-on') {
       d.useCard = true
       hole = 0
-      if (d.card.length !== (d.holes === 9 ? 9 : 18)) d.card = refit(1)
       d.holes ??= 18
+      if (d.card.length !== (d.holes === 9 ? 9 : 18)) D.relay(d, { past: past() })
       paintCard()
       paintScore()
     }
@@ -258,8 +261,9 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
       paintScore()
     }
     if (f === 'start') {
-      d.card = F.blankCard(course(), 9, +v, past())
-      hole = 0
+      if (D.startOf(d) === +v) return
+      D.setStart(d, +v, past())
+      hole = Math.max(0, d.card.findIndex((h) => !h.score))
       paintCard()
       paintScore()
     }
@@ -369,6 +373,14 @@ export function formView(main, { draft: d, editing, rounds, say, keep, keepPhoto
     if (d.score !== null && (d.score < 9 || d.score > 300)) {
       fields.querySelector('#gd-score').focus()
       return say('杆数看着不对，改一下再存。', true)
+    }
+    const left = D.leftOut(d)
+    if (left.length) {
+      const all = d.holes === 9 && course()?.holes !== 9
+      const yes = await ask(`有 ${left.length} 个洞没算进来`, `第 ${left.map((h) => h.hole).join('、')} 洞记过成绩，但现在选的是${d.holes === 9 ? ' 9 洞' : '这个球场'}。`, all ? '一起存成 18 洞' : '不要那几个洞了', all ? '只存这 9 洞' : '先不存')
+      if (yes === null || (!all && !yes)) return
+      if (all && yes) D.setHoles(d, 18, past())
+      else d.spare = []
     }
     busy = true
     const button = fields.querySelector('[type=submit]')

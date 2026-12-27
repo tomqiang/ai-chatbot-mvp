@@ -4,6 +4,7 @@ import { createPose, loadVideo, seek, findSwings, studySwing, measure, Cancelled
 import { MOMENTS, VIEWS, CLUBS, pct, ratio, median, localDate, dayName, usual, sentence, doubt, trend, rises, record } from './format.mjs'
 import { createStore } from './store.mjs'
 import { hero } from './art.mjs'
+import { ballsHtml, compareHtml, linkFrom, linkHtml, clubInLog } from './link.mjs'
 
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
 const EDGES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28]]
@@ -14,6 +15,7 @@ export function mount(root, { request = null, demo = '' } = {}) {
   const store = createStore(request)
   const $ = (s) => root.querySelector(s)
   let log = { sessions: [] }, logError = '', pose = null, run = 0, raf = 0, live = true, lock = null
+  let desk = null, deskAsk = null, linking = '' // 运动教练那边的练习、球和关联；第一次点开一组时才读
   let cur = null // the open video: { id, url, club, date, view, swings, at, moment, saved }
   root.classList.add('sw')
   let wanted = decodeURIComponent(location.hash.slice(1)) // 运动教练里点一组挥杆，会带着编号过来
@@ -45,14 +47,51 @@ export function mount(root, { request = null, demo = '' } = {}) {
       const r = median(rises(s.swings))
       return `<details class="sw-card" id="s-${esc(s.id)}"${s.id === wanted ? ' open' : ''}><summary><span><b>${esc(dayName(s.date))} · ${esc(s.club)}</b><small>${s.swings.length} 杆${r == null ? '' : ` · 顶点一般 ${pct(r)}`}${s.note ? ` · ${esc(s.note)}` : ''}</small></span></summary>
         <table><thead><tr><th>第几杆</th><th>顶点</th><th>击球附近</th><th>节奏</th></tr></thead><tbody>${s.swings.map((w, i) => `<tr><td>${i + 1}</td><td>${pct(w.riseTop)}${w.doubt ? ' ?' : ''}</td><td>${pct(w.riseImpact)}</td><td>${ratio(w.tempo)}</td></tr>`).join('')}</tbody></table>
-        <p class="sw-note">拍摄角度：${esc(VIEWS[s.view] || VIEWS.unknown)}。这里只有数据，没有画面。</p><button class="sw-text" data-del="${esc(s.id)}">删除这组数据</button></details>`
+        <p class="sw-note">拍摄角度：${esc(VIEWS[s.view] || VIEWS.unknown)}。这里只有数据，没有画面。</p><div class="sw-more-of" data-of="${esc(s.id)}"></div><button class="sw-text" data-del="${esc(s.id)}">删除这组数据</button></details>`
     }).join('')
     if (wanted && log.sessions.length) { document.getElementById(`s-${wanted}`)?.scrollIntoView({ block: 'center' }); wanted = '' }
+    el.querySelectorAll('details[id^="s-"]').forEach((d) => { d.ontoggle = () => d.open && more(d); if (d.open) more(d) })
     el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再点一次就删除'; return }
       b.disabled = true
       try { log = await store.remove(b.dataset.del); drawList(); say('已删除。') } catch (e) { b.disabled = false; say(e.message, true) }
     }))
+  }
+
+  // 点开一组：和上次比（手上就有），再加上当天的球和关联（要问一次服务器）
+  async function more(d) {
+    const id = d.id.slice(2), s = log.sessions.find((x) => x.id === id), box = d.querySelector('.sw-more-of')
+    if (!s || !box) return
+    const draw = (tail) => {
+      box.innerHTML = compareHtml(s, log.sessions) + (desk ? ballsHtml(s, desk) : '') + tail + (request ? `<a class="sw-go" href="/apps/workout/coach/experiment?club=${encodeURIComponent(clubInLog(s.club)[0])}">用这支杆做个小实验</a>` : '')
+      const b = box.querySelector('[data-link]'); if (b) b.onclick = () => { linking = id; more(d) }
+      const form = box.querySelector('form'); if (!form) return
+      form.querySelector('[data-shut]').onclick = () => { linking = ''; more(d) }
+      form.onsubmit = async (e) => {
+        e.preventDefault()
+        const read = (n) => form.querySelector(`[name=${n}]`)?.value, ok = form.querySelector('.sw-ok')
+        ok.disabled = true
+        try {
+          const link = linkFrom(s, { to: read('to'), round: read('round'), objective: read('objective') })
+          await call({ action: 'link', link })
+          desk.links = [...desk.links.filter((l) => l.swing !== id), link]; linking = ''; more(d); say(link.to || link.plan ? '关联好了。' : '记下了。')
+        } catch (err) { ok.disabled = false; say(err.message, true) }
+      }
+    }
+    if (!request) return draw('')
+    if (desk) return draw(linkHtml(s, desk, linking === id))
+    draw('')
+    try {
+      deskAsk ||= call()
+      desk = await deskAsk
+    } catch { deskAsk = null; if (live && box.isConnected) box.insertAdjacentHTML('beforeend', '<p class="sw-note">练习记录这次没读出来，过一会儿再点开看看。</p>'); return }
+    if (live && box.isConnected) draw(linkHtml(s, desk, linking === id))
+  }
+  async function call(body) {
+    const r = await request(body ? '/api/sports' : '/api/sports/golf', body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : undefined)
+    const data = await r.json().catch(() => ({}))
+    if (!r.ok) throw Error(data.error || '没有存上，请再试一次。')
+    return data
   }
 
   function trendCard() {
@@ -191,7 +230,7 @@ export function mount(root, { request = null, demo = '' } = {}) {
       <details class="sw-card sw-more"${open ? ' open' : ''}><summary>更多数据</summary><dl><dt>顶点时腰升高</dt><dd>${pct(m.hipRiseTop)}</dd><dt>顶点时肩升高</dt><dd>${pct(m.chestRiseTop)}</dd><dt>顶点时头升高</dt><dd>${pct(m.headRiseTop)}</dd><dt>头最多移动</dt><dd>${Number.isFinite(m.headTravel) ? m.headTravel.toFixed(1) + '%' : '—'}</dd><dt>上杆 / 下杆</dt><dd>${Number.isFinite(m.backswing) ? `${m.backswing.toFixed(2)} / ${m.downswing.toFixed(2)} 秒` : '—'}</dd><dt>拍摄角度</dt><dd>${VIEWS[cur.view] || VIEWS.unknown}</dd></dl><p class="sw-note">百分比是和躯干长度比，10% 大约 5 厘米。熟练的球员到顶点时，身体通常持平或低一点。${Number.isFinite(m.wobble) ? `这一杆站着不动时读数也会晃 ±${m.wobble.toFixed(1)}%。` : ''}杆面、手腕角度、转了多少度和重心，一台手机量不准，所以这里不给。</p></details>
       <div class="sw-card sw-save"><label>球杆<select id="sw-club">${CLUBS.map((c) => `<option${c === cur.club ? ' selected' : ''}>${c}</option>`).join('')}</select></label><label>日期<input type="date" id="sw-date" value="${cur.date}" max="${localDate()}"></label><label class="wide">这组在练什么（可不填）<input id="sw-what" maxlength="40" placeholder="比如：四分之三上杆" value="${esc(cur.note)}"></label>
         <button class="sw-cta" id="sw-save"${busy || cur.saved || !good.length ? ' disabled' : ''}>${busy ? '还有几杆在分析…' : cur.saved ? '已保存' : `保存 ${good.length} 杆的数据`}</button></div>
-      <button class="sw-text" id="sw-miss">漏了一杆？手动加上</button><button class="sw-text" id="sw-again">换一段视频</button>`
+      ${cur.saved && request ? '<button class="sw-text" id="sw-tie">关联练习记录</button>' : ''}<button class="sw-text" id="sw-miss">漏了一杆？手动加上</button><button class="sw-text" id="sw-again">换一段视频</button>`
     if (back) $(back)?.focus({ preventScroll: true })
     el.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => go(b.dataset.m)))
     el.querySelectorAll('[data-s]').forEach((b) => (b.onclick = () => show(+b.dataset.s)))
@@ -206,6 +245,7 @@ export function mount(root, { request = null, demo = '' } = {}) {
     $('#sw-what').onchange = (e) => { cur.note = e.target.value.trim(); cur.saved = false; panel(true) }
     $('#sw-save').onclick = save
     $('#sw-again').onclick = () => home()
+    if ($('#sw-tie')) $('#sw-tie').onclick = () => { wanted = linking = cur.id; home() }
     $('#sw-miss').onclick = () => (busy ? say('等这几杆分析完再加。') : manual('拖到漏掉那一杆的顶点，再点下面的按钮。'))
   }
   async function save() {

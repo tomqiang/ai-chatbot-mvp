@@ -15,6 +15,7 @@ export const Hole = z.object({
   putts: z.number().int().min(0).max(10).nullable().default(null),
   fairway: z.boolean().nullable().default(null),
   penalty: z.number().int().min(0).max(10).default(0),
+  note: z.string().trim().max(120).optional(), // 这一洞记一句
 })
 export type Hole = z.infer<typeof Hole>
 
@@ -37,6 +38,7 @@ export const RoundInput = z.object({
   good: text(300),
   note: text(1000),
   next: text(200),
+  nextDone: z.boolean().optional(), // 「下次记住」已经做到了，不再提醒
   mates: text(80),
   again: z.enum(['yes', 'ok', 'no']).nullable().default(null),
   moments: z.array(z.enum(['birdie', 'eagle', 'ace'])).max(3).default([]),
@@ -103,6 +105,7 @@ export const Change = z.discriminatedUnion('action', [
   z.object({ action: z.literal('remove'), id: z.string().uuid() }),
   z.object({ action: z.literal('photo'), round: z.string().uuid(), id: z.string().uuid(), image: jpeg(MAX_PHOTO_CHARS) }),
   z.object({ action: z.literal('dropPhoto'), round: z.string().uuid(), id: z.string().uuid() }),
+  z.object({ action: z.literal('reminder'), round: z.string().uuid(), done: z.boolean() }),
   z.object({ action: z.literal('want'), course: z.string().max(40), on: z.boolean() }),
 ])
 export type Change = z.infer<typeof Change>

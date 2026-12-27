@@ -183,6 +183,17 @@ export async function change(user: string, op: Change): Promise<Changed> {
   }
   if (op.action === 'photo') return addPhoto(user, op)
 
+  if (op.action === 'reminder') {
+    return locked(user, async () => {
+      const round = await getRound(user, op.round)
+      if (!round || !!round.nextDone === op.done) return { round, warning: null }
+      round.nextDone = op.done
+      round.updatedAt = new Date().toISOString()
+      await put(user, round)
+      return { round, warning: null }
+    })
+  }
+
   if (op.action === 'dropPhoto') {
     return locked(user, async () => {
       const round = await getRound(user, op.round)
@@ -236,6 +247,8 @@ export async function change(user: string, op: Change): Promise<Changed> {
       updatedAt: now,
       owed: true,
     })
+    // 提醒换了内容，就是一条新的提醒
+    if (old && input.nextDone === undefined && old.next !== round.next) round.nextDone = false
     // 放进布布和一二的日记只放一次，之后在那边改
     if (input.toDiary && round.diary === 'no') round.diary = 'owed'
     await put(user, round)

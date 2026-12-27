@@ -405,7 +405,9 @@ export function overlay(data, ops) {
   for (const { body, failed } of ops) {
     const i = rounds.findIndex((r) => r.id === (body.action === 'save' ? body.round.id : body.action === 'remove' ? body.id : body.round))
     if (body.action === 'want') body.on ? want.add(body.course) : want.delete(body.course)
-    else if (body.action === 'remove') rounds = rounds.filter((r) => r.id !== body.id)
+    else if (body.action === 'reminder') {
+      if (i >= 0) rounds[i] = { ...rounds[i], nextDone: body.done }
+    } else if (body.action === 'remove') rounds = rounds.filter((r) => r.id !== body.id)
     else if (body.action === 'save') {
       if (i < 0 && !body.create) continue
       const old = rounds[i] ?? { photos: [], weather: null, createdAt: body.at ?? '', workout: body.round.toWorkout ? 'late' : 'off' }

@@ -12,6 +12,7 @@ import s from './coach.module.css'
 const TABS = [
   { href: '/apps/workout/coach', label: '今日' },
   { href: '/apps/workout/coach/activity', label: '运动' },
+  { href: '/apps/workout/coach/progress', label: '进步' },
 ]
 
 export function Dot({ kind, hollow = false, size = 36, label }: { kind: PlanKind | SportType; hollow?: boolean; size?: number; label?: string }) {

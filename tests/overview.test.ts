@@ -66,7 +66,9 @@ test('every changelog entry says which app it belongs to', () => {
     }
   }
   assert.ok(latestChangeFor('overview'))
-  assert.equal(latestChangeFor('swing')?.date, '2026-12-22')
+  const mine = CHANGELOG.filter((entry) => entry.apps !== 'all' && entry.apps.includes('swing')).map((entry) => entry.date)
+  assert.ok(mine.length)
+  assert.equal(latestChangeFor('swing')?.date, mine.sort().at(-1))
 })
 
 test('overview formatting never invents numbers', () => {

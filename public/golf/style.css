@@ -298,3 +298,52 @@ h2 + .gd-sub { margin-top: 2px !important; }
 }
 .gd .gd-side .gd-row[aria-current='true'] { background: var(--card); border-radius: 14px; padding-inline: 12px; }
 @media (prefers-reduced-motion: reduce) { .gd * { transition: none !important; } }
+
+/* 下场：一洞一屏 */
+.gd .gd-start { display: grid; grid-template-columns: 1.6fr 1fr; gap: 10px; box-shadow: none; }
+.gd-start .gd-cta, .gd-start .gd-ghost { box-shadow: 0 6px 24px #0008; }
+.gd .gd-start .gd-ghost { min-height: 54px; background: var(--bg); }
+.gd-play { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; max-width: 560px; min-height: calc(100dvh - var(--bar)); margin: 0 auto; padding: 0 18px calc(96px + env(safe-area-inset-bottom)); }
+.gd-play header { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding-top: 10px; }
+.gd-play header b, .gd-play header small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gd .gd-total { display: flex; align-items: center; gap: 12px; min-height: 52px; }
+.gd-total > span:first-child { display: flex; align-items: baseline; gap: 6px; }
+.gd-total b { font-size: 40px; }
+.gd-prog { flex: 1; height: 6px; border-radius: 3px; background: #ffffff1f; overflow: hidden; }
+.gd-prog i { display: block; height: 100%; border-radius: 3px; background: var(--yellow); }
+.gd-now { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.gd-now h2 { font-size: 30px; white-space: nowrap; }
+.gd-play .gd-seg { flex-wrap: nowrap; }
+.gd-play .gd-hint { margin-top: -8px; text-align: left; }
+.gd-quick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.gd .gd-quick button { display: grid; justify-items: center; align-content: center; gap: 4px; min-height: 92px; border-radius: 18px; background: var(--card); }
+.gd-quick b { font-size: 44px; }
+.gd .gd-quick button[aria-pressed='true'] { background: var(--yellow); color: var(--dark); }
+.gd-quick [aria-pressed='true'] small { color: #5c4c00; }
+.gd-other { display: grid; grid-template-columns: 56px 1fr 56px; align-items: center; text-align: center; color: var(--soft); }
+.gd-other button { display: grid; place-items: center; width: 56px; height: 52px; border-radius: 26px !important; background: var(--card) !important; color: var(--ink); }
+.gd-other b { font-size: 30px; color: var(--ink); }
+.gd-play .gd-lab { min-height: 48px; }
+.gd .gd-play .gd-lab .gd-seg button { min-width: 46px; min-height: 48px; }
+.gd-jot { width: 100%; min-height: 48px; padding: 0 14px; border: 1.5px solid transparent; border-radius: 15px; background: var(--card); font-size: 16px; }
+.gd-play footer { position: fixed; z-index: 5; left: 50%; bottom: 0; translate: -50%; display: grid; grid-template-columns: 1fr 2fr; gap: 10px; width: min(560px, 100%); padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(#0e2a2600, var(--bg) 26%); }
+.gd .gd-play footer .gd-ghost { min-height: 58px; background: var(--bg); }
+.gd .gd-play footer .gd-cta { min-height: 58px; font-size: 19px; }
+.gd-end input { width: 100%; }
+.gd .gd-done { min-height: 44px; margin-top: 4px; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.gd-next > div + div { margin-top: 10px; padding-top: 10px; border-top: 1px solid #5c4c0040; }
+.gd-dl { display: grid; margin: 4px 0 0; }
+.gd-dl > div { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 10px; padding: 8px 0; border-top: 1px solid var(--line); font-size: 15px; }
+.gd-dl dt { color: var(--soft); }
+.gd-dl dd { margin: 0; }
+.gd-chance > div + div { padding-top: 10px; border-top: 1px solid var(--line); }
+.gd-chance b { font-size: 17px; color: var(--yellow); }
+.gd a.gd-plan { display: grid; place-items: center; }
+@media (min-width: 900px) {
+  .gd-play { min-height: 100%; padding-bottom: 20px; }
+  .gd-play footer { position: sticky; left: auto; translate: none; width: auto; padding-inline: 0; }
+}
+@media (max-width: 359px) {
+  .gd-quick b { font-size: 36px; }
+  .gd .gd-play .gd-lab .gd-seg button { min-width: 40px; padding-inline: 6px; }
+}

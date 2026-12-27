@@ -2,7 +2,7 @@ import { WatchError } from 'redis'
 import { ownerKey } from '@/features/workout/lib/auth'
 import { redis } from '@/features/workout/lib/storage'
 import { addDays, dayIn } from './dates'
-import { Checkin, EMPTY_PROFILE, Feedback, Plan, Profile, SwingLink, type Change } from './schema'
+import { Checkin, EMPTY_PROFILE, Experiment, Feedback, Plan, Profile, SwingLink, type Change } from './schema'
 
 // Redis：一个账号一个 hash，sports:{账号哈希}:data。打开页面读一次就拿全（省数据库次数），
 // 改动只写自己那一格，两个页面同时改不同的东西互不影响。
@@ -11,6 +11,7 @@ import { Checkin, EMPTY_PROFILE, Feedback, Plan, Profile, SwingLink, type Change
 //   check:{日期}       那天的身体状态
 //   fb:{日期}:{种类}   对那天那种建议的反馈
 //   swing:{挥杆 id}    这组挥杆属于哪次练习
+//   exp:{id}           一次小实验
 // 目标和技能（后面几期）也放这里，见各自文件。
 // 某一格读不懂只跳过那一格，不会当成空的写回去。
 
@@ -24,6 +25,7 @@ export interface SportsData {
   checkins: Checkin[]
   feedback: Feedback[]
   links: SwingLink[]
+  experiments: Experiment[]
   raw: Record<string, string>
 }
 
@@ -44,6 +46,7 @@ export function readData(raw: Record<string, string>): SportsData {
     checkins: pick('check:', Checkin).sort((a, b) => a.date.localeCompare(b.date)),
     feedback: pick('fb:', Feedback).sort((a, b) => a.at.localeCompare(b.at)),
     links: pick('swing:', SwingLink),
+    experiments: pick('exp:', Experiment).sort((a, b) => b.date.localeCompare(a.date) || b.at.localeCompare(a.at)),
     raw,
   }
 }
@@ -73,6 +76,7 @@ export function expired(raw: Record<string, string>, today: string): string[] {
 }
 
 const MAX_PLANS = 2000
+const MAX_EXPERIMENTS = 300
 
 /** 算出一次改动要写哪几格。null = 删掉那一格。纯函数，测试直接用。 */
 export function applyChange(data: SportsData, change: Change, now: string): Record<string, string | null> {
@@ -113,6 +117,25 @@ export function applyChange(data: SportsData, change: Change, now: string): Reco
     }
     case 'unplan':
       return data.plans.some((p) => p.id === change.id) ? { [`plan:${change.id}`]: null } : {}
+    case 'finish': {
+      // 健身记录那边先写好（见 finish.ts），这里把计划标成完成并指过去
+      const old = plan(change.id)
+      if (!change.record) throw new SportsError('练习还没有写进健身记录。')
+      const taken = data.plans.find((p) => p.id !== old.id && p.activity === change.record)
+      if (taken) throw new SportsError(`这条记录已经算在「${taken.title}」里了。`)
+      // 练的时候录的挥杆，跟着接到这条记录上
+      const linked = Object.fromEntries(data.links.filter((l) => l.plan === old.id && !l.to).map((l) => [`swing:${l.swing}`, JSON.stringify({ ...l, to: change.record })]))
+      const unlinked = old.unlinked.filter((k) => k !== change.record)
+      return { ...linked, ...write({ ...old, status: 'completed', activity: change.record, minutes: change.minutes, practice: change.practice, unlinked, updatedAt: now, rev: old.rev + 1 }) }
+    }
+    case 'experiment': {
+      const old = data.experiments.find((e) => e.id === change.experiment.id)
+      if (!old && data.experiments.length >= MAX_EXPERIMENTS) throw new SportsError('小实验太多了，先删掉一些旧的。')
+      if (old && old.rev !== change.experiment.rev) throw new StaleError('这次实验刚在别处改过，已经换成最新的，请再看一眼。')
+      return { [`exp:${change.experiment.id}`]: JSON.stringify({ ...change.experiment, rev: (old?.rev ?? 0) + 1, at: now }) }
+    }
+    case 'drop-experiment':
+      return { [`exp:${change.id}`]: null }
     case 'match': {
       const old = plan(change.id)
       if (change.activity) {

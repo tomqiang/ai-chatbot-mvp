@@ -5,6 +5,9 @@ import { badge, icons, scene, skyIcon } from './art.mjs'
 import { createMap } from './map.mjs'
 import { createQueue, openStore } from './queue.mjs'
 import { formView } from './form.mjs'
+import { relay, worth } from './draft.mjs'
+import { playView, setupView } from './play.mjs'
+import { idealHtml, lastTimeHtml, reviewHtml, trainedHtml } from './review-view.mjs'
 
 const { esc } = F
 // 西雅图现在几点。中午以后不再把今天当成能去的一天
@@ -61,9 +64,11 @@ export function mount(root, { request, owner }) {
   let weekendDay = 0
   let year = null
   let stop = 0 // 下一站换到第几个
+  let idealAt = 0 // 理想一轮看哪一种打法
   let form = null
   let map = null
   const weather = new Map()
+  let trained = null // 运动教练里最近练完的，开打前在球场页看一眼
   let homeScroll = 0
 
   const ops = () => queue?.ops ?? []
@@ -98,6 +103,7 @@ export function mount(root, { request, owner }) {
       history.back()
     } else go(to, true)
   }
+  const FORMS = ['new', 'edit', 'play']
   const onHash = () => {
     if (!expected) depth = Math.max(0, depth - 1)
     expected = false
@@ -109,17 +115,19 @@ export function mount(root, { request, owner }) {
     if (!live) return
     route = parse()
     if (sheet.open) sheet.close()
-    const isForm = route[0] === 'new' || route[0] === 'edit'
+    const isForm = FORMS.includes(route[0])
     if (!isForm && form) {
       form.close()
       form = null
     }
     root.dataset.page = isForm ? 'form' : ['c', 'r', 'list', 'stats', 'progress'].includes(route[0]) ? route[0] : 'home'
-    if (isForm) openForm()
+    if (route[0] === 'play') openPlay()
+    else if (isForm) openForm()
     else render()
     if (route[0] === 'c') {
       map?.reveal(route[1])
       loadWeather(route[1])
+      loadTrained()
     }
     main.scrollTop = 0
     window.scrollTo(0, root.dataset.page === 'home' ? homeScroll : 0)
@@ -178,6 +186,8 @@ export function mount(root, { request, owner }) {
 
   const backButton = () => `<button type="button" class="gd-back" data-back aria-label="返回">${icons.back}</button>`
 
+  const startBar = (id) => `<div class="gd-start gd-stick"><button type="button" class="gd-cta" data-go="play${id && '/' + id}">开始下场</button><button type="button" class="gd-ghost" data-go="new${id && '/' + id}">打完补记</button></div>`
+
   // ---- 首页 ----
   function notices() {
     const out = []
@@ -191,13 +201,12 @@ export function mount(root, { request, owner }) {
       out.push(`<div class="gd-alert calm"><p>${waiting.length} 处改动先存在这台设备上，有网就自动补发。${store.kept ? '' : '先别关这个页面。'}</p><button type="button" class="gd-link" data-retry>现在试试</button></div>`)
     else if (loadError) out.push(`<div class="gd-alert" role="alert"><p>${esc(loadError)}</p><button type="button" class="gd-link" data-retry>再试一次</button></div>`)
     const draft = json(local.get(draftKey(false)), null)
-    if (draft && draftWorth(draft)) {
+    if (draft && worth(draft)) {
       const done = F.cardSum(draft.card ?? []).done
-      out.push(`<button type="button" class="gd-resume" data-go="new"><span><b>${esc(draft.name || '有一场')}还没记完</b><small>${F.showDate(draft.date)}${draft.useCard && done ? `，记到第 ${done} 个洞` : ''}</small></span><em>接着记</em></button>`)
+      out.push(`<button type="button" class="gd-resume" data-go="${draft.playing ? 'play' : 'new'}"><span><b>${esc(draft.name || '有一场')}${draft.playing ? '正在打' : '还没记完'}</b><small>${F.showDate(draft.date)}${draft.useCard && done ? `，记了 ${done} 个洞` : draft.shots ? `，${draft.shots} 张照片` : ''}，只在这台设备上</small></span><em>接着记</em></button>`)
     }
     return out.join('')
   }
-  const draftWorth = (d) => !!(d.score || d.note || d.good || d.next || (d.card ?? []).some((h) => h.score))
 
   function weekendCard() {
     if (!weekend?.length) return ''
@@ -237,7 +246,7 @@ export function mount(root, { request, owner }) {
       ${loose.length ? `<section class="gd-card"><h3>健身记录里有 ${loose.length} 场还没写日记</h3>${loose.slice(0, 3).map((e) => `<button type="button" class="gd-row" data-loose="${esc(e.entry)}"><span><b>${esc(e.course ?? '没写球场')}</b><small>${F.showDate(e.date)}${e.score ? `，${e.score} 杆` : ''}</small></span><em>补一篇</em></button>`).join('')}</section>` : ''}
       ${old ? `<section class="gd-card"><h3>${+F.today().slice(0, 4) - +old.date.slice(0, 4) === 1 ? '去年' : old.date.slice(0, 4) + ' 年'}这时候</h3>${roundRow(old)}<p class="gd-quote">${esc((old.good || old.note).slice(0, 90))}</p></section>` : ''}
       ${rounds.length ? `<section><div class="gd-facts"><div><b class="gd-num">${rounds.length}</b><small>场</small></div><div><b class="gd-num">${s.best ?? '—'}</b><small>18 洞最好</small></div><div><b class="gd-num">${s.average ?? '—'}</b><small>18 洞平均</small></div></div>${goal ? `<p class="gd-verdict">下一个目标是破 ${goal.mark}，最好成绩再少 ${goal.need} 杆就到。</p>` : ''}</section>` : ''}
-      <button type="button" class="gd-cta gd-stick" data-go="new">记一场</button>
+      ${startBar('')}
       <footer class="gd-foot">球场资料 ${CHECKED.replace(/-0?/g, '/')} 核对，去之前看一眼官网。Contains data from OpenGolfAPI (opengolfapi.org)。海岸线 © OpenStreetMap contributors。天气 Open-Meteo。</footer></div>`
   }
 
@@ -290,6 +299,19 @@ export function mount(root, { request, owner }) {
     }
     if (live && route[0] === 'c' && route[1] === id) paintWeather(id)
   }
+  async function loadTrained() {
+    if (trained && Date.now() - trained.at < 5 * 60000) return
+    trained = { at: Date.now(), html: trained?.html ?? '' }
+    try {
+      const res = await request('/api/sports/golf')
+      if (!res.ok) throw new Error()
+      trained.html = trainedHtml(await res.json())
+    } catch {
+      trained.at = 0 // 没拿到就不显示，下次打开再问
+    }
+    const el = live && main.querySelector('.gd-trained')
+    if (el) el.innerHTML = trained.html
+  }
   function weatherHtml(c) {
     const w = weather.get(c.id)
     if (!w?.days) return '<p class="gd-empty">正在看天气。</p>'
@@ -323,7 +345,6 @@ export function mount(root, { request, owner }) {
     const marks = F.milestones(rounds)
     const s = F.scoresOf(mine, c.holes)
     const near = F.siblings(c)
-    const next = mine.find((r) => r.next)
     const photo = mine.find((r) => r.photos?.length)?.photos[0]
     const history = F.holeHistory(mine)
     const birds = history.filter((h) => h.bird).length
@@ -345,17 +366,19 @@ export function mount(root, { request, owner }) {
     <div class="gd-panel up"><div class="gd-line top"><h2>${esc(c.name)}</h2>${mine.length ? `<span class="gd-badge">打过 ${mine.length} 次</span>` : on ? '<span class="gd-badge want">想去</span>' : ''}</div>
       <p class="gd-sub">${esc(c.city)}，${c.area}</p>
       <div class="gd-facts line">${facts.map(([a, b]) => `<div><b class="gd-num${String(a).length > 5 ? ' small' : ''}">${a}</b><small>${b}</small></div>`).join('')}</div>
-      ${next ? `<section class="gd-next"><small>${F.showDate(next.date)}写的下次记住</small><p>${esc(next.next)}</p></section>` : ''}
+      ${lastTimeHtml(rounds, { course: c.id, name: c.name })}
+      <div class="gd-trained">${trained?.html ?? ''}</div>
       ${swing ? `<a class="gd-card gd-swing" href="/apps/swing"><b>最近一次挥杆，顶点升高 ${F.round1(swing.rise)}%</b><small>${F.showDate(swing.date)}，${esc(swing.club)}${swing.before ? `，比${F.showDate(swing.before.date)}${Math.abs(swing.rise - swing.before.rise) < 0.5 ? '差不多' : `${swing.rise < swing.before.rise ? '少' : '多'} ${F.round1(Math.abs(swing.rise - swing.before.rise))}%`}` : ''}</small></a>` : ''}
       <section class="gd-weather">${weatherHtml(c)}</section>
       ${mine.length ? `<section><h3>在这里打过的</h3>${s.count > 1 ? `<div class="gd-facts"><div><b class="gd-num">${s.best}</b><small>最好</small></div><div><b class="gd-num">${s.average}</b><small>平均</small></div><div><b class="gd-num">${mine.length}</b><small>场</small></div></div>${trend(s.list)}` : ''}${mine.map((r) => roundRow(r, marks.get(r.id), true)).join('')}</section>` : ''}
       ${history.length ? `<section><div class="gd-line"><h3>每一洞</h3><small>抓过小鸟 ${birds}/${c.holes}</small></div><div class="gd-holes">${history.map((h) => `<div class="${h.bird ? 'bird' : ''}"><small>第 ${h.hole} 洞</small><b class="gd-num">${h.best}</b><small>${h.times > 1 ? `平均 ${h.average}` : `par ${h.par}`}</small></div>`).join('')}</div><p class="gd-sub">大字是你在这一洞的最好成绩，黄色是抓过小鸟的。</p></section>` : ''}
+      ${idealHtml(rounds, { course: c.id, name: c.name }, idealAt)}
       <section class="gd-card"><h3>球场资料</h3>${c.fee ? `<p>平日 ${F.money(c.fee.weekday)}${c.fee.weekend ? `，周末 ${F.money(c.fee.weekend)}` : ''}${c.fee.note ? `。${esc(c.fee.note)}` : ''}${c.fee.season ? `。这是 ${esc(c.fee.season)} 的价` : ''}。</p>` : '<p>官网只有实时价，订场时才看得到。</p>'}
         ${about.length ? `<p>${esc(about.join('，'))}。</p>` : ''}${c.tip ? `<p>${esc(c.tip)}。</p>` : ''}
         ${c.unsure?.length ? `<p class="gd-sub">没能在官网核对的：${esc(c.unsure.join('；'))}。</p>` : ''}</section>
       ${near.length ? `<section><h3>同一处的球场</h3>${near.map((x) => row(x, F.at(rounds, { course: x.id, name: x.name }), want.includes(x.id))).join('')}</section>` : ''}
       <div class="gd-two">${c.site ? `<a class="gd-ghost" href="${esc(c.site)}" target="_blank" rel="noopener noreferrer">去官网订</a>` : ''}<a class="gd-ghost" href="https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(c.maps)}" target="_blank" rel="noopener noreferrer">导航过去</a></div>
-      <button type="button" class="gd-cta gd-stick" data-go="new/${c.id}">记一场</button></div></article>`
+      ${startBar(c.id)}</div></article>`
   }
 
   // ---- 一篇日记 ----
@@ -375,9 +398,7 @@ export function mount(root, { request, owner }) {
     const c = F.byId(r.course)
     const tags = F.milestones(rounds).get(r.id) ?? []
     const par = F.roundPar(r)
-    const last = F.versusLast(r, rounds)
-    const stats = r.card?.length ? F.shotStats([r]) : null
-    const compare = r.score ? [par ? (r.score === par ? '正好标准杆' : `比标准杆${r.score > par ? '多' : '少'} ${Math.abs(r.score - par)}`) : '', last === null ? '' : last === 0 ? '和上次一样' : `比上次${last > 0 ? '多' : '少'} ${Math.abs(last)}`].filter(Boolean).join('，') : ''
+    const compare = r.score && par ? (r.score === par ? '正好标准杆' : `比标准杆${r.score > par ? '多' : '少'} ${Math.abs(r.score - par)}`) : ''
     const line = [F.holesOf(r) ? `${F.holesOf(r)} 洞` : '', r.minutes ? `打了 ${F.hours(r.minutes)}` : '', r.tee?.name ? `${r.tee.name} 发球台` : '', r.mates ? `和 ${r.mates}` : ''].filter(Boolean).join('，')
     const sync = r.failed ? `没存上：${r.failed}` : r.waiting ? '先存在这台设备上，有网就自动发出去。' : { in: '健身记录里也有这一场。', late: '还没写进健身记录，下次打开会自动补上。', gone: '健身记录里的那一条被删了，没有再加回去。', off: '没有记进健身记录。' }[r.workout]
     const photos = r.photos ?? []
@@ -389,8 +410,10 @@ export function mount(root, { request, owner }) {
       ${line ? `<p>${esc(line)}</p>` : ''}
       ${r.weather ? `<p class="gd-sky">${skyIcon(F.sky(r.weather.code)[0], 22)}<span>那天${F.sky(r.weather.code)[1]}，${r.weather.lo} 到 ${r.weather.hi} 度${r.weather.rain >= 0.5 && F.sky(r.weather.code)[0] !== 'snow' ? `，下了 ${r.weather.rain} 毫米雨` : ''}</span></p>` : ''}
       ${say('打得好的', r.good)}${say('那天', r.note)}
-      ${r.next ? `<section class="gd-next"><small>下次记住</small><p>${esc(r.next)}</p></section>` : ''}
-      ${r.card?.some((h) => h.score) ? `<section><h3>记分卡</h3>${cardTable(r.card)}<p class="gd-sub">${[stats?.putts ? `每洞 ${stats.putts} 推` : '', stats?.greens != null ? `标准杆上果岭 ${stats.greens}%` : '', stats?.fairways != null ? `上球道 ${stats.fairways}%` : '', stats?.penalty ? `罚 ${stats.penalty} 杆` : ''].filter(Boolean).join('，')}</p></section>` : ''}
+      ${r.next ? `<section class="gd-next"><small>下次记住${r.nextDone ? '，已经做到了' : ''}</small><p>${esc(r.next)}</p><button type="button" class="gd-done" data-reminder="${r.id}" data-on="${r.nextDone ? '' : 1}">${r.nextDone ? '还要提醒我' : '做到了，不用再提醒'}</button></section>` : ''}
+      ${reviewHtml(r, rounds)}
+      ${r.card?.some((h) => h.score) && !r.waiting ? `<a class="gd-cta gd-plan" href="/apps/workout/coach/practice?round=${r.id}">按这场安排练习</a>` : ''}
+      ${r.card?.some((h) => h.score) ? `<section><h3>记分卡</h3>${cardTable(r.card)}${r.card.filter((h) => h.note).map((h) => `<p class="gd-sub">第 ${h.hole} 洞：${esc(h.note)}</p>`).join('')}</section>` : ''}
       ${photos.length > 1 ? `<section class="gd-photos">${photos.slice(1).map((p, i) => `<button type="button" data-photo="${r.id}/${i + 1}" aria-label="看第 ${i + 2} 张照片"><img src="${esc(p.src)}" alt="" loading="lazy"></button>`).join('')}</section>` : ''}
       ${r.again ? `<p>${{ yes: '还想再来。', ok: '有机会再来。', no: '不用再来了。' }[r.again]}</p>` : ''}
       <p class="gd-sub${r.failed ? ' bad' : ''}">${esc(sync)}</p>
@@ -427,7 +450,7 @@ export function mount(root, { request, owner }) {
       ${rounds.length ? `<section class="gd-card"><h3>${hcp.value === null ? '差点估算' : `差点大概 ${hcp.value < 0 ? '+' + -hcp.value : hcp.value}`}</h3><p>${hcp.value === null ? `选了发球台的 18 洞记满 3 场就能算，现在有 ${hcp.count} 场。` : `按最近 ${hcp.count} 场的总杆粗算，不是官方差点。`}</p></section>` : ''}
       ${nine.count ? `<p class="gd-sub">9 洞打过 ${nine.count} 场，最好 ${nine.best} 杆，平均 ${nine.average}。</p>` : ''}
       ${part.length ? `<section><h3>${year === 'all' ? '全部' : year + ' 年'}的日记</h3>${part.map((r) => roundRow(r, marks.get(r.id))).join('')}</section>` : ''}
-      <button type="button" class="gd-cta gd-stick" data-go="new">记一场</button></div>`
+      ${startBar('')}</div>`
   }
 
   // ---- 记一场 ----
@@ -447,16 +470,19 @@ export function mount(root, { request, owner }) {
       const want = route[1] && F.byId(route[1])
       const prefill = pendingLoose
       pendingLoose = null
-      if (saved && draftWorth(saved) && ((want && saved.course !== want.id) || prefill)) {
-        if (await ask(`${saved.name || '有一场'}还没记完`, `${F.showDate(saved.date)}的那场还没存。`, '接着记那场', '丢掉，记新的')) draft = saved
-      } else if (saved && (draftWorth(saved) || !want)) draft = saved
+      if (saved && worth(saved) && ((want && saved.course !== want.id) || prefill)) {
+        const yes = await ask(`${saved.name || '有一场'}还没记完`, `${F.showDate(saved.date)}的那场还没存。`, '接着记那场', '丢掉，记新的')
+        // 没回答就退回去，不能当成丢掉
+        if (yes === null) return live && route[0] === 'new' ? back('') : undefined
+        if (yes) draft = saved
+      } else if (saved && (worth(saved) || !want)) draft = saved
       if (!draft) {
         if (saved) await store?.set('photos:' + saved.id, undefined).catch(() => {})
         draft = blank(want, prefill, rounds)
       }
       draft.photos = (await store?.get('photos:' + draft.id).catch(() => null)) ?? []
       // 隔了一天还没动过的空草稿，日期跟着走
-      if (!draftWorth(draft) && !prefill && !draft.adopt) draft.date = F.today()
+      if (!worth(draft) && !prefill) draft.date = F.today()
     }
     if (!live || (route[0] !== 'new' && route[0] !== 'edit')) return
     form = formView(main, {
@@ -464,19 +490,92 @@ export function mount(root, { request, owner }) {
       editing,
       rounds,
       say,
-      keep(d) {
-        const { photos: _p, ...rest } = d
-        if (!local.set(draftKey(editing), JSON.stringify(rest))) say('这台设备存不下草稿了，记完尽快保存。', true)
+      ask,
+      keep: (d) => keep(d, editing),
+      keepPhotos(d) {
+        // 只放了照片还没写字的，也算没记完的草稿
+        keep(d, editing)
+        return store?.set('photos:' + d.id, d.photos).catch(() => {})
       },
-      keepPhotos: (d) => store?.set('photos:' + d.id, d.photos).catch(() => {}),
       cancel(d, dirty) {
         if (editing) forget(d, true)
-        else if (!dirty && !draftWorth(d)) forget(d, false)
+        else if (!dirty && !worth(d)) forget(d, false)
         back(editing ? 'r/' + d.id : '')
       },
       save: (d) => save(d, editing),
     })
   }
+  function keep(d, editing) {
+    const { photos, ...rest } = d
+    if (!local.set(draftKey(editing), JSON.stringify({ ...rest, shots: photos?.length ?? 0 }))) say('这台设备存不下草稿了，记完尽快保存。', true)
+  }
+
+  // ---- 下场 ----
+  async function openPlay() {
+    const { rounds } = state()
+    const want = route[1] && F.byId(route[1])
+    const saved = json(local.get(draftKey(false)), null)
+    if (saved?.playing && (!want || saved.course === want.id)) return score(saved, rounds)
+    if (saved && worth(saved)) {
+      const yes = await ask(`${saved.name || '有一场'}还没${saved.playing ? '打完' : '记完'}`, `${F.showDate(saved.date)}的那场还没存。`, '接着记那场', '丢掉，开新的')
+      if (!live || route[0] !== 'play') return
+      if (yes === null) return back('')
+      if (yes) return saved.playing ? score(saved, rounds) : go('new', true)
+      forget(saved, false)
+    }
+    const draft = blank(want || null, null, rounds)
+    draft.useCard = true
+    draft.spare = []
+    relay(draft, { past: F.at(rounds, { course: draft.course, name: draft.name || ' ' }) })
+    form?.close()
+    form = setupView(main, {
+      draft,
+      rounds,
+      cancel: () => back(want ? 'c/' + want.id : ''),
+      remind: (id) => void remind(id, true),
+      start(d) {
+        Object.assign(d, { playing: true, began: new Date().toISOString(), at: 0, undo: [] })
+        keep(d, false)
+        score(d, state().rounds)
+      },
+    })
+  }
+  async function score(draft, rounds) {
+    const photos = (await store?.get('photos:' + draft.id).catch(() => null)) ?? []
+    if (!live || route[0] !== 'play') return
+    if (form?.playing && form.id === draft.id) return
+    form?.close()
+    form = playView(main, {
+      draft: { ...draft, photos },
+      rounds,
+      keep: (d) => keep(d, false),
+      openSheet(html, onClick) {
+        openSheet(html)
+        sheet.onclick = onClick
+        sheet.addEventListener('close', () => (sheet.onclick = null), { once: true })
+      },
+      closeSheet: () => sheet.open && sheet.close(),
+      finish: (d) => save(d, false),
+      leave() {
+        say('草稿留着，回首页能接着记。')
+        back('')
+      },
+      more: () => go('new', true),
+      drop() {
+        form?.close()
+        form = null
+        forget(draft, false)
+        back('')
+      },
+    })
+  }
+  async function remind(id, done) {
+    await queue?.add({ action: 'reminder', round: id, done })
+    say(done ? '好，不再提醒了。' : '好，下次还提醒你。')
+    if (!form) render()
+    void queue?.flush()
+  }
+
   let pendingLoose = null
   const forget = (d, editing) => {
     local.set(draftKey(editing), null)
@@ -515,6 +614,7 @@ export function mount(root, { request, owner }) {
   async function save(d, editing) {
     const card = d.useCard ? d.card.filter(() => d.card.some((h) => h.score)) : []
     const sum = F.cardSum(card)
+    const was = state().rounds.find((r) => r.id === d.id)
     const round = {
       id: d.id,
       course: d.course,
@@ -526,6 +626,7 @@ export function mount(root, { request, owner }) {
       good: d.good,
       note: d.note,
       next: d.next,
+      nextDone: !!was?.nextDone && was.next === d.next,
       mates: d.mates,
       again: d.again,
       moments: d.moments,
@@ -570,7 +671,7 @@ export function mount(root, { request, owner }) {
   function ask(title, text, yes, no) {
     return new Promise((done) => {
       openSheet(`<div class="gd-ask"><h3>${esc(title)}</h3><p>${esc(text)}</p><button type="button" class="gd-cta" data-answer="1">${esc(yes)}</button><button type="button" class="gd-ghost" data-answer="">${esc(no)}</button></div>`)
-      let answer = false
+      let answer = null // 直接关掉，没有回答
       sheet.onclick = (e) => {
         const b = e.target.closest('[data-answer]')
         if (!b) return
@@ -604,6 +705,11 @@ export function mount(root, { request, owner }) {
       filter = d.filter
       render()
       return map?.fitAll()
+    }
+    if (d.reminder) return void remind(d.reminder, d.on !== '')
+    if (d.ideal) {
+      idealAt = +d.ideal
+      return render()
     }
     if (d.stop) {
       stop = +d.stop
@@ -691,6 +797,7 @@ export function mount(root, { request, owner }) {
     }
     if (!live) return
     if (!form && (route[0] === 'new' || route[0] === 'edit')) void openForm()
+    if (!form && route[0] === 'play') void openPlay()
     render()
   }
   async function loadWeekend() {
@@ -735,7 +842,7 @@ export function mount(root, { request, owner }) {
     },
   })
   route = parse()
-  if (route[0] !== 'new' && route[0] !== 'edit') show()
+  if (!FORMS.includes(route[0])) show()
 
   void (async () => {
     store = await openStore(owner)
@@ -756,7 +863,7 @@ export function mount(root, { request, owner }) {
       },
     })
     await queue.load()
-    if (route[0] === 'new' || route[0] === 'edit') show()
+    if (FORMS.includes(route[0])) show()
     void loadWeekend()
     await refresh()
   })()

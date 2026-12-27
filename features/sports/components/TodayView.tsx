@@ -359,10 +359,10 @@ function Loaded({ data }: { data: Overview }) {
 }
 
 /** 从计划去哪里开始。记录还是记在各自的 app 里，记完这里自动算完成。 */
-export function whereToStart(p: Pick<LivePlan, 'kind' | 'course' | 'date'>, today: string): { href: string; label: string; hint: string } | null {
+export function whereToStart(p: Pick<LivePlan, 'id' | 'kind' | 'course' | 'date' | 'practice' | 'minutes'>, today: string): { href: string; label: string; hint: string } | null {
   if (p.kind === 'gym') return { href: '/apps/workout/live', label: '开始训练', hint: '训练保存以后，这项自动算完成。' }
-  if (p.kind === 'golf_round') return { href: p.course ? `/apps/golf#c/${p.course}` : '/apps/golf', label: p.course ? '看球场' : '去球场日记', hint: '打完在球场日记记一场，这项自动算完成。' }
-  if (p.kind === 'golf_practice') return { href: '/apps/workout', label: '去记练习', hint: '练完在健身记录里记一笔，这项自动算完成。' }
+  if (p.kind === 'golf_round') return { href: `/apps/golf#play${p.course ? `/${p.course}` : ''}`, label: '开始下场', hint: '一洞一洞记，打完存进球场日记，这项自动算完成。' }
+  if (p.kind === 'golf_practice') return { href: p.practice ? `/apps/workout/coach/practice/${p.id}` : `/apps/workout/coach/practice${p.minutes ? `?minutes=${p.minutes}` : ''}`, label: p.practice ? '开始练' : '安排怎么练', hint: '练完存进健身记录，这项自动算完成。' }
   if (p.kind === 'climbing') return { href: '/apps/workout', label: '去记抱石', hint: '记完以后，这项自动算完成。' }
   if (p.kind === 'ski') return { href: `/apps/ski?day=${today}`, label: '看雪况和路况', hint: '滑完在滑雪里记一笔，这项自动算完成。' }
   if (p.kind === 'swing_analysis') return { href: '/apps/swing', label: '去录挥杆', hint: '数据存好以后，这项自动算完成。' }

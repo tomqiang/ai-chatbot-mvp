@@ -810,6 +810,278 @@
   background: linear-gradient(transparent, #07080c 34%);
 }
 
+/* 没有大标题区的页面，日期那行直接跟在标签下面 */
+.tabs + .date {
+  margin-top: 24px;
+}
+
+.date + .h1 {
+  margin-top: 6px;
+}
+
+/* 练习：一步一步的清单、点数、每支杆的表 */
+.steps {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+
+.steps li > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.steps b {
+  font-size: 17px;
+}
+
+.steps small {
+  flex: none;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.steps p {
+  margin: 5px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.dim,
+.steps .dim {
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.tally {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.tally b {
+  font-size: 56px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.tally b span {
+  color: var(--soft);
+  font-size: 32px;
+}
+
+.tally small {
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.hitRow,
+.undoRow {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.undoRow {
+  margin-top: 4px;
+}
+
+.page .hit,
+.page .miss {
+  min-height: 76px;
+  border-radius: 22px;
+  font-size: 18px;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+
+.page .hit {
+  border: 0;
+  background: var(--app);
+  color: #07100e;
+}
+
+.page .miss {
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.three {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 18px;
+  max-width: 560px;
+}
+
+.three > div {
+  display: grid;
+  gap: 4px;
+}
+
+.three b {
+  display: block;
+  font-size: 34px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.page .three .hit,
+.page .three .miss {
+  min-height: 104px;
+  font-size: 16px;
+}
+
+.jot,
+.fields input {
+  width: 100%;
+  max-width: 560px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #fff;
+  font-size: 16px;
+}
+
+.jot {
+  display: block;
+  margin-top: 20px;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 14px;
+}
+
+.fields label {
+  display: grid;
+  gap: 6px;
+  color: var(--soft);
+  font-size: 14px;
+}
+
+.dots {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 22px 0 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+
+.page .dots button {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--soft);
+  font-size: 15px;
+}
+
+.page .dots button[aria-current] {
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  font-weight: 650;
+}
+
+.big {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 8px 0 0;
+  font-size: 48px;
+  line-height: 1.1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.big small {
+  color: var(--soft);
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.big + .sum {
+  margin-top: 6px;
+}
+
+.h3 {
+  margin: 20px 0 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.notes {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 15px;
+  line-height: 1.55;
+}
+
+.notes li + li {
+  margin-top: 6px;
+}
+
+.scroll {
+  margin-top: 12px;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scroll .table {
+  margin-top: 0;
+}
+
+.table th,
+.table td {
+  padding: 10px 0 10px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  vertical-align: top;
+}
+
+.table th {
+  color: var(--soft);
+  font-weight: 400;
+}
+
+.table th:first-child {
+  padding-left: 0;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.table small {
+  color: var(--soft);
+  font-size: 13px;
+}
+
+.outList a:not(.small) {
+  color: var(--app);
+}
+
 /* 提示 */
 .toast {
   position: fixed;

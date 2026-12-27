@@ -102,6 +102,7 @@ export const PracticeBlock = z.object({
   club: Club.nullable().default(null),
   target: text(200), // 要做到什么
   measure: text(200), // 怎么量
+  finish: text(200), // 做到什么算完成
   baseline: text(200), // 之前是多少；没有就空着
   swing: z.boolean().default(false), // 顺手录一段挥杆
   done: z.boolean().default(false),
@@ -172,10 +173,40 @@ export type Feedback = z.infer<typeof Feedback>
 export const SwingLink = z.object({
   swing: z.string().min(8).max(64),
   to: z.string().max(120).nullable(), // 哪条活动；null = 用户说过不要关联
+  plan: Id.nullish(), // 哪次练习计划里录的，练完会自动接上那条记录
+  round: z.string().max(120).nullish(), // 练完以后打的哪一场
   objective: text(120),
   at: z.string().max(40).default(''),
 })
 export type SwingLink = z.infer<typeof SwingLink>
+
+// ---- 小实验：改一处，前后各打一组，自己看管不管用 ----
+const count = z.number().int().min(0).max(200).default(0)
+export const ShotGroup = z.object({
+  left: count,
+  straight: count,
+  right: count,
+  carry: z.array(z.number().min(1).max(500)).max(60).default([]), // 有测距的话，每一球的落点
+  swing: z.string().max(64).nullable().default(null), // 挥杆分析里的哪一组
+  note: text(200), // 自己的感觉
+})
+export type ShotGroup = z.infer<typeof ShotGroup>
+export const Experiment = z.object({
+  id: Id,
+  date: DateString,
+  club: Club,
+  goal: z.string().trim().min(1, '写一下想试出什么').max(120),
+  change: text(200), // 这次改哪一处
+  unit: z.enum(['yd', 'm']).default('yd'),
+  a: ShotGroup.default({}),
+  b: ShotGroup.default({}),
+  result: z.enum(['worked', 'not', 'unclear']).nullable().default(null),
+  keep: text(300),
+  plan: Id.nullable().default(null), // 哪次练习里做的
+  rev: z.number().int().min(0).default(0),
+  at: z.string().max(40).default(''),
+})
+export type Experiment = z.infer<typeof Experiment>
 
 // ---- 页面能发来的改动 ----
 export const PlanPatch = z
@@ -208,6 +239,10 @@ export const Change = z.discriminatedUnion('action', [
   z.object({ action: z.literal('match'), id: Id, activity: z.string().max(120).nullable() }), // null = 断开
   z.object({ action: z.literal('feedback'), feedback: Feedback.omit({ at: true }) }),
   z.object({ action: z.literal('link'), link: SwingLink.omit({ at: true }) }),
+  // 练完：写进健身记录（或者接上今天已经记过的那条），计划算完成
+  z.object({ action: z.literal('finish'), id: Id, minutes: z.number().int().min(1).max(720), practice: Practice, record: z.string().max(120).nullable().default(null), place: text(80) }),
+  z.object({ action: z.literal('experiment'), experiment: Experiment.omit({ at: true }) }),
+  z.object({ action: z.literal('drop-experiment'), id: Id }),
   z.object({ action: z.literal('unlink'), swing: z.string().min(8).max(64) }),
 ])
 export type Change = z.infer<typeof Change>
