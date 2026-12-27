@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ClimbGym } from '@/features/workout/lib/constants'
 import { addTry, dropTry } from '../lib/plan'
-import type { Change, LineView, Try } from '../lib/schema'
+import type { Change, LineView } from '../lib/schema'
+import { climbQueue, type Op } from '../lib/queue'
 
 export interface Known {
   name: string
@@ -17,9 +18,6 @@ interface Data {
   gyms: ClimbGym[]
   known: Known[]
 }
-// 馆里信号差：每一次尝试先存在本机，连上再发。
-type Op = { action: 'try'; id: string; item: Try } | { action: 'untry'; id: string; item: string }
-
 class HttpError extends Error {
   constructor(message: string, readonly status: number) {
     super(message)
@@ -46,47 +44,33 @@ async function request<T>(owner: string, body?: Change): Promise<T> {
   return data as T
 }
 
-const queueKey = (owner: string) => 'climb-queue:' + owner
-function readQueue(owner: string): Op[] {
-  try {
-    const list = JSON.parse(localStorage.getItem(queueKey(owner)) ?? '[]')
-    return Array.isArray(list) ? list : []
-  } catch {
-    return []
-  }
-}
-function writeQueue(owner: string, ops: Op[]) {
-  try {
-    if (ops.length) localStorage.setItem(queueKey(owner), JSON.stringify(ops))
-    else localStorage.removeItem(queueKey(owner))
-  } catch {
-    // 不让存本机时，仍然留在页面里
-  }
-}
-
 export function useClimb() {
   const [state, setState] = useState<{ data: Data | null; ops: Op[] }>({ data: null, ops: [] })
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [waiting, setWaiting] = useState(false)
   const live = useRef(state)
+  const queue = useRef<ReturnType<typeof climbQueue> | null>(null)
   const busy = useRef(false)
 
   const update = useCallback((next: (s: { data: Data | null; ops: Op[] }) => { data: Data | null; ops: Op[] }) => {
     const value = next(live.current)
-    if (value.data && value.ops !== live.current.ops) writeQueue(value.data.owner, value.ops)
     live.current = value
     setState(value)
   }, [])
 
   const flush = useCallback(async () => {
-    if (busy.current) return
-    busy.current = true
-    try {
+    const journal = queue.current
+    if (!journal || busy.current) return
+    const send = async () => {
+      // 等待锁时别的页面可能已经同步，重新读取，避免撤销后又重放旧尝试。
+      const ops = journal.list()
+      if (ops.length || live.current.ops.length) update((s) => ({ ...s, ops }))
       while (live.current.data && live.current.ops.length) {
         const op = live.current.ops[0]
         try {
           const { line, warning } = await request<{ line: LineView | null; warning: string | null }>(live.current.data.owner, op)
+          journal.done(op)
           update((s) => ({ data: s.data && line ? { ...s.data, lines: s.data.lines.map((l) => (l.id === line.id ? line : l)) } : s.data, ops: s.ops.filter((x) => x !== op) }))
           setWaiting(false)
           if (warning) setNotice(warning)
@@ -94,6 +78,7 @@ export function useClimb() {
           const status = e instanceof HttpError ? e.status : 0
           if (status === 400 || status === 422) {
             // 这一条服务器永远不会收，丢掉并说明
+            journal.done(op)
             update((s) => ({ ...s, ops: s.ops.filter((x) => x !== op) }))
             setNotice(e instanceof Error ? e.message : '有一次没记上。')
             continue
@@ -104,6 +89,11 @@ export function useClimb() {
         }
       }
       setWaiting(false)
+    }
+    busy.current = true
+    try {
+      if (navigator.locks) await navigator.locks.request(journal.prefix, send)
+      else await send()
     } finally {
       busy.current = false
     }
@@ -113,7 +103,9 @@ export function useClimb() {
     setError('')
     try {
       const data = await request<Data>('')
-      update((s) => ({ data, ops: s.data ? s.ops : readQueue(data.owner) }))
+      const journal = (queue.current ??= climbQueue(data.owner))
+      if (live.current.data && live.current.data.owner !== data.owner) return window.location.reload()
+      update((s) => ({ data, ops: s.data ? s.ops : journal.list() }))
       void flush()
     } catch (e) {
       setError(e instanceof Error ? e.message : '读取失败')
@@ -125,10 +117,20 @@ export function useClimb() {
     const again = () => {
       if (document.visibilityState === 'visible') void flush()
     }
+    // 另一页确认成功后重新读服务端，保持两页的路线统计一致。
+    let refresh: number | undefined
+    const changed = (event: StorageEvent) => {
+      if (!queue.current || !event.key?.startsWith(queue.current.prefix)) return
+      window.clearTimeout(refresh)
+      refresh = window.setTimeout(() => event.newValue === null ? void load() : again(), 200)
+    }
+    window.addEventListener('storage', changed)
     const timer = window.setInterval(again, 15000)
     window.addEventListener('online', again)
     document.addEventListener('visibilitychange', again)
     return () => {
+      window.clearTimeout(refresh)
+      window.removeEventListener('storage', changed)
       window.clearInterval(timer)
       window.removeEventListener('online', again)
       document.removeEventListener('visibilitychange', again)
@@ -137,6 +139,7 @@ export function useClimb() {
 
   const log = useCallback(
     (op: Op) => {
+      queue.current?.add(op)
       update((s) => ({ ...s, ops: [...s.ops, op] }))
       void flush()
     },
@@ -169,5 +172,5 @@ export function useClimb() {
     [state]
   )
 
-  return { ready: state.data !== null, lines, gyms: state.data?.gyms ?? [], known: state.data?.known ?? [], pending: waiting ? state.ops.length : 0, error, notice, setNotice, load, log, change }
+  return { ready: state.data !== null, lines, gyms: state.data?.gyms ?? [], known: state.data?.known ?? [], pending: waiting ? state.ops.length : 0, volatile: queue.current?.volatile, error, notice, setNotice, load, log, change }
 }

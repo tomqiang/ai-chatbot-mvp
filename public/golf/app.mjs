@@ -657,10 +657,13 @@ export function mount(root, { request, owner }) {
       if (!r) return
       const more = [r.workout === 'off' ? '' : '健身记录里由日记加的那一条也会一起删。', r.toDiary ? '布布和一二的日记里那句话会留着，要删得去那边删。' : ''].join('')
       if (!(await ask(`删掉 ${r.name} 这一篇？`, `${F.showDate(r.date)}的文字和照片删了就找不回来。${more}`, '删掉', '留着'))) return
-      const known = data.rounds.some((x) => x.id === r.id)
-      await queue.discard(r.id)
-      if (known) await queue.add({ action: 'remove', id: r.id })
-      say('删掉了。')
+      try {
+        // 本机还没收到新建响应也要发删除。服务端按 id 标记，迟到的保存不会复活。
+        await queue.remove(r.id)
+      } catch {
+        return say('删除没有存好，请重试。', true)
+      }
+      say('已在本机移除，等待同步。')
       back()
       return void queue.flush()
     }
@@ -749,6 +752,7 @@ export function mount(root, { request, owner }) {
         if (body.action === 'save' && body.adopt) data.loose = (data.loose ?? []).filter((x) => x.entry !== body.adopt)
         local.set(cacheKey, JSON.stringify(data))
         if (result.warning) say(result.warning, true)
+        else if (result.removed && body.action === 'remove' && live) say('删掉了。')
       },
     })
     await queue.load()

@@ -40,6 +40,6 @@ test('每个 app 都用统一外框，整屏的游戏至少有返回按钮', () 
 
 test('确认都用同一个弹窗，不再用浏览器自带的', () => {
   const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : /\.tsx?$/.test(e.name) ? [path.join(dir, e.name)] : []))
-  const bad = ['app', 'features', 'shared'].flatMap((d) => walk(path.join(root, d))).filter((f) => !f.endsWith('shared/ui/ask.ts') && /(?<![\w.])(window\.)?confirm\(/.test(readFileSync(f, 'utf8')))
+  const bad = ['app', 'features', 'shared'].flatMap((d) => walk(path.join(root, d))).filter((f) => f !== path.join(root, 'shared', 'ui', 'ask.ts') && /(?<![\w.])(window\.)?confirm\(/.test(readFileSync(f, 'utf8')))
   assert.deepEqual(bad, [])
 })

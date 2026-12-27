@@ -67,6 +67,10 @@ export function nowInSeattle(now = new Date()): string {
   }).format(now)
 }
 
+export function forecastForDate<T extends { date: string | null; isDay: boolean }>(periods: T[], date: string) {
+  return periods.find((p) => p.date === date && p.isDay) ?? periods.find((p) => p.date === date)
+}
+
 export function isPeakDay(date: string): boolean {
   if (date >= '2026-12-26' && date <= '2027-01-01') return true
   if (date === '2027-01-18' || date === '2027-02-15') return true

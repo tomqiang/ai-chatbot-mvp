@@ -48,7 +48,7 @@ tests/                  node:test，npm test 跑全部
    `AI_USE_APP` 里映射到所属应用。
 5. **打开记录**：`RecentAppsTracker` 在进入应用时记 cookie 顺序，
    并 POST `/api/overview/open` 记服务端打开次数/最后使用（同一次浏览每应用一次；
-   三个静态游戏靠点击计数）。
+   三个静态游戏在 HTML 加载时由 /games/open.js 上报，入口点击只更新最近使用）。
 6. **Redis key** 按功能加前缀（如 `wk:` 健身、`ai:calls:` 上限、
    `overview:` 总览账本），带日期的 key 用洛杉矶日期。
 7. **文件存储**：Vercel Blob 私有库由健身照片和 Blender 素材库共用。免费额度任一项用超，

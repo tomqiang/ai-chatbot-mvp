@@ -34,16 +34,16 @@ export function RecentAppsTracker() {
     const app = appAtPath(pathname)
     if (app) {
       rememberApp(app.id)
-      report(app.id)
+      if (!app.staticGame) report(app.id)
     }
 
-    // Three games are plain HTML pages without this component, so count the tap as well.
+    // 独立游戏跳转到静态页面后自行上报，点击只更新首页最近使用。
     const onClick = (event: MouseEvent) => {
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null
       const target = link && appAtPath(link.getAttribute('href') ?? '')
       if (target) {
         rememberApp(target.id)
-        report(target.id)
+        if (!target.staticGame) report(target.id)
       }
     }
     document.addEventListener('click', onClick, true)

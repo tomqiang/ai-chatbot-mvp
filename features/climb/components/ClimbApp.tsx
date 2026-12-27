@@ -61,7 +61,11 @@ export function ClimbApp() {
 
   const status = (
     <>
-      {climb.pending > 0 && <p role="status" className={s.toast}>信号不好，{climb.pending} 次先存在本机，连上会自动补。</p>}
+      {climb.pending > 0 && (
+        <p role="status" className={s.toast}>
+          {climb.volatile ? '本机存储不可用，记录还没同步，请先别关闭页面。' : `信号不好，${climb.pending} 次先存在本机，连上会自动补。`}
+        </p>
+      )}
       {climb.notice && (
         <p role="status" className={s.toast}>
           {climb.notice}

@@ -4,6 +4,8 @@
 //   3. Open-Meteo：过去两天和未来 7 天的降雪量、气温，以及模型估的积雪深度。
 // 任何一个失败都不影响其他的，页面上只显示那一块「暂时拿不到」并给官方链接。
 
+import { todayInSeattle } from './pass'
+
 const LAT = 47.4245
 const LON = -121.4137
 const UA = 'bubuqishi.com ski app (personal use)'
@@ -38,6 +40,7 @@ export interface CarVerdict {
 }
 
 export interface ForecastPeriod {
+  date: string | null
   name: string
   temp: number | null
   unit: string
@@ -226,6 +229,11 @@ async function getRoad(): Promise<Timed<RoadReport>> {
   }
 }
 
+export function periodDate(start: unknown) {
+  if (typeof start !== 'string' || !Number.isFinite(Date.parse(start))) return null
+  return todayInSeattle(new Date(start))
+}
+
 async function getForecast(): Promise<Timed<Forecast>> {
   try {
     const point = (await getJson(`https://api.weather.gov/points/${LAT},${LON}`)).data as {
@@ -240,7 +248,8 @@ async function getForecast(): Promise<Timed<Forecast>> {
     const data = json as {
       properties?: { periods?: Record<string, unknown>[] }
     }
-    const periods = (data.properties?.periods ?? []).slice(0, 6).map((p) => ({
+    const periods = (data.properties?.periods ?? []).slice(0, 14).map((p) => ({
+      date: periodDate(p.startTime),
       name: String(p.name ?? ''),
       temp: typeof p.temperature === 'number' ? p.temperature : null,
       unit: String(p.temperatureUnit ?? 'F'),

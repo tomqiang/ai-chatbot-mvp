@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="zh-CN">
 	<head>
 		<meta charset="utf-8">
-		<meta name="viewport" content="width=device-width, user-scalable=no, initial-scale=1.0">
+		<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 		<title>动物爆爆派对</title>
 		<style>
 html, body, #canvas {
@@ -15,10 +15,19 @@ body {
 	color: white;
 	background-color: black;
 	overflow: hidden;
-	touch-action: none;
+	touch-action: pinch-zoom;
+}
+
+#game-frame {
+	position: fixed;
+	inset: 0;
+	contain: strict;
+	overflow: clip;
 }
 
 #canvas {
+	position: absolute;
+	inset: 0;
 	display: block;
 }
 
@@ -93,11 +102,12 @@ body {
 		<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 <link rel="apple-touch-icon" href="index.apple-touch-icon.png"/>
 
+		<script src="/games/open.js" data-app="animal-bomb-party" defer></script>
 	</head>
 	<body>
-		<canvas id="canvas">
-			Your browser does not support the canvas tag.
-		</canvas>
+		<div id="game-frame">
+			<canvas id="canvas">浏览器不支持画布。</canvas>
+		</div>
 
 		<noscript>
 			Your browser does not support JavaScript.
@@ -120,6 +130,7 @@ mount({
 })
 		</script>
 		<script src="/games/home.js" defer></script>
+		<script src="/games/portrait.js" defer></script>
 		<script src="index.js"></script>
 		<script>
 const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":1870268,"index.wasm":39513091},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};

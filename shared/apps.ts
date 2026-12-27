@@ -13,6 +13,7 @@ export interface AppInfo {
   accent: string
   // Shows a small keyboard mark on the home page. Drop it once the game has touch controls.
   needsKeyboard?: boolean
+  staticGame?: boolean
 }
 
 export const APPS: AppInfo[] = [
@@ -110,7 +111,7 @@ export const APPS: AppInfo[] = [
     id: 'playground',
     name: '一二宝宝的游乐场',
     shortName: '游乐场',
-    desc: '欢迎来到游乐场！在这里可以尽情玩耍，探索各种有趣的功能。',
+    desc: '翻开点心卡片，找出六对相同的图案，看看几次能配完。',
     href: '/apps/playground',
     gradient: 'linear-gradient(135deg, #fbbf24 0%, #f59e0b 100%)',
     tint: '#fbbf24',
@@ -138,6 +139,7 @@ export const APPS: AppInfo[] = [
   },
   {
     id: 'ashlight',
+    staticGame: true,
     name: '烬灯 ASHLIGHT',
     shortName: '烬灯',
     desc: '布布提灯，和一二穿过浮岛。挑战「灯火墓园」或经典肉鸽模式，支持手柄、键鼠和手机触屏。',
@@ -148,6 +150,7 @@ export const APPS: AppInfo[] = [
   },
   {
     id: 'animal-bomb-party',
+    staticGame: true,
     name: '动物爆爆派对',
     shortName: '爆爆派对',
     desc: '两个人合作闯森林关卡、一起打菇菇王，或者三局两胜炸弹对战。共用一个键盘，或者各用一台设备；一个人也能打电脑。',
@@ -159,6 +162,7 @@ export const APPS: AppInfo[] = [
   },
   {
     id: 'animal-gold-miners',
+    staticGame: true,
     name: '一二布布：黄金矿洞',
     shortName: '黄金矿洞',
     desc: '两个人一起放钩挖金子：七座矿洞、商店和四档难度。共用一台时键盘 S 和 ↓ 放钩、iPad 点左右两边；也可以各用一台设备。',

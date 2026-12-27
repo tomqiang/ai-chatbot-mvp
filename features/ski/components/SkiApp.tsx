@@ -15,6 +15,7 @@ import {
   STATUS_LABEL,
   addDays,
   departureTip,
+  forecastForDate,
   mapsLink,
   nowInSeattle,
   planDay,
@@ -243,6 +244,8 @@ export function SkiApp() {
   const snow = cond?.snow.ok ? cond.snow : null
   const road = cond?.road.ok ? cond.road : null
   const forecast = cond?.forecast.ok ? cond.forecast : null
+  const period = forecastForDate(forecast?.periods ?? [], selected)
+  const roadTime = road && cond ? new Date(road.updated ?? cond.fetchedAt) : null
   const measured = cond?.measured?.ok ? cond.measured : null
   const maxSnow = Math.max(1, ...(snow?.days.map((d) => d.snowCm) ?? [1]))
   const lateToday = selected === today && plan.until && now >= plan.until
@@ -299,7 +302,7 @@ export function SkiApp() {
       {/* 四个小卡片 */}
       <section className={styles.tiles}>
         <div className={styles.tile}>
-          <small>新雪 24 小时{measured ? '（实测）' : ''}</small>
+          <small>当前 · 24 小时新雪</small>
           <b>{measured ? `${measured.new24Cm} cm` : snow ? `${snow.past24Cm} cm` : cond ? '—' : '…'}</b>
           <em>
             {measured
@@ -308,16 +311,23 @@ export function SkiApp() {
                 ? `模型估计 · 48 小时 ${snow.past48Cm} cm`
                 : '模型估计'}
           </em>
+          {measured && <small>实测于 {measured.observedAt.slice(5)}</small>}
         </div>
         <div className={styles.tile}>
-          <small>山口天气</small>
-          <b>{forecast ? fcTemp(forecast.periods[0]) : cond ? '—' : '…'}</b>
-          <em>{forecast ? `${forecast.periods[0].name} · ${forecast.periods[0].short}` : 'NOAA 预报'}</em>
+          <small>山口天气 · {shortDate(selected)}{period && (period.isDay ? ' 白天' : ' 夜间')}</small>
+          <b>{period ? fcTemp(period) : cond || condError ? '—' : '…'}</b>
+          <em>{period ? period.short : forecast ? '所选日期暂无预报' : cond || condError ? '预报暂时不可用' : '读取 NOAA 预报…'}</em>
         </div>
         <a className={`${styles.tile} ${road ? (styles['tile_' + CAR_TONE[road.myCar.level]] ?? '') : ''}`} href="#road">
-          <small>I-90 · 你的四驱 Model Y</small>
+          <small>当前路况 · I-90 · 四驱 Model Y</small>
           <b>{road ? road.myCar.title : cond ? '路况暂时拿不到' : '…'}</b>
           <em>{road ? `WSDOT：${road.summary} · 路面 ${road.road || '—'}` : 'WSDOT'}</em>
+          {road && roadTime && (
+            <small>
+              {road.updated ? '更新于 ' : '查询于 '}
+              {shortDate(todayInSeattle(roadTime))} {nowInSeattle(roadTime)}
+            </small>
+          )}
         </a>
         <a className={styles.tile} href={mapsLink(origin)} target="_blank" rel="noreferrer">
           <small>开车（{origin.split(',')[0]} 出发）</small>

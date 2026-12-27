@@ -9,6 +9,10 @@ export function memoryStore() {
     all: async () => [...ops.values()].sort((a, b) => a.key.localeCompare(b.key)),
     put: async (op) => void ops.set(op.key, op),
     drop: async (key) => void ops.delete(key),
+    replace: async (keys, op) => {
+      for (const key of keys) ops.delete(key)
+      ops.set(op.key, op)
+    },
     get: async (key) => kv.get(key),
     set: async (key, value) => void (value === undefined ? kv.delete(key) : kv.set(key, value)),
   }
@@ -38,6 +42,10 @@ export async function openStore(owner) {
       all: () => run('ops', 'readonly', (s) => s.getAll()),
       put: (op) => run('ops', 'readwrite', (s) => s.put(op)),
       drop: (key) => run('ops', 'readwrite', (s) => s.delete(key)),
+      replace: (keys, op) => run('ops', 'readwrite', (s) => {
+        for (const key of keys) s.delete(key)
+        return s.put(op)
+      }),
       get: (key) => run('kv', 'readonly', (s) => s.get(key)),
       set: (key, value) => run('kv', 'readwrite', (s) => (value === undefined ? s.delete(key) : s.put(value, key))),
     }
@@ -58,6 +66,8 @@ export function createQueue({ store, send, onChange, onResult, now = Date.now })
   let busy = false
   let seq = 0
   let stuck = false
+  const makeOp = (body) => ({ key: String(now()).padStart(15, '0') + '-' + String(seq++).padStart(6, '0') + '-' + crypto.randomUUID(), body })
+  const pending = (op) => ops.some((o) => o.key === op.key)
   const reload = async () => {
     ops = await store.all()
     onChange?.(ops)
@@ -71,14 +81,17 @@ export function createQueue({ store, send, onChange, onResult, now = Date.now })
       stuck = false
       const blocked = new Set(ops.filter((o) => o.failed).map((o) => target(o.body)))
       for (const op of [...ops]) {
-        if (op.failed || blocked.has(target(op.body))) continue
+        if (!pending(op) || op.failed || blocked.has(target(op.body))) continue
         let res
         try {
           res = await send(op.body)
         } catch {
+          if (!pending(op)) continue
           stuck = true
           return
         }
+        // 用户可能在请求途中重存或删除了这篇，丢弃旧响应（包括 4xx）。
+        if (!pending(op)) continue
         if (res.ok) {
           await store.drop(op.key)
           ops = ops.filter((o) => o.key !== op.key)
@@ -114,11 +127,17 @@ export function createQueue({ store, send, onChange, onResult, now = Date.now })
     flush,
     async add(...bodies) {
       for (const body of bodies) {
-        const op = { key: `${String(now()).padStart(15, '0')}-${String(seq++).padStart(6, '0')}`, body }
+        const op = makeOp(body)
         await store.put(op)
         ops = [...ops, op]
       }
       onChange?.(ops)
+    },
+    async remove(id) {
+      const keys = ops.filter((o) => target(o.body) === id).map((o) => o.key)
+      // 同一个事务内换成删除，关闭页面后也能接着发。
+      await store.replace(keys, makeOp({ action: 'remove', id }))
+      await reload()
     },
     // 改好重存、或者不要了：把那篇没发成的都拿掉。
     async discard(id) {
