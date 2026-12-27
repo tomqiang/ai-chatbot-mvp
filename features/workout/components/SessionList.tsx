@@ -94,7 +94,7 @@ export function SessionList({
         return (
           <section key={session.key} className={`${s.card} ${s.sessionCard}`}>
             <div className={s.cardHead}>
-              <SportChip sport={session.sport} />
+              <SportChip sport={session.sport} entry={first} />
               {repeat && session.sport === 'gym' && <Repeat entries={session.entries}/>}
               <span className={s.meta}>{from === to ? from : `${from}–${to}`}</span>
             </div>

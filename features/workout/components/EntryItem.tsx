@@ -85,7 +85,7 @@ export function EntryItem({
     <Sheet key="delete" plain title="删除这条记录？" close={() => setConfirmDelete(false)}>
       <div className={s.card}>
         <div className={s.cardHead}>
-          <SportChip sport={entry.sport} />
+          <SportChip sport={entry.sport} entry={entry} />
           <span className={s.meta}>{entry.date} · {timeOf(entry)}</span>
         </div>
         <EntryView entry={entry} settings={settings} />
@@ -226,7 +226,7 @@ export function EntryItem({
         <div className={s.sessionItemMenu}>{menuEl}</div>
       ) : (
         <div className={s.cardHead}>
-          <SportChip sport={entry.sport} />
+          <SportChip sport={entry.sport} entry={entry} />
           <div className={s.meta}>
             {timeOf(entry)}
             {entry.source === 'image' ? ' · 图片' : ''}

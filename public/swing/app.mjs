@@ -16,6 +16,7 @@ export function mount(root, { request = null, demo = '' } = {}) {
   let log = { sessions: [] }, logError = '', pose = null, run = 0, raf = 0, live = true, lock = null
   let cur = null // the open video: { id, url, club, date, view, swings, at, moment, saved }
   root.classList.add('sw')
+  let wanted = decodeURIComponent(location.hash.slice(1)) // 运动教练里点一组挥杆，会带着编号过来
 
   const alive = (r) => () => live && r === run
   const wake = async (on) => { try { if (on) lock = await navigator.wakeLock?.request('screen'); else { await lock?.release(); lock = null } } catch { /* optional */ } }
@@ -42,10 +43,11 @@ export function mount(root, { request = null, demo = '' } = {}) {
     if (!log.sessions.length) { el.innerHTML = '<p class="sw-note">保存过的挥杆数据会列在这里。</p>'; return }
     el.innerHTML = trendCard() + '<h2>保存过的</h2>' + log.sessions.slice(0, 60).map((s) => {
       const r = median(rises(s.swings))
-      return `<details class="sw-card"><summary><span><b>${esc(dayName(s.date))} · ${esc(s.club)}</b><small>${s.swings.length} 杆${r == null ? '' : ` · 顶点一般 ${pct(r)}`}${s.note ? ` · ${esc(s.note)}` : ''}</small></span></summary>
+      return `<details class="sw-card" id="s-${esc(s.id)}"${s.id === wanted ? ' open' : ''}><summary><span><b>${esc(dayName(s.date))} · ${esc(s.club)}</b><small>${s.swings.length} 杆${r == null ? '' : ` · 顶点一般 ${pct(r)}`}${s.note ? ` · ${esc(s.note)}` : ''}</small></span></summary>
         <table><thead><tr><th>第几杆</th><th>顶点</th><th>击球附近</th><th>节奏</th></tr></thead><tbody>${s.swings.map((w, i) => `<tr><td>${i + 1}</td><td>${pct(w.riseTop)}${w.doubt ? ' ?' : ''}</td><td>${pct(w.riseImpact)}</td><td>${ratio(w.tempo)}</td></tr>`).join('')}</tbody></table>
         <p class="sw-note">拍摄角度：${esc(VIEWS[s.view] || VIEWS.unknown)}。这里只有数据，没有画面。</p><button class="sw-text" data-del="${esc(s.id)}">删除这组数据</button></details>`
     }).join('')
+    if (wanted && log.sessions.length) { document.getElementById(`s-${wanted}`)?.scrollIntoView({ block: 'center' }); wanted = '' }
     el.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
       if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = '再点一次就删除'; return }
       b.disabled = true

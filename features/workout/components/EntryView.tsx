@@ -3,14 +3,16 @@
 import { useState, type CSSProperties } from 'react'
 import { ANGLE_NAMES, sportColor, sportName, type Sport } from '../lib/constants'
 import { bestLevel, findGym, holdColor, problemLabel, problemLevel } from '../lib/climb'
+import { SKI_COLOR, SKI_NAME, isSki } from '../lib/kind'
 import type { Entry, GolfShot, Settings } from '../lib/schema'
 import { SMALL_LABEL, convertDistance, convertWeight, round, toSmallUnit } from '../lib/units'
 import s from './workout.module.css'
 
-export function SportChip({ sport }: { sport: Sport }) {
+export function SportChip({ sport, entry }: { sport: Sport; entry?: Entry }) {
+  const ski = !!entry && isSki(entry)
   return (
-    <span className={s.chip} style={{ '--c': sportColor(sport) } as CSSProperties}>
-      {sportName(sport)}
+    <span className={s.chip} style={{ '--c': ski ? SKI_COLOR : sportColor(sport) } as CSSProperties}>
+      {ski ? SKI_NAME : sportName(sport)}
     </span>
   )
 }

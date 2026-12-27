@@ -15,11 +15,13 @@ import styles from './AppFrame.module.css'
 export function AppFrame({
   appId,
   menu,
+  title,
   hideBarWhenInstalled = false,
   children,
 }: {
   appId: AppId
   menu?: MenuLink[] // 「更多」里这个 app 自己的几项
+  title?: string // 同一个 app 里单独的一块（运动教练），名字和 app 不一样时用
   hideBarWhenInstalled?: boolean // 能单独装到主屏幕的 app，从那里打开时不要顶栏
   children: ReactNode
 }) {
@@ -41,7 +43,7 @@ export function AppFrame({
           <span className={styles.icon} style={{ background: app.gradient }}>
             <AppGlyph id={app.id} size={18} />
           </span>
-          <span className={styles.name}>{app.name}</span>
+          <span className={styles.name}>{title ?? app.name}</span>
         </div>
         <AppMenu links={menu} />
       </header>

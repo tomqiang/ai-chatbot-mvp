@@ -1,4 +1,5 @@
 import type { Sport } from './constants'
+import { isSki } from './kind'
 import type { Entry } from './schema'
 
 const GAP_MS = 3 * 60 * 60 * 1000
@@ -16,17 +17,19 @@ const at = (e: Entry) => {
 
 export function groupSessions(entries: Entry[]): Session[] {
   const sorted = [...entries].sort((a, b) => at(a) - at(b))
-  const open = new Map<Sport, Session>()
+  // 滑雪在健身记录里也是健身条目，和力量训练不合成一次
+  const kind = (e: Entry) => (isSki(e) ? 'ski' : e.sport)
+  const open = new Map<string, Session>()
   const out: Session[] = []
   for (const e of sorted) {
-    const cur = open.get(e.sport)
+    const cur = open.get(kind(e))
     const last = cur?.entries[cur.entries.length - 1]
     if (cur && last && last.date === e.date && at(e) - at(last) <= GAP_MS) {
       cur.entries.push(e)
       continue
     }
     const next: Session = { key: e.id, sport: e.sport, entries: [e] }
-    open.set(e.sport, next)
+    open.set(kind(e), next)
     out.push(next)
   }
   // newest session first, like the rest of the page

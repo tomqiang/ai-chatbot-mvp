@@ -1,4 +1,5 @@
 import { MUSCLE_IDS, MUSCLES, type MuscleId, type MuscleSplit } from './constants'
+import { isStrength } from './kind'
 import type { Entry, Settings } from './schema'
 
 // Sets per muscle for one week, for the body diagram on the weekly summary.
@@ -140,7 +141,8 @@ export function muscleWeek(entries: Entry[], settings: Settings): MuscleWeek {
       if (g.session) {
         const hit = new Set<MuscleId>()
         for (const [re, ids] of SESSION_RULES) if (re.test(g.exercise)) ids.forEach((id) => hit.add(id))
-        if (hit.size === 0) unmapped.add(g.exercise)
+        // 滑雪和拉伸不是力量训练，不催着去勾肌群
+        if (hit.size === 0 && isStrength(e)) unmapped.add(g.exercise)
         for (const id of hit) add(id, g.exercise, SESSION_SETS, null, 'estimate', 'gym')
         continue
       }

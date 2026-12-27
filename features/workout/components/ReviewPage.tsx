@@ -305,7 +305,7 @@ function ReviewCalendar({ month, today, dayMap, entries }: {
           {daily.length === 0 && <p className={s.muted}>当天没有训练记录。</p>}
           {daily.map(entry => (
             <article key={entry.id} className={s.card}>
-              <SportChip sport={entry.sport} />
+              <SportChip sport={entry.sport} entry={entry} />
               <EntryView entry={entry} settings={settings} />
               {entry.note && <p className={s.noteText}>{entry.note}</p>}
             </article>

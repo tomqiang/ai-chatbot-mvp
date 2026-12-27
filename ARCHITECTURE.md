@@ -16,7 +16,9 @@ app/
 features/<appId>/       每个应用自己的组件/逻辑/存储；应用之间不互相 import
                         （例外：健身/日记复用故事书的 OpenAI client；
                         磕线把每天的尝试写进健身记录，用健身的存储和照片；
-                        球场日记也写进健身记录和布布一二的日记，读挥杆和雪票规则）
+                        球场日记也写进健身记录和布布一二的日记，读挥杆和雪票规则；
+                        运动教练 features/sports 读健身、球场、滑雪、挥杆四家的记录，
+                        反过来谁都不 import 它，要放它的地方由 app/ 里的页面拼）
 shared/
   apps.ts               应用注册表与分组
   lib/aiLimit.ts        全站 AI 每日上限（按账号，游戏另有小上限）
@@ -63,3 +65,4 @@ tests/                  node:test，npm test 跑全部
 
 Vercel（push main 自动部署）。日记夜间任务由 GitHub Actions 每小时
 带 `CRON_SECRET` 调 `/api/cron/adventure`。环境变量见 `.env.example`。
+10. **运动教练**（`features/sports/`，页面在 `/apps/workout/coach`）见 `docs/sports-coach.md`。

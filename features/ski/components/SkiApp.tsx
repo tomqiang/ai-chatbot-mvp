@@ -1,6 +1,7 @@
 'use client'
 
 import { accountKey, accountFetch } from '@/shared/lib/accountClient'
+import { ask } from '@/shared/ui/ask'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Conditions } from '../lib/conditions'
 import {
@@ -33,10 +34,13 @@ interface SkiDay {
   area?: AreaId | null
   minutes?: number | null
   workoutId?: string
+  owed?: boolean
+  gone?: boolean
 }
 interface SkiLog {
   days: SkiDay[]
   settings: { passPrice: number; origin: string }
+  drops?: string[]
   workoutError?: string
 }
 
@@ -129,7 +133,9 @@ export function SkiApp() {
   useEffect(() => {
     const t0 = todayInSeattle()
     setToday(t0)
-    setSelected(t0)
+    // 运动教练里点一天滑雪会带着日期过来
+    const asked = new URLSearchParams(window.location.search).get('day') ?? ''
+    setSelected(/^\d{4}-\d{2}-\d{2}$/.test(asked) ? asked : t0)
     setReady(true)
     setGear(loadGear())
     const t = setInterval(() => {
@@ -160,16 +166,6 @@ export function SkiApp() {
     }
   }, [])
 
-  useEffect(() => {
-    loadConditions()
-    accountFetch('/api/ski/log', { cache: 'no-store' })
-      .then(async (res) => {
-        const data = await res.json()
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
-        setLog(data)
-      })
-      .catch((error) => setLogError(error instanceof Error ? error.message : String(error)))
-  }, [loadConditions])
 
   // 页面在后台放久了，切回来时重新抓一次，不让旧路况一直挂着。
   useEffect(() => {
@@ -200,6 +196,19 @@ export function SkiApp() {
       setSaving(false)
     }
   }, [])
+
+  useEffect(() => {
+    loadConditions()
+    accountFetch('/api/ski/log', { cache: 'no-store' })
+      .then(async (res) => {
+        const data: SkiLog & { error?: string } = await res.json()
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
+        setLog(data)
+        // 上次没写进健身记录的，打开时自动补一次
+        if (data.drops?.length || data.days.some((d) => d.owed)) void change({ action: 'sync' })
+      })
+      .catch((error) => setLogError(error instanceof Error ? error.message : String(error)))
+  }, [loadConditions, change])
 
   const plan = useMemo(() => planDay(selected), [selected])
   const skiable = plan.status === 'full' || plan.status === 'after3'
@@ -407,7 +416,7 @@ export function SkiApp() {
       )}
 
       {/* 记一笔：在哪个区、滑了多久，也同步进健身记录 */}
-      {selected <= today && skiable && (
+      {selected <= today && (skiable || selectedLog) && (
         <section className={styles.card}>
           {selectedLog && !editing ? (
             <div className={styles.logBox}>
@@ -422,12 +431,25 @@ export function SkiApp() {
                   .join(' · ')
                   .replace(/^/, '：')
                   .replace(/^：$/, '')}
-                {selectedLog.workoutId ? <span className={styles.synced}>已记进健身记录</span> : null}
+                {selectedLog.owed ? (
+                  <span className={styles.owed}>还没写进健身记录</span>
+                ) : selectedLog.gone ? (
+                  <span className={styles.owed}>健身记录里那条删掉了</span>
+                ) : selectedLog.workoutId ? (
+                  <a className={styles.synced} href={`/apps/workout/history?date=${selected}`}>
+                    已记进健身记录
+                  </a>
+                ) : null}
               </p>
+              {(selectedLog.owed || selectedLog.gone) && (
+                <button type="button" className={styles.ghost} disabled={saving} onClick={() => change(selectedLog.owed ? { action: 'sync' } : { action: 'relink', date: selected })}>
+                  {selectedLog.owed ? '再写一次' : '重新记进去'}
+                </button>
+              )}
               <button type="button" className={styles.ghost} disabled={saving} onClick={() => setEditing(true)}>
                 改一下
               </button>
-              <button type="button" className={styles.ghost} disabled={saving} onClick={() => change({ action: 'remove', date: selected })}>
+              <button type="button" className={styles.ghost} disabled={saving} onClick={async () => (await ask('删掉这天的滑雪？健身记录里的那条也会一起删。', { yes: '删掉', danger: true })) && change({ action: 'remove', date: selected })}>
                 删掉这条
               </button>
             </div>
@@ -493,7 +515,7 @@ export function SkiApp() {
           {log?.workoutError && <p className={styles.error}>{log.workoutError}</p>}
         </section>
       )}
-      {logError && !(selected <= today && skiable) && <p className={styles.error}>{logError}</p>}
+      {logError && !(selected <= today && (skiable || selectedLog)) && <p className={styles.error}>{logError}</p>}
 
       {/* 路况和雪况 */}
       <section className={styles.grid2}>

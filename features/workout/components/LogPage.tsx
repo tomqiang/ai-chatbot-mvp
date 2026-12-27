@@ -2,7 +2,7 @@
 
 import { ask } from '@/shared/ui/ask'
 import Link from 'next/link'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { SPORTS, MAX_IMAGES, MAX_INPUT_CHARS, MAX_TOTAL_IMAGE_CHARS, type Sport } from '../lib/constants'
 import { formatDay, localDay, relativeDayName, workoutDate } from '../lib/dates'
 import { loadPending, storePending, type Pending } from '../lib/pendingCard'
@@ -47,7 +47,8 @@ function countKept(pending: Pending): number {
   return new Set(pending.drafts.filter((d) => d.sport === 'climb' && d.imageIndex != null && pending.images[d.imageIndex]).map((d) => d.imageIndex)).size
 }
 
-export function LogPage() {
+// top：运动教练那一块，由页面传进来（健身记录不依赖教练）
+export function LogPage({ top }: { top?: ReactNode }) {
   const { settings, owner } = useSettings()
   const [revision,bump] = useState(0)
   const [today, setToday] = useState(() => localDay())
@@ -106,6 +107,11 @@ export function LogPage() {
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`
   }, [text])
+
+  // 今天的记录变了，教练那一块也要重新算
+  useEffect(() => {
+    if (revision > 0) window.dispatchEvent(new Event('workout-changed'))
+  }, [revision])
 
   const editing = !!pending
   useEffect(() => {
@@ -260,6 +266,7 @@ export function LogPage() {
 
       {!pending && (
         <aside className={s.dailyAside}>
+          {top}
           <Today key={today + ':' + revision} today={today} entries={entries} revision={revision} manual={addManual} active={liveSets !== null} />
           <div className={s.weekStrips} key={revision}>
             <ThisWeekMuscles today={today} todayEntries={entries} />

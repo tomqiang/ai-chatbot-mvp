@@ -3,6 +3,7 @@ import { getOpenAI } from '@/features/story/llm/client'
 import { ANGLE_NAMES } from './constants'
 import { bestLevel, findGym, problemLevel, type Level } from './climb'
 import { addDays, daysBetween, formatDay } from './dates'
+import { isSki } from './kind'
 import { MUSCLE_AREAS, muscleName, muscleWeek } from './muscles'
 import { findRecords } from './records'
 import type { Entry, Settings } from './schema'
@@ -80,7 +81,8 @@ function simpleLines(entries: Entry[]): string[] {
   for (const e of entries) {
     const time = e.minutes ? `${e.minutes} 分钟` : null
     if (e.sport === 'gym' && e.gym.session) {
-      out.push(`健身（只记了练了什么，没有每组数据）：${formatDay(e.date, false)} 练了${e.gym.exercise}${time ? `，${time}` : ''}。`)
+      if (isSki(e)) out.push(`滑雪（不算力量训练）：${formatDay(e.date, false)}${time ? `，${time}` : ''}。`)
+      else out.push(`健身（只记了练了什么，没有每组数据）：${formatDay(e.date, false)} 练了${e.gym.exercise}${time ? `，${time}` : ''}。`)
     } else if (e.sport === 'golf' && e.golf.mode === 'session') {
       const g = e.golf
       const parts = [g.place, g.balls !== null ? `${g.balls} 球` : null, g.clubs.length ? `用了 ${g.clubs.join('、')}` : null, time].filter(Boolean)

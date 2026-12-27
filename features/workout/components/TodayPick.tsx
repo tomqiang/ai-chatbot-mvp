@@ -4,7 +4,8 @@ import { ask } from '@/shared/ui/ask'
 import { useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { addDays } from '../lib/dates'
-import { pickToday } from '../lib/pick'
+import { isStrength } from '../lib/kind'
+import { pickToday, type TodayPick } from '../lib/pick'
 import type { Entry } from '../lib/schema'
 import { api, cached } from './client'
 import { draftKey, repeatKey } from './Routines'
@@ -12,6 +13,18 @@ import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
 
 const NONE: Entry[] = []
+
+/** 把推荐的动作交给训练页。已经有训练在进行时先问，返回要不要打开训练页。运动教练也用它。 */
+export async function beginPick(pick: TodayPick, owner: string): Promise<boolean> {
+  if (localStorage.getItem(draftKey(owner))) return ask('你还有训练在进行。先回去完成它？', { yes: '回去训练' })
+  const moves = pick.moves.map((m) => ({
+    name: m.name,
+    chooseWeight: m.chooseWeight,
+    targets: Array.from({ length: Math.max(1, m.sets) }, () => ({ weight: m.weight, reps: m.reps })),
+  }))
+  sessionStorage.setItem(repeatKey(owner), JSON.stringify({ moves, unit: pick.unit, rest: 90 }))
+  return true
+}
 
 // 今天练什么 on the log page: the areas trained least this week and the
 // exercises done most for them, with weights from the log. One tap starts the
@@ -24,7 +37,7 @@ export function useTodayPick({ today, todayEntries, active }: { today: string; t
   const [earlier, setEarlier] = useState<Entry[] | null>(() => cached.list(from, to)?.entries ?? null)
   const [error, setError] = useState('')
 
-  const enabled = !active && todayEntries !== null && !todayEntries.some((e) => e.sport === 'gym')
+  const enabled = !active && todayEntries !== null && !todayEntries.some(isStrength)
   useEffect(() => {
     if (!enabled) return
     let cancelled = false
@@ -50,17 +63,7 @@ export function useTodayPick({ today, todayEntries, active }: { today: string; t
   async function start() {
     if (!pick) return
     try {
-      if (localStorage.getItem(draftKey(owner))) {
-        if (await ask('你还有训练在进行。先回去完成它？', { yes: '回去训练' })) router.push('/apps/workout/live')
-        return
-      }
-      const moves = pick.moves.map((m) => ({
-        name: m.name,
-        chooseWeight: m.chooseWeight,
-        targets: Array.from({ length: Math.max(1, m.sets) }, () => ({ weight: m.weight, reps: m.reps })),
-      }))
-      sessionStorage.setItem(repeatKey(owner), JSON.stringify({ moves, unit: pick.unit, rest: 90 }))
-      router.push('/apps/workout/live')
+      if (await beginPick(pick, owner)) router.push('/apps/workout/live')
     } catch {
       setError('请允许本机存储后再试。')
     }

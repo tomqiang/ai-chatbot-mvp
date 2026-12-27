@@ -3,10 +3,12 @@ import { cookies } from 'next/headers'
 import { Suspense } from 'react'
 import { groupApps, type AppGroup } from '@/shared/apps'
 import { parseRecent, RECENT_COOKIE } from '@/shared/lib/recentApps'
+import { HomeCardPlace } from '@/features/sports/components/HomeCard'
 import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
 import { isAuthConfigured } from '@/features/website-lab/auth/access'
 import { AccountMenu } from './home/AccountMenu'
 import { AppIcon } from './home/AppIcon'
+import { CoachCard, coachHidden } from './home/CoachCard'
 import { ContinueStory } from './home/ContinueStory'
 import { RecentApps } from './home/RecentApps'
 import launcher from './launcher.module.css'
@@ -29,6 +31,8 @@ function Group({ group }: { group: AppGroup }) {
 export default async function LauncherPage() {
   const user = await getWorkoutUser()
   const recent = parseRecent(cookies().get(RECENT_COOKIE)?.value, user ? ownerKey(user) : '')
+  // 最近用过运动 app 的，先给那一块留好位置，免得图标跳一下
+  const known = recent.some((id) => ['workout', 'golf', 'ski', 'swing', 'climb'].includes(id))
   const groups = groupApps()
   const last = groups.pop()
 
@@ -44,6 +48,11 @@ export default async function LauncherPage() {
         </header>
 
         <main>
+          {user && !coachHidden() && (
+            <Suspense fallback={known ? <HomeCardPlace /> : null}>
+              <CoachCard user={user} />
+            </Suspense>
+          )}
           <RecentApps initial={recent} />
           <div className={styles.groups}>
             {groups.map((group) => <Group key={group.name} group={group} />)}

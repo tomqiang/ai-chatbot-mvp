@@ -38,7 +38,8 @@ const FALLBACK: Record<string, string[]> = {
 const isSetsGym = (e: Entry) => e.sport === 'gym' && !e.gym.session && e.gym.sets.length > 0
 
 // entries: the last few weeks up to and including today, any sport.
-export function pickToday(entries: Entry[], settings: Settings, today: string): TodayPick {
+// avoid: areas to leave out (legs the day before skiing), and exercises the user never wants.
+export function pickToday(entries: Entry[], settings: Settings, today: string, avoid: { areas?: string[]; moves?: string[] } = {}): TodayPick {
   const unit = settings.weightUnit
   const week = muscleWeek(
     entries.filter((e) => e.date >= weekStart(today) && e.date <= today),
@@ -56,8 +57,9 @@ export function pickToday(entries: Entry[], settings: Settings, today: string): 
     sets: Math.round(a.ids.reduce((n, id) => n + week.sets[id], 0) * 10) / 10,
     resting: a.ids.some((id) => recent.items[id].some((x) => x.role !== 'secondary' && x.sets > 0)),
   }))
-  const open = areas.filter((a) => !a.resting)
-  const pool = (open.length ? open : areas).sort((a, b) => a.sets - b.sets || a.order - b.order)
+  const allowed = areas.filter((a) => !avoid.areas?.includes(a.name))
+  const open = allowed.filter((a) => !a.resting)
+  const pool = (open.length ? open : allowed).sort((a, b) => a.sets - b.sets || a.order - b.order)
   const chosen = pool.slice(0, 2)
 
   const history = entries.filter((e) => e.date >= addDays(today, -HISTORY_DAYS) && e.date <= today && isSetsGym(e))
@@ -69,15 +71,17 @@ export function pickToday(entries: Entry[], settings: Settings, today: string): 
     if (!days.has(key)) days.set(key, new Set())
     days.get(key)!.add(e.date)
   }
+  const never = (avoid.moves ?? []).map((n) => n.trim().toLowerCase())
+  const banned = (name: string) => never.includes(name.trim().toLowerCase())
   const used = new Set<string>()
   const perArea = chosen.length === 1 ? MAX_MOVES : MAX_MOVES / chosen.length
   const names: string[] = []
   for (const area of chosen) {
     const mine = [...days.entries()]
-      .filter(([name]) => !used.has(name) && (musclesFor(name, settings)?.primary ?? []).some((id) => area.ids.includes(id)))
+      .filter(([name]) => !used.has(name) && !banned(name) && (musclesFor(name, settings)?.primary ?? []).some((id) => area.ids.includes(id)))
       .sort((a, b) => b[1].size - a[1].size || a[0].localeCompare(b[0]))
       .map(([name]) => name)
-    const list = mine.length ? mine : (FALLBACK[area.name] ?? []).filter((n) => !used.has(n))
+    const list = mine.length ? mine : (FALLBACK[area.name] ?? []).filter((n) => !used.has(n) && !banned(n))
     for (const name of list.slice(0, perArea)) {
       used.add(name)
       names.push(name)

@@ -33,7 +33,9 @@ test('每个 app 都用统一外框，整屏的游戏至少有返回按钮', () 
       continue
     }
     if (own.has(app.id)) continue
-    const code = ['layout.tsx', 'page.tsx'].map((f) => path.join(dir, f)).filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n')
+    // 一个 app 里外框分两种的（健身记录和运动教练），外框在 (log)、coach 这样的子目录里
+    const dirs = [dir, ...readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() && e.name.startsWith('(') ? [path.join(dir, e.name)] : []))]
+    const code = dirs.flatMap((d) => ['layout.tsx', 'page.tsx'].map((f) => path.join(d, f))).filter(existsSync).map((f) => readFileSync(f, 'utf8')).join('\n')
     assert.ok(code.includes(`<AppFrame appId="${app.id}"`), app.id)
   }
 })

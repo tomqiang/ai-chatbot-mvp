@@ -49,6 +49,9 @@ export const SkiDay = z.object({
   area: AreaIdSchema.nullable().optional(), // 在哪个区滑的
   minutes: Minutes.optional(), // 滑了多久
   workoutId: z.string().max(64).optional(), // 同步到健身记录的那条记录
+  syncId: z.string().uuid().optional(), // 写进健身记录时用的送达编号：重试多少次都只有一条
+  owed: z.boolean().optional(), // 健身记录那边还没写成，要再试
+  gone: z.boolean().optional(), // 健身记录里那条被用户删了，不自动补回来
 })
 export type SkiDay = z.infer<typeof SkiDay>
 
@@ -61,6 +64,7 @@ export type Settings = z.infer<typeof Settings>
 export const SkiLog = z.object({
   days: z.array(SkiDay).default([]),
   settings: Settings.default({}),
+  drops: z.array(z.string().max(64)).optional(), // 滑雪这边删了、健身记录那边还没删掉的
 })
 export type SkiLog = z.infer<typeof SkiLog>
 
@@ -73,6 +77,8 @@ export const LogChange = z.discriminatedUnion('action', [
     minutes: Minutes.optional(),
   }),
   z.object({ action: z.literal('remove'), date: DateStr }),
+  z.object({ action: z.literal('sync') }), // 把没写进健身记录的再写一次
+  z.object({ action: z.literal('relink'), date: DateStr }), // 健身记录里那条删了，重新记一条
   z.object({ action: z.literal('settings'), passPrice: z.number().min(0).max(10000).optional(), origin: z.string().max(200).optional() }),
 ])
 export type LogChange = z.infer<typeof LogChange>
@@ -86,20 +92,25 @@ export async function getLog(user: string): Promise<SkiLog> {
   return SkiLog.parse(JSON.parse(raw))
 }
 
-export function applyLogChange(log: SkiLog, change: LogChange, workoutId?: string): SkiLog {
-  const next: SkiLog = { days: [...log.days], settings: { ...log.settings } }
+type Edit = Extract<LogChange, { action: 'add' | 'remove' | 'settings' }>
+
+export function applyLogChange(log: SkiLog, change: Edit, syncId?: string): SkiLog {
+  const next: SkiLog = { ...log, days: [...log.days], settings: { ...log.settings } }
   if (change.action === 'add') {
-    const rest = next.days.filter((d) => d.date !== change.date)
+    const old = next.days.find((d) => d.date === change.date)
     const day: SkiDay = {
+      ...old,
       date: change.date,
       note: (change.note ?? '').trim(),
       area: change.area ?? null,
       minutes: change.minutes ?? null,
-      ...(workoutId ? { workoutId } : {}),
+      ...(old?.gone ? {} : { owed: true, syncId: old?.syncId ?? syncId }),
     }
-    next.days = [...rest, day].sort((a, b) => a.date.localeCompare(b.date))
+    next.days = [...next.days.filter((d) => d !== old), day].sort((a, b) => a.date.localeCompare(b.date))
   } else if (change.action === 'remove') {
-    next.days = next.days.filter((d) => d.date !== change.date)
+    const old = next.days.find((d) => d.date === change.date)
+    next.days = next.days.filter((d) => d !== old)
+    if (old?.workoutId && !old.gone) next.drops = [...new Set([...(next.drops ?? []), old.workoutId])]
   } else {
     if (change.passPrice !== undefined) next.settings.passPrice = change.passPrice
     if (change.origin !== undefined) next.settings.origin = change.origin.trim() || 'Seattle, WA'
@@ -107,7 +118,8 @@ export function applyLogChange(log: SkiLog, change: LogChange, workoutId?: strin
   return next
 }
 
-export async function changeLog(user: string, change: LogChange, workoutId?: string): Promise<SkiLog> {
+/** 读出来、改好、写回去，中间有人改过就重来。 */
+export async function updateLog(user: string, work: (log: SkiLog) => SkiLog): Promise<SkiLog> {
   const c = await redis()
   // WATCH 重试：两个页面同时改时不互相覆盖。
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -117,8 +129,8 @@ export async function changeLog(user: string, change: LogChange, workoutId?: str
         try {
           const raw = await db.get(key(user))
           const log = raw ? SkiLog.parse(JSON.parse(raw)) : SkiLog.parse({})
-          const next = applyLogChange(log, change, workoutId)
-          await db.multi().set(key(user), JSON.stringify(next)).exec()
+          const next = work(log)
+          if (next !== log) await db.multi().set(key(user), JSON.stringify(next)).exec()
           return next
         } finally {
           await db.unwatch().catch(() => {})

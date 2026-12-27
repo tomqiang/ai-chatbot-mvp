@@ -1,7 +1,5 @@
 import type { Metadata } from 'next'
 import type { ReactNode } from 'react'
-import { AppFrame } from '@/shared/ui/AppFrame'
-import { SettingsProvider, WorkoutShell } from '@/features/workout/components/WorkoutShell'
 
 // Added to a phone's home screen, this page opens on its own as 健身记录,
 // with its own icon, instead of as the app center.
@@ -31,12 +29,7 @@ export const metadata: Metadata = {
   },
 }
 
-export default function WorkoutLayout({ children }: { children: ReactNode }) {
-  return (
-    <AppFrame appId="workout" menu={[{ href: '/apps/workout/settings', label: '健身设置' }]} hideBarWhenInstalled>
-      <SettingsProvider>
-        <WorkoutShell>{children}</WorkoutShell>
-      </SettingsProvider>
-    </AppFrame>
-  )
+// 主屏幕图标的设置给整个 /apps/workout 用。外框分两种：(log) 是健身记录自己的，coach 是运动教练的。
+export default function Layout({ children }: { children: ReactNode }) {
+  return children
 }
