@@ -766,3 +766,299 @@
     grid-column: 1 / -1;
   }
 }
+
+/* 三个标签 */
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.06);
+}
+.page .tabs a {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  font-weight: 600;
+  text-decoration: none;
+}
+.page .tabs a.tabOn {
+  background: rgba(96, 165, 250, 0.26);
+  color: #fff;
+}
+.h1 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.3;
+}
+
+/* 滑雪日记 */
+.logForm .choice,
+.logForm .choiceOn {
+  min-height: 44px;
+  font-size: 15px;
+}
+.logForm .formLabel {
+  margin-bottom: 6px;
+  font-size: 14px;
+}
+.logForm {
+  gap: 14px;
+}
+.five > div {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.five button {
+  flex: none;
+  width: 42px;
+  padding: 0;
+}
+.five small {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.68);
+}
+.line {
+  display: block;
+  flex: 1;
+  min-width: 0;
+}
+.line .input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+}
+.numRow {
+  display: flex;
+  gap: 10px;
+}
+.moreBox summary {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  color: #93c5fd;
+  cursor: pointer;
+}
+.moreBox .logForm {
+  padding: 4px 0 8px;
+}
+.textBtn {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  color: #93c5fd;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  gap: 10px 14px;
+  margin: 6px 0 0;
+}
+.facts dt {
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.66);
+}
+.facts dd {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+.words {
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+.words small {
+  display: block;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.66);
+}
+.nextBox {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: rgba(251, 191, 36, 0.13);
+}
+.page > .nextBox {
+  margin-top: 0;
+}
+.nextBox small {
+  font-size: 13px;
+  color: #fcd34d;
+}
+.nextBox p {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+}
+.logBox {
+  margin-top: 4px;
+}
+.photos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.photos figure {
+  margin: 0;
+}
+.photos button {
+  font: inherit;
+  font-size: 14px;
+  color: #93c5fd;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.photos img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+}
+.addPhoto {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 48px;
+  border: 1px dashed rgba(255, 255, 255, 0.3);
+  border-radius: 14px;
+}
+.addPhoto input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  font-size: 0;
+  cursor: pointer;
+}
+.addPhoto:focus-within {
+  outline: 2px solid #93c5fd;
+}
+
+/* 技能 */
+.skills,
+.plain {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.skills li + li,
+.plain li + li {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+.skills .logForm {
+  padding: 4px 0 14px;
+}
+.plain li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 12px;
+  padding: 10px 0;
+}
+.plain small {
+  font-size: 14px;
+  color: rgba(255, 255, 255, 0.7);
+}
+.skillRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 60px;
+  padding: 8px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.skillRow b {
+  font-size: 16px;
+}
+.skillRow small {
+  display: block;
+  font-size: 13px;
+  color: rgba(255, 255, 255, 0.68);
+}
+.goalTag {
+  margin-left: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: rgba(251, 191, 36, 0.18);
+  color: #fcd34d;
+  font-size: 12px;
+  font-style: normal;
+  font-weight: 500;
+}
+.level {
+  flex: none;
+  text-align: right;
+}
+.pips {
+  display: flex;
+  gap: 4px;
+  margin-top: 5px;
+}
+.pips i {
+  width: 14px;
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.pips .pipOn {
+  background: #7fb8ff;
+}
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+}
+.tick input {
+  width: 22px;
+  height: 22px;
+  accent-color: #60a5fa;
+}
+.goal {
+  width: 100%;
+  height: 10px;
+  margin-top: 12px;
+  accent-color: #7fb8ff;
+}
+.page .ghostLink {
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 12px;
+  text-decoration: none;
+}
+.skillRow:focus-visible,
+.textBtn:focus-visible,
+.page a:focus-visible,
+.moreBox summary:focus-visible {
+  outline: 2px solid #93c5fd;
+  outline-offset: 2px;
+}
+
+.words + .h2 {
+  margin-top: 18px;
+}
+.h1 + .stats,
+.h1 + .choiceRow,
+.choiceRow + .stats {
+  margin-top: 14px;
+}

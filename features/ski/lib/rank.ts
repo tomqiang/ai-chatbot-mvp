@@ -6,6 +6,7 @@ export interface SnowDayLite {
   date: string
   snowCm: number
   maxC: number | null
+  minC?: number | null
 }
 
 export interface RankedDay {

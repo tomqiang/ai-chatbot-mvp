@@ -252,6 +252,9 @@ function Loaded({ data }: { data: Overview }) {
               <small>{data.activeDays ? `练了 ${data.activeDays} 天` : '还没开始'}</small>
             </header>
             <Week week={data.week} today={today} />
+            <p className={s.hint}>
+              <Link href="/apps/workout/coach/compare">周末滑雪还是打球</Link>
+            </p>
           </section>
 
           {data.next.length > 0 && (

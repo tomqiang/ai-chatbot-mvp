@@ -20,8 +20,8 @@ const BIG_ROUND = 200
 
 export function readBody(checkin: Checkin | null, activities: Activity[], today: string): Body {
   const near = recent(activities, today, 2)
-  const used = near.find((a) => (a.sport === 'ski' && (a.minutes ?? 0) >= BIG_SKI) || (a.sport === 'gym' && a.legs) || (a.sport === 'golf_round' && (a.minutes ?? 0) >= BIG_ROUND))
-  const legsUsed = used ? `${relativeDay(used.date, today)}${used.sport === 'gym' ? '练了腿' : `${used.sport === 'ski' ? '滑雪' : '打球'} ${duration(used.minutes ?? 0)}`}` : null
+  const used = near.find((a) => (a.sport === 'ski' && ((a.minutes ?? 0) >= BIG_SKI || (a.felt ?? 0) >= 4)) || (a.sport === 'gym' && a.legs) || (a.sport === 'golf_round' && (a.minutes ?? 0) >= BIG_ROUND))
+  const legsUsed = used ? `${relativeDay(used.date, today)}${used.sport === 'gym' ? '练了腿' : `${used.sport === 'ski' ? '滑雪' : '打球'}${used.minutes ? ` ${duration(used.minutes)}` : ''}`}` : null
   const days = streak(activities, today)
   const legsTired = (checkin?.legs ?? 0) >= 4
   const armsTired = (checkin?.arms ?? 0) >= 4
@@ -31,7 +31,7 @@ export function readBody(checkin: Checkin | null, activities: Activity[], today:
   if (checkin?.arms && armsTired) notes.push(`上肢疲劳是 ${checkin.arms}/5。`)
   if (low) notes.push(`你填的整体状态是 ${checkin!.overall}/5。`)
   if (checkin?.sleep && checkin.sleep <= 2) notes.push(`睡眠你填了 ${checkin.sleep}/5。`)
-  if (legsUsed) notes.push(`${legsUsed}。`)
+  if (legsUsed) notes.push(`${legsUsed}${used?.felt ? `，滑完记的腿累是 ${used.felt}/5` : ''}。`)
   if (days >= 4) notes.push(`已经连着动了 ${days} 天。`)
   return { checkin, tired: legsTired || low, legsTired, armsTired, pain: checkin?.pain ?? false, legsUsed, streak: days, notes }
 }

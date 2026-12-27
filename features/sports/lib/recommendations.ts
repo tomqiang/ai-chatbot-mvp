@@ -230,11 +230,15 @@ export function dayOptions(c: Context, date: string): DayOptions {
     else if (why) rule('ski', 'ski', '去滑雪', why)
     else if (road?.level === 'closed') rule('ski', 'ski', '去滑雪', `I-90 山口封路（WSDOT ${c.weather.roadAt ?? ''}）`)
     else {
-      const usable = plan.areas.filter((a) => a.passOk)
+      // 今天去的话，赶到以后还能滑满一小时的区才算；喜欢的区关得早，就换还开着的
+      const arrive = isToday ? toMinutes(c.now) + DRIVE_SKI : 0
+      const open = plan.areas.filter((a) => a.passOk)
+      const inTime = open.filter((a) => toMinutes(a.until) - Math.max(arrive, toMinutes(a.passFrom)) >= 60)
+      const usable = inTime.length ? inTime : open
       const likes = [...p.ski.areas, ...c.activities.filter((a) => a.sport === 'ski').map((a) => AREAS.find((x) => a.detail.startsWith(x.name))?.id)]
       const long = [...usable].sort((a, b) => toMinutes(b.until) - toMinutes(b.passFrom) - (toMinutes(a.until) - toMinutes(a.passFrom)))
       const area = usable.find((a) => a.area.id === likes.find((id) => usable.some((u) => u.area.id === id))) ?? long[0]
-      const from = toTime(Math.max(toMinutes(area.passFrom), isToday ? toMinutes(c.now) + DRIVE_SKI : 0))
+      const from = toTime(Math.max(toMinutes(area.passFrom), arrive))
       const hours = (toMinutes(area.until) - toMinutes(from)) / 60
       const snow = ranked?.freshCm ?? null
       const day = c.weather.snow?.find((d) => d.date === date) ?? null

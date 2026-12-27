@@ -3,7 +3,7 @@ import type { Round } from '@/features/golf/lib/schema'
 import { week as golfWeek } from '@/features/golf/lib/weather'
 import { getConditions, type Conditions } from '@/features/ski/lib/conditions'
 import { inSeason, SEASON_END, SEASON_START } from '@/features/ski/lib/pass'
-import { getLog as getSki, type SkiLog } from '@/features/ski/lib/storage'
+import { getLog as getSki, SkiLog } from '@/features/ski/lib/storage'
 import { getLog as getSwing, type SwingLog } from '@/features/swing/lib/storage'
 import { pickToday, type TodayPick } from '@/features/workout/lib/pick'
 import type { Entry, Settings } from '@/features/workout/lib/schema'
@@ -53,7 +53,7 @@ export async function loadAll(user: string, clock = new Date(), fresh?: SportsDa
     or('健身记录', listEntries(user, addDays(today, -HISTORY_DAYS), addDays(today, 1)), [] as Entry[]),
     or('健身设置', getSettings(user), DEFAULT_SETTINGS),
     or('球场日记', getRounds(user), [] as Round[]),
-    or('滑雪', getSki(user), { days: [], settings: { passPrice: 0, origin: '' } } as SkiLog),
+    or('滑雪', getSki(user), SkiLog.parse({})),
     or('挥杆分析', getSwing(user), { sessions: [] } as SwingLog),
   ])
   return assemble({ today, now: timeIn(data.profile.timezone, clock), data, entries, rounds, ski, swing, settings, missing })

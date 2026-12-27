@@ -1,8 +1,7 @@
 'use client'
 
-import { accountKey, accountFetch } from '@/shared/lib/accountClient'
-import { ask } from '@/shared/ui/ask'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { accountFetch, accountKey } from '@/shared/lib/accountClient'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Conditions } from '../lib/conditions'
 import {
   AREAS,
@@ -25,32 +24,15 @@ import {
   type AreaId,
   type DayPlan,
 } from '../lib/pass'
+import { quickSkills } from '../lib/skills'
 import { rankWeek } from '../lib/rank'
+import { reminders } from '../lib/season'
+import { hoursText } from '../lib/words'
+import { DayCard } from './DayCard'
+import { DayForm } from './DayForm'
+import { SkiTabs } from './SkiTabs'
+import { useSkiLog } from './useSkiLog'
 import styles from './Ski.module.css'
-
-interface SkiDay {
-  date: string
-  note: string
-  area?: AreaId | null
-  minutes?: number | null
-  workoutId?: string
-  owed?: boolean
-  gone?: boolean
-}
-interface SkiLog {
-  days: SkiDay[]
-  settings: { passPrice: number; origin: string }
-  drops?: string[]
-  workoutError?: string
-}
-
-// 滑了多久的选项（分钟）。
-const DURATIONS = [60, 120, 180, 240, 300, 360, 420]
-
-function hoursText(minutes: number) {
-  const h = minutes / 60
-  return `${Number.isInteger(h) ? h : h.toFixed(1)} 小时`
-}
 
 // 四驱结论用哪种颜色：绿、黄、橙、红。
 const CAR_TONE = { go: 'ok', tires: 'traction', carry: 'traction', chains: 'chains', closed: 'closed' } as const
@@ -109,17 +91,15 @@ function loadGear(): string[] {
   }
 }
 
-export function SkiApp() {
+/** 某一天的计划卡片由外面拼进来：计划存在运动教练里，滑雪不直接用它。 */
+export type PlanSlot = (day: { date: string; today: string; plan: DayPlan; board: 'ski' | 'snowboard'; skills: { id: string; name: string }[]; weather: string[]; origin: string }) => ReactNode
+
+export function SkiApp({ planSlot }: { planSlot?: PlanSlot }) {
   const [today, setToday] = useState(() => todayInSeattle())
   const [selected, setSelected] = useState(today)
   const [cond, setCond] = useState<Conditions | null>(null)
   const [condError, setCondError] = useState('')
-  const [log, setLog] = useState<SkiLog | null>(null)
-  const [logError, setLogError] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [note, setNote] = useState('')
-  const [area, setArea] = useState<AreaId | null>(null)
-  const [minutes, setMinutes] = useState<number | null>(null)
+  const { log, error: logError, saving, waiting, change } = useSkiLog()
   const [editing, setEditing] = useState(false)
   const [gear, setGear] = useState<string[]>([])
   const [showSettings, setShowSettings] = useState(false)
@@ -176,39 +156,7 @@ export function SkiApp() {
     return () => document.removeEventListener('visibilitychange', onReturn)
   }, [loadConditions])
 
-  const change = useCallback(async (body: Record<string, unknown>) => {
-    setSaving(true)
-    setLogError('')
-    try {
-      const res = await accountFetch('/api/ski/log', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      })
-      const data = await res.json()
-      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
-      setLog(data)
-      return true
-    } catch (error) {
-      setLogError(error instanceof Error ? error.message : String(error))
-      return false
-    } finally {
-      setSaving(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    loadConditions()
-    accountFetch('/api/ski/log', { cache: 'no-store' })
-      .then(async (res) => {
-        const data: SkiLog & { error?: string } = await res.json()
-        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`)
-        setLog(data)
-        // 上次没写进健身记录的，打开时自动补一次
-        if (data.drops?.length || data.days.some((d) => d.owed)) void change({ action: 'sync' })
-      })
-      .catch((error) => setLogError(error instanceof Error ? error.message : String(error)))
-  }, [loadConditions, change])
+  useEffect(() => void loadConditions(), [loadConditions])
 
   const plan = useMemo(() => planDay(selected), [selected])
   const skiable = plan.status === 'full' || plan.status === 'after3'
@@ -217,12 +165,7 @@ export function SkiApp() {
   const price = log?.settings.passPrice ?? PASS_PRICE
   const origin = log?.settings.origin ?? 'Seattle, WA'
 
-  useEffect(() => {
-    setNote(selectedLog?.note ?? '')
-    setArea(selectedLog?.area ?? null)
-    setMinutes(selectedLog?.minutes ?? null)
-    setEditing(false)
-  }, [selected, selectedLog?.note, selectedLog?.area, selectedLog?.minutes])
+  useEffect(() => setEditing(false), [selected])
 
   // 西雅图现在几点；每分钟的 tick 会让页面重画，排名和时间条跟着更新。
   const now = nowInSeattle()
@@ -234,6 +177,11 @@ export function SkiApp() {
     return rankWeek(today, now, days, m).sort((a, b) => b.score - a.score || a.date.localeCompare(b.date))
   }, [today, now, cond])
   const best = ranked.find((r) => r.score >= 0)
+
+  // 雪场日历只管这个雪季；更早的日子也能补记，区域不限
+  const canLog = selected <= today && (plan.status !== 'closed' || !!selectedLog || waiting.includes(selected) || selected < SEASON_START)
+  const openAreas = plan.areas.filter((a) => a.open).map((a) => a.area.id)
+  const notes = reminders(log?.days ?? [])
 
   // 日期条：今天起 14 天。
   const strip = useMemo(() => Array.from({ length: 14 }, (_, i) => addDays(today, i)), [today])
@@ -259,6 +207,13 @@ export function SkiApp() {
   const maxSnow = Math.max(1, ...(snow?.days.map((d) => d.snowCm) ?? [1]))
   const lateToday = selected === today && plan.until && now >= plan.until
 
+  // 给计划卡片的天气：预报就说是预报，路况只有今天的才拿来说
+  const dayMeters = snow?.days.find((d) => d.date === selected)
+  const planWeather = [
+    dayMeters ? `预报新雪 ${dayMeters.snowCm} cm，山口 ${dayMeters.minC ?? '没有'} 到 ${dayMeters.maxC ?? '没有'} 度。这是预报，会变。` : cond ? '这天的降雪预报还没有。' : '',
+    selected === today ? (road && roadTime ? `I-90 ${shortDate(todayInSeattle(roadTime))} ${nowInSeattle(roadTime)} 的路况：${road.myCar.title}。出发前再看一次。` : cond ? 'I-90 现在的路况没拿到，出发前一定先看。' : '') : 'I-90 的路况到那天再看，现在的不算数。',
+  ].filter(Boolean)
+
   const toggleGear = (item: string) => {
     const next = gear.includes(item) ? gear.filter((g) => g !== item) : [...gear, item]
     setGear(next)
@@ -270,6 +225,7 @@ export function SkiApp() {
   if (!ready) {
     return (
       <div className={styles.page}>
+        <SkiTabs />
         <section className={styles.hero}>
           <p className={styles.eyebrow}>THE SUMMIT · {PASS_NAME} 雪票</p>
           <p className={styles.verdict}>正在算今天…</p>
@@ -280,6 +236,7 @@ export function SkiApp() {
 
   return (
     <div className={styles.page}>
+      <SkiTabs />
       {/* 一眼判断：选中的那天（默认今天） */}
       <section className={`${styles.hero} ${styles[plan.status]}`}>
         <p className={styles.eyebrow}>THE SUMMIT · {PASS_NAME} 雪票</p>
@@ -307,6 +264,20 @@ export function SkiApp() {
           </a>
         )}
       </section>
+
+      {notes.length > 0 && selected >= today && (
+        <section className={styles.nextBox}>
+          <small>上次给自己的提醒</small>
+          {notes.map((d) => (
+            <div key={d.date}>
+              <p>{d.next}</p>
+              <button type="button" className={styles.textBtn} disabled={saving} onClick={() => void change({ action: 'next', date: d.date, done: true })}>
+                做到了，不用再提醒
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
 
       {/* 四个小卡片 */}
       <section className={styles.tiles}>
@@ -412,110 +383,36 @@ export function SkiApp() {
             ))}
           </ol>
           <p className={styles.small}>按雪票能滑多久、新雪多少、人多不多和气温排；新雪用的是预报，今天用测站实测。</p>
+          <p className={styles.links}>
+            <a href={`/apps/workout/coach/compare?day=${selected}`}>和打球比一比</a>
+          </p>
         </section>
       )}
 
-      {/* 记一笔：在哪个区、滑了多久，也同步进健身记录 */}
-      {selected <= today && (skiable || selectedLog) && (
-        <section className={styles.card}>
-          {selectedLog && !editing ? (
-            <div className={styles.logBox}>
-              <p>
-                ✓ {selected === today ? '今天' : '这天'}记过了
-                {[
-                  selectedLog.area ? AREAS.find((x) => x.id === selectedLog.area)?.short : '',
-                  selectedLog.minutes ? hoursText(selectedLog.minutes) : '',
-                  selectedLog.note,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')
-                  .replace(/^/, '：')
-                  .replace(/^：$/, '')}
-                {selectedLog.owed ? (
-                  <span className={styles.owed}>还没写进健身记录</span>
-                ) : selectedLog.gone ? (
-                  <span className={styles.owed}>健身记录里那条删掉了</span>
-                ) : selectedLog.workoutId ? (
-                  <a className={styles.synced} href={`/apps/workout/history?date=${selected}`}>
-                    已记进健身记录
-                  </a>
-                ) : null}
-              </p>
-              {(selectedLog.owed || selectedLog.gone) && (
-                <button type="button" className={styles.ghost} disabled={saving} onClick={() => change(selectedLog.owed ? { action: 'sync' } : { action: 'relink', date: selected })}>
-                  {selectedLog.owed ? '再写一次' : '重新记进去'}
-                </button>
-              )}
-              <button type="button" className={styles.ghost} disabled={saving} onClick={() => setEditing(true)}>
+      {planSlot && log && selected >= today && skiable && !selectedLog && planSlot({ date: selected, today, plan, board: log.settings.board, skills: quickSkills(log.settings.board, log.skills, log.days), weather: planWeather, origin })}
+
+      {/* 滑雪日记：滑完十几秒记一笔，也同步进健身记录 */}
+      {canLog && (
+        <section className={styles.card} id="log">
+          {!log ? (
+            <p className={styles.small}>{logError ? `滑雪日记没读出来：${logError}` : '正在读滑雪日记…'}</p>
+          ) : waiting.includes(selected) && !editing ? (
+            <>
+              <p className={styles.words}>{selected === today ? '今天' : '这天'}的日记先存在这台设备上，有网就自动发出去。</p>
+              <button type="button" className={styles.ghost} onClick={() => setEditing(true)}>
                 改一下
               </button>
-              <button type="button" className={styles.ghost} disabled={saving} onClick={async () => (await ask('删掉这天的滑雪？健身记录里的那条也会一起删。', { yes: '删掉', danger: true })) && change({ action: 'remove', date: selected })}>
-                删掉这条
-              </button>
-            </div>
+            </>
+          ) : selectedLog && !editing ? (
+            <DayCard day={selectedLog} isToday={selected === today} log={log} saving={saving} change={change} edit={() => setEditing(true)} />
           ) : (
-            <div className={styles.logForm}>
-              <p className={styles.formLabel}>在哪个区滑的</p>
-              <div className={styles.choiceRow}>
-                {plan.areas
-                  .filter((x) => x.open)
-                  .map((x) => (
-                    <button
-                      key={x.area.id}
-                      type="button"
-                      className={area === x.area.id ? styles.choiceOn : styles.choice}
-                      aria-pressed={area === x.area.id}
-                      onClick={() => setArea(area === x.area.id ? null : x.area.id)}
-                    >
-                      {x.area.short}
-                    </button>
-                  ))}
-              </div>
-              <p className={styles.formLabel}>滑了多久</p>
-              <div className={styles.choiceRow}>
-                {DURATIONS.map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    className={minutes === m ? styles.choiceOn : styles.choice}
-                    aria-pressed={minutes === m}
-                    onClick={() => setMinutes(minutes === m ? null : m)}
-                  >
-                    {m / 60} 小时
-                  </button>
-                ))}
-              </div>
-              <div className={styles.logBox}>
-                <input
-                  className={styles.input}
-                  id="ski-note"
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  placeholder="一句备注（可不填），比如：粉雪、人少"
-                  maxLength={200}
-                />
-                <button
-                  type="button"
-                  className={styles.primary}
-                  disabled={saving || !log}
-                  onClick={() => change({ action: 'add', date: selected, note, area, minutes })}
-                >
-                  {selectedLog ? '保存' : `记下${selected === today ? '今天' : '这天'}滑了`}
-                </button>
-                {selectedLog && (
-                  <button type="button" className={styles.ghost} disabled={saving} onClick={() => setEditing(false)}>
-                    取消
-                  </button>
-                )}
-              </div>
-              <p className={styles.small}>会同时在健身记录里记一条「滑雪」，带上区域和时长。</p>
-            </div>
+            <DayForm key={selected} date={selected} isToday={selected === today} day={selectedLog} log={log} areas={openAreas.length ? openAreas : AREAS.map((a) => a.id)} saving={saving} change={change} done={() => setEditing(false)} />
           )}
-          {logError && <p className={styles.error}>没存上：{logError}</p>}
+          {log && logError && <p className={styles.error}>{logError}</p>}
           {log?.workoutError && <p className={styles.error}>{log.workoutError}</p>}
         </section>
       )}
-      {logError && !(selected <= today && (skiable || selectedLog)) && <p className={styles.error}>{logError}</p>}
+      {logError && !canLog && <p className={styles.error}>{logError}</p>}
 
       {/* 路况和雪况 */}
       <section className={styles.grid2}>
@@ -728,7 +625,7 @@ export function SkiApp() {
       </section>
 
       {/* 装备清单 */}
-      <section className={styles.card}>
+      <section className={styles.card} id="gear">
         <div className={styles.rowHead}>
           <h2 className={styles.h2}>
             装备清单 <span className={styles.count}>{gear.filter((g) => GEAR.includes(g)).length}/{GEAR.length}</span>

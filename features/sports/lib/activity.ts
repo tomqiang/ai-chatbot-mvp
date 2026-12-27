@@ -1,6 +1,7 @@
 import type { Round } from '@/features/golf/lib/schema'
 import { AREAS } from '@/features/ski/lib/pass'
 import type { SkiDay } from '@/features/ski/lib/storage'
+import { SNOW } from '@/features/ski/lib/words'
 import type { Session as SwingSession } from '@/features/swing/lib/storage'
 import { isEasy, isSki } from '@/features/workout/lib/kind'
 import { musclesFor } from '@/features/workout/lib/muscles'
@@ -27,6 +28,7 @@ export interface Activity {
   aliases: string[] // 指向同一件事的其他钥匙
   linked: string[] // 关联的挥杆
   legs: boolean // 练到腿了
+  felt?: number | null // 滑完自己记的腿部疲劳，1 到 5
   plan: string | null
 }
 
@@ -144,11 +146,12 @@ export function buildActivities(s: Sources): Activity[] {
       date: d.date,
       minutes: d.minutes ?? sum(same),
       title: '滑雪',
-      detail: [AREAS.find((a) => a.id === d.area)?.name ?? '', d.note].filter(Boolean).join('，'),
+      detail: [AREAS.find((a) => a.id === d.area)?.name ?? '', d.snow?.length ? d.snow.map((x) => SNOW[x]).join('、') : '', d.note].filter(Boolean).join('，'),
       href: `/apps/ski?day=${d.date}`,
       aliases: same.map((e) => `wk:${e.id}`),
       linked: [],
       legs: true,
+      felt: d.legs ?? null,
       plan: null,
     })
   }
