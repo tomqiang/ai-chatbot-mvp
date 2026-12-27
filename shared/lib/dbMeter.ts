@@ -81,5 +81,6 @@ export function installMeter(proto: Queue, random: () => number = Math.random, n
   }
 }
 
-// 只数线上的。本地开发和测试用的是别的库，也不该多出随机的写入。
-if (process.env.VERCEL && process.env.NODE_ENV === 'production') installMeter(RedisCommandsQueue.prototype)
+// 只数正式构建的。本地开发和测试不该多出随机的写入。
+// 不看 VERCEL 这个变量：项目设置里关掉「系统环境变量」它就没了，计数会悄悄停掉。
+if (process.env.NODE_ENV === 'production') installMeter(RedisCommandsQueue.prototype)

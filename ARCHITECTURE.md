@@ -55,7 +55,7 @@ tests/                  node:test，npm test 跑全部
    整个库会锁 30 天，所以素材库的上传和下载都先过 `features/blender/lib/library.ts`
    里的 `LIMITS`。别的功能要存文件，也放进这个库时同样会占这份额度。
 8. **数据库次数**：`shared/lib/dbMeter.ts` 在 Redis 客户端的发送队列上抽样计数，
-   只在 Vercel 线上生效，给应用总览的「全站资源」用。新客户端用
+   只在正式构建里生效，给应用总览的「全站资源」用。新客户端用
    `redisSocketOptions` 就自动算进去；升级 `redis` 大版本要重看它引用的内部文件。
 9. **存档格式**只做向后兼容的加字段，不改已有字段含义；改之前先看对应 tests。
 
