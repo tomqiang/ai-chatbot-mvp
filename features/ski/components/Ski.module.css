@@ -118,7 +118,7 @@
   display: flex;
   justify-content: space-between;
   margin-top: 4px;
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.6);
 }
 .ticks span:nth-child(2) {
@@ -225,7 +225,7 @@
   min-height: 52px;
 }
 .stripDay small {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.6);
 }
 .stripDay b {
@@ -407,7 +407,7 @@
   font-size: 22px;
 }
 .stats small {
-  font-size: 11px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.62);
 }
 
@@ -433,7 +433,7 @@
   max-height: 70px;
 }
 .barVal {
-  font-size: 11px;
+  font-size: 12px;
   color: #bfdbfe;
   min-height: 16px;
 }
@@ -442,7 +442,7 @@
   font-size: 12px;
 }
 .barTemp {
-  font-size: 10px;
+  font-size: 12px;
   color: rgba(255, 255, 255, 0.55);
   white-space: nowrap;
 }
@@ -752,7 +752,7 @@
   color: rgba(255, 255, 255, 0.7);
 }
 .rankTag {
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 8px 4px;
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.06);

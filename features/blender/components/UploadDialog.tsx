@@ -13,16 +13,19 @@ export function UploadDialog({
   files,
   target,
   usage,
+  same,
   onSaved,
   onClose,
 }: {
   files: File[]
   target?: Asset // set when the files are added to an asset that exists
   usage: Usage
+  same: Asset[] // 库里已经有同名同大小文件的素材
   onSaved: (reply: Reply) => void
   onClose: () => void
 }) {
   const names = useMemo(() => files.map((file) => file.name), [files])
+  const [firstSame] = useState(same) // 传到一半库会变，按打开时算
   const [apart, setApart] = useState(false)
   const [name, setName] = useState(() => guessName(names))
   const [type, setType] = useState<AssetType>(() => guessType(names))
@@ -172,6 +175,11 @@ export function UploadDialog({
             笔记
             <textarea value={note} rows={3} maxLength={2000} disabled={busy} placeholder="用在哪里、参数怎么调" onChange={(event) => setNote(event.target.value)} />
           </label>
+        )}
+        {firstSame.length > 0 && !busy && (
+          <p className={styles.meta} role="status">
+            {firstSame.map((a) => `「${a.name}」`).join('、')}里已经有一模一样名字和大小的文件，可能传过了。
+          </p>
         )}
         {(error || (!busy && !saved && blocked)) && (
           <p className={styles.error} role="alert">

@@ -37,7 +37,9 @@
 .stats {margin-top:13px;justify-content:flex-start;gap:24px}
 .stats b {color:var(--mint);margin-left:4px;font-size:16px}
 .strip {color:var(--muted);padding:17px 6px;font-size:13px}
-.strip button {flex:none;color:var(--mint);padding:4px}
+.strip button,.strip a {flex:none;color:var(--mint);padding:12px 6px}
+.stripSide {display:flex;flex:none;gap:10px;margin:-10px 0}
+.source {margin:-10px 0 18px;color:var(--muted);font-size:13px}
 .error {color:#ffb3aa;padding:0 0 18px}
 .columns {display:grid;grid-template-columns:minmax(0,2fr) minmax(290px,1fr);gap:20px;align-items:start}
 .reader,.panel {background:linear-gradient(135deg,#161b28,#10121d 75%);line-height:1.75}
@@ -60,10 +62,6 @@
 .boss small {font-size:12px}
 .boss div small {color:var(--mint)}
 .boss progress {margin:9px 0}
-.list {max-height:280px;overflow:auto}
-.list button {display:flex;gap:15px;width:100%;text-align:left;align-items:baseline;padding:10px;border-radius:8px}
-.list button[aria-current=true] {background:#71dabe16;color:var(--mint)}
-.list time {font-size:12px;white-space:nowrap;font-variant-numeric:tabular-nums}
 .hint {color:var(--muted);font-size:12px;line-height:1.85;margin:12px}
 @media(max-width:760px) {
   .wrap {padding:16px 12px 56px}

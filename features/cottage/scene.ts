@@ -7,7 +7,7 @@ import type { Layout } from './model'
 import type { Light, Weather } from './art'
 
 import { editor, type EditControls } from './editor'
-import { size, type Zone, type Positions } from './placement'
+import { door, size, type Piece, type Zone, type Positions } from './placement'
 export type Activity = 'tea' | 'read' | 'nap' | 'hello'
 export type SceneOptions = {
   zone: Zone
@@ -17,7 +17,7 @@ export type SceneOptions = {
   place: string
   activity: Activity
 }
-export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) {
+export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | Piece) => void) {
   const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
   renderer.shadowMap.enabled = true
@@ -56,6 +56,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
     goalTilt = 0.448,
     frame = 0,
     last = 0
+  let touched = performance.now() // 上次有人碰它；放着不管就画慢一点，省电
   let greeting = -2,
     who = 0
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
@@ -114,9 +115,21 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
   observer.observe(canvas)
   resize()
   function wave(i: number) {
+    touched = performance.now()
     who = i
     greeting = performance.now() / 1000
     last = 0
+  }
+  // 隔一会儿互相看一眼。只转头，睡着时不看。
+  function glance(i: number, time: number) {
+    if (!time || state.activity === 'nap') return 0
+    const phase = (time + i * 0.6) % 17
+    if (phase > 2.8) return 0
+    const me = friends[i].root,
+      you = friends[1 - i].root
+    const to = Math.atan2(you.position.x - me.position.x, you.position.z - me.position.z) - me.rotation.y
+    const near = Math.atan2(Math.sin(to), Math.cos(to))
+    return T.MathUtils.clamp(near, -0.5, 0.5) * Math.sin((phase / 2.8) * Math.PI)
   }
   function tick(ms: number) {
     frame = requestAnimationFrame(tick)
@@ -130,7 +143,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
     const t = ms / 1000
     const dt = t - greeting
     const jump = dt < 0.8 && !reduced.matches ? Math.abs(Math.sin(dt * 7.85)) * 0.27 * (1 - dt / 0.8) : 0
-    if (last && !moving && ms - last < (reduced.matches ? 1000 : jump ? 15 : 32)) return
+    if (last && !moving && ms - last < (reduced.matches ? 1000 : jump ? 15 : ms - touched > 60000 ? 80 : 32)) return
     last = ms
     angle += (target - angle) * (reduced.matches ? 1 : 0.23)
     tilt += (goalTilt - tilt) * (reduced.matches ? 1 : 0.23)
@@ -167,7 +180,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       const lean = state.activity === 'nap' ? (i ? 1 : -1) * 0.165 : 0.02
       head.rotation.z = Math.sin(time * 1.14 + i * 3) * 0.054 + lean + bounce * 0.51
       head.rotation.y =
-        state.activity === 'hello' ? angle - body.parent!.rotation.y : Math.cos(time * 0.853 + i * 2) * 0.102
+        state.activity === 'hello' ? angle - body.parent!.rotation.y : Math.cos(time * 0.853 + i * 2) * 0.102 + glance(i, time)
 
       for (const eye of eyes)
         eye.scale.y = state.activity === 'nap' || (time > 0 && (time + i * 1.83) % 4.56 < 0.14) ? 0.12 : 1
@@ -178,6 +191,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
   let drag: { x: number; y: number; start: number; tilt: number } | undefined
   function down(e: PointerEvent) {
     if (!e.isPrimary) return
+    touched = performance.now()
     canvas.setPointerCapture(e.pointerId)
     if (arrangement.down(e)) return
     drag = { x: e.clientX, y: e.clientY, start: target, tilt: goalTilt }
@@ -201,7 +215,14 @@ export function mount(canvas: HTMLCanvasElement, tap: (panda: boolean) => void) 
       const i = friends.findIndex((f) => ray.intersectObject(f.body, true).length > 0)
       if (i >= 0) {
         wave(i)
-        tap(i === 1)
+        tap(i === 1 ? 'yier' : 'bubu')
+      } else if (room) {
+        const { parts } = room
+        const hit = (['sofa', 'shelf'] as const)
+          .filter((id) => door(state.zone, id))
+          .flatMap((id) => ray.intersectObject(parts[id], true).slice(0, 1).map((h) => ({ id, at: h.distance })))
+          .sort((a, b) => a.at - b.at)[0]
+        if (hit) tap(hit.id)
       }
     }
     drag = undefined

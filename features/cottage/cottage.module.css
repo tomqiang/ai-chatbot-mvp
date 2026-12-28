@@ -188,7 +188,8 @@
   max-width: 90%;
   pointer-events: none;
 }
-.notice button {
+.notice button,
+.notice a {
   pointer-events: auto;
   margin-left: 7px;
   text-decoration: underline;
@@ -262,6 +263,7 @@
   margin-top: 6px;
 }
 .grid button,
+.grid a,
 .drawer .item,
 .drawer input {
   background: #f6ebdb;
@@ -269,7 +271,8 @@
   border-radius: 14px;
   font-size: 14px;
 }
-.grid button {
+.grid button,
+.grid a {
   min-width: 30%;
   padding: 10px 7px;
   flex: 1;
@@ -465,7 +468,7 @@
   }
   .dock button {
     min-width: 60px;
-    font-size: 11px;
+    font-size: 12px;
     padding: 3px;
   }
   .dock svg {
@@ -619,7 +622,7 @@
   }
   .notice:not(:empty) {
     bottom: 0;
-    font-size: 11px;
+    font-size: 12px;
   }
   .edit {
     flex-direction: row;
@@ -630,7 +633,45 @@
     padding: 0;
   }
   .edit button {
-    font-size: 11px;
+    font-size: 12px;
     padding: 3px;
+  }
+}
+
+/* 手指点的地方不小于 44px，字不小于 12px。放最后，盖过上面几段窄屏里的小尺寸。 */
+@media (pointer: coarse) {
+  .bar button,
+  .bar .circle,
+  .view button,
+  .drawer header button {
+    min-width: 44px;
+    height: 44px;
+  }
+  .zones button,
+  .edit button,
+  .grid button,
+  .grid a {
+    min-height: 44px;
+  }
+  .notice button,
+  .notice a {
+    padding: 13px 8px;
+    margin: -13px 0 -13px 4px;
+  }
+  .dock button,
+  .edit button,
+  .zones button,
+  .notice:not(:empty) {
+    font-size: 13px;
+  }
+}
+@media (max-width: 780px) {
+  .dock button {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
+  .body:has(.drawer) .canvas {
+    top: 46px;
+    height: calc(100% - 46px);
   }
 }

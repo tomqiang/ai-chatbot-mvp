@@ -3,6 +3,8 @@
 import { ask as sure } from '@/shared/ui/ask'
 import { accountKey, accountFetch } from '@/shared/lib/accountClient'
 import { useEffect, useRef, useState } from 'react'
+import { keep, kept } from '@/shared/lib/localKeep'
+import { cue, play } from '../lib/sounds'
 import { useDuo, type Duo } from '@/shared/online/useDuo'
 import {
   BREAK_POINT,
@@ -126,6 +128,14 @@ export function InterrogationApp() {
   const [notice, setNotice] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [showEvidence, setShowEvidence] = useState(false)
+  const [sound, setSound] = useState(true)
+  useEffect(() => setSound(kept(accountKey('interrogation-sound')) !== false), [])
+  const heard = useRef<GameState>()
+  useEffect(() => {
+    const name = loaded && heard.current && cue(heard.current, game)
+    heard.current = loaded ? game : undefined
+    if (name && sound) play(name)
+  }, [game, loaded, sound])
   const questionRef = useRef<HTMLTextAreaElement>(null)
   const logRef = useRef<HTMLDivElement>(null)
   const memoRef = useRef<HTMLDivElement>(null)
@@ -398,6 +408,17 @@ export function InterrogationApp() {
           >
             <i className={mode === 'llm' ? styles.dotLive : styles.dot} />
             {mode === 'llm' ? '真实 AI' : '离线模式'}
+          </button>
+          <button
+            type="button"
+            className={styles.ghost}
+            aria-pressed={sound}
+            onClick={() => {
+              setSound(!sound)
+              keep(accountKey('interrogation-sound'), !sound)
+            }}
+          >
+            {sound ? '声音开' : '声音关'}
           </button>
           <button type="button" className={styles.ghost} disabled={thinking} onClick={restart}>
             重新开始

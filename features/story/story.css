@@ -380,6 +380,7 @@
 
 .entry-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 12px;
   padding-top: 16px;
   border-top: 1px solid var(--line);
@@ -1760,4 +1761,11 @@
     position: absolute;
     inset: -6px;
   }
+}
+
+.settings-care summary {
+  min-height: 44px;
+  padding: 12px 0;
+  color: rgba(255, 255, 255, 0.7);
+  cursor: pointer;
 }

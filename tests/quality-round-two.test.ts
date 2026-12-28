@@ -2,8 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { APPS } from '../shared/apps'
+import { APPS, groupApps } from '../shared/apps'
 import { ALIASES, searchApps } from '../shared/lib/appSearch'
+import { GAMES, GAME_FILTERS, gameLine, gamesWith } from '../shared/gameInfo'
 import { settledDays, lastLaDates } from '../shared/lib/aiUsage'
 
 const files = (dir: string, end: RegExp): string[] =>
@@ -53,4 +54,19 @@ test('页面里没有浏览器自带的提示框，白字不会淡到看不清',
     const faint = readFileSync(file, 'utf8').match(/^\s*color: rgba\(255, 255, 255, 0\.[1-3]\d*\)/m)
     assert.equal(faint, null, `${file}: ${faint?.[0]}`)
   }
+})
+
+test('挑游戏：游戏那一组每个都写了怎么玩，和「要键盘」的标记对得上', () => {
+  const games = groupApps().find((g) => g.name === '游戏')!.apps
+  for (const app of games) {
+    const info = GAMES[app.id]
+    assert.ok(info, app.id)
+    assert.ok(info.solo || info.coop || info.versus, app.id)
+    assert.equal(Boolean(app.needsKeyboard), !info.touch, app.id)
+    // 两个人的游戏要说清楚是一台还是两台
+    assert.equal(Boolean(info.coop || info.versus), Boolean(info.sameScreen || info.online), app.id)
+    assert.match(gameLine(app.id), / · /)
+  }
+  for (const f of GAME_FILTERS) assert.ok(gamesWith(f.id).length > 0, f.id)
+  assert.equal(gameLine('ski'), '')
 })

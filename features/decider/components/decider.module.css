@@ -164,3 +164,46 @@
     min-height: 44px;
   }
 }
+
+.past {
+  width: min(100%, 360px);
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 15px;
+}
+
+.past summary {
+  min-height: 44px;
+  padding: 10px 0;
+  text-align: center;
+  cursor: pointer;
+}
+
+.past ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.past li {
+  display: flex;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 9px 4px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  overflow-wrap: anywhere;
+}
+
+.past time {
+  flex-shrink: 0;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.past button {
+  min-height: 44px;
+  border: 0;
+  background: none;
+  color: rgba(255, 255, 255, 0.7);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

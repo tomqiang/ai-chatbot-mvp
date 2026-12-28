@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { formatDay } from '@/features/workout/lib/dates'
 import { shrinkImage, shrinkForStorage } from '@/features/workout/components/client'
 import { useDraft } from '@/shared/lib/useDraft'
+import { Finder } from './Finder'
 import { isMomentDraft, mergeMomentDraft, type MomentDraft } from './draft'
 import { maxPhotoChars, type MomentEdit } from './photo'
 import { isDaily, attributes, sports, xpPerSport, nightHour, type Diary } from './journey'
@@ -427,9 +428,12 @@ export default function Journal() {
                 : '今日休营') + ` · ${zone} 每晚 ${nightHour}:00 后续写`
             : '星灯小队的营地'}
         </span>
-        <button disabled={busy} onClick={() => load('read')}>
-          ↻ 刷新
-        </button>
+        <span className={s.stripSide}>
+          {book && book.days.length > 1 && <a href="#finder">找某一天</a>}
+          <button disabled={busy} onClick={() => load('read')}>
+            ↻ 刷新
+          </button>
+        </span>
       </div>
       {book && (
         <Moments
@@ -464,6 +468,7 @@ export default function Journal() {
                   ✦ 击败 {w}
                 </div>
               ))}
+            {book.story && <p className={s.source}>AI 按这一天的随记和训练写的故事，你写的原文在下面，不会被改。</p>}
             <div aria-live="polite" className={s.prose}>
               {book.story ? (
                 book.story.split(/\n+/).map((p, i) => <p key={i}>{p}</p>)
@@ -556,16 +561,9 @@ export default function Journal() {
             <Bosses book={book} />
             <section className={s.panel}>
               <h2>
-                <span>☷</span> 旅途目录
+                <span>☷</span> 找某一天
               </h2>
-              <div className={s.list}>
-                {[...book.days].reverse().map((d) => (
-                  <button key={d.date} disabled={busy} aria-current={d.date === day?.date} onClick={() => turn(d.date)}>
-                    <time>{d.date.slice(5)}</time>
-                    {d.title ?? (isDaily(d) ? '日常随记' : d.wins.length ? '决战之日' : '等待落笔')}
-                  </button>
-                ))}
-              </div>
+              <Finder book={book} busy={busy} turn={turn} />
               {!day && <p>写下今天的趣事，第一章就会出现在这里。</p>}
             </section>
             <p className={s.hint}>

@@ -110,7 +110,7 @@ function CreateStoryContent() {
   }
 
   const handleViewStory = (storyId: string) => {
-    router.push(`/apps/story/${storyId}`)
+    router.push(`/apps/story/${storyId}#read`)
   }
 
   const formatDate = (dateString: string) => {
@@ -154,9 +154,11 @@ function CreateStoryContent() {
                 >
                   {isContinuing === story.storyId ? '正在打开…' : '接着写'}
                 </button>
-                <button type="button" className="action-button" onClick={() => handleViewStory(story.storyId)}>
-                  只看看
-                </button>
+                {story.lastDay > 0 && (
+                  <button type="button" className="action-button" onClick={() => handleViewStory(story.storyId)}>
+                    翻开读
+                  </button>
+                )}
               </div>
             </div>
           ))}

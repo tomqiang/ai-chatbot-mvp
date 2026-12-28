@@ -13,6 +13,8 @@ import SettingsDrawer from '@/features/story/components/SettingsDrawer'
 import { Loading, Trouble } from '@/shared/ui/States'
 import { getWorldById, DEFAULT_WORLD_UI, type WorldUI } from '@/features/story/lib/worlds'
 import { writeChapter } from '@/features/story/lib/writeChapter'
+import { StoryReader } from '@/features/story/components/StoryReader'
+import { readHash } from '@/features/story/lib/reading'
 
 interface StoryEntryData {
   day: number
@@ -69,6 +71,8 @@ export default function StoryPage() {
   const [storyExists, setStoryExists] = useState<boolean | null>(null)
   const [worldUI, setWorldUI] = useState<WorldUI>(DEFAULT_WORLD_UI)
   const latestRef = useRef<HTMLDivElement>(null)
+  const [reading, setReading] = useState<number | null>(null) // 网址带 #read 时翻开书，数字是第几章
+  const [storyName, setStoryName] = useState('') // 自己起的名字
   const [lostLine, setLostLine] = useState(false) // 写到一半断了线，正在问写好了没有
   const knownDay = useRef<number>() // 服务器说写到第几章；没读到之前不带章数
 
@@ -88,6 +92,25 @@ export default function StoryPage() {
     }
   }, [])
 
+  useEffect(() => {
+    const look = () => setReading(readHash(window.location.hash))
+    look()
+    window.addEventListener('hashchange', look)
+    return () => window.removeEventListener('hashchange', look)
+  }, [])
+  const openBook = (day = 0) => {
+    window.location.hash = day ? `read-${day}` : 'read'
+  }
+  const turnTo = (day: number) => {
+    // 翻页不留历史，返回键一次就合上书
+    window.history.replaceState(null, '', `#read-${day}`)
+    setReading(day)
+  }
+  const closeBook = () => {
+    window.history.replaceState(null, '', window.location.pathname)
+    setReading(null)
+  }
+
   const loadAll = () => {
     setLoadError(null)
     checkStoryExists()
@@ -102,13 +125,29 @@ export default function StoryPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [storyId])
 
+  const rename = async (title: string): Promise<string | null> => {
+    try {
+      const response = await accountFetch(`/api/story/${storyId}/meta`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title }),
+      })
+      if (!response.ok) return await readErrorMessage(response, '名字没存上')
+      setStoryName(title)
+      return null
+    } catch {
+      return '没连上网，名字还没存。'
+    }
+  }
+
   const checkStoryExists = async () => {
     try {
       const response = await accountFetch(`/api/story/${storyId}/meta`)
       if (response.ok) {
         const meta = await response.json()
         setStoryExists(true)
-        
+        setStoryName(meta.title || '')
+
         // Set world UI config based on worldId
         if (meta.worldId) {
           const world = getWorldById(meta.worldId)
@@ -330,9 +369,12 @@ export default function StoryPage() {
 
   return (
     <div className="chronicle-app">
+      {reading !== null && entries.length > 0 && (
+        <StoryReader storyId={storyId} title={storyName || worldUI.storyTitle} chapters={entries} start={reading} go={turnTo} onWrite={closeBook} />
+      )}
       <main className="chronicle-main">
         <div className="chronicle-content">
-          <StoryHeader currentDay={currentDay} onSettingsClick={() => setIsSettingsOpen(true)} worldUI={worldUI} />
+          <StoryHeader currentDay={currentDay} onSettingsClick={() => setIsSettingsOpen(true)} onRead={entries.length ? () => openBook() : undefined} worldUI={worldUI} name={storyName} />
 
           {/* Story Snapshot */}
           <StorySnapshot
@@ -384,6 +426,7 @@ export default function StoryPage() {
                   entry={entry}
                   onSuggestionSelect={handleSuggestionSelect}
                   onRewrite={handleRewriteClick}
+                  onRead={() => openBook(entry.day)}
                   isLatest={index === entries.length - 1}
                 />
               </div>
@@ -408,6 +451,8 @@ export default function StoryPage() {
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
         onDataCleared={handleDataCleared}
+        title={storyName}
+        onRename={rename}
       />
     </div>
   )

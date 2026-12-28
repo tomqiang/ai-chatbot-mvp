@@ -9,6 +9,7 @@ export interface RecentStory {
   day: number
   chapter: string // 最新一章的标题，可能没有
   at: string
+  name?: string // 自己起的名字，读的时候才补上，不存在这个键里
 }
 
 export function parseRecentStory(raw: string | null): RecentStory | null {
@@ -35,9 +36,9 @@ export function newestStory(stories: StoryMeta[]): RecentStory | null {
   return story ? { storyId: story.storyId, worldId: story.worldId, day: story.lastDay, chapter: '', at: story.updatedAt } : null
 }
 
-// 故事自己从来没有名字，用世界的名字认。
+// 没起名字的用世界的名字认。
 export function storyLine(story: RecentStory): string {
-  const world = getWorldById(story.worldId)?.displayName ?? '故事'
+  const world = story.name || getWorldById(story.worldId)?.displayName || '故事'
   if (story.day <= 0) return `${world} · 还没开始写`
   return `${world} · 第 ${story.day} 章${story.chapter ? ' ' + story.chapter : ''}`
 }

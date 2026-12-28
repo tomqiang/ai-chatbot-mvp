@@ -271,6 +271,7 @@ export function Journey({ audio, progress, save, onPractice, onVocab, vocab, ...
   const done = cursor === steps.length
   const complete = done && steps.length > 0
   const due = dueKeys(deck, now)
+  const shaky = course.filter((c) => level(deck[c.key]) === 1)
   const repeat = done && due.length > 0
   const next = Math.min(...Object.values(deck).map(dueTime))
   const fresh = steps.filter((q) => q.kind === 'learn').map((q) => q.key)
@@ -373,6 +374,29 @@ export function Journey({ audio, progress, save, onPractice, onVocab, vocab, ...
           {repeat ? '复习到期的 ' + Math.min(12, due.length) + ' 个字' : cursor ? '继续学习 · ' + titles[task.kind] : '开始今日学习'}
         </button>
       )}
+      <dl className={s.glance}>
+        <div>
+          <dt>假名要复习</dt>
+          <dd>{due.length} 个</dd>
+        </div>
+        <div>
+          <dt>单词要复习</dt>
+          <dd>{vocab ? `${reviewCount} 个` : '没读出来'}</dd>
+        </div>
+        <div>
+          <dt>还没记牢的假名</dt>
+          <dd>{shaky.length} 个</dd>
+        </div>
+      </dl>
+      {shaky.length > 0 && (
+        <div className={s.shaky} role="group" aria-label="还没记牢的假名，点一下听">
+          {shaky.slice(0, 12).map((c) => (
+            <button key={c.key} type="button" lang="ja" onClick={() => void audio.speak(c.k.hira)}>
+              {c.glyph}
+            </button>
+          ))}
+        </div>
+      )}
       {done && (
         <p className={s.note}>
           {repeat
@@ -407,7 +431,6 @@ export function Journey({ audio, progress, save, onPractice, onVocab, vocab, ...
         </span>
         <span>›</span>
       </button>
-      <Guide audio={audio} />
       {firstTask && (
         <section className={s.road}>
           {(['review', 'learn', 'read', 'listen', 'retry'] as Kind[]).map((kind, i) => {
@@ -441,6 +464,7 @@ export function Journey({ audio, progress, save, onPractice, onVocab, vocab, ...
         </section>
       )}
       {complete && unlocked.length > 0 && <h2>新解锁 {unlocked.length} 个词</h2>}
+      <Guide audio={audio} />
       <Vocabulary deck={deck} previous={previous} audio={audio} />
       <MemoryMap deck={deck} audio={audio} />
     </div>

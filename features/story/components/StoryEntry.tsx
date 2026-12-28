@@ -20,10 +20,11 @@ interface StoryEntryProps {
   }
   onSuggestionSelect?: (suggestion: string) => void
   onRewrite?: () => void
+  onRead?: () => void
   isLatest?: boolean // Only show suggestions and rewrite button for the latest entry
 }
 
-export default function StoryEntry({ entry, onSuggestionSelect, onRewrite, isLatest = false }: StoryEntryProps) {
+export default function StoryEntry({ entry, onSuggestionSelect, onRewrite, onRead, isLatest = false }: StoryEntryProps) {
   const formatDate = (dateString: string) => {
     const date = new Date(dateString)
     return date.toLocaleDateString('zh-CN', {
@@ -69,6 +70,11 @@ export default function StoryEntry({ entry, onSuggestionSelect, onRewrite, isLat
         ))}
       </div>
       <div className="entry-actions">
+        {onRead && (
+          <button onClick={onRead} className="action-button">
+            翻开读
+          </button>
+        )}
         <button onClick={handleCopy} className="action-button copy-button">
           复制本章
         </button>

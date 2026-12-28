@@ -14,3 +14,16 @@
 .wrap details { margin-top: 20px; }
 .wrap summary { padding: 10px 0; cursor: pointer; }
 .wrap img { width: 100%; height: auto; border-radius: 14px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .shown,
+  .matched {
+    animation: turn 0.18s ease-out;
+  }
+}
+
+@keyframes turn {
+  from {
+    transform: rotateY(80deg);
+  }
+}

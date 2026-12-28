@@ -146,60 +146,28 @@ export function OverviewApp({
         {sorted.map((row) => {
           const stat = row.usage?.[windowKey]
           return (
-            <li key={row.id} className={styles.card}>
-              <Link href={row.href} className={styles.cardHead}>
+            <li key={row.id}>
+              <Link href={row.href} className={styles.row}>
                 <span className={styles.icon} style={{ background: row.gradient }}>
                   <AppGlyph id={row.id} size={20} />
                 </span>
-                <span className={styles.name}>{row.name}</span>
-                <span className={styles.group}>{row.group}</span>
-                {row.needsKeyboard && <span className={styles.group}>需键盘</span>}
+                <span className={styles.what}>
+                  <b>{row.name}</b>
+                  <small>
+                    {usageError ? '最后使用读不到' : row.usage?.lastUsedAt ? `${formatLastUsed(row.usage.lastUsedAt, now)} 用过` : '尚无记录'}
+                    {row.latestUpdate && ` · ${row.latestUpdate.date} 更新：${row.latestUpdate.title}`}
+                  </small>
+                </span>
+                <span className={styles.count}>
+                  <b>{usageError ? '读不到' : `${stat?.opens ?? 0} 次`}</b>
+                  {!usageError && stat && stat.aiCalls > 0 && (
+                    <small>
+                      AI {stat.aiCalls} 次 · {formatCost(stat.costUsd)}
+                      {stat.unknownCostCalls > 0 && `（${stat.unknownCostCalls} 次价格未知）`}
+                    </small>
+                  )}
+                </span>
               </Link>
-              <dl className={styles.stats}>
-                <div>
-                  <dt>最后使用</dt>
-                  <dd>{usageError ? '读不到' : formatLastUsed(row.usage?.lastUsedAt ?? null, now)}</dd>
-                </div>
-                <div>
-                  <dt>打开次数</dt>
-                  <dd>
-                    {usageError
-                      ? '读不到'
-                      : stat
-                        ? `${stat.opens} 次（7 天 ${row.usage?.last7.opens} · 30 天 ${row.usage?.last30.opens}）`
-                        : '尚无记录'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>AI 调用</dt>
-                  <dd>
-                    {usageError
-                      ? '读不到'
-                      : stat && stat.aiCalls > 0
-                        ? `${stat.aiCalls} 次 · ${formatTokens(stat.tokensIn + stat.tokensOut)} token`
-                        : '无'}
-                  </dd>
-                </div>
-                <div>
-                  <dt>AI 估算成本</dt>
-                  <dd>
-                    {usageError
-                      ? '读不到'
-                      : stat && stat.aiCalls > 0
-                        ? formatCost(stat.costUsd) +
-                          (stat.unknownCostCalls > 0 ? `（另有 ${stat.unknownCostCalls} 次价格未知）` : '')
-                        : '无'}
-                  </dd>
-                </div>
-                <div className={styles.wide}>
-                  <dt>最近更新</dt>
-                  <dd>
-                    {row.latestUpdate
-                      ? `${row.latestUpdate.date} · ${row.latestUpdate.title}`
-                      : '尚无更新记录'}
-                  </dd>
-                </div>
-              </dl>
             </li>
           )
         })}

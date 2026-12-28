@@ -3,7 +3,7 @@
 import { Loading, Trouble } from '@/shared/ui/States'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { coverUrl, download, loadLibrary, type Reply } from '../lib/client'
-import { LIMITS, TYPES, TYPE_LABEL, WINDOW_DAYS, formatSize, pick, subtitle, type Asset, type Filter, type Sort, type Usage } from '../lib/library'
+import { LIMITS, TYPES, TYPE_LABEL, WINDOW_DAYS, alreadyHere, formatSize, pick, subtitle, topTags, type Asset, type Filter, type Sort, type Usage } from '../lib/library'
 import dynamic from 'next/dynamic'
 import { CubeIcon, DownIcon, SearchIcon, StarIcon, UpIcon } from './Icons'
 
@@ -24,6 +24,7 @@ export function BlenderApp() {
   const [error, setError] = useState('')
   const [filter, setFilter] = useState<Filter>('all')
   const [query, setQuery] = useState('')
+  const [tag, setTag] = useState('')
   const [sort, setSort] = useState<Sort>('new')
   const [openId, setOpenId] = useState('')
   const [incoming, setIncoming] = useState<{ files: File[]; target?: Asset } | null>(null)
@@ -84,7 +85,8 @@ export function BlenderApp() {
     }
   }, [])
 
-  const shown = useMemo(() => pick(assets ?? [], filter, query, sort), [assets, filter, query, sort])
+  const shown = useMemo(() => pick(assets ?? [], filter, query, sort, tag), [assets, filter, query, sort, tag])
+  const tags = useMemo(() => topTags(assets ?? []), [assets])
   const filters = useMemo(() => {
     const list = assets ?? []
     return [
@@ -157,6 +159,16 @@ export function BlenderApp() {
         </select>
       </div>
 
+      {tags.length > 1 && (
+        <div className={`${styles.chips} ${styles.tags}`} role="group" aria-label="标签">
+          {tags.map((name) => (
+            <button key={name} type="button" aria-pressed={tag === name} onClick={() => setTag(tag === name ? '' : name)}>
+              #{name}
+            </button>
+          ))}
+        </div>
+      )}
+
       {error && (
         <Trouble onRetry={assets ? undefined : load}>{error}</Trouble>
       )}
@@ -212,7 +224,7 @@ export function BlenderApp() {
           onClose={() => setOpenId('')}
         />
       )}
-      {incoming && usage && <UploadDialog files={incoming.files} target={incoming.target} usage={usage} onSaved={apply} onClose={() => setIncoming(null)} />}
+      {incoming && usage && <UploadDialog same={incoming.target ? [] : alreadyHere(assets ?? [], incoming.files)} files={incoming.files} target={incoming.target} usage={usage} onSaved={apply} onClose={() => setIncoming(null)} />}
     </main>
   )
 }

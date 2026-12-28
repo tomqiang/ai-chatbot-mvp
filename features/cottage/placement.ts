@@ -10,6 +10,14 @@ export type Pose = { x: number; z: number; turn: number }
 export type Positions = Record<Piece, Pose>
 export const labels = { sofa: '沙发', shelf: '书柜', rug: '地毯', tea: '茶几', left: '摆件一', right: '摆件二' }
 export const size = 1.25
+// 点家具能去的地方，都是网站里已有的 app
+export function door(zone: Zone, piece: Piece): { say: string; name: string; href: string } | undefined {
+  if (piece === 'shelf') return { say: '书柜里是你们写的故事。', name: '故事书', href: '/apps/story' }
+  if (piece !== 'sofa') return
+  if (zone === 'study') return { say: '画桌上摊着日语本。', name: '去学日语', href: '/apps/japanese' }
+  if (zone === 'bedroom') return { say: '睡前写两句今天的事？', name: '写日记', href: '/apps/adventure' }
+  return { say: '今晚听谁的？', name: '转一下', href: '/apps/decider' }
+}
 export function defaults(zone: Zone): Positions {
   return {
     sofa: {

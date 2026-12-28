@@ -5,7 +5,7 @@ import { AppFrame } from '@/shared/ui/AppFrame'
 
 export const metadata = {
   title: '网站实验室',
-  description: 'Experiment with words, colors, and layouts in your own website playground.',
+  description: '改字、换颜色、动排版，做你的第一个网页。',
 }
 
 export const dynamic = 'force-dynamic'

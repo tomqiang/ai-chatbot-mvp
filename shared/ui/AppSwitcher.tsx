@@ -3,6 +3,7 @@
 import { useRouter } from 'next/navigation'
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { APPS, getApp, groupApps, type AppInfo } from '@/shared/apps'
+import { GAME_FILTERS, gameLine, gamesWith, type GameFilter } from '@/shared/gameInfo'
 import { searchApps } from '@/shared/lib/appSearch'
 import { parseRecent, readRecentCookie, rememberApp } from '@/shared/lib/recentApps'
 import { AppGlyph } from './AppGlyph'
@@ -21,9 +22,15 @@ export function AppSwitcher({ onClose }: { onClose: () => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [text, setText] = useState('')
   const [at, setAt] = useState(0)
+  const [filter, setFilter] = useState<GameFilter | null>(null)
   const recent = useMemo(() => parseRecent(readRecentCookie(), document.documentElement.dataset.account ?? ''), [])
 
   const blocks = useMemo<Block[]>(() => {
+    if (filter) {
+      const ids = gamesWith(filter)
+      const found = text.trim() ? searchApps(text, recent) : APPS
+      return [{ title: '', apps: found.filter((app) => ids.includes(app.id)) }]
+    }
     if (text.trim()) return [{ title: '', apps: searchApps(text, recent) }]
     // 正开着的那个不用再列在「最近」里
     const here = location.pathname
@@ -33,7 +40,7 @@ export function AppSwitcher({ onClose }: { onClose: () => void }) {
       { title: '最近用过', apps: last },
       ...groupApps(APPS.filter((app) => !shown.has(app.id))).map((g) => ({ title: g.name, apps: g.apps })),
     ].filter((b) => b.apps.length)
-  }, [text, recent])
+  }, [text, recent, filter])
   const flat = blocks.flatMap((b) => b.apps)
   const chosen = flat[Math.min(at, flat.length - 1)]
 
@@ -110,6 +117,21 @@ export function AppSwitcher({ onClose }: { onClose: () => void }) {
             关闭
           </button>
         </div>
+        <div className={styles.chips} role="group" aria-label="挑游戏">
+          {GAME_FILTERS.map((f) => (
+            <button
+              key={f.id}
+              type="button"
+              aria-pressed={filter === f.id}
+              onClick={() => {
+                setFilter(filter === f.id ? null : f.id)
+                setAt(0)
+              }}
+            >
+              {f.name}
+            </button>
+          ))}
+        </div>
         <div className={styles.list} id="app-results" role="listbox" aria-label="app">
           {blocks.map((block) => (
             <div key={block.title} role="group" aria-label={block.title || '搜到的'}>
@@ -129,14 +151,13 @@ export function AppSwitcher({ onClose }: { onClose: () => void }) {
                   </span>
                   <span className={styles.words}>
                     <b>{app.shortName}</b>
-                    <small>{app.desc}</small>
+                    <small>{gameLine(app.id) || app.desc}</small>
                   </span>
-                  {app.needsKeyboard && <span className={styles.tag}>要键盘</span>}
                 </div>
               ))}
             </div>
           ))}
-          {!flat.length && <p className={styles.none}>没有找到「{text.trim()}」，换个叫法试试。</p>}
+          {!flat.length && <p className={styles.none}>{text.trim() ? `没有找到「${text.trim()}」，换个叫法试试。` : '没有这样的游戏。'}</p>}
         </div>
       </div>
     </dialog>

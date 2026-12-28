@@ -19,6 +19,7 @@ import {
 import { decor } from './model'
 import {
   defaults,
+  door,
   fits,
   labels,
   mainNames,
@@ -51,6 +52,8 @@ const lines = [
   ['今天也辛苦啦，给你留了热可可！', '我把最软的靠垫留给你了。', '再坐一会儿吧。'],
   ['欢迎回家！', '我找了一本新故事，一起看吗？', '今天想在窗边种点花。'],
 ]
+// 和点家具去的地方是同一份，给键盘和读屏用
+const doors = [door('living', 'shelf'), door('study', 'sofa'), door('bedroom', 'sofa'), door('living', 'sofa')].flatMap((d) => d ?? [])
 type Panel = keyof typeof titles
 type View = ReturnType<typeof mount>
 function localLight(hour: number): Light {
@@ -75,6 +78,7 @@ export default function Cottage() {
   const [message, setMessage] = useState('')
   const [code, setCode] = useState('')
   const [place, setPlace] = useState('')
+  const [touched, setTouched] = useState<Piece>()
   const lock = useRef(false)
   const [zone, setZone] = useState<Zone>('living')
   const [history, setHistory] = useState<Positions[]>([])
@@ -202,7 +206,14 @@ export default function Cottage() {
     import('./scene')
       .then(({ mount }) => {
         if (!live || !canvas.current) return
-        stage.current = mount(canvas.current, (panda) => {
+        stage.current = mount(canvas.current, (what) => {
+          if (activeEdit.current) return
+          if (what !== 'bubu' && what !== 'yier') {
+            setMessage('')
+            return setTouched(what)
+          }
+          setTouched(undefined)
+          const panda = what === 'yier'
           const options = lines[Number(panda)]
           setMessage((panda ? '一二 · ' : '布布 · ') + options[Math.floor(Math.random() * options.length)])
         })
@@ -216,6 +227,12 @@ export default function Cottage() {
       stage.current?.destroy()
     }
   }, [])
+  useEffect(() => {
+    if (!touched) return
+    const timer = setTimeout(() => setTouched(undefined), 8000)
+    return () => clearTimeout(timer)
+  }, [touched])
+  const way = touched && !editing ? door(zone, touched) : undefined
   const postcard = home?.places[0] || ''
   const sceneKey = JSON.stringify({ zone, layout, light: current, weather, activity: doing, place: postcard })
   useEffect(() => {
@@ -253,6 +270,7 @@ export default function Cottage() {
               aria-pressed={zone === id}
               onClick={() => {
                 setZone(id)
+                setTouched(undefined)
                 setPreview(undefined)
                 setActivity(undefined)
                 setMessage('')
@@ -281,7 +299,7 @@ export default function Cottage() {
             {time} <span>·</span> {skies[weather]}
           </button>
           <div className={s.shadow} />
-          <canvas ref={canvas} aria-label="小屋全景，拖动旋转，点布布或一二互动" className={s.canvas} />
+          <canvas ref={canvas} role="img" aria-label="小屋全景，拖动旋转，点布布或一二互动" className={s.canvas} />
           {!loaded && (
             <div className={s.loading}>
               {graphicsError ? '无法打开 3D 场景，请启用 WebGL 2 后刷新。' : '正在点亮小屋…'}
@@ -304,6 +322,11 @@ export default function Cottage() {
             {error ? (
               <>
                 {error}
+                {editing && (
+                  <button disabled={busy} onClick={() => void send({ type: 'arrange', zone, positions: poses })}>
+                    再存一次
+                  </button>
+                )}
                 <button
                   onClick={() => {
                     setPreview(undefined)
@@ -314,8 +337,15 @@ export default function Cottage() {
                   重新载入
                 </button>
               </>
+            ) : message ? (
+              message
+            ) : way ? (
+              <>
+                {way.say}
+                <Link href={way.href}>{way.name}</Link>
+              </>
             ) : (
-              message || (editing ? '拖动家具，或选好后点地板' : !panel ? '拖动旋转 · 轻点布布和一二' : '')
+              (editing ? '拖动家具，或选好后点地板' : !panel ? '拖动旋转 · 点布布、一二、书柜试试' : '')
             )}
           </div>
         </section>
@@ -429,6 +459,14 @@ export default function Cottage() {
                       {doing === id && <Icon id="check" />}
                     </button>
                   ))}
+                  <h3>从小屋出发</h3>
+                  <div className={s.grid}>
+                    {doors.map(({ name, href }) => (
+                      <Link key={href} href={href}>
+                        {name}
+                      </Link>
+                    ))}
+                  </div>
                 </>
               )}
               {panel === 'wallet' && home && (

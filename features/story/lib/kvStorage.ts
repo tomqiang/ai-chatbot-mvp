@@ -205,6 +205,16 @@ export async function setActiveStoryId(storyId: string): Promise<void> {
   }
 }
 
+export const MAX_TITLE = 30
+
+// 给故事起个名字，空的就是用回世界的名字。
+export async function renameStory(storyId: string, title: string): Promise<void> {
+  const keys = await storyScope()
+  const client = await getRedisClient()
+  if (title) await client.hSet(keys.meta(storyId), 'title', title)
+  else await client.hDel(keys.meta(storyId), 'title')
+}
+
 // List all stories (from stories index)
 export async function listStories(): Promise<StoryMeta[]> {
   try {

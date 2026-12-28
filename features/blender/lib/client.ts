@@ -27,6 +27,14 @@ export async function download(asset: Asset, file: AssetFile) {
   window.location.assign(url)
 }
 
+// 把文件读进页面，给 3D 预览用。和下载一样算进下载量。
+export async function readFile(asset: Asset, file: AssetFile, signal: AbortSignal): Promise<File> {
+  const { url } = await read<{ url: string }>(await accountFetch(`/api/blender/file/${asset.id}/${file.id}`))
+  const response = await fetch(url, { signal })
+  if (!response.ok) throw new Error('文件没读下来')
+  return new File([await response.blob()], file.name)
+}
+
 export function coverUrl(asset: Asset): string | null {
   return asset.cover ? `/api/blender/cover/${asset.id}?v=${asset.cover}` : null
 }

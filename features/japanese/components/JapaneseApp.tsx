@@ -337,6 +337,7 @@ export function JapaneseApp() {
       {!(tab === 'vocab' && vocabFocus) && (
         <StudioBar
           vocab={tab === 'vocab'}
+          quiet={tab === 'today'}
           audio={speech}
           rewards={progress.rewards ?? emptyRewards}
           known={Object.values(progress.kana).filter((x) => x.score >= 3).length}

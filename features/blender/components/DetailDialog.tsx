@@ -1,14 +1,17 @@
 'use client'
 
 import { ask } from '@/shared/ui/ask'
+import dynamic from 'next/dynamic'
 import { useRef, useState } from 'react'
 import { change, coverUrl, download, type Reply } from '../lib/client'
-import { ROLE_LABEL, TYPE_LABEL, assetSize, extension, formatSize, mapRole, splitTags, type Asset, type AssetFile } from '../lib/library'
+import { ROLE_LABEL, TYPE_LABEL, assetSize, extension, formatSize, mapRole, previewable, splitTags, type Asset, type AssetFile } from '../lib/library'
 import { pictureCover } from '../lib/preview'
 import { Dialog } from './Dialog'
 import { BinIcon, CloseIcon, CubeIcon, DownIcon, StarIcon } from './Icons'
 import { TypePicker } from './UploadDialog'
 import styles from './Blender.module.css'
+
+const ModelViewer = dynamic(() => import('./ModelViewer').then((m) => m.ModelViewer), { ssr: false })
 
 export function DetailDialog({
   asset,
@@ -70,6 +73,8 @@ export function DetailDialog({
   }
 
   const cover = coverUrl(asset)
+  const model = previewable(asset)
+  const [turning, setTurning] = useState(false)
   return (
     <Dialog label={asset.name} onClose={close}>
       <header className={styles.sheetHead}>
@@ -89,13 +94,18 @@ export function DetailDialog({
         </button>
       </header>
       <div className={styles.sheetBody}>
-        <div className={styles.preview}>
+        {turning && model ? <ModelViewer asset={asset} file={model} /> : <div className={styles.preview}>
           {cover ? <img src={cover} alt={asset.name} /> : <span className={styles.blank}><CubeIcon /></span>}
           <button type="button" className={styles.ghost} disabled={busy} onClick={() => pickCover.current?.click()}>
             {cover ? '换封面' : '选封面图'}
           </button>
           <input ref={pickCover} type="file" accept="image/*" hidden onChange={(event) => (setCover(event.target.files?.[0]), (event.target.value = ''))} />
-        </div>
+          {model && (
+            <button type="button" className={`${styles.ghost} ${styles.turn}`} onClick={() => setTurning(true)}>
+              转着看 · {formatSize(model.size)}
+            </button>
+          )}
+        </div>}
         <p className={styles.meta}>
           {TYPE_LABEL[asset.type]} · {formatSize(assetSize(asset))} · {new Date(asset.createdAt).toLocaleDateString('zh-CN', { month: 'long', day: 'numeric' })}添加
         </p>

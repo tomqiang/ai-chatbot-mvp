@@ -189,16 +189,35 @@ export type Filter = 'all' | AssetType | 'fav'
 export type Sort = 'new' | 'name' | 'size'
 export const assetSize = (asset: Asset) => asset.files.reduce((sum, file) => sum + file.size, 0)
 
-export function pick(assets: Asset[], filter: Filter, query: string, sort: Sort): Asset[] {
+export function pick(assets: Asset[], filter: Filter, query: string, sort: Sort, tag = ''): Asset[] {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean)
   const found = assets.filter((a) => {
     if (filter === 'fav' ? !a.fav : filter !== 'all' && a.type !== filter) return false
+    if (tag && !a.tags.includes(tag)) return false
     const text = [a.name, a.note, ...a.tags, ...a.files.map((f) => f.name)].join('\n').toLowerCase()
     return terms.every((term) => text.includes(term))
   })
   return found.sort((a, b) =>
     sort === 'name' ? a.name.localeCompare(b.name, 'zh-CN') : sort === 'size' ? assetSize(b) - assetSize(a) : b.createdAt.localeCompare(a.createdAt)
   )
+}
+
+// 3D 预览能读的格式。.blend 浏览器读不了，只有封面图。
+export const MAX_PREVIEW = 80 * MB
+export function previewable(asset: Asset): Asset['files'][number] | undefined {
+  return asset.files.find((file) => /\.(glb|gltf|fbx|obj|stl|ply)$/i.test(file.name) && file.size <= MAX_PREVIEW)
+}
+
+// 用得最多的标签排前面
+export function topTags(assets: Asset[], max = 12): string[] {
+  const count = new Map<string, number>()
+  for (const asset of assets) for (const tag of asset.tags) count.set(tag, (count.get(tag) ?? 0) + 1)
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'zh-CN')).slice(0, max).map(([tag]) => tag)
+}
+
+// 名字和大小都一样，多半是同一个文件传了两次。只提醒，不拦。
+export function alreadyHere(assets: Asset[], files: { name: string; size: number }[]): Asset[] {
+  return assets.filter((asset) => asset.files.some((old) => files.some((file) => file.name === old.name && file.size === old.size)))
 }
 
 export function subtitle(asset: Asset): string {

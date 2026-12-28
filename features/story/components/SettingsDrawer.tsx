@@ -8,10 +8,15 @@ interface SettingsDrawerProps {
   isOpen: boolean
   onClose: () => void
   onDataCleared?: () => void
+  title: string // 自己起的名字，没有就是空的
+  onRename: (title: string) => Promise<string | null> // 返回出错的话
 }
 
-export default function SettingsDrawer({ isOpen, onClose, onDataCleared }: SettingsDrawerProps) {
+export default function SettingsDrawer({ isOpen, onClose, onDataCleared, title, onRename }: SettingsDrawerProps) {
   const [adminKey, setAdminKey] = useState('')
+  const [name, setName] = useState(title)
+  const [naming, setNaming] = useState('')
+  useEffect(() => setName(title), [title])
   const [view, setView] = useState<'main' | 'logs'>('main')
   const [isLoggingEnabled, setIsLoggingEnabled] = useState(false)
   const [isClearModalOpen, setIsClearModalOpen] = useState(false)
@@ -55,6 +60,38 @@ export default function SettingsDrawer({ isOpen, onClose, onDataCleared }: Setti
         <div className="settings-drawer-content">
           {view === 'main' ? (
             <div className="settings-main">
+              <form
+                className="settings-section"
+                onSubmit={async (e) => {
+                  e.preventDefault()
+                  setNaming('正在保存…')
+                  setNaming((await onRename(name.trim())) || '已保存')
+                }}
+              >
+                <h3 className="settings-section-title">这个故事</h3>
+                <div className="settings-field">
+                  <label htmlFor="story-name">名字</label>
+                  <input
+                    id="story-name"
+                    value={name}
+                    maxLength={30}
+                    onChange={(e) => {
+                      setName(e.target.value)
+                      setNaming('')
+                    }}
+                    placeholder="不写就用世界的名字"
+                    className="settings-input"
+                  />
+                  <p className="settings-hint" role="status">
+                    {naming || '故事架和首页都用这个名字'}
+                  </p>
+                </div>
+                <button className="settings-action-btn" disabled={name.trim() === title}>
+                  保存名字
+                </button>
+              </form>
+              <details className="settings-care">
+                <summary>维护（平时用不到）</summary>
               <div className="settings-section">
                 <h3 className="settings-section-title">管理员</h3>
                 <div className="settings-field">
@@ -101,6 +138,7 @@ export default function SettingsDrawer({ isOpen, onClose, onDataCleared }: Setti
                   永久删除所有故事、日志和状态，找不回来
                 </p>
               </div>
+              </details>
             </div>
           ) : (
             <LogsList adminKey={adminKey} onClose={onClose} />

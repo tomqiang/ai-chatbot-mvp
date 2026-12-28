@@ -178,18 +178,25 @@ async function rawCover(file: File): Promise<string | null> {
   }
 }
 
-async function loadModel(T: Three, file: File): Promise<import('three').Object3D | null> {
+// 模型文件里可以写别处的网址（贴图、.bin）。只用文件自己带的，不替陌生文件去连外面。
+function onlyInside(T: Three) {
+  const manager = new T.LoadingManager()
+  manager.setURLModifier((url) => (/^(data|blob):/.test(url) ? url : 'data:,'))
+  return manager
+}
+
+export async function loadModel(T: Three, file: File): Promise<import('three').Object3D | null> {
   const plain = () => new T.MeshStandardMaterial({ color: 0xb9bdc9, roughness: 0.6 })
   switch (extension(file.name)) {
     case 'glb':
     case 'gltf': {
       const { GLTFLoader } = await import('three/addons/loaders/GLTFLoader.js')
       const { MeshoptDecoder } = await import('three/addons/libs/meshopt_decoder.module.js')
-      return (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(await file.arrayBuffer(), '')).scene
+      return (await new GLTFLoader(onlyInside(T)).setMeshoptDecoder(MeshoptDecoder).parseAsync(await file.arrayBuffer(), '')).scene
     }
     case 'fbx': {
       const { FBXLoader } = await import('three/addons/loaders/FBXLoader.js')
-      return new FBXLoader().parse(await file.arrayBuffer(), '')
+      return new FBXLoader(onlyInside(T)).parse(await file.arrayBuffer(), '')
     }
     case 'obj': {
       const { OBJLoader } = await import('three/addons/loaders/OBJLoader.js')

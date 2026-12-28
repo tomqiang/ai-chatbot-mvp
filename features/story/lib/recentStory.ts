@@ -9,7 +9,7 @@ async function read(): Promise<RecentStory | null> {
   const keys = await storyScope()
   const client = await getRedisClient()
   const saved = parseRecentStory(await client.get(keys.recent))
-  if (saved) return saved
+  if (saved) return { ...saved, name: (await client.hGet(keys.meta(saved.storyId), 'title')) || undefined }
   // 这个键出现之前写的故事：翻一遍，记下来，下次就只读一个键
   const found = newestStory(await listStories())
   if (found) await client.set(keys.recent, JSON.stringify(found), { NX: true })

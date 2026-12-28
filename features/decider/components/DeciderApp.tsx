@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import s from './decider.module.css'
 import InputsCard from './InputsCard'
 import Wheel from './Wheel'
@@ -9,9 +9,15 @@ import {
   pickOutcome,
   buildWheelSegments,
   determineBestOf3Winner,
+  OUTCOMES,
   type OutcomeId,
 } from '../lib/outcomes'
 import { generateSpinAngle, getSpinDuration } from '../lib/spinMath'
+import { useDraft } from '@/shared/lib/useDraft'
+import { accountKey } from '@/shared/lib/accountClient'
+import { keep, kept } from '@/shared/lib/localKeep'
+import { say } from '@/shared/ui/say'
+import { parsePast, parsePlan, type Past, type Plan } from '../lib/memory'
 
 type AppState = 'idle' | 'spinning' | 'result'
 
@@ -30,6 +36,28 @@ export default function DeciderApp() {
   const [spinDuration, setSpinDuration] = useState(0)
   const [result, setResult] = useState<OutcomeId | null>(null)
   const [bo3Results, setBo3Results] = useState<OutcomeId[]>([])
+
+  // 刷新、切走都还在；转过的留最近几次，都只在这台设备上
+  const plan = useMemo<Plan>(() => ({ title, yierPlan, bubuPlan, bias, bestOf3, allowDiscuss }), [title, yierPlan, bubuPlan, bias, bestOf3, allowDiscuss])
+  const fill = (p: Plan) => {
+    setTitle(p.title)
+    setYierPlan(p.yierPlan)
+    setBubuPlan(p.bubuPlan)
+    setBias(p.bias)
+    setBestOf3(p.bestOf3)
+    setAllowDiscuss(p.allowDiscuss)
+  }
+  useDraft<Plan>('decider-plan', title || yierPlan || bubuPlan ? plan : undefined, (old) => {
+    const p = parsePlan(old)
+    if (p) fill(p)
+  })
+  const [past, setPast] = useState<Past[]>([])
+  useEffect(() => setPast(parsePast(kept(accountKey('decider-past')))), [])
+  const remember = (outcome: OutcomeId) => {
+    const next = [{ at: Date.now(), title: title.trim(), outcome, plan: outcome === 'yier' ? yierPlan.trim() : outcome === 'bubu' ? bubuPlan.trim() : '' }, ...past].slice(0, 8)
+    setPast(next)
+    keep(accountKey('decider-past'), next)
+  }
 
   const stage = useRef<HTMLDivElement>(null)
   const controls = useRef<HTMLDivElement>(null)
@@ -62,6 +90,8 @@ export default function DeciderApp() {
     })
   }, [bias, allowDiscuss])
 
+  const rememberRef = useRef(remember)
+  rememberRef.current = remember
   const handleSpin = useCallback(async () => {
     if (!canSpin || appState === 'spinning') return
 
@@ -87,11 +117,13 @@ export default function DeciderApp() {
       const winner = determineBestOf3Winner(results)
       setResult(winner)
       setAppState('result')
+      rememberRef.current(winner)
     } else {
       // Single spin mode
       const outcome = await performSingleSpin()
       setResult(outcome)
       setAppState('result')
+      rememberRef.current(outcome)
     }
   }, [canSpin, appState, bestOf3, performSingleSpin])
 
@@ -104,6 +136,8 @@ export default function DeciderApp() {
   }
 
   function handleClear() {
+    const old = plan
+    say('清空了', { undo: () => fill(old) })
     setTitle('')
     setYierPlan('')
     setBubuPlan('')
@@ -148,6 +182,37 @@ export default function DeciderApp() {
             </button>
           )}
         </div>
+        {past.length > 0 && (
+          <details className={s.past}>
+            <summary>最近转过 {past.length} 次</summary>
+            <ol>
+              {past.map((p) => (
+                <li key={p.at}>
+                  <span>
+                    {p.title && <b>{p.title}：</b>}
+                    {OUTCOMES[p.outcome].label}
+                    {p.plan && `，${p.plan}`}
+                  </span>
+                  <time>{new Date(p.at).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' })}</time>
+                </li>
+              ))}
+            </ol>
+            <button
+              type="button"
+              onClick={() => {
+                const old = past
+                const put = (list: Past[]) => {
+                  setPast(list)
+                  keep(accountKey('decider-past'), list.length ? list : undefined)
+                }
+                put([])
+                say('记录清空了', { undo: () => put(old) })
+              }}
+            >
+              清空记录
+            </button>
+          </details>
+        )}
       </div>
     </main>
   )

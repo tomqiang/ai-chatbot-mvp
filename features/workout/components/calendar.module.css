@@ -84,7 +84,7 @@
 .year { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 .history .year button { background: var(--tile); padding: 8px; align-content: start; }
 .history .year button > span:first-child { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
-.year small { color: var(--muted); font-size: 11px; }
+.year small { color: var(--muted); font-size: 12px; }
 .mini { gap: 2px; grid-template-rows: repeat(6, 1fr); }
 .mini .mark { aspect-ratio: 1; background: #ffffff12; border-radius: 2px; }
 

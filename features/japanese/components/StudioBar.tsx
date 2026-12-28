@@ -12,7 +12,9 @@ export function StudioBar({
   known,
   learned,
   vocab,
+  quiet,
 }: {
+  quiet?: boolean // 今日学习：先看今天做什么，声音和速度收进展开的那一栏
   vocab?: boolean
   audio: Speech
   rewards: Rewards
@@ -30,6 +32,7 @@ export function StudioBar({
     ['答题', r.answers, 10],
     ['跟读', r.shadows, 3],
   ] as const
+  const settings = !quiet || expanded
   const badges = [
     ['初次练习', r.xp > 0],
     ['三日连练', r.best >= 3],
@@ -41,7 +44,7 @@ export function StudioBar({
     <>
       <div className={styles.studio}>
         <div className={styles.deck}>
-          <label>
+          {settings && <label>
             <svg width="16" height="16" viewBox="0 0 20 20" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M2 8v4m4-8v12m4-14v16m4-12v8m4-6v4" />
             </svg>
@@ -56,14 +59,15 @@ export function StudioBar({
                 ))}
               </select>
             )}
-          </label>
-          <select aria-label="播放速度" value={audio.rate} onChange={(e) => audio.chooseRate(Number(e.target.value))}>
+          </label>}
+          {settings && <select aria-label="播放速度" value={audio.rate} onChange={(e) => audio.chooseRate(Number(e.target.value))}>
             {RATES.map((v) => (
               <option key={v} value={v}>
                 {v}×
               </option>
             ))}
-          </select>
+          </select>}
+          {!settings && <span>声音和任务</span>}
           <button type="button" className={styles.level} aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
             <b>Lv.{1 + Math.floor(r.xp / 100)}</b> {r.xp} XP <span>{expanded ? '▴' : '▾'}</span>
           </button>

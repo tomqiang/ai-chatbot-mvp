@@ -81,7 +81,7 @@ export const APPS: AppInfo[] = [
     id: 'website-lab',
     name: 'Website Lab · 网站实验室',
     shortName: '网站实验室',
-    desc: '探索你的第一个网站：修改文字、颜色和布局，即时预览你的创意。',
+    desc: '做你的第一个网页：改字、换颜色、动排版，旁边马上变，还能看代码、下载下来。',
     href: '/apps/website-lab',
     gradient: 'linear-gradient(135deg, #165e66 0%, #69a78e 100%)',
     tint: '#7fd0b4',

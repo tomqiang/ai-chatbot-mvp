@@ -5,6 +5,7 @@ export {
   setActiveStoryId,
   listStories,
   getStoryMeta,
+  renameStory,
   createStory,
   loadStoryState,
   saveStoryState,

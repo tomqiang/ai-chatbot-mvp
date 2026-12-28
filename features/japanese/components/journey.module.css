@@ -418,3 +418,40 @@
   display: block;
   width: 100%;
 }
+
+.glance {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 16px 0 0;
+}
+.glance div {
+  padding: 12px 10px;
+  border-radius: 14px;
+  background: #ffffff0a;
+  text-align: center;
+}
+.glance dt {
+  color: #ccc3d3;
+  font-size: 13px;
+}
+.glance dd {
+  margin: 4px 0 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.shaky {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.shaky button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 1px solid #ffffff20;
+  border-radius: 12px;
+  background: #ffffff0a;
+  color: #fff;
+  font-size: 20px;
+}
