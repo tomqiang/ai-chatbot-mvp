@@ -20,6 +20,8 @@ import {
   type Session,
   type Study,
 } from '../lib/journey'
+import { accountKey } from '@/shared/lib/accountClient'
+import { keep } from '@/shared/lib/localKeep'
 import { isDue, type Card } from '../lib/srs'
 import { words } from '../lib/words'
 import { ROWS, kanaText, type Kana, type Script } from '../lib/kana'
@@ -251,7 +253,19 @@ type Props = ListeningProps & {
 export function Journey({ audio, progress, save, onPractice, onVocab, vocab, ...listen }: Props) {
   const [listenOnly, setListenOnly] = useState(false)
   const [now, setNow] = useState(() => Date.now())
-  const [active, setActive] = useState(false)
+  // 从首页「继续上次」进来，直接回到没做完的那一题
+  const [active, setActive] = useState(() => {
+    if (location.hash !== '#go') return false
+    const last = progress.journey
+    return !!last && last === buildSession(progress, Date.now()) && last.cursor < last.steps.length
+  })
+  useEffect(() => {
+    if (location.hash === '#go') history.replaceState(history.state, '', location.pathname)
+  }, [])
+  useEffect(() => {
+    const j = progress.journey
+    keep(accountKey('jp-today'), j && j.cursor > 0 && j.cursor < j.steps.length ? { day: j.day, cursor: j.cursor, total: j.steps.length } : undefined)
+  }, [progress.journey])
   const [feedback, setFeedback] = useState<{ step: Exercise; choice: Kana } | null>(null)
   const { stop } = audio
   useEffect(() => {

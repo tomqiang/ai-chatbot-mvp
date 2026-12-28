@@ -144,7 +144,8 @@ export function JapaneseApp() {
   useEffect(() => {
     let cancelled = false
     const savedTab = window.localStorage.getItem(accountKey('jp-tab'))
-    if (savedTab === 'phrases' || savedTab === 'kana' || savedTab === 'vocab') setTab(savedTab)
+    if (location.hash === '#go') setTab('today')
+    else if (savedTab === 'phrases' || savedTab === 'kana' || savedTab === 'vocab') setTab(savedTab)
     loadProgress()
       .then((p) => {
         if (cancelled) return

@@ -1,0 +1,262 @@
+.box {
+  width: min(560px, 100vw);
+  max-width: none;
+  max-height: none;
+  height: min(86dvh, 820px);
+  margin: auto auto 0;
+  padding: 0;
+  border: 1px solid var(--hair);
+  border-radius: var(--r-sheet) var(--r-sheet) 0 0;
+  background: var(--panel-solid);
+  color: var(--ink);
+  overflow: hidden;
+}
+
+.box::backdrop {
+  background: rgba(4, 5, 8, 0.45);
+}
+
+.sheet {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.sheet button {
+  font: inherit;
+  cursor: pointer;
+}
+
+.sheet button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sheet :focus-visible {
+  outline: 2px solid var(--good);
+  outline-offset: 2px;
+}
+
+.sheet header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px 10px;
+  border-bottom: 1px solid var(--hair);
+}
+
+.sheet h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.sheet header > span {
+  flex: 1;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+
+.sheet header > span button {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--care);
+}
+
+.sheet .done {
+  min-height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f5f7;
+  color: #07080c;
+  font-weight: 600;
+}
+
+.body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px 20px calc(24px + env(safe-area-inset-bottom));
+}
+
+.body h3 {
+  margin: 22px 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.body h3 small {
+  margin-left: 4px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--ink-3);
+}
+
+.hint {
+  margin: 10px 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+
+.list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  border-radius: var(--r-row);
+}
+
+.list li + li {
+  border-top: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.list li[data-held] {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.list b {
+  flex: 1;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 48px;
+  margin-left: -8px;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+}
+
+[data-held] .grip {
+  cursor: grabbing;
+}
+
+.arrow {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+}
+
+.arrow + .arrow {
+  margin-left: -8px;
+}
+
+.drop {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font-size: 14px;
+}
+
+.section {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  cursor: pointer;
+}
+
+.section input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--good);
+}
+
+.more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.more button,
+.choice button,
+.foot button {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: var(--glass);
+  color: inherit;
+  font-size: 14px;
+}
+
+.more button {
+  padding-left: 8px;
+}
+
+.more button > span {
+  width: 28px;
+  height: 28px;
+}
+
+.choice,
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.choice button[aria-pressed='true'] {
+  border-color: #f4f5f7;
+  background: var(--glass-2);
+}
+
+.choice i {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: linear-gradient(135deg, #3b2a86, #07080c 55%, #0f4a41);
+}
+
+.choice i[data-theme='dusk'] {
+  background: linear-gradient(135deg, #8a3c32, #07080c 55%, #59295f);
+}
+
+.choice i[data-theme='pine'] {
+  background: linear-gradient(135deg, #1b5b41, #07080c 55%, #1c4060);
+}
+
+.choice i[data-theme='plain'] {
+  background: #07080c;
+}
+
+.foot {
+  margin-top: 28px;
+}
+
+@media (min-width: 641px) {
+  .box {
+    margin: auto;
+    border-radius: var(--r-sheet);
+  }
+}

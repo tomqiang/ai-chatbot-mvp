@@ -1,4 +1,4 @@
-import { APPS, type AppId, type AppInfo } from '@/shared/apps'
+import { APPS, appGroupName, type AppId, type AppInfo } from '@/shared/apps'
 
 // 找 app 用的别名：平时怎么叫、英文名、拼音、拼音首字母、在里面干什么。
 // 只在本机比对，不联网也不用 AI。加新 app 时在这里补一行。
@@ -13,7 +13,7 @@ export const ALIASES: Record<AppId, string> = {
   story: '故事书 小说 冒险 写故事 story book novel gushishu gss',
   decider: '决策转盘 听谁的 选择 抽签 吃什么 decider wheel spin juecezhuanpan jczp zhuanpan',
   playground: '游乐场 翻牌 记忆 点心 playground memory youlechang ylc',
-  workout: '健身记录 训练 力量 体重 运动教练 计划 workout gym coach training weight jianshenjilu jsjl yundongjiaolian ydjl',
+  workout: '健身记录 高尔夫 训练 力量 体重 运动教练 计划 workout gym coach training weight jianshenjilu jsjl yundongjiaolian ydjl',
   adventure: '日记 随记 冒险 星灯小队 diary journal riji rj suiji',
   ashlight: '烬灯 灯火墓园 魂 动作 ashlight souls jindeng jd',
   'animal-bomb-party': '爆爆派对 泡泡堂 炸弹 动物 bomb party bomberman baobaopaidui bbpd',
@@ -37,7 +37,7 @@ export function plain(text: string): string {
 const index = APPS.map((app) => ({
   app,
   names: [app.shortName, app.name].map(plain),
-  words: ALIASES[app.id].split(' ').map(plain),
+  words: [...ALIASES[app.id].split(' '), appGroupName(app.id)].map(plain), // 打「游戏」「运动」列出那一组
   desc: plain(app.desc),
 }))
 

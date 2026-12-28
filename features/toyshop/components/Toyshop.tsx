@@ -60,6 +60,11 @@ export function Toyshop() {
       },
       use: (room) => (code = room),
     })
+    // 从首页「继续上次」进来，直接回到那局，不用在标题上再点一次
+    if (location.hash === '#go') {
+      history.replaceState(history.state, '', location.pathname)
+      if (solo && !solo.state.out) game.app.solo(solo)
+    }
     // 本地开发时给自动试玩用
     if (process.env.NODE_ENV === 'development') (window as unknown as { toyshop: unknown }).toyshop = game
     return () => {

@@ -15,6 +15,19 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-28',
+    title: '新首页：先看今天和没做完的事',
+    kind: '设计',
+    apps: 'all',
+    items: [
+      '最上面是问候和日期，接着是今天的运动建议、「继续上次」和常用，最后才是全部应用。',
+      '「继续上次」只写真的没做完的：打到一半的球、没存的随记、没学完的日语、没逃出去的那局、上次的故事。点了直接回到那一处，不想看可以点叉。',
+      '常用能自己挑，最多 8 个。点「编辑」，拖着排，或者点上下箭头。',
+      '24 个 app 分成运动、我们、游戏、学习和工具四组。手机上点文件夹就在原地展开，游戏还能按人数和设备挑。',
+      '版块的顺序、藏不藏、疏密和背景都能改，跟着账号走，换设备也一样。',
+    ],
+  },
+  {
+    date: '2026-12-28',
     title: '故事能翻开读，日记能按月找',
     kind: '改进',
     apps: ['story', 'adventure', 'website-lab', 'japanese', 'interrogation', 'decider', 'playground'],

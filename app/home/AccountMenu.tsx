@@ -1,10 +1,11 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { AuthButton } from '@/features/website-lab/auth/AuthButtons'
 import styles from './home.module.css'
 
-export function AccountMenu({ email }: { email: string }) {
+export function AccountMenu({ email, initial, onCustomize }: { email: string; initial: string; onCustomize?: () => void }) {
   const [open, setOpen] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
@@ -37,11 +38,24 @@ export function AccountMenu({ email }: { email: string }) {
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
-        {email.charAt(0).toUpperCase()}
+        {initial}
       </button>
       {open && (
         <div className={styles.menu}>
           <p>{email}</p>
+          {onCustomize && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                onCustomize()
+              }}
+            >
+              布置首页
+            </button>
+          )}
+          <Link href="/apps/overview#data">我的数据</Link>
+          <Link href="/changelog">更新日志</Link>
           <AuthButton logout />
         </div>
       )}

@@ -276,10 +276,10 @@ export interface AppGroup {
 
 // The groups on the home page, in order. An app that is not listed here shows up in the last group.
 const GROUPS: { name: string; ids: AppId[] }[] = [
-  { name: '日常', ids: ['workout', 'climb', 'japanese', 'ski', 'golf', 'swing', 'blender'] },
-  { name: '故事', ids: ['story', 'adventure', 'cottage'] },
-  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'toyshop', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'desk-brawl', 'lianliankan'] },
-  { name: '更多', ids: ['overview', 'decider', 'website-lab', 'playground'] },
+  { name: '运动', ids: ['workout', 'climb', 'golf', 'swing', 'ski'] },
+  { name: '我们', ids: ['cottage', 'adventure', 'story', 'decider'] },
+  { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'toyshop', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'desk-brawl', 'lianliankan', 'playground'] },
+  { name: '学习和工具', ids: ['japanese', 'blender', 'website-lab', 'overview'] },
 ]
 
 export function appGroupName(id: AppId): string {

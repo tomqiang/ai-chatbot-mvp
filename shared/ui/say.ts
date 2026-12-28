@@ -12,9 +12,11 @@ export function say(text: string, { ms, undo }: { ms?: number; undo?: () => void
     box = document.createElement('div')
     box.className = 'say'
     box.setAttribute('role', 'status')
-    document.body.append(box)
   }
   const el = box
+  // 弹窗开着时放进弹窗里：外面的东西被它盖住，也点不到
+  const host = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body
+  if (el.parentElement !== host) host.append(el)
   clearTimeout(timer)
   const hide = () => {
     clearTimeout(timer)
