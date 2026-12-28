@@ -14,6 +14,7 @@ import {
   type SortKey,
   type WindowKey,
 } from './lib'
+import { DataPanel } from './DataPanel'
 import { ResourcePanel } from './ResourcePanel'
 import styles from './overview.module.css'
 
@@ -203,6 +204,8 @@ export function OverviewApp({
           )
         })}
       </ul>
+
+      <DataPanel />
 
       <p className={styles.footnote}>
         AI 成本按 OpenAI 公开价格估算（价格表在 shared/lib/aiUsage.ts），实际账单以 OpenAI

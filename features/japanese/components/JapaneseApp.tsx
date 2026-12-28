@@ -11,6 +11,7 @@ import { REGISTER } from '../lib/audio'
 import { emptyRewards, reward } from '../lib/rewards'
 import { Journey } from './Journey'
 import { scoreAnswer } from '../lib/journey'
+import { SaveNote } from '@/shared/ui/SaveNote'
 import { applyWords, keep, kept, mergeProgress, type Progress, type WordOp } from '../lib/sync'
 import { KanaSection } from './KanaSection'
 import dynamic from 'next/dynamic'
@@ -138,7 +139,7 @@ export function JapaneseApp() {
   const [vocabFocus, setVocabFocus] = useState(false) // 听词的专注模式：只显示背词
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
-  const [offline, setOffline] = useState('') // 有进度还没存上时的提示
+  const [offline, setOffline] = useState<'' | 'waiting' | 'local'>('') // 有进度还没存上时的提示
 
   useEffect(() => {
     let cancelled = false
@@ -225,7 +226,7 @@ export function JapaneseApp() {
       }
       recheck.current = true
       if (progressRef.current !== baseRef.current || words.current.length) {
-        setOffline('有进度还没存到账号，先留在这台设备上，联网后会自动补存。' + (e instanceof Error ? `（${e.message}）` : ''))
+        setOffline(navigator.onLine ? 'waiting' : 'local')
       }
     } finally {
       syncing.current = false
@@ -352,8 +353,8 @@ export function JapaneseApp() {
       )}
 
       {offline && (
-        <div className={styles.offline} role="status">
-          {offline}
+        <div className={styles.offline}>
+          <SaveNote state={offline}>进度连上网会自动补存</SaveNote>
         </div>
       )}
 

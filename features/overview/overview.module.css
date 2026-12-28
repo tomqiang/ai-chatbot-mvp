@@ -206,3 +206,49 @@
     font-size: 20px;
   }
 }
+
+.data {
+  scroll-margin-top: calc(var(--app-bar) + 12px);
+  margin: 28px 0;
+}
+
+.dataRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.dataRow button {
+  min-height: 46px;
+  padding: 0 20px;
+  border: 1px solid var(--hair);
+  border-radius: 999px;
+  background: var(--glass);
+  color: var(--ink);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.dataRow button:first-child {
+  border-color: transparent;
+  background: var(--app);
+  color: var(--on-app);
+}
+
+.dataRow button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.dataRow button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+.dataNote {
+  margin-top: 12px;
+  color: var(--ink-2);
+  font-size: 15px;
+}

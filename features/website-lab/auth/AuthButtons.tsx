@@ -2,6 +2,7 @@
 
 import { signIn, signOut } from 'next-auth/react'
 import { useEffect, useState } from 'react'
+import { forgetPages } from '@/shared/ui/SiteWorker'
 import styles from './auth.module.css'
 
 // Close already-open app tabs on NextAuth's sign-out event. Revalidate
@@ -68,6 +69,7 @@ export function AuthButton({ logout = false, label, callbackUrl = '/' }: {
       if (logout) {
         await signOut({ redirect: false })
         try { localStorage.removeItem('site-account') } catch {}
+        forgetPages()
         window.location.replace('/login')
       }
       else await signIn('google', { callbackUrl })

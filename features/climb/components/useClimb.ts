@@ -5,6 +5,7 @@ import type { ClimbGym } from '@/features/workout/lib/constants'
 import { addTry, dropTry } from '../lib/plan'
 import type { Change, LineView } from '../lib/schema'
 import { climbQueue, type Op } from '../lib/queue'
+import { keep, kept } from '@/shared/lib/localKeep'
 
 export interface Known {
   name: string
@@ -44,14 +45,19 @@ async function request<T>(owner: string, body?: Change): Promise<T> {
   return data as T
 }
 
+const LAST = 'climb-last:'
+
 export function useClimb() {
   const [state, setState] = useState<{ data: Data | null; ops: Op[] }>({ data: null, ops: [] })
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [waiting, setWaiting] = useState(false)
+  const [old, setOld] = useState(false) // 没有网，看的是上次留在本机的
   const live = useRef(state)
   const queue = useRef<ReturnType<typeof climbQueue> | null>(null)
   const busy = useRef(false)
+  const stale = useRef(false)
+  stale.current = old
 
   const update = useCallback((next: (s: { data: Data | null; ops: Op[] }) => { data: Data | null; ops: Op[] }) => {
     const value = next(live.current)
@@ -106,8 +112,19 @@ export function useClimb() {
       const journal = (queue.current ??= climbQueue(data.owner))
       if (live.current.data && live.current.data.owner !== data.owner) return window.location.reload()
       update((s) => ({ data, ops: s.data ? s.ops : journal.list() }))
+      setOld(false)
+      // 照片要登录才读得到，不留；线和岩点留一份，馆里没信号也能打开接着记
+      keep(LAST + data.owner, data)
       void flush()
     } catch (e) {
+      const owner = document.documentElement.dataset.account
+      const last = owner && e instanceof HttpError && e.status === 0 && !live.current.data ? kept<Data>(LAST + owner) : undefined
+      if (last?.owner === owner && Array.isArray(last?.lines)) {
+        const journal = (queue.current ??= climbQueue(last.owner))
+        update(() => ({ data: last, ops: journal.list() }))
+        setOld(true)
+        return
+      }
       setError(e instanceof Error ? e.message : '读取失败')
     }
   }, [flush, update])
@@ -115,7 +132,9 @@ export function useClimb() {
   useEffect(() => {
     void load()
     const again = () => {
-      if (document.visibilityState === 'visible') void flush()
+      if (document.visibilityState !== 'visible') return
+      if (stale.current) void load()
+      else void flush()
     }
     // 另一页确认成功后重新读服务端，保持两页的路线统计一致。
     let refresh: number | undefined
@@ -172,5 +191,5 @@ export function useClimb() {
     [state]
   )
 
-  return { ready: state.data !== null, lines, gyms: state.data?.gyms ?? [], known: state.data?.known ?? [], pending: waiting ? state.ops.length : 0, volatile: queue.current?.volatile, error, notice, setNotice, load, log, change }
+  return { ready: state.data !== null, lines, gyms: state.data?.gyms ?? [], known: state.data?.known ?? [], pending: waiting ? state.ops.length : 0, volatile: queue.current?.volatile, old, error, notice, setNotice, load, log, change }
 }

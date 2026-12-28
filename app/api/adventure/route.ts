@@ -76,7 +76,7 @@ export async function POST(request: Request) {
       })
       if (result !== 1)
         return Response.json(
-          { error: result === -1 ? '正在生成故事，请稍后再保存。' : '这篇随记刚刚被修改，请先刷新。' },
+          { error: result === -1 ? '正在生成故事，请稍后再保存。' : '检测到其他设备的更新。点「刷新」看最新的，你刚写的还在，再保存一次就行。' },
           { status: 409 }
         )
     } else if (action !== 'read') {

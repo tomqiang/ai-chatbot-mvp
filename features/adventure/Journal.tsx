@@ -149,6 +149,17 @@ function Moments({
     },
     (full) => ({ ...full, photo: undefined })
   )
+  // 正写着，那天的随记在别处变了（换设备改过，或球场日记加了一句）：刷新后两边合起来
+  const elsewhere = record?.photoId || ''
+  useEffect(() => {
+    if (!draft || draft.date !== when) return
+    const next = mergeMomentDraft(draft, { moment: saved, photoId: elsewhere || undefined })
+    if (!next.merged) return
+    setDraft(next.draft)
+    setStatus('检测到其他设备的更新，已经和你写的合在一起，看一眼再保存。')
+    // 只在服务器上的内容变了时看一次
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saved, elsewhere])
   async function attach(file: File) {
     // A mobile picker can trigger the tab's account refresh before its change event.
     if (processing) return

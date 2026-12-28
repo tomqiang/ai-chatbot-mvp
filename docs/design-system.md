@@ -27,6 +27,7 @@
 | 删除、放弃、重来之前问一句 | `ask()`，`shared/ui/ask.ts` |
 | 一两秒的小提示：已复制、已撤销 | `say()`、`copyText()`，`shared/ui/say.ts` |
 | 整页在读、没读出来 | `<Loading>`、`<Trouble onRetry>`，`shared/ui/States.tsx` |
+| 存了没有 | `<SaveNote state>`，`shared/ui/SaveNote.tsx`。全站同样的几句话：已保存、正在保存、等待同步、离线，已保存在本机、同步失败，点击重试、检测到其他设备的更新、草稿已恢复 |
 | 换一个 app、找 app | `openApps()`，`shared/ui/openApps.ts`；键盘 Ctrl 或 ⌘ + K |
 | 首页和别处的 app 链接 | `<AppLink>`，按下才预取，不会一屏二十几个一起请求 |
 | 写到一半的东西 | `useDraft()`，`shared/lib/useDraft.ts`；一次性的用 `keep()`、`kept()` |

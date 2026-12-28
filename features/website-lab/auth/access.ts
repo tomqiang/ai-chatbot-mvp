@@ -34,7 +34,7 @@ export function siteLoginRequired(): boolean {
 const exceptions = new Set([
   '/login', '/access-denied', '/api/auth', '/api/cron/adventure',
   '/favicon.ico', '/manifest.webmanifest', '/workout.webmanifest', '/japanese.webmanifest',
-  '/workout-sw.js',
+  '/workout-sw.js', '/sw.js', '/offline.html',
 ])
 
 export function needsSiteSession(pathname: string): boolean {

@@ -1,0 +1,59 @@
+.wrap {
+  display: contents;
+}
+
+.note {
+  --dot: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--gap-2);
+  max-width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--t-sub);
+  line-height: 1.5;
+  text-align: left;
+}
+
+.note i {
+  flex-shrink: 0;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--dot);
+}
+
+.note small {
+  color: var(--ink-3);
+  font-size: inherit;
+}
+
+.good {
+  --dot: var(--good);
+}
+
+.care {
+  --dot: var(--care);
+}
+
+.bad {
+  --dot: var(--bad);
+}
+
+button.note {
+  min-height: var(--tap);
+  padding: 0 var(--gap-4);
+  border: 1px solid var(--hair);
+  border-radius: var(--r-chip);
+  background: var(--glass);
+  cursor: pointer;
+}
+
+button.note:focus-visible {
+  outline: 2px solid var(--app, #fff);
+  outline-offset: 2px;
+}

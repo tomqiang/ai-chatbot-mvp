@@ -61,7 +61,7 @@ const walletKey = (id: string) => 'cottage:wallet:' + id
 const roomKey = (id: string) => 'cottage:room:' + id
 const ticket = (code: string) => 'cottage:invite:' + code
 const failure = (error: string, status: number) => Response.json({ error }, { status })
-const conflict = '小屋有新变化，请刷新后再试。'
+const conflict = '检测到其他设备的更新，先看看最新的小屋再改。'
 
 export async function POST(request: Request) {
   const user = await getWorkoutUser()

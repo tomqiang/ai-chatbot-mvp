@@ -3,6 +3,7 @@ import './globals.css'
 import { AppSwitcherHost } from '@/shared/ui/AppSwitcherHost'
 import { IosStandaloneGuard } from '@/shared/ui/IosStandaloneGuard'
 import { RecentAppsTracker } from '@/shared/ui/RecentAppsTracker'
+import { SiteWorker } from '@/shared/ui/SiteWorker'
 import { SignOutSync } from '@/features/website-lab/auth/AuthButtons'
 import { getWorkoutUser, ownerKey } from '@/features/workout/lib/auth'
 
@@ -41,6 +42,7 @@ export default async function RootLayout({
       <body>
         <IosStandaloneGuard />
         <SignOutSync />
+        <SiteWorker />
         <RecentAppsTracker />
         <AppSwitcherHost />
         {children}

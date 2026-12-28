@@ -15,10 +15,10 @@ self.addEventListener('install', (event) => {
 })
 self.addEventListener('activate', (event) =>
   event.waitUntil(
-    // 旧版本的离线表单缓存清掉，只留当前这一份。
+    // 旧版本的离线表单缓存清掉，只留当前这一份。整站的 sw.js 存的不归这里管。
     caches
       .keys()
-      .then((names) => Promise.all(names.filter((name) => name !== CACHE).map((name) => caches.delete(name))))
+      .then((names) => Promise.all(names.filter((name) => name.startsWith('workout-quick') && name !== CACHE).map((name) => caches.delete(name))))
       .then(() => self.clients.claim())
   )
 )

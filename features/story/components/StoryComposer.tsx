@@ -3,6 +3,7 @@
 import { useState, KeyboardEvent, useEffect, useRef } from 'react'
 import { DEFAULT_WORLD_UI } from '@/features/story/lib/worlds'
 import { useDraft } from '@/shared/lib/useDraft'
+import { SaveNote } from '@/shared/ui/SaveNote'
 
 interface StoryComposerProps {
   onGenerate: (message: string, allowFinal: boolean) => Promise<boolean> // true once the chapter is written
@@ -91,7 +92,7 @@ export default function StoryComposer({ onGenerate, disabled, initialValue = '',
           <span className={`char-counter ${isOverLimit ? 'over-limit' : ''}`}>
             {remainingChars} / {maxLength}
           </span>
-          {restored && <span role="status">草稿已恢复</span>}
+          {restored && <SaveNote state="draft" />}
           <label className="final-chapter-checkbox">
             <input
               type="checkbox"
