@@ -51,12 +51,14 @@ const Minutes = z.number().int().min(0).max(1440).nullable()
 const five = z.number().int().min(1).max(5).nullable().optional()
 const line = (max: number) => z.string().trim().max(max).optional()
 const SkillId = z.string().min(1).max(40)
+const n200 = z.number().int().min(0).max(200)
 export const MAX_PHOTOS = 4 // 一天最多几张
 const MAX_ALL_PHOTOS = 120 // 照片和健身、球场、素材库共用一个免费额度
 
 /** 滑完想多记的，全都可以不填。 */
 export const DayMore = z.object({
   runs: z.number().int().min(0).max(200).nullable().optional(), // 几趟
+  levelRuns: z.object({ green: n200, blue: n200, black: n200, double: n200 }).partial().optional(), // 数趟数时各难度几趟
   vertical: z.number().int().min(0).max(100000).nullable().optional(), // 垂直落差，英尺（雪场和常见的滑雪 app 都用英尺）
   terrain: z.array(z.enum(keys(TERRAIN))).max(5).optional(),
   snow: z.array(z.enum(keys(SNOW))).max(4).optional(),

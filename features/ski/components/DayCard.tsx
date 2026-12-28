@@ -4,6 +4,7 @@ import { ask } from '@/shared/ui/ask'
 import { AREAS } from '../lib/pass'
 import { skillName } from '../lib/skills'
 import type { LogChange } from '../lib/storage'
+import { levelText } from '../lib/session'
 import { CROWDS, hoursText, SNOW, TERRAIN, VISIBILITY } from '../lib/words'
 import type { DayView, LogView } from './useSkiLog'
 import styles from './Ski.module.css'
@@ -19,7 +20,7 @@ export function DayCard({ day, isToday, log, saving, change, edit }: { day: DayV
     ['开心', day.enjoy ? `${day.enjoy}/5` : ''],
     ['把握', day.confidence ? `${day.confidence}/5` : ''],
     ['整体累', day.effort ? `${day.effort}/5` : ''],
-    ['趟数', day.runs ? `${day.runs} 趟` : ''],
+    ['趟数', day.runs ? `${day.runs} 趟${levelText(day.levelRuns) ? `（${levelText(day.levelRuns)}）` : ''}` : ''],
     ['落差', day.vertical ? `${day.vertical.toLocaleString('en-US')} 英尺` : ''],
     ['能见度', day.visibility ? VISIBILITY[day.visibility] : ''],
     ['人', day.crowds ? CROWDS[day.crowds] : ''],

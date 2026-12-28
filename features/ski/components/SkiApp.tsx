@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { accountFetch, accountKey } from '@/shared/lib/accountClient'
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Conditions } from '../lib/conditions'
@@ -32,6 +33,7 @@ import { DayCard } from './DayCard'
 import { DayForm } from './DayForm'
 import { SkiTabs } from './SkiTabs'
 import { useSkiLog } from './useSkiLog'
+import { useOpenSession } from './RunCounter'
 import styles from './Ski.module.css'
 
 // 四驱结论用哪种颜色：绿、黄、橙、红。
@@ -100,6 +102,7 @@ export function SkiApp({ planSlot }: { planSlot?: PlanSlot }) {
   const [cond, setCond] = useState<Conditions | null>(null)
   const [condError, setCondError] = useState('')
   const { log, error: logError, saving, waiting, change } = useSkiLog()
+  const counting = useOpenSession()
   const [editing, setEditing] = useState(false)
   const [gear, setGear] = useState<string[]>([])
   const [showSettings, setShowSettings] = useState(false)
@@ -257,6 +260,11 @@ export function SkiApp({ planSlot }: { planSlot?: PlanSlot }) {
           </>
         )}
         <p className={styles.heroTip}>{departureTip(plan)}</p>
+        {(counting || (selected === today && skiable)) && (
+          <Link className={styles.startSki} href="/apps/ski/go">
+            {counting ? `继续滑雪 · 已经 ${counting.runs.length} 趟` : '开始滑雪 · 数趟数'}
+          </Link>
+        )}
         {skiable && (
           <a className={styles.heroCheck} href={LINKS.report} target="_blank" rel="noreferrer">
             <b>出门前先看雪场公告 ↗</b>

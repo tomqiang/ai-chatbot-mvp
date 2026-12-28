@@ -83,6 +83,23 @@
   color: rgba(255, 255, 255, 0.78);
 }
 
+.startSki {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 14px;
+  min-height: 52px;
+  border-radius: 16px;
+  background: radial-gradient(circle at 30% 30%, #4ade80, #16a34a);
+  color: #052e16;
+  font-weight: 800;
+  font-size: 17px;
+  text-decoration: none;
+}
+.page a.startSki {
+  color: #052e16;
+}
+
 .timeline {
   margin-top: 14px;
 }
