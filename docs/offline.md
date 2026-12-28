@@ -29,4 +29,6 @@
 
 都在 `localStorage`，按账号分开：首页设置 `home-pending:`、健身 `wk-outbox:`、磕线 `climb-queue:`、滑雪 `ski-waiting`、日语 `jp-unsaved`、连连看 `llk-unsent`、日记草稿 `diary-draft`、故事草稿 `story-draft:`。说「存了没有」用 `shared/ui/SaveNote.tsx` 里的几句话。
 
+首页设置每一项都记着改的时间，服务器留改得晚的：没网时改的，联网后不会盖掉别的设备后来改的。
+
 没有做推送通知。

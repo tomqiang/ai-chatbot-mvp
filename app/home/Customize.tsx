@@ -74,7 +74,7 @@ export function Customize({
 }: {
   prefs: HomePrefs
   status: '' | 'saving' | 'saved' | 'failed'
-  onChange: (next: HomePrefs, reset?: boolean) => void
+  onChange: (part: Partial<HomePrefs>, reset?: boolean) => void
   onRetry: () => void
   onCleared: () => void
   onClose: () => void
@@ -90,7 +90,7 @@ export function Customize({
     }
   }, [])
 
-  const set = (part: Partial<HomePrefs>) => onChange({ ...prefs, ...part })
+  const set = (part: Partial<HomePrefs>) => onChange(part)
   const full = prefs.favorites.length >= MAX_FAVORITES
   const rest = APPS.filter((app) => !prefs.favorites.includes(app.id))
   const reset = async () => {

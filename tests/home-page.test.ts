@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { localResumes, pickResumes } from '../app/home/resume'
-import { DEFAULT_PREFS, MAX_FAVORITES, clockAt, firstName, greeting, homeChanges, moved, parseChanges, parsePrefs, toggled } from '../shared/lib/homePrefs'
+import { DEFAULT_PREFS, MAX_FAVORITES, clockAt, editHome, firstName, greeting, homeChanges, mergeHome, moved, parseChanges, parsePending, parsePrefs, serverTimes, toggled, unsent, type HomePrefs } from '../shared/lib/homePrefs'
 import { APPS, groupApps, type AppInfo } from '../shared/apps'
 import { addRecent, appAtPath, parseRecent } from '../shared/lib/recentApps'
 
@@ -74,6 +74,63 @@ test('两台设备分别换背景和排序，未编辑的字段不随请求发�
   for (const invalid of [[], {}, { unknown: true }, { theme: 'invalid' }, { favorites: ['gone'] }, { hidden: ['all'] }]) {
     assert.equal(parseChanges(invalid), undefined)
   }
+})
+
+test('恢复默认以后点撤销，回到原来的布置', () => {
+  const mine: HomePrefs = { ...DEFAULT_PREFS, theme: 'pine', favorites: ['maze', 'golf'], hidden: ['recent'], compact: true }
+  const reset = editHome(mine, undefined, DEFAULT_PREFS, 1000, true)!
+  assert.deepEqual(reset.prefs, DEFAULT_PREFS)
+  const shown = { ...mine, ...reset.prefs }
+  // 还没存就撤销
+  const early = editHome(shown, reset, mine, 1200)!
+  assert.deepEqual(parsePrefs(mergeHome(mine, early.prefs, early.at)), mine)
+  // 恢复默认已经存好了再撤销
+  const stored = mergeHome(mine, reset.prefs, reset.at)
+  assert.deepEqual(parsePrefs(stored), DEFAULT_PREFS)
+  const late = editHome(shown, undefined, mine, 3000)!
+  assert.deepEqual(parsePrefs(mergeHome(stored, late.prefs, late.at)), mine)
+  assert.equal(editHome(mine, undefined, mine, 1), undefined)
+  // 「撤销」是从点恢复之前的那次画面里调的：一定要跟最新的样子比，不能跟那次画面比
+  assert.match(readFileSync('app/home/useHomePrefs.ts', 'utf8'), /editHome\(latest\.current,/)
+})
+
+test('没网时改的首页，联网后不盖掉别的设备后来改的', () => {
+  const now = 1_800_000_000_000
+  const hour = 3_600_000
+  // 手机 3 小时前没网时换了背景和常用；电脑 1 小时前改了常用
+  const phone = editHome(DEFAULT_PREFS, undefined, { theme: 'pine', favorites: ['maze'] }, now - 3 * hour)!
+  const pc = editHome(DEFAULT_PREFS, undefined, { favorites: ['golf', 'ski'] }, now - hour)!
+  const saved = mergeHome(null, pc.prefs, serverTimes(pc.prefs, pc.at, now - hour, now - hour))
+  const kept = parsePending(JSON.parse(JSON.stringify(phone)))!
+  const merged = mergeHome(saved, kept.prefs, serverTimes(kept.prefs, kept.at, now, now))
+  assert.deepEqual(merged.favorites, ['golf', 'ski'])
+  assert.equal(merged.theme, 'pine')
+
+  // 手机上留的是「恢复默认」：电脑后来改的那项留着
+  const reset = editHome(DEFAULT_PREFS, undefined, {}, now - 3 * hour, true)!
+  assert.deepEqual(mergeHome(saved, reset.prefs, reset.at).favorites, ['golf', 'ski'])
+  // 真的后改，就听后改的
+  assert.deepEqual(mergeHome(saved, phone.prefs, { theme: now, favorites: now }).favorites, ['maze'])
+
+  // 手机的钟快了一天，也不会显得更新
+  const ahead = { favorites: phone.at.favorites! + 24 * hour }
+  assert.equal(serverTimes({ favorites: ['maze'] }, ahead, now + 24 * hour, now).favorites, now - 3 * hour)
+  assert.equal(serverTimes({ theme: 'pine' }, { theme: now + 9 }, now, now).theme, now)
+  // 网慢几秒不动时间，不然接着改的会输给前一次
+  assert.equal(serverTimes({ theme: 'pine' }, { theme: now - 5000 }, now - 5000, now).theme, now - 5000)
+  // 更新前就开着的页面没带时间，当作刚改的；更新前留在本机的算最早的
+  assert.equal(serverTimes({ theme: 'pine' }, undefined, undefined, now).theme, now)
+  assert.deepEqual(parsePending({ prefs: { theme: 'pine' } }), { prefs: { theme: 'pine' }, at: { theme: 0 } })
+  assert.equal(serverTimes({ theme: 'pine' }, { theme: 0 }, now, now).theme, 0)
+  assert.equal(parsePending({ prefs: null }), undefined)
+  assert.equal(parsePending(undefined), undefined)
+})
+
+test('送的途中又改了：只留下没送到的那几项', () => {
+  const sent = editHome(DEFAULT_PREFS, undefined, { theme: 'pine', compact: true }, 1)!
+  assert.equal(unsent(sent, sent), undefined)
+  const more = editHome({ ...DEFAULT_PREFS, ...sent.prefs }, sent, { theme: 'dusk' }, 2)!
+  assert.deepEqual(unsent(more, sent), { prefs: { theme: 'dusk' }, at: { theme: 2 } })
 })
 
 test('问候和日期按时区来，名字只叫名', () => {

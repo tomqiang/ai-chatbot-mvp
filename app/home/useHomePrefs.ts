@@ -1,10 +1,9 @@
 import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { accountFetch, accountKey } from '@/shared/lib/accountClient'
-import { DEFAULT_PREFS, homeChanges, parseChanges, parsePrefs, type HomePrefs } from '@/shared/lib/homePrefs'
+import { editHome, parsePending, parsePrefs, unsent, type HomePrefs, type Pending } from '@/shared/lib/homePrefs'
 import { keep, kept } from '@/shared/lib/localKeep'
 
-type Update = { prefs: Partial<HomePrefs> | null }
 type Status = '' | 'saving' | 'saved' | 'failed'
 const key = () => accountKey('home-pending')
 
@@ -13,10 +12,16 @@ export function useHomePrefs(saved: HomePrefs, canEdit: boolean) {
   const router = useRouter()
   const [prefs, setPrefs] = useState(saved)
   const [status, setStatus] = useState<Status>('')
-  const pending = useRef<Update>()
+  const latest = useRef(saved)
+  const pending = useRef<Pending>()
   const sending = useRef(false)
   const timer = useRef<ReturnType<typeof setTimeout>>()
   const hiddenToday = useRef(saved.hidden.includes('today'))
+
+  const show = useCallback((next: HomePrefs) => {
+    latest.current = next
+    setPrefs(next)
+  }, [])
 
   const flush = useCallback(async () => {
     clearTimeout(timer.current)
@@ -26,27 +31,27 @@ export function useHomePrefs(saved: HomePrefs, canEdit: boolean) {
     setStatus('saving')
     try {
       while (pending.current) {
-        const sent: Update = pending.current
-        const body = JSON.stringify(sent)
-        const r = await accountFetch('/api/home', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body, keepalive: true })
+        const sent: Pending = pending.current
+        const r = await accountFetch('/api/home', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...sent, now: Date.now() }),
+          keepalive: true,
+        })
         if (!r.ok) throw new Error('未保存')
         const server = parsePrefs((await r.json()).prefs)
-        if (pending.current !== sent && sent.prefs && pending.current.prefs) {
-          const rest: Partial<HomePrefs> = { ...pending.current.prefs }
-          for (const field of Object.keys(sent.prefs) as (keyof HomePrefs)[]) {
-            if (sent.prefs[field] === rest[field]) delete rest[field]
-          }
-          pending.current = Object.keys(rest).length ? { prefs: rest } : sent
-          keep(key(), pending.current)
+        const rest: Pending | undefined = unsent(pending.current, sent)
+        pending.current = rest
+        if (rest) {
+          keep(key(), rest)
+          continue
         }
-        if (pending.current === sent) {
-          pending.current = undefined
-          // 其他标签页可能也在编辑，不能清掉它刚留下的改动。
-          if (JSON.stringify(kept(key())) === body) keep(key(), undefined)
-          setPrefs(server)
-          if (hiddenToday.current && !server.hidden.includes('today')) router.refresh()
-          hiddenToday.current = server.hidden.includes('today')
-        }
+        // 其他标签页可能也在编辑，不能清掉它刚留下的改动。
+        if (JSON.stringify(kept(key())) === JSON.stringify(sent)) keep(key(), undefined)
+        // 别的设备改得更晚的项，以那边为准，这里跟着换过来
+        show(server)
+        if (hiddenToday.current && !server.hidden.includes('today')) router.refresh()
+        hiddenToday.current = server.hidden.includes('today')
       }
       setStatus('saved')
     } catch {
@@ -54,29 +59,31 @@ export function useHomePrefs(saved: HomePrefs, canEdit: boolean) {
     } finally {
       sending.current = false
     }
-  }, [router])
+  }, [router, show])
 
-  const change = (next: HomePrefs, reset = false) => {
-    const delta = homeChanges(prefs, next)
-    if (!reset && !Object.keys(delta).length) return
-    const previous = pending.current?.prefs
-    pending.current = { prefs: reset ? null : { ...(previous === null ? DEFAULT_PREFS : previous), ...delta } }
-    keep(key(), pending.current)
-    setPrefs(next)
-    setStatus('saving')
-    clearTimeout(timer.current)
-    timer.current = setTimeout(flush, 500)
-  }
+  // 只收改了的几项，跟眼前最新的比。「撤销」是从早先那一次画面里调过来的，不能拿它那时的样子比。
+  const change = useCallback(
+    (part: Partial<HomePrefs>, reset = false) => {
+      const next = editHome(latest.current, pending.current, part, Date.now(), reset)
+      if (!next) return
+      pending.current = next
+      keep(key(), next)
+      show({ ...latest.current, ...next.prefs })
+      setStatus('saving')
+      clearTimeout(timer.current)
+      timer.current = setTimeout(flush, 500)
+    },
+    [flush, show]
+  )
 
   useEffect(() => {
     if (!canEdit) return
-    const stored = kept<Update>(key())
-    const changes = stored?.prefs === null ? null : parseChanges(stored?.prefs)
-    if (changes !== undefined) {
-      pending.current = { prefs: changes }
-      setPrefs((p) => changes === null ? DEFAULT_PREFS : { ...p, ...changes })
+    const stored = parsePending(kept(key()))
+    if (stored) {
+      pending.current = stored
+      show({ ...latest.current, ...stored.prefs })
       void flush()
-    }
+    } else keep(key(), undefined)
     const away = () => {
       if (document.hidden && timer.current) void flush()
     }
@@ -87,7 +94,7 @@ export function useHomePrefs(saved: HomePrefs, canEdit: boolean) {
       document.removeEventListener('visibilitychange', away)
       if (timer.current) void flush()
     }
-  }, [canEdit, flush])
+  }, [canEdit, flush, show])
 
   return { prefs, status, change, flush }
 }
