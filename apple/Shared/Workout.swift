@@ -15,33 +15,37 @@ enum Level: String, Codable, CaseIterable {
 }
 enum Origin: String, Codable { case manual, estimated, corrected, measured }
 struct Run: Identifiable, Codable {
-    var id = UUID(), start: Double, end: Double, level: Level, descent: Double?
+    var id = UUID()
+    var start: Double, end: Double, level: Level, descent: Double?
     var origin: Origin = .manual
     var confirmed = true
 }
 struct Project: Codable, Identifiable {
-    var id: String, name: String, gym: String?, grade: String?, color: String?, holds: [String]
+    var id: String, name: String, gym: String? = nil, grade: String? = nil, color: String? = nil, holds: [String]
 }
 enum Outcome: String, Codable { case send = "完攀", fall = "掉落", down = "主动下来" }
 struct Attempt: Identifiable, Codable {
-    var id = UUID(), start: Double, end: Double, route: Project, outcome: Outcome
-    var height: Double?, hold: String?, reason: String?, origin: Origin = .estimated
+    var id = UUID()
+    var start: Double, end: Double, route: Project, outcome: Outcome
+    var height: Double? = nil, hold: String? = nil, reason: String? = nil, origin: Origin = .estimated
 }
 struct Course: Codable, Identifiable {
     var id: String, name: String, pars: String?, tees: [String], lat: Double?, lon: Double?
 }
 struct Hole: Codable, Identifiable {
-    var number: Int, par: Int?, score: Int?, putts: Int?, penalty: Int?, fairway: Bool?
+    var number: Int, par: Int?, score: Int? = nil, putts: Int? = nil, penalty: Int? = nil, fairway: Bool? = nil
     var id: Int { number }
 }
 enum Shot: String, Codable { case pending = "待确认", real = "已击球", practice = "试挥", ignored = "忽略" }
 struct Swing: Codable, Identifiable {
-    var id = UUID(), time: Double, club: String, status: Shot
-    var back: Double?, down: Double?, rotation: Double?, acceleration: Double?
+    var id = UUID()
+    var time: Double, club: String, status: Shot
+    var back: Double? = nil, down: Double? = nil, rotation: Double? = nil, acceleration: Double? = nil
     var tempo: Double? { guard let back, let down, down > 0 else { return nil }; return back / down }
 }
 struct Lift: Codable, Identifiable {
-    var id = UUID(), time: Double, exercise: String, weight: Double?, unit: String, reps: Int, rest: Int
+    var id = UUID()
+    var time: Double, exercise: String, weight: Double?, unit: String, reps: Int, rest: Int
 }
 struct Routine: Codable, Identifiable {
     struct Move: Codable {
@@ -64,7 +68,8 @@ struct Options: Codable {
 }
 extension Date { var seconds: Double { timeIntervalSince1970 } }
 struct Workout: Identifiable, Codable {
-    var id = UUID(), schemaVersion = 1, revision = 1, owner: String
+    var id = UUID()
+    var schemaVersion = 1, revision = 1, owner: String
     var sport: Sport, options: Options, started: Double, localDate: String, timezone: String
     var phase = Phase.recording, delivery = Delivery.local
     var checkpoint: Double, active = 0.0, ended: Double?, restUntil: Double?, attemptStart: Double?
