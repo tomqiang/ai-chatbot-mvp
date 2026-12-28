@@ -1,13 +1,15 @@
 import * as T from 'three'
 import { toys } from './toys'
 import { friend } from './friends'
+import { nookFree } from './garden'
+import { lighting } from './lights'
 import { models } from './models'
 import { furnishScene } from './room'
 import type { Layout } from './model'
 import type { Light, Weather } from './art'
 
 import { editor, type EditControls } from './editor'
-import { door, size, type Piece, type Zone, type Positions } from './placement'
+import { door, type Piece, type Zone, type Positions } from './placement'
 export type Activity = 'tea' | 'read' | 'nap' | 'hello'
 export type SceneOptions = {
   zone: Zone
@@ -17,9 +19,19 @@ export type SceneOptions = {
   place: string
   activity: Activity
 }
+// 取景：看着的高度，和屏幕里至少要装下的宽和高（草地也在里面）
+export const FRAME = { y: 1.48, w: 12.3, h: 9.4 }
 export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | Piece) => void) {
-  const renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: 'low-power' })
+  const renderer = new T.WebGLRenderer({
+    canvas,
+    alpha: true,
+    antialias: true,
+    powerPreference: 'low-power',
+  })
   renderer.setPixelRatio(Math.min(2, window.devicePixelRatio))
+  // 亮处压一压，炉火和灯光才不会白成一片
+  renderer.toneMapping = T.NeutralToneMapping
+  renderer.toneMappingExposure = 1.07
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate = false
@@ -27,19 +39,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | P
   const scene = new T.Scene()
   const world = new T.Group()
   scene.add(world)
-  const ambient = new T.HemisphereLight(0xfff6ee, 0xffd1b2, 1.7)
-  const sun = new T.DirectionalLight(0xfff4d8, 2)
-  sun.position.set(3.5, 8, 4.1)
-  sun.castShadow = true
-  sun.shadow.mapSize.set(1024, 1024)
-  Object.assign(sun.shadow.camera, { left: -5, right: 5, top: 5, bottom: -5, near: 0.1, far: 22 })
-  sun.shadow.bias = -0.00035
-  sun.shadow.normalBias = 0.014
-  const hearth = new T.PointLight(0xff8832, 3, 4.5, 1.4)
-  hearth.position.set(0.54 * size, 0.94, -1.39 * size)
-  const windowLight = new T.PointLight(0xffe2af, 3, 6, 1.45)
-  windowLight.position.set(-2.05 * size, 2.51, 0.07)
-  scene.add(ambient, sun, hearth, windowLight)
+  const lights = lighting(scene)
   let kit = toys()
   let friends: ReturnType<typeof friend>[] = []
   let room: ReturnType<typeof furnishScene> | undefined
@@ -60,7 +60,16 @@ export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | P
   let greeting = -2,
     who = 0
   const reduced = matchMedia('(prefers-reduced-motion: reduce)')
-  const arrangement = editor(world, camera, canvas, () => {
+  // 家具动了：灯光跟着台灯走，搁板该让就让
+  function settle(poses?: Positions) {
+    if (!room) return
+    const { parts, nook } = room
+    const lamp = (['right', 'left'] as const).find((id) => state.layout[id] === 'lamp')
+    lights.follow(lamp && parts[lamp].position)
+    if (poses) nook.visible = nookFree(state.layout, poses)
+  }
+  const arrangement = editor(world, camera, canvas, (poses) => {
+    settle(poses)
     renderer.shadowMap.needsUpdate = true
     last = 0
   })
@@ -75,15 +84,13 @@ export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | P
     kit.dispose()
     kit = toys()
     state = next
-    const night = light === 'night',
-      evening = light === 'dusk'
-    ambient.intensity = night ? 1.51 : 1.62
-    ambient.color.set(night ? 0xb5caff : 0xfff5ed)
-    sun.intensity = night ? 1.54 : evening ? 1.74 : 1.88
-    sun.color.set(night ? 0xffdec5 : evening ? 0xffce93 : 0xfff5e1)
-    windowLight.color.set(night ? 0x96abff : evening ? 0xffbc73 : 0xffefd9)
-    windowLight.intensity = night ? 2.7 : 2.1
+    lights.set(light, weather, next.zone)
     room = furnishScene(kit, world, layout, light, weather, place, activity === 'tea', next.zone, library.room())
+    room.house.traverse((o) => {
+      // 窗帘照样挡光
+      if (o.name !== 'detail_curtains') lights.letThrough(o)
+    })
+    settle()
     const prop = activity === 'read' ? 'book' : activity === 'tea' ? 'cup' : undefined
     const pair = library.pair(weather)
     friends = [friend(kit, world, false, prop, pair?.[0]), friend(kit, world, true, prop, pair?.[1])]
@@ -103,7 +110,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | P
       h = canvas.clientHeight
     if (!w || !h) return
     renderer.setSize(w, h, false)
-    const unit = Math.max(11.78 / w, 8.94 / h) / 2
+    const unit = Math.max(FRAME.w / w, FRAME.h / h) / 2
     camera.left = -unit * w
     camera.right = unit * w
     camera.top = unit * h
@@ -149,10 +156,10 @@ export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | P
     tilt += (goalTilt - tilt) * (reduced.matches ? 1 : 0.23)
     camera.position.set(
       14 * Math.sin(angle) * Math.cos(tilt),
-      1.64 + 14 * Math.sin(tilt),
+      FRAME.y + 14 * Math.sin(tilt),
       14 * Math.cos(angle) * Math.cos(tilt),
     )
-    camera.lookAt(0, 1.64, 0)
+    camera.lookAt(0, FRAME.y, 0)
     const clock = new Date()
     room.hands.children[0].rotation.z = (-Math.PI / 6) * (clock.getHours() + clock.getMinutes() / 60)
     room.hands.children[1].rotation.z = (-Math.PI / 30) * clock.getMinutes()
@@ -166,21 +173,19 @@ export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | P
       w.scale.y = 1 + 0.14 * Math.cos(phase)
     })
     room.flames.scale.y = 0.98 + 0.121 * Math.sin(time * 8) + 0.062 * Math.cos(time * 11)
-    hearth.intensity = state.zone !== 'living' ? 1.1 : (state.light === 'night' ? 4.6 : 2.5) * room.flames.scale.y
+    lights.flames(room.flames.scale.y)
     friends.forEach(({ body, head, eyes }, i) => {
       const bounce = who === i ? jump : 0
       body.position.y = bounce
       body.scale.y = 1 + 0.012 * Math.sin(2.54 * time + i) + bounce * 0.196
       head.rotation.x =
-        state.activity === 'nap'
-          ? -0.18
-          : state.activity === 'read'
-            ? -0.145 + 0.024 * Math.sin(time * 1.45)
-            : -0.31
+        state.activity === 'nap' ? -0.18 : state.activity === 'read' ? -0.145 + 0.024 * Math.sin(time * 1.45) : -0.31
       const lean = state.activity === 'nap' ? (i ? 1 : -1) * 0.165 : 0.02
       head.rotation.z = Math.sin(time * 1.14 + i * 3) * 0.054 + lean + bounce * 0.51
       head.rotation.y =
-        state.activity === 'hello' ? angle - body.parent!.rotation.y : Math.cos(time * 0.853 + i * 2) * 0.102 + glance(i, time)
+        state.activity === 'hello'
+          ? angle - body.parent!.rotation.y
+          : Math.cos(time * 0.853 + i * 2) * 0.102 + glance(i, time)
 
       for (const eye of eyes)
         eye.scale.y = state.activity === 'nap' || (time > 0 && (time + i * 1.83) % 4.56 < 0.14) ? 0.12 : 1
@@ -220,7 +225,12 @@ export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | P
         const { parts } = room
         const hit = (['sofa', 'shelf'] as const)
           .filter((id) => door(state.zone, id))
-          .flatMap((id) => ray.intersectObject(parts[id], true).slice(0, 1).map((h) => ({ id, at: h.distance })))
+          .flatMap((id) =>
+            ray
+              .intersectObject(parts[id], true)
+              .slice(0, 1)
+              .map((h) => ({ id, at: h.distance })),
+          )
           .sort((a, b) => a.at - b.at)[0]
         if (hit) tap(hit.id)
       }
@@ -259,7 +269,7 @@ export function mount(canvas: HTMLCanvasElement, tap: (what: 'bubu' | 'yier' | P
       kit.dispose()
       library.dispose()
       arrangement.dispose()
-      sun.shadow.dispose()
+      lights.dispose()
       renderer.dispose()
     },
   }

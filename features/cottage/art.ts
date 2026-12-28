@@ -15,6 +15,18 @@ export function paint(draw: (c: CanvasRenderingContext2D) => void, size = 512) {
 
 export type Light = 'day' | 'dusk' | 'night'
 
+// 从墙根往外淡掉的影子
+export function fade() {
+  return paint((c) => {
+    const g = c.createLinearGradient(0, 512, 0, 0)
+    g.addColorStop(0, '#ffffff')
+    g.addColorStop(0.35, '#ffffff66')
+    g.addColorStop(1, '#ffffff00')
+    c.fillStyle = g
+    c.fillRect(0, 0, 512, 512)
+  }, 128)
+}
+
 // A lightly figured maple pattern tinted by the furniture's existing finish.
 export function maple() {
   return paint((c) => {

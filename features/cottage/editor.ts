@@ -9,7 +9,7 @@ export type EditControls = {
   commit: (next: Positions) => void
   blocked: () => void
 }
-export function editor(world: T.Group, camera: T.Camera, canvas: HTMLCanvasElement, invalidate: () => void) {
+export function editor(world: T.Group, camera: T.Camera, canvas: HTMLCanvasElement, invalidate: (poses: Positions) => void) {
   const floor = new T.Plane(new T.Vector3(0, 1, 0), 0)
   const ray = new T.Raycaster()
   const pad = new T.Mesh(
@@ -50,7 +50,7 @@ export function editor(world: T.Group, camera: T.Camera, canvas: HTMLCanvasEleme
       pad.position.set(x, 0.058, z)
       pad.material.color.set(fits(zone, layout, poses) ? '#73ffd0' : '#ff3053')
     }
-    invalidate()
+    invalidate(poses)
   }
   function sync(
     parts: typeof pieces,

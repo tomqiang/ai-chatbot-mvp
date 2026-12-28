@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { carpet, landscape, type Weather, type Light } from './art'
+import { bunting, garden, nook as corner, stockings } from './garden'
 import { goods, type Item, type Layout } from './model'
 import { wood, trim, dark, gold, cream, cocoa, type Kit } from './toys'
 
@@ -126,6 +127,15 @@ export function furnishScene(
       box(g, cream, x + i * 0.106, y + h * 0.76, z + 0.13, 0.082, 0.023, 0.012)
     }
   }
+  for (const [side, s] of [
+    [house, 1],
+    [left, -1],
+  ] as const) {
+    k.crease(side, [0, 0.012, -2.2], [-Math.PI / 2, 0, Math.PI], 6.1, 1.25, 0.5)
+    k.crease(side, [0, 1.55, -2.79], [0, 0, 0], 6.1, 0.8, 0.16)
+    k.crease(side, [-s * 2.35, 2.2, -2.86], [0, 0, (-s * Math.PI) / 2], 3.1, 1.3, 0.42)
+    k.crease(side, [0, 3.32, -2.8], [0, 0, Math.PI], 6.1, 0.8, 0.3)
+  }
   // Recessed forest window, gathered curtains and a little sill garden.
   const win = group(left, -0.03, 2.3, -2.82)
   box(win, wood, 0, 0, -0.044, 2.56, 2.06, 0.123)
@@ -192,14 +202,12 @@ export function furnishScene(
       0.014,
       Array.from({ length: 11 }, (_, i) => [-end + 0.532 * i, cord(i / 10), -2.47]),
     )
-    for (let i = 0; i < 13; i++) {
-      const u = (i + 0.5) / 13,
-        x = -end + u * 5.32,
-        y = cord(u)
-      tube(side, dark, x, y - 0.049, -2.47, 0.032, 0.093)
-      ball(side, '#ffed93', x, y - 0.122, -2.47, 0.067, 0.081, 0.067)
-      glow(side, x, y - 0.127, -2.42, night ? 0.64 : 0.31)
-    }
+    const bulbs = Array.from({ length: 13 }, (_, i): [number, number, number] => {
+      const u = (i + 0.5) / 13
+      return [-end + u * 5.32, cord(u), -2.47]
+    })
+    k.strand(side, bulbs)
+    for (const [x, y] of bulbs) glow(side, x, y - 0.127, -2.42, night ? 0.64 : 0.31)
   }
 
   const shelf = parts.shelf
@@ -243,13 +251,21 @@ export function furnishScene(
     for (let i = 0; i < 7; i++) {
       const height = 0.336 + (1 - Math.abs(i - 3) / 4) * 0.309 + Math.cos(i * 3) * 0.079
       const f = tube(flames, '#ff9230', (i - 3) * 0.122, height / 2, 0, 0.009, height, 0.201)
-      ball(flames, '#ff8129', (i - 3) * 0.128, 0.062, 0, 0.142, 0.179, 0.139)
+      const ember = ball(flames, '#ff8129', (i - 3) * 0.128, 0.062, 0, 0.142, 0.179, 0.139)
       const heart = tube(flames, '#ffec73', (i - 3) * 0.113, height * 0.237, 0.112, 0.01, height * 0.56, 0.151)
       heart.rotation.z = Math.sin(i * 3) * 0.43
       f.rotation.z = (i - 3) * 0.12
-      f.castShadow = false
+      for (const [part, color] of [
+        [f, '#ff9230'],
+        [ember, '#ff8129'],
+        [heart, '#ffec73'],
+      ] as const) {
+        part.material = k.bright(color)
+        part.castShadow = part.receiveShadow = false
+      }
     }
     glow(flames, 0, 0.22, 0.24, 1.93)
+    stockings(k, fire)
     const picture = group(fire, 0, 2.454, -0.359)
     box(picture, dark, 0, 0, 0, 1.583, 1.31, 0.098)
     box(picture, cream, 0, 0, 0.053, 1.469, 1.192, 0.046)
@@ -321,7 +337,15 @@ export function furnishScene(
     if (which === 'lamp') {
       tube(a, dark, 0, 0.058, 0, 0.379, 0.113)
       tube(a, trim, 0, 0.932, 0, 0.044, 1.817)
-      if (!detail(anchor, 'lamp')) tube(a, '#ffd181', 0, 1.793, 0, 0.296, 0.593, 0.529)
+      const shade = detail(anchor, 'lamp')
+      if (shade) {
+        // 灯罩透光，越晚越亮
+        const cloth = k.own('lampshade', shade.material as T.MeshStandardMaterial)
+        shade.material = cloth
+        cloth.emissive.set('#ff9a3c')
+        cloth.emissiveIntensity = night ? 0.8 : light === 'dusk' ? 0.55 : 0.25
+      }
+      if (!shade) tube(a, '#ffd181', 0, 1.793, 0, 0.296, 0.593, 0.529)
       tube(a, cream, 0, 1.51, 0, 0.535, 0.046)
       ball(a, gold, 0, 2.101, 0, 0.072)
       glow(a, 0, 1.6, 0.303, 1.88)
@@ -413,8 +437,14 @@ export function furnishScene(
         ball(table, '#db8243', -0.073 + i * 0.065, 0.552 + i * 0.019, 0.129, 0.09, 0.034, 0.094)
   }
   steam.visible = !drinking
+  garden(k, house, weather)
+  bunting(k, house)
+  const nook = group(world, 0, 0, 0, Math.PI / 2)
+  nook.scale.set(size, 1, size)
+  corner(k, nook, night)
   k.batch(house)
+  k.batch(nook)
   for (const p of Object.values(parts)) k.batch(p)
   for (const [parent, mesh] of additions) parent.add(mesh)
-  return { parts, drops, flames, hands, steam }
+  return { house, nook, parts, drops, flames, hands, steam }
 }

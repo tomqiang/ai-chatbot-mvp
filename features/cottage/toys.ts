@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
-import { maple, shade } from './art'
+import { fade, maple, shade } from './art'
 
 export const wood = '#ab6140',
   dark = '#72402d',
@@ -22,7 +22,14 @@ export function toys(soft: T.Texture = shade()) {
     }
     const key = 'wood:' + color
     if (!materials.has(key))
-      materials.set(key, new T.MeshStandardMaterial({ color, map: grain ?? null, roughness: 0.57 }))
+      materials.set(
+        key,
+        new T.MeshStandardMaterial({
+          color,
+          map: grain ?? null,
+          roughness: 0.48,
+        }),
+      )
     return materials.get(key)!
   }
   function geometry(id: string, build: () => T.BufferGeometry) {
@@ -32,6 +39,17 @@ export function toys(soft: T.Texture = shade()) {
   function mat(color: string) {
     if (!materials.has(color)) materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.84 }))
     return materials.get(color)!
+  }
+  // 自己发光的东西：火苗、灯泡
+  function bright(color: string) {
+    const key = 'bright:' + color
+    if (!materials.has(key)) materials.set(key, new T.MeshBasicMaterial({ color }))
+    return materials.get(key)!
+  }
+  // 只给一件东西单独调的材质，跟着房间一起释放
+  function own<M extends T.Material>(key: string, material: M) {
+    if (!materials.has(key)) materials.set(key, material.clone())
+    return materials.get(key) as M
   }
   function put<A extends T.Object3D>(p: T.Object3D, obj: A, x: number, y: number, z: number) {
     p.add(obj)
@@ -110,7 +128,15 @@ export function toys(soft: T.Texture = shade()) {
     if (opacity < 1) {
       const key = c + ':' + opacity
       if (!materials.has(key))
-        materials.set(key, new T.MeshBasicMaterial({ color: c, transparent: true, opacity, depthWrite: false }))
+        materials.set(
+          key,
+          new T.MeshBasicMaterial({
+            color: c,
+            transparent: true,
+            opacity,
+            depthWrite: false,
+          }),
+        )
       stroke.material = materials.get(key)!
       stroke.castShadow = stroke.receiveShadow = false
     }
@@ -138,7 +164,13 @@ export function toys(soft: T.Texture = shade()) {
     if (!materials.has('ao'))
       materials.set(
         'ao',
-        new T.MeshBasicMaterial({ color: '#542513', transparent: true, opacity: 0.55, map: soft, depthWrite: false }),
+        new T.MeshBasicMaterial({
+          color: '#542513',
+          transparent: true,
+          opacity: 0.55,
+          map: soft,
+          depthWrite: false,
+        }),
       )
     const plane = put(
       p,
@@ -152,6 +184,32 @@ export function toys(soft: T.Texture = shade()) {
     )
     plane.rotation.x = -Math.PI / 2
     plane.scale.set(w, d, 1)
+  }
+  // 墙角、墙根压暗一点，房间才有深浅。
+  let gradient: T.Texture | undefined
+  function crease(p: T.Object3D, at: number[], turn: number[], w: number, h: number, opacity: number) {
+    if (!gradient) {
+      gradient = fade()
+      textures.add(gradient)
+    }
+    const key = 'crease:' + opacity
+    if (!materials.has(key))
+      materials.set(
+        key,
+        new T.MeshBasicMaterial({
+          color: '#4a2112',
+          transparent: true,
+          opacity,
+          map: gradient,
+          depthWrite: false,
+        }),
+      )
+    const plane = new T.Mesh(
+      geometry('plane', () => new T.PlaneGeometry()),
+      materials.get(key),
+    )
+    put(p, plane, at[0], at[1], at[2]).scale.set(w, h, 1)
+    plane.rotation.set(turn[0], turn[1], turn[2])
   }
   function glow(p: T.Object3D, x: number, y: number, z: number, size: number) {
     if (!materials.has('glow'))
@@ -192,6 +250,32 @@ export function toys(soft: T.Texture = shade()) {
       parent.add(inst)
     }
   }
+  // 灯串：灯头和灯泡各画一次，不在墙上留影子。
+  function strand(p: T.Object3D, points: [number, number, number][]) {
+    const place = new T.Matrix4()
+    const parts: [T.BufferGeometry, T.Material, number, T.Vector3][] = [
+      [
+        geometry('c1', () => new T.CylinderGeometry(1, 1, 1, 32)),
+        mat(dark),
+        -0.049,
+        new T.Vector3(0.032, 0.093, 0.032),
+      ],
+      [
+        geometry('dot', () => new T.SphereGeometry(1, 14, 10)),
+        bright('#ffefb0'),
+        -0.122,
+        new T.Vector3(0.067, 0.081, 0.067),
+      ],
+    ]
+    for (const [geo, material, drop, scale] of parts) {
+      const inst = new T.InstancedMesh(geo, material, points.length)
+      points.forEach(([x, y, z], i) =>
+        inst.setMatrixAt(i, place.compose(new T.Vector3(x, y + drop, z), new T.Quaternion(), scale)),
+      )
+      batches.push(inst)
+      p.add(inst)
+    }
+  }
   function dispose() {
     for (const bag of [geometries, materials, textures, batches, skeletons])
       for (const resource of bag.values()) resource.dispose()
@@ -206,6 +290,10 @@ export function toys(soft: T.Texture = shade()) {
     tube,
     shadow,
     glow,
+    crease,
+    strand,
+    bright,
+    own,
     flat,
     batch,
     mesh,
