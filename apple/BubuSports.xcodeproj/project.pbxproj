@@ -1,0 +1,431 @@
+// !$*UTF8*$!
+{
+archiveVersion = 1;
+classes = {
+};
+objectVersion = 77;
+objects = {
+000000000000000000000014 = {
+isa = "PBXFileSystemSynchronizedRootGroup";
+path = "Shared";
+sourceTree = "<group>";
+};
+000000000000000000000015 = {
+isa = "PBXFileSystemSynchronizedRootGroup";
+path = "Bridge";
+sourceTree = "<group>";
+};
+000000000000000000000016 = {
+isa = "PBXFileSystemSynchronizedRootGroup";
+path = "Phone";
+sourceTree = "<group>";
+};
+000000000000000000000017 = {
+isa = "PBXFileSystemSynchronizedRootGroup";
+path = "Watch";
+sourceTree = "<group>";
+};
+000000000000000000000018 = {
+isa = "PBXFileSystemSynchronizedRootGroup";
+path = "Tests";
+sourceTree = "<group>";
+};
+000000000000000000000019 = {
+isa = "PBXFileSystemSynchronizedRootGroup";
+path = "UITests";
+sourceTree = "<group>";
+};
+000000000000000000000065 = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.application";
+includeInIndex = 0;
+path = "BubuSports.app";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+000000000000000000000066 = {
+isa = "PBXSourcesBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+000000000000000000000067 = {
+isa = "PBXFrameworksBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+000000000000000000000068 = {
+isa = "PBXResourcesBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+00000000000000000000006C = {
+isa = "PBXContainerItemProxy";
+containerPortal = "000000000000000000000001";
+proxyType = 1;
+remoteGlobalIDString = "000000000000000000000078";
+remoteInfo = "BubuSportsWatch";
+};
+00000000000000000000006D = {
+isa = "PBXTargetDependency";
+target = "000000000000000000000078";
+targetProxy = "00000000000000000000006C";
+};
+000000000000000000000055 = {
+isa = "PBXBuildFile";
+fileRef = "000000000000000000000079";
+settings = {
+ATTRIBUTES = ("RemoveHeadersOnCopy",);
+};
+};
+000000000000000000000056 = {
+isa = "PBXCopyFilesBuildPhase";
+buildActionMask = 2147483647;
+dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+dstSubfolderSpec = 16;
+files = ("000000000000000000000055",);
+name = "Embed Watch Content";
+runOnlyForDeploymentPostprocessing = 0;
+};
+000000000000000000000069 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "iphoneos";
+TARGETED_DEVICE_FAMILY = "1";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports";
+GENERATE_INFOPLIST_FILE = "NO";
+IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+INFOPLIST_FILE = "Resources/BubuSports.plist";
+};
+};
+00000000000000000000006A = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "iphoneos";
+TARGETED_DEVICE_FAMILY = "1";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports";
+GENERATE_INFOPLIST_FILE = "NO";
+IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+INFOPLIST_FILE = "Resources/BubuSports.plist";
+};
+};
+00000000000000000000006B = {
+isa = "XCConfigurationList";
+buildConfigurations = ("000000000000000000000069","00000000000000000000006A",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+000000000000000000000064 = {
+isa = "PBXNativeTarget";
+buildConfigurationList = "00000000000000000000006B";
+buildPhases = ("000000000000000000000066","000000000000000000000067","000000000000000000000068","000000000000000000000056",);
+buildRules = ();
+dependencies = ("00000000000000000000006D",);
+fileSystemSynchronizedGroups = ("000000000000000000000014","000000000000000000000015","000000000000000000000016",);
+name = "BubuSports";
+productName = "BubuSports";
+productReference = "000000000000000000000065";
+productType = "com.apple.product-type.application";
+};
+000000000000000000000079 = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.application";
+includeInIndex = 0;
+path = "BubuSportsWatch.app";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+00000000000000000000007A = {
+isa = "PBXSourcesBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+00000000000000000000007B = {
+isa = "PBXFrameworksBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+00000000000000000000007C = {
+isa = "PBXResourcesBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+00000000000000000000007D = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "watchos";
+TARGETED_DEVICE_FAMILY = "4";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports.watchkitapp";
+GENERATE_INFOPLIST_FILE = "NO";
+WATCHOS_DEPLOYMENT_TARGET = "10.0";
+INFOPLIST_FILE = "Resources/BubuSportsWatch.plist";
+SKIP_INSTALL = "YES";
+CODE_SIGN_ENTITLEMENTS = "Resources/Watch.entitlements";
+};
+};
+00000000000000000000007E = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "watchos";
+TARGETED_DEVICE_FAMILY = "4";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports.watchkitapp";
+GENERATE_INFOPLIST_FILE = "NO";
+WATCHOS_DEPLOYMENT_TARGET = "10.0";
+INFOPLIST_FILE = "Resources/BubuSportsWatch.plist";
+SKIP_INSTALL = "YES";
+CODE_SIGN_ENTITLEMENTS = "Resources/Watch.entitlements";
+};
+};
+00000000000000000000007F = {
+isa = "XCConfigurationList";
+buildConfigurations = ("00000000000000000000007D","00000000000000000000007E",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+000000000000000000000078 = {
+isa = "PBXNativeTarget";
+buildConfigurationList = "00000000000000000000007F";
+buildPhases = ("00000000000000000000007A","00000000000000000000007B","00000000000000000000007C",);
+buildRules = ();
+dependencies = ();
+fileSystemSynchronizedGroups = ("000000000000000000000014","000000000000000000000015","000000000000000000000017",);
+name = "BubuSportsWatch";
+productName = "BubuSportsWatch";
+productReference = "000000000000000000000079";
+productType = "com.apple.product-type.application";
+};
+00000000000000000000008D = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.cfbundle";
+includeInIndex = 0;
+path = "SportsTests.xctest";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+00000000000000000000008E = {
+isa = "PBXSourcesBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+00000000000000000000008F = {
+isa = "PBXFrameworksBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+000000000000000000000090 = {
+isa = "PBXResourcesBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+000000000000000000000091 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "iphoneos";
+TARGETED_DEVICE_FAMILY = "1";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports.tests";
+GENERATE_INFOPLIST_FILE = "YES";
+IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+};
+};
+000000000000000000000092 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "iphoneos";
+TARGETED_DEVICE_FAMILY = "1";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports.tests";
+GENERATE_INFOPLIST_FILE = "YES";
+IPHONEOS_DEPLOYMENT_TARGET = "17.0";
+};
+};
+000000000000000000000093 = {
+isa = "XCConfigurationList";
+buildConfigurations = ("000000000000000000000091","000000000000000000000092",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+00000000000000000000008C = {
+isa = "PBXNativeTarget";
+buildConfigurationList = "000000000000000000000093";
+buildPhases = ("00000000000000000000008E","00000000000000000000008F","000000000000000000000090",);
+buildRules = ();
+dependencies = ();
+fileSystemSynchronizedGroups = ("000000000000000000000014","000000000000000000000018",);
+name = "SportsTests";
+productName = "SportsTests";
+productReference = "00000000000000000000008D";
+productType = "com.apple.product-type.bundle.unit-test";
+};
+0000000000000000000000A1 = {
+isa = "PBXFileReference";
+explicitFileType = "wrapper.cfbundle";
+includeInIndex = 0;
+path = "WatchUITests.xctest";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+0000000000000000000000A2 = {
+isa = "PBXSourcesBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+0000000000000000000000A3 = {
+isa = "PBXFrameworksBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+0000000000000000000000A4 = {
+isa = "PBXResourcesBuildPhase";
+files = ();
+buildActionMask = 2147483647;
+runOnlyForDeploymentPostprocessing = 0;
+};
+0000000000000000000000A8 = {
+isa = "PBXContainerItemProxy";
+containerPortal = "000000000000000000000001";
+proxyType = 1;
+remoteGlobalIDString = "000000000000000000000078";
+remoteInfo = "BubuSportsWatch";
+};
+0000000000000000000000A9 = {
+isa = "PBXTargetDependency";
+target = "000000000000000000000078";
+targetProxy = "0000000000000000000000A8";
+};
+0000000000000000000000A5 = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SDKROOT = "watchos";
+TARGETED_DEVICE_FAMILY = "4";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports.watchkitapp.uitests";
+GENERATE_INFOPLIST_FILE = "YES";
+WATCHOS_DEPLOYMENT_TARGET = "10.0";
+TEST_TARGET_NAME = "BubuSportsWatch";
+};
+};
+0000000000000000000000A6 = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SDKROOT = "watchos";
+TARGETED_DEVICE_FAMILY = "4";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports.watchkitapp.uitests";
+GENERATE_INFOPLIST_FILE = "YES";
+WATCHOS_DEPLOYMENT_TARGET = "10.0";
+TEST_TARGET_NAME = "BubuSportsWatch";
+};
+};
+0000000000000000000000A7 = {
+isa = "XCConfigurationList";
+buildConfigurations = ("0000000000000000000000A5","0000000000000000000000A6",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+0000000000000000000000A0 = {
+isa = "PBXNativeTarget";
+buildConfigurationList = "0000000000000000000000A7";
+buildPhases = ("0000000000000000000000A2","0000000000000000000000A3","0000000000000000000000A4",);
+buildRules = ();
+dependencies = ("0000000000000000000000A9",);
+fileSystemSynchronizedGroups = ("000000000000000000000019",);
+name = "WatchUITests";
+productName = "WatchUITests";
+productReference = "0000000000000000000000A1";
+productType = "com.apple.product-type.bundle.ui-testing";
+};
+000000000000000000000003 = {
+isa = "PBXGroup";
+children = ("000000000000000000000065","000000000000000000000079","00000000000000000000008D","0000000000000000000000A1",);
+name = "Products";
+sourceTree = "<group>";
+};
+00000000000000000000001E = {
+isa = "PBXFileReference";
+path = "Resources/Watch.entitlements";
+sourceTree = "<group>";
+};
+00000000000000000000001F = {
+isa = "PBXFileReference";
+path = "Resources/BubuSports.plist";
+sourceTree = "<group>";
+};
+000000000000000000000020 = {
+isa = "PBXFileReference";
+path = "Resources/BubuSportsWatch.plist";
+sourceTree = "<group>";
+};
+000000000000000000000002 = {
+isa = "PBXGroup";
+children = ("000000000000000000000014","000000000000000000000015","000000000000000000000016","000000000000000000000017","000000000000000000000018","000000000000000000000019","00000000000000000000001E","00000000000000000000001F","000000000000000000000020","000000000000000000000003",);
+sourceTree = "<group>";
+};
+00000000000000000000000A = {
+isa = "XCBuildConfiguration";
+name = "Debug";
+buildSettings = {
+SWIFT_VERSION = "5.0";
+CODE_SIGN_STYLE = "Automatic";
+SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
+CLANG_ENABLE_MODULES = "YES";
+ENABLE_TESTABILITY = "YES";
+DEBUG_INFORMATION_FORMAT = "dwarf";
+CURRENT_PROJECT_VERSION = "1";
+MARKETING_VERSION = "0.1";
+DEVELOPMENT_LANGUAGE = "zh-Hans";
+PRODUCT_NAME = "$(TARGET_NAME)";
+};
+};
+00000000000000000000000B = {
+isa = "XCBuildConfiguration";
+name = "Release";
+buildSettings = {
+SWIFT_VERSION = "5.0";
+CODE_SIGN_STYLE = "Automatic";
+SWIFT_OPTIMIZATION_LEVEL = "-O";
+SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+CLANG_ENABLE_MODULES = "YES";
+ENABLE_TESTABILITY = "NO";
+DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+CURRENT_PROJECT_VERSION = "1";
+MARKETING_VERSION = "0.1";
+DEVELOPMENT_LANGUAGE = "zh-Hans";
+PRODUCT_NAME = "$(TARGET_NAME)";
+};
+};
+00000000000000000000000C = {
+isa = "XCConfigurationList";
+buildConfigurations = ("00000000000000000000000A","00000000000000000000000B",);
+defaultConfigurationIsVisible = 0;
+defaultConfigurationName = "Release";
+};
+000000000000000000000001 = {
+isa = "PBXProject";
+attributes = {
+BuildIndependentTargetsInParallel = "YES";
+};
+buildConfigurationList = "00000000000000000000000C";
+developmentRegion = "zh-Hans";
+knownRegions = ("zh-Hans","Base",);
+mainGroup = "000000000000000000000002";
+productRefGroup = "000000000000000000000003";
+projectDirPath = "";
+projectRoot = "";
+preferredProjectObjectVersion = 77;
+targets = ("000000000000000000000064","000000000000000000000078","00000000000000000000008C","0000000000000000000000A0",);
+};
+};
+rootObject = "000000000000000000000001";
+}
