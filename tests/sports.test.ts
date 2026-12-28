@@ -188,6 +188,12 @@ test('one broken cell is skipped, not treated as an empty account, and old cells
 })
 
 // ---- 建议 ----
+test('高峰日按实际到场时间区分下午和晚上滑雪', () => {
+  const ski = (now: string) => overview(world({ now }), NO_WEATHER).today.options.find((x) => x.id === 'ski')
+  assert.equal(ski('09:00')?.title, '下午去滑雪')
+  assert.equal(ski('18:50')?.title, '晚上去滑雪')
+})
+
 test('with no records it still answers, and says what it does not know', () => {
   const o = overview(world(), NO_WEATHER)
   assert.equal(o.empty, true)

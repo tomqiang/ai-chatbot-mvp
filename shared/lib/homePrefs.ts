@@ -52,6 +52,21 @@ export function parsePrefs(v: unknown): HomePrefs {
   }
 }
 
+// 旧版会提交全部字段，新版只提交用户刚改过的项。数组（例如图标顺序）作为一个整体。
+const fields = Object.keys(DEFAULT_PREFS) as (keyof HomePrefs)[]
+
+export function homeChanges(before: HomePrefs, after: HomePrefs): Partial<HomePrefs> {
+  return Object.fromEntries(fields.filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k])).map((k) => [k, after[k]]))
+}
+
+export function parseChanges(value: unknown): Partial<HomePrefs> | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const parsed = parsePrefs(value)
+  const keys = Object.keys(value) as (keyof HomePrefs)[]
+  if (!keys.length || keys.some((k) => !fields.includes(k) || JSON.stringify(parsed[k]) !== JSON.stringify((value as Partial<HomePrefs>)[k]))) return
+  return Object.fromEntries(keys.map((k) => [k, parsed[k]]))
+}
+
 export function moved<T>(list: T[], from: number, to: number): T[] {
   if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) return list
   const next = [...list]

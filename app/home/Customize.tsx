@@ -21,8 +21,9 @@ function Sortable<T extends string>({ items, name, onMove, children }: { items: 
   const list = useRef<HTMLUListElement>(null)
   const [held, setHeld] = useState<T | null>(null)
 
-  const drag = (event: Press) => {
-    if (held === null || !list.current) return
+  // 把捕获留在不随排序移动的列表上，移动行节点会让浏览器提前丢失捕获。
+  const drag = (event: Press<HTMLUListElement>) => {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId) || held === null || !list.current) return
     const from = items.indexOf(held)
     const rows = [...list.current.children].map((el) => el.getBoundingClientRect())
     // 越过隔壁一行的中线才换，来回不会抖
@@ -33,22 +34,18 @@ function Sortable<T extends string>({ items, name, onMove, children }: { items: 
   }
 
   return (
-    <ul ref={list} className={styles.list}>
+    <ul ref={list} className={styles.list} onPointerMove={drag} onLostPointerCapture={() => setHeld(null)}>
       {items.map((id, i) => (
         <li key={id} data-held={held === id || undefined}>
           <span
             className={styles.grip}
             aria-hidden="true"
             onPointerDown={(event) => {
-              if (event.button !== 0) return
+              if (!event.isPrimary || event.button !== 0 || !list.current) return
               event.preventDefault()
-              event.currentTarget.setPointerCapture(event.pointerId)
+              list.current.setPointerCapture(event.pointerId)
               setHeld(id)
             }}
-            onPointerMove={drag}
-            onPointerUp={() => setHeld(null)}
-            onPointerCancel={() => setHeld(null)}
-            onLostPointerCapture={() => setHeld(null)}
           >
             <svg viewBox="0 0 12 12" width="16" height="16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round">
               <path d="M2 3.5h8M2 6h8M2 8.5h8" />

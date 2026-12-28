@@ -5,7 +5,7 @@ import { crc32, zip } from '../features/overview/export/zip'
 import { buildFiles, csv, csvCell } from '../features/overview/export/build'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { clean, type ExportData } from '../features/overview/export/collect'
+import { clean, diaryRows, type ExportData } from '../features/overview/export/collect'
 
 async function unpack(parts: AsyncGenerator<Uint8Array>) {
   const chunks: Uint8Array[] = []
@@ -70,10 +70,18 @@ test('读不出来的 app 会写明，空的不出空表', () => {
   assert.equal(JSON.parse(String(files[1].data)).schema, 'bubuqishi-export')
 })
 
+test('导出以照片、文字、章节的日期并集为准，单独的照片也有索引', () => {
+  const rows = diaryRows({ '2026-11-10': '文字' }, { '2026-11-10': '{"title":"散步"}' }, { '2026-11-09': 'photo1' })
+  assert.deepEqual(rows.map((r) => r.date), ['2026-11-09', '2026-11-10'])
+  assert.deepEqual(rows[0], { date: '2026-11-09', moment: '', title: '', chapter: '', photo: '2026-11-09.jpg' })
+  const files = buildFiles({ schema: 'bubuqishi-export', version: 1, exportedAt: '', apps: { diary: rows }, problems: [] })
+  assert.match(String(files.find((f) => f.name === '日记.md')?.data), /2026-11-09.jpg/)
+})
+
 // 在假的浏览器里跑真的 sw.js
 function worker(online: { on: boolean }) {
   const stores = new Map<string, Map<string, Response>>()
-  const path = (r: Request | string) => (typeof r === 'string' ? r : new URL(r.url).pathname)
+  const path = (r: Request | string) => new URL(typeof r === 'string' ? r : r.url, 'https://site.test').pathname
   const open = async (name: string) => {
     if (!stores.has(name)) stores.set(name, new Map())
     const map = stores.get(name)!
@@ -96,7 +104,9 @@ function worker(online: { on: boolean }) {
   const fetch = async (r: Request | string) => {
     asked.push(path(r))
     if (!online.on) throw new TypeError('offline')
-    const res = new Response('服务器 ' + path(r), { status: path(r) === '/bad' ? 500 : 200 })
+    const shell = r === '/apps/climb'
+    const html = '<html data-account="' + 'a'.repeat(32) + '"><div data-app="climb"><script src="/_next/static/climb.js"></script><link href="/_next/static/app.css"><img src="/api/climb/photo"></div></html>'
+    const res = new Response(shell ? html : '服务器 ' + path(r), { status: path(r) === '/bad' ? 500 : 200, headers: { 'content-type': shell ? 'text/html' : 'text/plain' } })
     Object.defineProperty(res, 'type', { value: 'basic' })
     return res
   }
@@ -125,10 +135,13 @@ test('离线：页面先问服务器，没网才给说明页；接口、视频�
   sw.stores.set('workout-quick-v3', new Map())
   await sw.fire('install')
   await sw.fire('activate')
-  assert.deepEqual([...sw.stores.keys()].sort(), ['site-pages-v1', 'workout-quick-v3']) // 只清自己的旧版
+  assert.deepEqual([...sw.stores.keys()].sort(), ['site-pages-v2', 'workout-quick-v3']) // 只清自己的旧版
 
   assert.equal(await sw.get('/apps/story'), '服务器 /apps/story')
-  assert.equal(await sw.get('/apps/climb'), '服务器 /apps/climb')
+  // 从首页跳转没有 navigate。其他账号的文档不能写进当前离线缓存。
+  await sw.fire('message', { data: { type: 'prepare-climb', owner: 'b'.repeat(32) } })
+  assert.ok(!sw.stores.get('site-pages-v2')!.has('/apps/climb'))
+  await sw.fire('message', { data: { type: 'prepare-climb', owner: 'a'.repeat(32) } })
   assert.equal(await sw.get('/_next/static/a.js', 'no-cors'), '服务器 /_next/static/a.js')
   for (const [url, mode, headers, method] of [
     ['/api/workout/entries', 'cors'], ['/api/auth/callback/google', 'navigate'], ['/api/adventure/photo?id=1', 'no-cors'],
@@ -137,12 +150,12 @@ test('离线：页面先问服务器，没网才给说明页；接口、视频�
     assert.equal(await sw.get(url, mode, headers, method), null, url)
   }
   online.on = false
-  assert.equal(await sw.get('/apps/climb'), '服务器 /apps/climb') // 上次存的空壳
+  assert.match((await sw.get('/apps/climb'))!, /data-app="climb"/) // 上次存的空壳
   assert.equal(await sw.get('/apps/story'), '服务器 /offline.html')
   assert.equal(await sw.get('/_next/static/a.js', 'no-cors'), '服务器 /_next/static/a.js')
   // 存下来的只有说明页、空壳和脚本
-  assert.deepEqual([...sw.stores.get('site-pages-v1')!.keys()], ['/offline.html', '/apps/climb'])
-  assert.deepEqual([...sw.stores.get('site-static-v1')!.keys()], ['/_next/static/a.js'])
+  assert.deepEqual([...sw.stores.get('site-pages-v2')!.keys()], ['/offline.html', '/apps/climb'])
+  assert.deepEqual([...sw.stores.get('site-static-v2')!.keys()], ['/_next/static/climb.js', '/_next/static/app.css', '/_next/static/a.js'])
   // 连上网马上又是服务器的
   online.on = true
   const before = sw.asked.length

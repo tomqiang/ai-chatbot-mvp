@@ -57,7 +57,7 @@ function Party({ book }: { book?: Diary }) {
         className={s.duo}
         width={1536}
         height={1024}
-        sizes="(max-width: 700px) 96vw, 55vw"
+        unoptimized
         priority
         alt="布布背着蓝挎包提灯，一二系着黑领结、背着黄挎包看地图，两人牵手出发"
       />

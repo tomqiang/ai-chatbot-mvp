@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { localResumes, pickResumes } from '../app/home/resume'
-import { DEFAULT_PREFS, MAX_FAVORITES, clockAt, firstName, greeting, moved, parsePrefs, toggled } from '../shared/lib/homePrefs'
+import { DEFAULT_PREFS, MAX_FAVORITES, clockAt, firstName, greeting, homeChanges, moved, parseChanges, parsePrefs, toggled } from '../shared/lib/homePrefs'
 import { APPS, groupApps, type AppInfo } from '../shared/apps'
 import { addRecent, appAtPath, parseRecent } from '../shared/lib/recentApps'
 
@@ -62,6 +62,18 @@ test('首页怎么摆：旧的、坏的都认得出来，全部应用藏不掉',
   assert.deepEqual(moved(['a', 'b', 'c'], 0, 2), ['b', 'c', 'a'])
   assert.deepEqual(moved(['a', 'b'], 0, -1), ['a', 'b'])
   assert.deepEqual(toggled(['a'], 'a'), [])
+})
+
+test('两台设备分别换背景和排序，未编辑的字段不随请求发送', () => {
+  const first = { ...DEFAULT_PREFS, favorites: moved(DEFAULT_PREFS.favorites, 0, 4) }
+  const patch = homeChanges(DEFAULT_PREFS, { ...DEFAULT_PREFS, theme: 'pine' })
+  assert.deepEqual(parseChanges(patch), { theme: 'pine' })
+  assert.deepEqual({ ...first, ...parseChanges(patch) }, { ...first, theme: 'pine' })
+  assert.deepEqual(parseChanges({ favorites: [], compact: false }), { favorites: [], compact: false })
+  assert.deepEqual(parseChanges(DEFAULT_PREFS), DEFAULT_PREFS)
+  for (const invalid of [[], {}, { unknown: true }, { theme: 'invalid' }, { favorites: ['gone'] }, { hidden: ['all'] }]) {
+    assert.equal(parseChanges(invalid), undefined)
+  }
 })
 
 test('问候和日期按时区来，名字只叫名', () => {

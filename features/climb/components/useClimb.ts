@@ -5,6 +5,7 @@ import type { ClimbGym } from '@/features/workout/lib/constants'
 import { addTry, dropTry } from '../lib/plan'
 import type { Change, LineView } from '../lib/schema'
 import { climbQueue, type Op } from '../lib/queue'
+import { prepareClimb } from '@/shared/ui/SiteWorker'
 import { keep, kept } from '@/shared/lib/localKeep'
 
 export interface Known {
@@ -105,6 +106,7 @@ export function useClimb() {
     }
   }, [update])
 
+  const prepared = useRef(false)
   const load = useCallback(async () => {
     setError('')
     try {
@@ -114,7 +116,10 @@ export function useClimb() {
       update((s) => ({ data, ops: s.data ? s.ops : journal.list() }))
       setOld(false)
       // 照片要登录才读得到，不留；线和岩点留一份，馆里没信号也能打开接着记
-      keep(LAST + data.owner, data)
+      if (keep(LAST + data.owner, data) && !prepared.current) {
+        prepared.current = true
+        void prepareClimb(data.owner).catch(() => { prepared.current = false })
+      }
       void flush()
     } catch (e) {
       const owner = document.documentElement.dataset.account

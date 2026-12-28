@@ -32,8 +32,12 @@ async function diary(user: string) {
   const db = await redis()
   const key = 'adventure:' + ownerKey(user)
   const [moments, book, photos] = await Promise.all([db.hGetAll(key + ':moments'), db.hGetAll(key + ':book'), db.hGetAll(key + ':photoIds')])
+  return diaryRows(moments, book, photos)
+}
+
+export function diaryRows(moments: Record<string, string>, book: Record<string, string>, photos: Record<string, string>) {
   const chapters = parsed(book) as Record<string, { title?: string; chapter?: string }>
-  const dates = [...new Set([...Object.keys(moments), ...Object.keys(chapters)])].sort()
+  const dates = [...new Set([...Object.keys(moments), ...Object.keys(chapters), ...Object.keys(photos)])].sort()
   return dates.map((date) => ({
     date,
     moment: moments[date] ?? '',

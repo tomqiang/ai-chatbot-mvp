@@ -11,6 +11,8 @@ export function SignOutSync() {
   useEffect(() => {
     const owner = document.documentElement.dataset.account
     try {
+      const previous = localStorage.getItem('site-account')
+      if (owner && previous && previous !== owner) forgetPages()
       if (owner) localStorage.setItem('site-account', owner)
       else localStorage.removeItem('site-account')
     } catch { /* Browser storage can be disabled. */ }

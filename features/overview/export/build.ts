@@ -91,7 +91,7 @@ export function buildFiles(data: ExportData): ZipFile[] {
   if (apps.diary?.length)
     files.push({
       name: '日记.md',
-      data: '# 日记\n\n' + apps.diary.map((d) => [`## ${d.date}${d.title ? ' ' + d.title : ''}`, d.moment && '> ' + d.moment.replace(/\n/g, '\n> '), d.chapter].filter(Boolean).join('\n\n')).join('\n\n') + '\n',
+      data: '# 日记\n\n' + apps.diary.map((d) => [`## ${d.date}${d.title ? ' ' + d.title : ''}`, d.moment && '> ' + d.moment.replace(/\n/g, '\n> '), d.photo && '照片：' + d.photo, d.chapter].filter(Boolean).join('\n\n')).join('\n\n') + '\n',
     })
   apps.story?.forEach((s, i) => {
     if (!s.chapters.length) return

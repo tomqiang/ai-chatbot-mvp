@@ -15,6 +15,8 @@
 
 能离线打开的页面写在 `SHELLS` 里。加进去之前要确认：服务器给的 HTML 里没有个人内容，数据是页面自己从接口读的，而且读不到时有本机的一份可以用。
 
+从首页或搜索进入「磕线」时，Next.js 不一定请求整份 HTML。第一次成功读取并在本机保留线路后，页面会通知站点服务工作线程准备离线页。它先核对页面的账号标识和应用标识，缓存首屏脚本和样式，最后写入页面。第一次使用要在有网时等资源加载完。退出或切换账号时清除旧页面和本机线路快照。
+
 ## 更新
 
 - 改了 `sw.js` 存的东西，把 `VERSION` 加一，旧的会清掉。
@@ -25,6 +27,6 @@
 
 ## 还没同步的东西放在哪
 
-都在 `localStorage`，按账号分开：健身 `wk-outbox:`、磕线 `climb-queue:`、滑雪 `ski-waiting`、日语 `jp-unsaved`、连连看 `llk-unsent`、日记草稿 `diary-draft`、故事草稿 `story-draft:`。说「存了没有」用 `shared/ui/SaveNote.tsx` 里的几句话。
+都在 `localStorage`，按账号分开：首页设置 `home-pending:`、健身 `wk-outbox:`、磕线 `climb-queue:`、滑雪 `ski-waiting`、日语 `jp-unsaved`、连连看 `llk-unsent`、日记草稿 `diary-draft`、故事草稿 `story-draft:`。说「存了没有」用 `shared/ui/SaveNote.tsx` 里的几句话。
 
 没有做推送通知。

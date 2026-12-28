@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { withUser, badRequest } from '@/features/workout/lib/api'
-import { parsePrefs } from '@/shared/lib/homePrefs'
+import { parseChanges } from '@/shared/lib/homePrefs'
 import { saveHome } from '@/shared/lib/homeStore'
 
 export const dynamic = 'force-dynamic'
@@ -17,7 +17,9 @@ export async function PUT(request: Request) {
       // 下面一起说
     }
     if (!body || typeof body !== 'object' || (body.prefs !== null && typeof body.prefs !== 'object')) return badRequest('没看懂要存什么。')
-    await saveHome(user, body.prefs === null ? null : parsePrefs(body.prefs))
-    return NextResponse.json({ ok: true })
+    const changes = body.prefs === null ? null : parseChanges(body.prefs)
+    if (changes === undefined) return badRequest('首页设置格式不正确。')
+    const prefs = await saveHome(user, changes)
+    return NextResponse.json({ ok: true, prefs })
   })
 }

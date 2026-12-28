@@ -108,6 +108,23 @@
   cursor: pointer;
 }
 
+.unsaved {
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--care);
+}
+
+.unsaved button {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  background: none;
+  font: inherit;
+  text-decoration: underline;
+  color: inherit;
+  cursor: pointer;
+}
+
 .account {
   position: relative;
 }
@@ -543,6 +560,15 @@
     display: none;
   }
 
+  .now:not(:has(> .section:not(:empty))) + .mine,
+  .main:not(:has(> .mine > .section)) .now {
+    grid-column: 1 / -1;
+  }
+
+  .now:not(:has(> .section:not(:empty))) + .mine .icons {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+  }
+
   .all {
     grid-column: 1 / -1;
     order: 99;
@@ -589,7 +615,7 @@
   }
 
   .panel[data-games] .icons {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(102px, 100%), 1fr));
   }
 
   .panel .app {

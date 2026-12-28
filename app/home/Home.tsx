@@ -1,10 +1,9 @@
 'use client'
 
 import dynamic from 'next/dynamic'
-import { useRouter } from 'next/navigation'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { getApp, type AppId } from '@/shared/apps'
-import { accountFetch } from '@/shared/lib/accountClient'
+import { useHomePrefs } from './useHomePrefs'
 import { clockAt, type Clock, type HomePrefs, type SectionId } from '@/shared/lib/homePrefs'
 import { parseRecent, readRecentCookie } from '@/shared/lib/recentApps'
 import { AppGlyph } from '@/shared/ui/AppGlyph'
@@ -43,8 +42,7 @@ export function Home({
   rows: number // 上次「继续上次」有几行，先留好位置
   today: ReactNode
 }) {
-  const router = useRouter()
-  const [prefs, setPrefs] = useState(saved)
+  const { prefs, status, change, flush } = useHomePrefs(saved, canEdit)
   const [editing, setEditing] = useState(false)
   const [clock, setClock] = useState(serverClock)
   const [recent, setRecent] = useState(serverRecent)
@@ -64,52 +62,6 @@ export function Home({
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
-
-  // 改了马上看得到，停手半秒再存；一次只发一份，发的总是最新的。
-  const [status, setStatus] = useState<'' | 'saving' | 'saved' | 'failed'>('')
-  const queued = useRef<{ prefs: HomePrefs | null }>()
-  const timer = useRef<ReturnType<typeof setTimeout>>()
-  const sending = useRef(false)
-  const flush = useCallback(async () => {
-    clearTimeout(timer.current)
-    timer.current = undefined
-    if (sending.current || !queued.current) return
-    sending.current = true
-    let ok = true
-    while (ok && queued.current) {
-      const next: { prefs: HomePrefs | null } = queued.current
-      queued.current = undefined
-      try {
-        // keepalive：改完马上点进 app，也能存完
-        const r = await accountFetch('/api/home', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(next), keepalive: true })
-        ok = r.ok
-      } catch {
-        ok = false
-      }
-      if (!ok) queued.current ??= next
-    }
-    sending.current = false
-    setStatus(ok ? 'saved' : 'failed')
-  }, [])
-  const change = (next: HomePrefs, reset = false) => {
-    // 「今天」是服务器画的，藏起来以后再打开要重新要一次
-    const again = !today && prefs.hidden.includes('today') && !next.hidden.includes('today')
-    setPrefs(next)
-    setStatus('saving')
-    queued.current = { prefs: reset ? null : next }
-    clearTimeout(timer.current)
-    timer.current = setTimeout(() => void flush().then(() => again && router.refresh()), 500)
-  }
-  useEffect(() => {
-    const away = () => {
-      if (document.visibilityState === 'hidden' && timer.current) void flush()
-    }
-    document.addEventListener('visibilitychange', away)
-    return () => {
-      document.removeEventListener('visibilitychange', away)
-      if (timer.current) void flush()
-    }
-  }, [flush])
 
   const edit = () => {
     if (canEdit) setEditing(true)
@@ -141,6 +93,12 @@ export function Home({
           {email && <AccountMenu email={email} initial={(name || email).charAt(0).toUpperCase()} onCustomize={edit} />}
         </header>
 
+        {!editing && status === 'failed' && (
+          <div className={styles.unsaved} role="alert">
+            首页设置未保存，联网后会重试。
+            <button type="button" onClick={() => void flush()}>再试一次</button>
+          </div>
+        )}
         <main className={styles.main}>
           <div className={styles.now}>
             {shown('today') && today && (
@@ -206,7 +164,7 @@ export function Home({
           onCleared={() => setRecent([])}
           onClose={() => {
             setEditing(false)
-            if (timer.current) void flush()
+            if (status === 'saving') void flush()
           }}
         />
       )}

@@ -253,7 +253,7 @@ export function dayOptions(c: Context, date: string): DayOptions {
           make({
             id: 'ski',
             kind: 'ski',
-            title: toMinutes(from) >= 12 * 60 ? '下午去滑雪' : '去滑雪',
+            title: toMinutes(from) >= 18 * 60 ? '晚上去滑雪' : toMinutes(from) >= 12 * 60 ? '下午去滑雪' : '去滑雪',
             sub: `${area.area.name}，${from} 到 ${area.until}`,
             minutes: Math.round(minutesOr(minutesOr(Math.round((hours * 60) / 15) * 15, p.ski.minutes ?? 300), free === null ? null : free - DRIVE_SKI)!),
             start: from,
