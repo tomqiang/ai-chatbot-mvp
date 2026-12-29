@@ -110,6 +110,22 @@ struct Workout: Identifiable, Codable {
   var distance: Double?, fastest: Double?, downhill = 0.0, lift = 0.0, stationary = 0.0,
     ascent = 0.0
   var batteryStart: Double?, batteryEnd: Double?, healthNote: String?
+  var acknowledgedRevision: Int?
+  mutating func acknowledge(_ state: Delivery, revision accepted: Int) {
+    let floor = acknowledgedRevision ?? revision
+    guard accepted >= floor else { return }
+    if accepted == floor {
+      if delivery == .synced { return }
+      if state == .received && [.conflict, .failed, .uploading].contains(delivery) { return }
+    }
+    acknowledgedRevision = accepted
+    delivery = state
+  }
+  var relativeScore: Int? {
+    let scored = card.filter { $0.score != nil }
+    guard !scored.isEmpty, scored.allSatisfy({ $0.par != nil }) else { return nil }
+    return scored.reduce(0) { $0 + ($1.score ?? 0) - ($1.par ?? 0) }
+  }
   var openRun: Run?
   var holeIndex = 0
   init(

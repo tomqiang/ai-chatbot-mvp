@@ -17,7 +17,7 @@ import { digest } from './auth'
 
 type Receipt = { session:Session; rows:string[]; versions:Record<string,string> }
 const hash = (value:unknown) => digest(JSON.stringify(value))
-const skiMetrics = (day: SkiLog['days'][number]) => hash([day.runs,day.minutes,day.levelRuns,day.vertical,day.workoutId])
+const skiMetrics = (day: SkiLog['days'][number]) => hash([day.runs,day.minutes,day.levelRuns?.green,day.levelRuns?.blue,day.levelRuns?.black,day.levelRuns?.double,day.vertical,day.workoutId])
 const golfMetrics = (r:Round) => hash([r.date,r.course,r.card,r.score,r.holes,r.minutes,r.tee,r.log?.entry])
 
 // All projections and the receipt share one optimistic transaction on the existing Redis.
@@ -65,6 +65,8 @@ export async function save(user:string,s:Session) {
             if (await db.exists(prefix+':lock')) throw new WatchError()
           }
           const bodies = ordinary(s)
+          let oldBodyOffset = 0
+          let wasPending = false
           if (s.sport === 'ski') {
             const key = 'ski:'+user+':log', stamp = 'watch:'+owner+':ski:'+day
             await db.watch([key,stamp])
@@ -75,7 +77,7 @@ export async function save(user:string,s:Session) {
             const row = skiDelta(before,s,prev)
             const entry = await existing(row.workoutId)
             if (entry && (entry.sport !== 'gym' || entry.gym.exercise !== '滑雪' || entry.date !== day ||
-                entry.minutes !== before?.minutes)) throw new Conflict()
+                entry.minutes !== before?.minutes || !entry.gym.session || entry.gym.sets.length)) throw new Conflict()
             const body = skiWorkoutBody(row.area ?? null,row.minutes ?? null,row.note)
             if (entry) body.note = entry.note
             row.workoutId = put(body,entry)
@@ -112,7 +114,16 @@ export async function save(user:string,s:Session) {
             const project = (a: Session['attempts'][number]) => a.route.id && (a.outcome==='完攀' || a.outcome==='掉落' && a.reason && a.hold)
             const linked = s.attempts.filter(project)
             const pending = s.attempts.filter(a=>!project(a))
-            if (prev && hash(prev.attempts.filter(project)) !== hash(linked)) throw new Conflict()
+            const priorLinked = prev?.attempts.filter(project) ?? []
+            const priorIds = new Set(priorLinked.map(a=>a.id))
+            oldBodyOffset = new Set(priorLinked.map(a=>a.route.id)).size
+            wasPending = !!prev && (prev.attempts.some(a=>!project(a)) || !priorLinked.length)
+            // Permit completing previously missing details. Never rewrite an existing web try.
+            for (const oldTry of priorLinked) {
+              const current = linked.find(a=>a.id===oldTry.id)
+              if (!current || current.route.id!==oldTry.route.id || current.outcome!==oldTry.outcome ||
+                  oldTry.reason!==current.reason || oldTry.hold!==current.hold) throw new Conflict()
+            }
             for (const id of new Set(linked.map(a=>a.route.id))) {
               const raw = await db.hGet(key,id)
               if (!raw) throw new Conflict()
@@ -122,13 +133,13 @@ export async function save(user:string,s:Session) {
                 const item = Try.parse({id:a.id,day,at:new Date(a.end*1000).toISOString(),from:null,to:null,
                   fell:a.outcome==='掉落' ? a.hold : null,why:a.outcome==='掉落' ? a.reason : null})
                 const prior = line.tries.find(t=>t.id===a.id)
-                if (prior ? hash(prior)!==hash(item) : !!prev || line.tries.length>=MAX_TRIES || tryProblem(line,item,now.slice(0,10))) throw new Conflict()
+                if (prior ? hash(prior)!==hash(item) : priorIds.has(a.id) || line.tries.length>=MAX_TRIES || tryProblem(line,item,now.slice(0,10))) throw new Conflict()
                 if (!prior) line.tries.push(item)
               }
               const entry = await existing(line.log[day]?.entry)
               const body = trackerBody(line,day,entry)
               if (!body) throw new Conflict()
-              if (!next.rows.length && !pending.length && !prev) body.minutes = (entry?.minutes ?? 0)+minutes(s)
+              if (!next.rows.length && !pending.length && (!prev || wasPending)) body.minutes = (entry?.minutes ?? 0)+minutes(s)
               line.log[day] = {key:line.log[day]?.key ?? randomUUID(),entry:put(body,entry)}
               line.updatedAt = now
               tx.hSet(key,id,JSON.stringify(line))
@@ -144,9 +155,15 @@ export async function save(user:string,s:Session) {
                   color:rows[0].route.color,angle:null,attempts:rows.length,sent:rows.some(a=>a.outcome==='完攀')}))}})
             }
           }
-          if (old && next.rows.length+bodies.length !== old.rows.length) throw new Conflict()
+          if (old && s.sport === 'climb' && wasPending && bodies.length === 0) {
+            // All pending attempts now have project details. Retire our own unchanged
+            // temporary workout in the same transaction that links the actual tries.
+            const pendingRow = await existing(old.rows[oldBodyOffset])
+            if (!pendingRow || pendingRow.photo || old.versions[pendingRow.id] !== hash(pendingRow)) throw new Conflict()
+            tx.del(entryKey(pendingRow.id)).zRem(index,pendingRow.id)
+          } else if (old && s.sport !== 'climb' && next.rows.length+bodies.length !== old.rows.length) throw new Conflict()
           for (const body of bodies) {
-            const before = await existing(old?.rows[next.rows.length])
+            const before = await existing(old?.rows[s.sport === 'climb' ? oldBodyOffset : next.rows.length])
             if (before && old?.versions[before.id] !== hash(before)) throw new Conflict()
             put(body,before)
           }

@@ -200,6 +200,7 @@ struct WatchStatus: View {
   var body: some View {
     List {
       Section("连接") {
+        Text(link.pairing)
         Label(link.reachable ? "手表在线" : "手表当前不可达", systemImage: "applewatch")
         Text(
           "待同步 \(link.visible.filter { !$0.owner.isEmpty && $0.delivery != .synced }.count) · 失败 \(link.visible.filter { $0.delivery == .failed || $0.delivery == .conflict }.count)"

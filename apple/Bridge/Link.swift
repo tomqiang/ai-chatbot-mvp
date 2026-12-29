@@ -11,6 +11,13 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
   @Published var catalog = Catalog()
   @Published var history = [Workout]()
   @Published var labs = [URL]()
+  #if os(iOS)
+    var pairing: String {
+      guard let wc, ready else { return "连接初始化中" }
+      if !wc.isPaired { return "尚未配对手表" }
+      return wc.isWatchAppInstalled ? "已配对并安装" : "已配对，等待安装手表应用"
+    }
+  #endif
   var onReceive: (() -> Void)?
   private var wc: WCSession? { WCSession.isSupported() ? .default : nil }
   var visible: [Workout] { history.filter { $0.owner == catalog.owner && $0.phase == .completed } }
@@ -98,7 +105,7 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
           continue
         }
         do {
-          w.delivery = .queued
+          if w.delivery != .synced { w.delivery = .queued }
           try store.save(w)
           let out = store.file(id + ".out")
           try store.write(w, id + ".out")
@@ -165,7 +172,7 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
           rev >= w.revision,
           w.delivery != .synced || rev > w.revision
         else { return }
-        w.delivery = state
+        w.acknowledge(state, revision: rev)
         self.update(w)
       }
     #endif

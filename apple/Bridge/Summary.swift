@@ -60,6 +60,7 @@ struct Summary: View {
       ForEach(Level.allCases, id: \.self) { level in
         Text("\(level.title)  \(w.confirmedRuns.filter { $0.level == level }.count) 趟")
       }
+      Text("累计上升 " + (w.ascent > 0 ? w.altitude(w.ascent) : "—"))
       Text("下滑 " + clock(w.downhill))
       Text("疑似缆车 " + clock(w.lift))
       Text("停留 " + clock(w.stationary))
@@ -97,11 +98,17 @@ struct Summary: View {
     return Group {
       if w.options.round {
         Text(w.options.course?.name ?? "自选球场")
+        if let relative = w.relativeScore { Text("已记球洞相对标准杆 " + String(format: "%+d", relative)) }
         ForEach(w.card) { h in Text("第 \(h.number) 洞 · \(h.score.map(String.init) ?? "—") 杆") }
         Text("步行距离 " + number(w.distance, " 米"))
       }
+      if !w.options.goal.isEmpty { Text("练习目标 " + w.options.goal) }
       Text("传感器候选 \(w.swings.filter { $0.rotation != nil }.count) 次")
       Text("平均节奏 " + number(tempos.mean))
+      if let mean = tempos.mean, tempos.count > 1 {
+        let variance = tempos.reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(tempos.count)
+        Text("节奏标准差 " + number(sqrt(variance)))
+      }
       if !tempos.isEmpty {
         Text("中位数 " + number((tempos[(tempos.count - 1) / 2] + tempos[tempos.count / 2]) / 2))
       }

@@ -9,6 +9,7 @@ import { getRounds } from '../features/golf/lib/storage'
 import { changeLine, getLines } from '../features/climb/lib/storage'
 import { grant, identity, digest, key, secret } from '../features/watch/auth'
 import { POST as exchange } from '../app/api/watch/token/route'
+import { GET as bootstrap } from '../app/api/watch/bootstrap/route'
 import { POST as upload } from '../app/api/watch/sessions/route'
 
 const user = randomUUID()+'@example.invalid'
@@ -63,7 +64,11 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     const credentials = await (await exchange(post({code,verifier}))).json()
     assert.equal((await exchange(post({code,verifier}))).status,401)
     assert.equal(await identity(post({},credentials.access)),user)
+    const config = await (await bootstrap(new Request('https://example.invalid',{headers:{authorization:'Bearer '+credentials.access}}))).json()
+    assert.equal(config.owner,ownerKey(user))
+    assert.ok(config.courses.length > 0 && config.exercises.length > 0)
     const a = ski(8), b = ski(4)
+    a.runs[4].level = 'green'
     assert.equal((await upload(post(a))).status,401)
     assert.equal((await upload(post(a,credentials.access))).status,200)
     await Promise.all([save(user,a),save(user,b),save(user,b)])
@@ -95,6 +100,17 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     const climb = Session.parse({...ski(0),sport:'climb',attempts})
     await save(user,climb); await save(user,climb)
     assert.equal((await getLines(user))[0].tries.length,1)
+    const detailed = Session.parse({...climb,revision:2,attempts:[attempts[0],{...attempts[1],hold:'hold2',reason:'foot'}, attempts[2]]})
+    await save(user,detailed)
+    assert.equal((await getLines(user))[0].tries.length,2)
+    const only = Session.parse({...ski(0),sport:'climb',attempts:[{...attempts[1],id:randomUUID()}]})
+    await save(user,only)
+    const completed = Session.parse({...only,revision:2,attempts:[{...only.attempts[0],hold:'hold3',reason:'pump'}]})
+    await save(user,completed)
+    assert.equal((await getLines(user))[0].tries.length,3)
+    const visits = (await listEntries(user,day,day)).filter(e=>e.sport==='climb')
+    assert.equal(visits.length,2)
+    assert.equal(visits.reduce((m,e)=>m+(e.minutes ?? 0),0),100)
     const refreshed = await (await exchange(post({refresh:credentials.refresh}))).json()
     assert.equal(await identity(post({},credentials.access)),null)
     assert.equal(await identity(post({},refreshed.access)),user)

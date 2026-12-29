@@ -159,11 +159,22 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
       return try await request(path, body: body, bearer: fresh.access)
     }
   }
+  private var pendingSync = false
   func sync(refresh: Bool = false) {
-    guard !busy, credentials != nil else { return }
+    guard credentials != nil else { return }
+    if busy {
+      pendingSync = true
+      return
+    }
     busy = true
     Task {
-      defer { busy = false }
+      defer {
+        busy = false
+        if pendingSync {
+          pendingSync = false
+          sync()
+        }
+      }
       if refresh {
         do {
           let c = try await JSONDecoder().decode(Catalog.self, from: authorized("bootstrap"))
@@ -199,8 +210,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
         }
         guard let saved = link.history.first(where: { $0.id == w.id }), saved.revision == w.revision
         else { continue }
-        link.update(w)
-        link.acknowledge(w)
+        if link.update(w) { link.acknowledge(w) }
       }
     }
   }
