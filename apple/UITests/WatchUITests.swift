@@ -41,6 +41,8 @@ final class WatchUITests: XCTestCase {
     start("抱石")
     tap("开始尝试")
     shot("climb")
+    // A result within a second of the start is treated as a double tap.
+    Thread.sleep(forTimeInterval: 1.2)
     tap("完攀")
     save()
   }
