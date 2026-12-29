@@ -89,6 +89,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
       generation = token
       analysis = Analysis()
       analysis.climb.auto = o.detect
+      analysis.golf.counting = w.sport == .golf && !o.round
       sport = w.sport
       club = o.club
       errors = []
@@ -136,7 +137,10 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
       }
     }
     guard o.lab || (o.detect && (w.sport == .golf || w.sport == .climb)) else { return }
-    let high = o.highRate && !low && healthRunning && (w.sport == .golf || o.lab)
+    // The jolt of a ball lasts a few thousandths of a second, so the range uses the fast sensors
+    // whenever a workout session allows them.
+    let range = w.sport == .golf && !o.round && o.detect
+    let high = (o.highRate || range) && !low && healthRunning && (w.sport == .golf || o.lab)
     let interval = low ? 0.05 : w.sport == .golf || o.lab ? 0.01 : 0.04
     let motion: (CMDeviceMotion) -> Void = { [weak self] d in
       let a = d.userAcceleration
@@ -215,6 +219,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
     location.allowsBackgroundLocationUpdates = false
     serial.sync {
       generation = UUID()
+      if let swing = analysis.golf.end() { analysis.candidates.append(swing) }
       do { try writer?.close() } catch { errors.insert("实验保存失败") }
       writer = nil
     }

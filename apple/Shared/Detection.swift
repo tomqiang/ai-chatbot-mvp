@@ -302,15 +302,110 @@ struct ClimbDetector {
   }
 }
 
+// Finds a swing from wrist rotation, then looks for the jolt of the ball at the fastest moment.
+// On the range (`counting`) a swing is a ball by itself. All limits are first guesses.
 struct SwingDetector {
+  struct Thresholds {
+    // Radians a second. A full swing peaks near 28 at the wrist, a chip far lower.
+    var least = 6.0, sure = 12.0
+    // g. Below `contact` a small movement is not a ball. A full swing whose jolt is under
+    // `light` of the usual one is taken for a practice swing, once enough balls are known.
+    var contact = 1.5, light = 0.35, known = 5
+    var wait = 2.5
+  }
   private struct Point {
     let t: Double, x: Double, y: Double, z: Double, a: Double
     var speed: Double { sqrt(x * x + y * y + z * z) }
     func dot(_ p: Self) -> Double { x * p.x + y * p.y + z * p.z }
   }
+  var limits = Thresholds()
+  var counting = false
   private var buffer = [Point](), lastEvent = -Double.infinity
+  // Acceleration around each swing: from the fast sensor when it runs, else from device motion.
+  private var fast = [(t: Double, a: Double)](), slow = [(t: Double, a: Double)]()
+  private var held: Swing?, usual = [Bool: [Double]]()
   mutating func take(_ s: Sample, club: String) -> Swing? {
+    if s.kind == .acceleration, s.values.count >= 3 {
+      if counting { Self.keep(&fast, s) }
+      return settle(s.t)
+    }
     guard s.kind == .motion, s.values.count >= 6 else { return nil }
+    if counting { Self.keep(&slow, s) }
+    let found = swing(s, club: club)
+    guard counting else { return found }
+    let done = settle(s.t)
+    if let found {
+      // Two swings are never this close, so the held one is settled first.
+      let earlier = done ?? end()
+      held = found
+      return earlier
+    }
+    return done
+  }
+  // The end of a session must not lose the last ball.
+  mutating func end() -> Swing? {
+    guard let swing = held else { return nil }
+    held = nil
+    return judge(swing)
+  }
+  private static func keep(_ list: inout [(t: Double, a: Double)], _ s: Sample) {
+    let v = s.values
+    list.append((s.t, sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2])))
+    // Trimmed in blocks: at 800 readings a second a trim on every one would cost too much.
+    if let first = list.first, s.t - first.t > 8 { list.removeAll { s.t - $0.t > 5 } }
+  }
+  private mutating func settle(_ t: Double) -> Swing? {
+    guard let swing = held else { return nil }
+    // Fast readings come in batches of a second, so give them time to arrive.
+    guard (fast.last?.t ?? 0) > swing.time + 0.15 || t > swing.time + limits.wait else {
+      return nil
+    }
+    held = nil
+    return judge(swing)
+  }
+  // How far one reading stands out from its neighbours within 15 ms. The swing itself is smooth.
+  private static func jolt(_ list: [(t: Double, a: Double)], at t: Double) -> Double? {
+    let near = list.filter { abs($0.t - t) < 0.12 }
+    guard near.count >= 8 else { return nil }
+    var best = 0.0
+    for (i, p) in near.enumerated() where abs(p.t - t) < 0.09 {
+      var sum = 0.0
+      var n = 0.0
+      var j = i - 1
+      while j >= 0, p.t - near[j].t <= 0.0155 {
+        sum += near[j].a
+        n += 1
+        j -= 1
+      }
+      j = i + 1
+      while j < near.count, near[j].t - p.t <= 0.0155 {
+        sum += near[j].a
+        n += 1
+        j += 1
+      }
+      if n >= 2 { best = max(best, abs(p.a - sum / n)) }
+    }
+    return best
+  }
+  private mutating func judge(_ swing: Swing) -> Swing {
+    var swing = swing
+    let sharp = Self.jolt(fast, at: swing.time)
+    guard let jolt = sharp ?? Self.jolt(slow, at: swing.time) else {
+      swing.status = (swing.rotation ?? 0) >= limits.sure ? .real : .practice
+      return swing
+    }
+    let known = usual[sharp != nil] ?? []
+    let middle = known.sorted().dropFirst(known.count / 2).first ?? 0
+    if (swing.rotation ?? 0) < limits.sure {
+      swing.status = jolt >= limits.contact ? .real : .practice
+    } else {
+      let practice = known.count >= limits.known && jolt < middle * limits.light
+      swing.status = practice ? .practice : .real
+      if !practice { usual[sharp != nil] = (known + [jolt]).suffix(30) }
+    }
+    return swing
+  }
+  private mutating func swing(_ s: Sample, club: String) -> Swing? {
     let v = s.values
     let p = Point(
       t: s.t, x: v[3], y: v[4], z: v[5], a: sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]))
@@ -321,7 +416,7 @@ struct SwingDetector {
     buffer.append(p)
     buffer.removeAll { p.t - $0.t > 2.4 }
     guard p.t - lastEvent > 1.4, p.speed < 3, buffer.count >= 15,
-      let hit = buffer.max(by: { $0.speed < $1.speed }), hit.speed >= 6,
+      let hit = buffer.max(by: { $0.speed < $1.speed }), hit.speed >= limits.least,
       (0.12...0.6).contains(p.t - hit.t),
       let reverse = buffer.last(where: { $0.t < hit.t && $0.dot(hit) < -0.4 * hit.speed }),
       let begin = buffer.first(where: { $0.t < reverse.t && $0.dot(hit) < -1.2 * hit.speed }),
@@ -368,6 +463,8 @@ struct Analysis {
         if let run = ski.take(s.t, Self.height(s), speed: reliableSpeed) { suggestions.append(run) }
       }
       if sport == .climb, let done = climb.take(s.t, s.values[0]) { climbs.append(done) }
+    case .acceleration where s.values.count >= 3:
+      if sport == .golf, let swing = golf.take(s, club: club) { candidates.append(swing) }
     case .motion where s.values.count >= 6:
       if sport == .climb { climb.motion(s.t, sqrt(s.values.prefix(3).reduce(0) { $0 + $1 * $1 })) }
       if sport == .golf, let swing = golf.take(s, club: club) { candidates.append(swing) }
@@ -381,11 +478,13 @@ struct Analysis {
   }
   static func replay(_ url: URL, sport: Sport) throws -> Analysis {
     var a = Analysis()
+    a.golf.counting = true
     try Lab.scan(url) { s in
       if s.kind == .marker && s.label == "开始尝试" { a.climb.begin(s.t) }
       a.feed(s, sport: sport, club: "未知球杆")
     }
     if let run = a.ski.end() { a.suggestions.append(run) }
+    if let swing = a.golf.end() { a.candidates.append(swing) }
     return a
   }
 }
