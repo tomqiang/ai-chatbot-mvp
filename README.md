@@ -8,7 +8,7 @@ AI 功能走 OpenAI，并有全站每日调用上限。
 
 **先看[真手表安装步骤](docs/apple-watch-setup.md#watch-install)和[开发交接日志](docs/apple-watch-dev-log.md)**。网站、iPhone 和手表共用 `main`。请从最新的 `origin/main` 接手。最新源码、网站部署和两台真机的实际安装版本分别记录在交接日志中。每次推送时同步更新日志，分别记录设备安装、网站发布和数据回执。
 
-手表离线记录滑雪、抱石、高尔夫和健身。手机提供网站历史与编辑、可选的 Apple 健康摘要、实时活动和挥杆视频回放。见[四项功能上手与验收](docs/apple-watch-setup.md#phone-four)。第一次运行可直接用模拟器，真实传感器精度和续航仍待 Series 10 验证。
+手表离线记录滑雪、抱石、高尔夫和健身。手机用 SwiftUI 呈现[运动首页](docs/apple-watch-setup.md#phone-hybrid)，从首页直接进入网站的八个运动页面。手机还提供本机与网站历史、可选的 Apple 健康摘要、实时活动和挥杆视频回放。见[四项功能上手与验收](docs/apple-watch-setup.md#phone-four)。第一次运行可直接用模拟器，真实传感器精度和续航仍待 Series 10 验证。
 
 - [原生工程说明](apple/README.md) · [安装与签名](docs/apple-watch-setup.md) · [验证命令](docs/apple-watch-testing.md)
 - [里程碑、测试结果与截图](docs/apple-watch-roadmap.md) · [账号与同步契约](docs/apple-watch-sync.md)

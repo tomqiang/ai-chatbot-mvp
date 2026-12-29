@@ -6,7 +6,15 @@ iPhone 使用 ASWebAuthenticationSession 打开 /watch/connect。旧的 NextAuth
 
 访问凭证有效 15 分钟，刷新凭证有效 30 天，刷新时替换并撤销旧访问凭证。Keychain 仅限本机首次解锁后使用，手表不持有网站令牌。每次请求重新检查邀请名单。退出时尝试撤销并删除本地钥匙串项目。离线退出时服务器可能尚未撤销，应用会提示。可从受邀名单移除账号以阻止后续请求。日志不得包含令牌与原始文件。
 
-中间件只对 token、bootstrap、sessions、history 四个精确路径转由原生接口自行认证。原有跨站检查和其他路径不变。缺少 Google 配置时，网站开发预览的 local 身份不能签发手机凭证。生产需要原有 Google 登录配置、NEXTAUTH_SECRET、NEXTAUTH_URL、WEBSITE_LAB_ALLOWED_EMAILS 和 REDIS_URL。不要把任何服务端配置复制到客户端。
+中间件只对 token、bootstrap、sessions、history 四个精确路径转由原生接口自行认证。运动页面另有受限会话，原有跨站检查保留。缺少 Google 配置时，网站开发预览的 local 身份不能签发手机凭证。生产需要原有 Google 登录配置、NEXTAUTH_SECRET、NEXTAUTH_URL、WEBSITE_LAB_ALLOWED_EMAILS 和 REDIS_URL。不要把任何服务端配置复制到客户端。
+
+<a id="sports-web"></a>
+## iPhone 内嵌网页的授权范围
+
+- 新版在系统授权页请求 `scope=sports`，同源确认后才把范围写入一次性授权码。旧版登录没有此权限，不能在换码或刷新时自行增加。手机重新授权要求同一个账号，换账号应先退出。
+- 换码后，原生令牌只用于原生接口。另一个 30 天的网页票据采用 NextAuth 独立盐，只装随机句柄，随原生刷新续期。手机把它保存在 Keychain 中，在对应账号的 WebKit 数据区装入仅限正式域名的 Secure、HttpOnly 会话 Cookie。票据不进 URL 和网页脚本。系统 Google 登录和 WebKit 不共享站点登录 Cookie。
+- [中间件](../middleware.ts)只给[白名单](../features/watch/web.ts)内的页面、资源和接口标记网页请求，拒绝外部伪造标记。运动数据请求再次验证票据、Redis 授权和受邀名单。网页无权给其他设备授权。撤销后网页票据可能仍能取到静态资源，数据接口必须拒绝。退出时清理本机 Cookie 和网页缓存，按账号保留草稿。离线撤销失败仍要留意有效期。
+- 备份沿用原有流程，额外排除 `watch:web:*`。保留训练明细和网站记录，恢复时重建原有索引。用户需在设备重新登录，恢复备份不能恢复登录状态。手机本地视频和健康摘要不在网站备份范围。
 
 ## iPhone 网站历史
 

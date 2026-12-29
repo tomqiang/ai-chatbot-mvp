@@ -60,6 +60,15 @@ xcrun devicectl device process launch --device "$WATCH_UDID" com.bubuqishi.sport
 7. 苹果的 [watchOS 能力表](https://developer.apple.com/help/account/reference/supported-capabilities-watchos/) 在免费 Apple Developer 一栏给普通 HealthKit 和 Background modes 均打勾。项目用普通 HealthKit entitlement 和 workout-processing 后台模式，没有申请健康数据重校准、临床记录等特殊能力。能否装上仍取决于本人的签名描述文件、设备系统和账号状态。若 Xcode 报错，核对 Team、标识符与能力后重试，请勿绕过签名。
 8. [免费个人签名](https://developer.apple.com/help/account/basics/about-your-developer-account) 的描述文件有效期为 7 天，到期请用原团队和原标识符重新编译安装。避免删除 App，先备份或传出记录。TestFlight 和应用商店分发需要加入付费计划。发布前还需校验归档、隐私声明、图标、实际使用说明和审核要求。本工程未注册、付费、上传或送审。
 
+<a id="phone-hybrid"></a>
+## iPhone 新首页和运动页面
+
+1. 用原团队和原 Bundle ID 覆盖安装，保留旧记录。先看[模拟器首页](apple-watch-images/phone-hybrid.png)。未登录时也能查看手机记录、打开手表连接、选择健康读取权限和拍摄挥杆。
+2. 从「今天」进入健身记录、磕线、球场日记、挥杆分析、滑雪、运动教练、训练计划或进步趋势。首次使用或旧版本升级时，在系统登录窗口选择同一个受邀账号，阅读说明后授权。无需先退出。登录页关闭后应打开刚才选的页面。
+3. 点网页左上角返回手机首页，网页内部可从屏幕左缘向右滑返回。依次检查教练计划和进度、滑雪的地图外链、球场日记与挥杆分析右上角「更多 → 挥杆录像与回放」。录像界面点「完成」回到原网页。录像存在手机里，网页上的「选一段视频」仍单独选文件。
+4. 网页上的保存和删除直接操作网站。手机「设置 → 同步网站运动记录」控制原生记录同步，两者分开。手机退出网页后刷新资料，开启同步时也刷新记录。需要真实账号写入时，先确认允许和归属。
+5. 断网时用原生记录页和录像。网页加载失败可返回或重试。检查退出、重新登录和切换账号后不会出现别人的草稿。继续按下方清单验证健康、实时活动与视频。
+
 <a id="phone-four"></a>
 ## iPhone 四项功能与验收
 
