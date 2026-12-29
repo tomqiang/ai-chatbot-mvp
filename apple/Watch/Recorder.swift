@@ -178,9 +178,10 @@ import WatchKit
       if !a.suggestions.isEmpty { w.matchSegments() }
       for var swing in a.candidates {
         swing.pulse = w.pulse
+        swing.note = w.remark(swing)
         w.swings.append(swing)
         // Only now that the ball is decided: a buzz during the swing would be measured too.
-        if w.remark(swing) != nil { WKInterfaceDevice.current().play(.retry) }
+        if swing.note != nil { WKInterfaceDevice.current().play(.retry) }
       }
       for climb in a.climbs where !w.options.lab {
         let origin: Origin = w.attemptStart == nil ? .estimated : .manual

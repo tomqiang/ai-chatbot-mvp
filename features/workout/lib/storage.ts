@@ -5,6 +5,8 @@ import { DEFAULT_EXERCISES, DEFAULT_GYMS, type Exercise } from './constants'
 import { dayScore } from './dates'
 import { Measurement, Routine } from './training'
 import { Goal, Settings, type SaveRequest, type Entry, type EntryBody } from './schema'
+import { forgetRow } from '@/features/watch/details'
+import { ownerKey } from './auth'
 import { goalProgress, markReached, type GoalProgress } from './goals'
 
 // Redis layout, all under one signed-in user:
@@ -191,6 +193,8 @@ export async function updateEntry(user: string, id: string, date: string, body: 
 export async function deleteEntry(user: string, id: string): Promise<boolean> {
   const c = await redis()
   const [removed] = await c.multi().zRem(k.index(user), id).del(k.entry(user, id)).exec()
+  // 手表带来的明细跟着删。
+  await forgetRow(c, ownerKey(user), id, (row) => k.entry(user, row))
   return Number(removed) > 0
 }
 

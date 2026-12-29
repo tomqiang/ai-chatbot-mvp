@@ -1,6 +1,7 @@
 import Foundation
 
-// Numbers from Apple Health. They stay on the watch and the phone: Upload never includes them.
+// Numbers from Apple Health. Upload sends the summaries to the person's own account on the site,
+// never the readings themselves.
 struct Beat {
   var t: Double, bpm: Double
 }
@@ -53,16 +54,15 @@ enum Beats {
   }
 }
 
-// Last night next to the person's own usual. No score and no advice.
+// Resting values next to the person's own usual. No score and no advice.
 struct Recovery: Codable, Equatable {
-  var sleep: Double?, usualSleep: Double?
   var resting: Double?, usualResting: Double?
   var hrv: Double?, usualHRV: Double?
-  var isEmpty: Bool { sleep == nil && resting == nil && hrv == nil }
+  var isEmpty: Bool { resting == nil && hrv == nil }
 
   init(
-    at now: Double, asleep: [(start: Double, end: Double)], resting: [(t: Double, v: Double)],
-    hrv: [(t: Double, v: Double)], calendar: Calendar = .current
+    at now: Double, resting: [(t: Double, v: Double)], hrv: [(t: Double, v: Double)],
+    calendar: Calendar = .current
   ) {
     // A night runs from noon to noon and belongs to the day the person wakes up.
     func night(_ t: Double) -> Int {
@@ -71,12 +71,6 @@ struct Recovery: Codable, Equatable {
     }
     func day(_ t: Double) -> Int { night(t - 43200) }
     let today = day(now)
-    var nights = [Int: Double]()
-    for s in Self.merged(asleep.filter { $0.end <= now }) {
-      nights[night(s.start), default: 0] += s.end - s.start
-    }
-    sleep = nights[today]
-    usualSleep = Self.usual(nights, before: today)
     var rest = [Int: Double]()
     for r in resting.sorted(by: { $0.t < $1.t }) where r.t <= now { rest[day(r.t)] = r.v }
     // The watch writes today's value late in the day, so yesterday's still counts.
@@ -88,18 +82,6 @@ struct Recovery: Codable, Equatable {
     let means = groups.compactMapValues(\.mean)
     self.hrv = means[today]
     usualHRV = Self.usual(means, before: today)
-  }
-  // Several sources can report the same hours.
-  static func merged(_ parts: [(start: Double, end: Double)]) -> [(start: Double, end: Double)] {
-    var out = [(start: Double, end: Double)]()
-    for p in parts.filter({ $0.end > $0.start }).sorted(by: { $0.start < $1.start }) {
-      if let last = out.last, p.start <= last.end {
-        out[out.count - 1].end = max(last.end, p.end)
-      } else {
-        out.append(p)
-      }
-    }
-    return out
   }
   // The middle of at least three earlier days. The watch itself keeps about a week.
   static func usual(_ days: [Int: Double], before today: Int) -> Double? {

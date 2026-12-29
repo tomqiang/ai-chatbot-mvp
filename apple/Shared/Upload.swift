@@ -7,6 +7,10 @@ struct Upload: Encodable {
   var distance: Double?, fastest: Double?, downhill: Double?, lift: Double?
   var area: String?, board: Bool?, runs: [Run]?, attempts: [Attempt]?, sets: [Lift]?,
     swings: [Swing]?
+  // From Apple Health and the person's own rating. Summaries only.
+  var pulse: Rate?, zones: [Zone]?, pulses: [String: Pulse]?, recovery: Recovery?
+  var effort: Int?, trend: Trend?
+  struct Rate: Encodable { var average: Double?, maximum: Double? }
   var round: Bool?, course: String?, tee: String?, card: [Score]?
   struct Score: Encodable {
     var hole: Int, par: Int, score: Int?, putts: Int?, fairway: Bool?, penalty: Int?
@@ -28,13 +32,17 @@ struct Upload: Encodable {
     timezone = w.timezone
     distance = w.distance
     fastest = w.fastest
+    if w.average != nil || w.maximum != nil { pulse = Rate(average: w.average, maximum: w.maximum) }
+    zones = w.zones
+    recovery = w.recovery
+    effort = w.effort
+    let sent = Set((w.confirmedRuns.map(\.id) + w.attempts.map(\.id)).map(\.uuidString))
+    let known = w.pulses?.filter { sent.contains($0.key) } ?? [:]
+    pulses = known.isEmpty ? nil : known
     switch sport {
     case .ski:
       runs = w.confirmedRuns.map { item in
         var run = item
-        run.averageSpeed = nil
-        run.maxSpeed = nil
-        run.slope = nil
         run.dismissed = nil
         return run
       }
@@ -56,13 +64,10 @@ struct Upload: Encodable {
       round = w.options.round
       swings = w.swings.filter { $0.status != .ignored }.map { item in
         var swing = item
-        swing.turn = nil
-        swing.hand = nil
-        swing.lost = nil
         swing.shape = nil
-        swing.pulse = nil
         return swing
       }
+      if !w.options.round { trend = Trend(w.swings) }
       if w.options.round {
         course = w.options.course?.id
         tee = w.options.tee

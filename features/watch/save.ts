@@ -14,8 +14,8 @@ import { tryProblem } from '@/features/climb/lib/plan'
 import { trackerBody } from '@/features/climb/lib/tracker'
 import { Conflict, minutes, ordinary, Session, skiDelta } from './model'
 import { digest } from './auth'
+import { indexKey, receiptKey, rowKey, type Receipt } from './details'
 
-type Receipt = { session:Session; rows:string[]; versions:Record<string,string> }
 const hash = (value:unknown) => digest(JSON.stringify(value))
 const skiMetrics = (day: SkiLog['days'][number]) => hash([day.runs,day.minutes,day.levelRuns?.green,day.levelRuns?.blue,day.levelRuns?.black,day.levelRuns?.double,day.vertical,day.workoutId])
 const golfMetrics = (r:Round) => hash([r.date,r.course,r.card,r.score,r.holes,r.minutes,r.tee,r.log?.entry])
@@ -25,7 +25,7 @@ export async function save(user:string,s:Session) {
   const owner = ownerKey(user)
   if (owner !== s.owner) throw new Conflict()
   const client = await redis()
-  const receipt = 'watch:' + owner + ':session:' + s.id
+  const receipt = receiptKey(owner,s.id)
   const day = s.localDate, now = new Date().toISOString()
   const answer = { id:s.id,revision:s.revision }
   for (let attempt = 0;attempt<5;attempt++) {
@@ -34,7 +34,10 @@ export async function save(user:string,s:Session) {
         await db.watch(receipt)
         try {
           const text = await db.get(receipt)
-          const old: Receipt | null = text ? JSON.parse(text) : null
+          const kept: Receipt | null = text ? JSON.parse(text) : null
+          // 本人在网站上删过这一场：不让重传把它带回来。
+          if (kept?.gone) { if (kept.gone === s.revision) return answer; throw new Conflict() }
+          const old = kept?.session ? kept : null
           const prev = old?.session
           if (prev) {
             if (prev.revision === s.revision && hash(prev) === hash(s)) return answer
@@ -42,7 +45,7 @@ export async function save(user:string,s:Session) {
                 prev.started !== s.started || prev.round !== s.round) throw new Conflict()
           }
           const tx = db.multi()
-          const next:Receipt = {session:s,rows:[],versions:{}}
+          const next = {session:s,rows:[] as string[],versions:{} as Record<string,string>}
           const index = 'wk:'+user+':entries'
           const entryKey = (id:string) => 'wk:'+user+':entry:'+id
           async function existing(id?:string|null) {
@@ -174,7 +177,8 @@ export async function save(user:string,s:Session) {
             if (before && old?.versions[before.id] !== hash(before)) throw new Conflict()
             put(body,before)
           }
-          await tx.set(receipt,JSON.stringify(next)).exec()
+          for (const row of next.rows) tx.sAdd(rowKey(owner,row),s.id)
+          await tx.set(receipt,JSON.stringify(next)).zAdd(indexKey(owner),{score:s.started,value:s.id}).exec()
           return answer
         } finally { await db.unwatch().catch(()=>{}) }
       })

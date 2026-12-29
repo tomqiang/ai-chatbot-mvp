@@ -42,7 +42,7 @@ struct Template: Codable {
 }
 
 // Whether the swings get less even as the session goes on: the last 15 balls against the first 20.
-struct Trend {
+struct Trend: Codable {
   static let first = 20, last = 15, worse = 1.8
   var tempo: Double?, turn: Double?, pace: Double?, pulse: Double?
   var messy: Bool { max(tempo ?? 0, turn ?? 0) >= Self.worse }

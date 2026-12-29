@@ -17,9 +17,13 @@ iPhone 使用 ASWebAuthenticationSession 打开 /watch/connect。旧的 NextAuth
 
 ## 第 1 版数据
 
-Workout 包含 id、schemaVersion、revision、owner、sport、options、started、ended、localDate、timezone、active、checkpoint、phase、delivery。时间为 Unix 秒，active 不含暂停。elapsed 为起止差，差值减 active 包括暂停和中断。相对高度、距离为米，速度为米每秒，重量显式保存 kg 或 lb。无测量时用可选值。健康 ID、心率摘要、能量、电量、未确认记录与实验文件留在设备。每趟速度和坡度、心率区间、睡眠和恢复、主观强度也只留在手表和手机。原始传感器数据不进入普通会话。
+Workout 包含 id、schemaVersion、revision、owner、sport、options、started、ended、localDate、timezone、active、checkpoint、phase、delivery。时间为 Unix 秒，active 不含暂停。elapsed 为起止差，差值减 active 包括暂停和中断。相对高度、距离为米，速度为米每秒，重量显式保存 kg 或 lb。无测量时用可选值。健康 ID、活动能量、电量、未确认记录、高度曲线与实验文件留在设备。逐秒心率不上传。原始传感器数据不进入普通会话。睡眠不读也不存。
+
+每趟速度和坡度，每球的上杆幅度、手速、顺不顺和提示，以及整场和每趟每次的平均、最高心率，心率区间时长，静息心率和心率变异，主观强度，随同一次上传存到本人的网站账号。这些字段都可以缺，旧版 app 不带也能传。
 
 POST /api/watch/sessions 仅接收 Upload 的白名单字段。服务端从访问凭证获取身份，owner 只能用于拒绝不匹配的上传。Redis 的 watch:{owner}:session:{UUID} 是修订回执和该次摘要，内含业务条目 ID 与版本指纹。独立连接 WATCH 所有相关记录，再用 MULTI/EXEC 一次提交。重复请求返回同一 id 和 revision，旧版本和同版本不同正文拒绝。未另建体育数据库或教练事件表。
+
+新数据只存在这份回执里，日记、健身记录和教练的数据里没有心率。watch:{owner}:sessions 按开始时间索引，watch:{owner}:row:{条目} 记下条目来自哪几场。GET /api/watch/details 只认网页登录的本人，手机凭证不能用，响应不缓存。DELETE 同一地址只删一场的明细，日记不动。在网站删掉一场带来的最后一条健身记录时，明细一起删。删过的只留版本号，重传不会带回来。
 
 | 运动 | 投影规则 |
 |---|---|
@@ -28,4 +32,4 @@ POST /api/watch/sessions 仅接收 Upload 的白名单字段。服务端从访�
 | 高尔夫 | 练习只计明确击球，球场用会话 ID 作日记 ID。仅在 9 或 18 洞均记分后生成正式总分。复用 workoutEntry。缺少每洞标准杆时留在手机，先补齐。旧网站罚杆字段默认 0，手表本机仍区分未知和 0。 |
 | 健身 | 按动作和单位分组，完整时长仅记到首条。网页修改或删除后不覆盖。 |
 
-服务端不会自动识别用户在两个独立入口手工录入的同一场。已有冲突时请检查原记录。未实现所有网页冲突的双向合并、跨设备删除及回执清理策略。服务端的修订摘要在删除业务条目后仍可能保留，需要在扩大使用范围前完善删除和保留规则。
+服务端不会自动识别用户在两个独立入口手工录入的同一场。已有冲突时请检查原记录。未实现所有网页冲突的双向合并和跨设备删除。同一天有几场滑雪时共用一条健身记录，删掉它会把当天几场的明细都删掉。

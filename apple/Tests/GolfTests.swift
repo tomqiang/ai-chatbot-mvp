@@ -240,7 +240,7 @@ final class GolfTests: XCTestCase {
     XCTAssertEqual(trend?.pulse ?? 0, 15, accuracy: 0.01)
     XCTAssertNil(Trend(Array(session(1, late: 1).prefix(30))))
   }
-  func testSwingDetailsStayOnTheDevice() throws {
+  func testSwingIsUploadedWithoutItsShape() throws {
     var w = Workout(.golf, owner: "me", at: 0)
     var swing = arc(degrees: 130)!
     swing.status = .real
@@ -250,9 +250,8 @@ final class GolfTests: XCTestCase {
     w.transition(.completed, at: 11)
     let text = String(
       decoding: try JSONEncoder().encode(Upload(w, owner: "me")), as: UTF8.self)
-    for key in ["turn", "hand", "lost", "shape", "pulse"] {
-      XCTAssertFalse(text.contains("\"\(key)\""), key)
-    }
+    for key in ["turn", "hand", "lost", "pulse"] { XCTAssertTrue(text.contains("\"\(key)\""), key) }
+    XCTAssertFalse(text.contains("shape"))
   }
   func testNumbersPerClubWaitForEnoughBalls() {
     var w = Workout(.golf, at: 0)

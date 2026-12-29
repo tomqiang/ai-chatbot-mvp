@@ -5,6 +5,7 @@ import { Session, skiDelta, ordinary, Conflict } from '../features/watch/model'
 import { ownerKey } from '../features/workout/lib/auth'
 import { redis, listEntries, deleteEntry } from '../features/workout/lib/storage'
 import { save } from '../features/watch/save'
+import { dropDetail, listDetails, receiptKey } from '../features/watch/details'
 import { getRounds } from '../features/golf/lib/storage'
 import { changeLine, getLines } from '../features/climb/lib/storage'
 import { grant, identity, digest, key, secret } from '../features/watch/auth'
@@ -53,6 +54,26 @@ test('未确认挥杆不计球数',()=>{
   const [row] = ordinary(Session.parse({...ski(0),sport:'golf',swings}))
   assert.ok(row.sport==='golf' && row.golf.mode==='session' && row.golf.balls===1)
 })
+function rich() {
+  const w = ski(2), [one] = w.runs
+  return {...w,runs:[{...one,averageSpeed:8.2,maxSpeed:13.1,slope:22},w.runs[1]],pulse:{average:121,maximum:163},
+    zones:[{high:112,seconds:600},{low:112,high:130,seconds:900},{low:130,seconds:300}],pulses:{[one.id]:{average:130,maximum:158,hard:40}},
+    recovery:{resting:54,usualResting:52,hrv:48.5,usualHRV:55},effort:6}
+}
+test('新数据可有可无，对不上的不收',()=>{
+  const w = rich()
+  assert.deepEqual(Session.parse(w).pulses,w.pulses)
+  assert.equal(Session.parse(ski(1)).pulse,undefined)
+  // 手表传来的编号是大写
+  const id = randomUUID().toUpperCase()
+  assert.ok(Session.safeParse({...w,runs:[{...w.runs[0],id}],pulses:{[id]:w.pulses[w.runs[0].id]}}).success)
+  for (const patch of [{pulses:{[randomUUID()]:{average:100,maximum:120}}},{effort:11},{sleep:27000},{kcal:300},{beats:[1]},{curve:[1]},
+    {pulse:{average:900}},{trend:{tempo:2}},{recovery:{resting:5}}]) assert.equal(Session.safeParse({...w,...patch}).success,false,JSON.stringify(patch))
+  const swing = {id:randomUUID(),club:'7号铁',status:'已击球',time:start,turn:142,hand:7.4,lost:0.04,pulse:101,note:'上杆长了'}
+  const golf = Session.parse({...ski(0),sport:'golf',swings:[swing],trend:{tempo:1.9,pace:0.7,pulse:12}})
+  assert.deepEqual(golf.swings[0],swing)
+  assert.doesNotMatch(JSON.stringify(ordinary(golf)),/turn|hand|pulse|101/)
+})
 test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { skip: process.env.WATCH_TEST_REDIS !== 'local' },async()=>{
   assert.equal(process.env.REDIS_URL,'redis://127.0.0.1:16481/15')
   const db = await redis()
@@ -94,6 +115,31 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     await db.set(logKey,JSON.stringify({...added,days:[{...added.days[0],owed:true}]}))
     await assert.rejects(save(user,ski(1)),(e:unknown)=>!(e instanceof Conflict))
     await db.set(logKey,JSON.stringify(added))
+    // 明细：重传一次还是一场，改过的取新版，只有本人能读，日记里不混进心率。
+    const owner = ownerKey(user), w = rich()
+    await save(user,Session.parse(w)); await save(user,Session.parse(w))
+    await save(user,Session.parse({...w,revision:2,effort:7}))
+    const mine = (await listDetails(db,owner)).filter(s=>s.id===w.id)
+    assert.equal(mine.length,1)
+    assert.equal(mine[0].effort,7); assert.equal(mine[0].runs[0].slope,22); assert.ok(!('owner' in mine[0]))
+    assert.equal((await listDetails(db,owner,start+1)).length,0)
+    assert.equal((await listDetails(db,ownerKey('another@example.invalid'))).length,0)
+    assert.doesNotMatch((await db.get(logKey))!+JSON.stringify(await listEntries(user,day,day)),/hrv|zones|pulse|163/)
+    // 只删明细：日记不变，重传不会带回来。
+    const total = JSON.parse((await db.get(logKey))!).days[0].runs
+    assert.equal(await dropDetail(db,owner,w.id),true)
+    assert.equal(await dropDetail(db,owner,w.id),false)
+    assert.doesNotMatch((await db.get(receiptKey(owner,w.id)))!,/163|runs/)
+    await save(user,Session.parse({...w,revision:2,effort:7}))
+    await assert.rejects(save(user,Session.parse({...w,revision:3})),Conflict)
+    assert.equal((await listDetails(db,owner)).some(s=>s.id===w.id),false)
+    assert.equal(JSON.parse((await db.get(logKey))!).days[0].runs,total)
+    // 健身记录里删掉那一条，明细一起删。
+    const lift = Session.parse({...ski(0),sport:'strength',pulse:{average:99,maximum:140}})
+    await save(user,lift)
+    assert.ok((await listDetails(db,owner)).some(s=>s.id===lift.id))
+    await deleteEntry(user,(await listEntries(user,day,day)).find(r=>r.sport==='gym' && r.gym.exercise==='力量训练')!.id)
+    assert.equal((await listDetails(db,owner)).some(s=>s.id===lift.id),false)
     const card = [{hole:1,par:4,score:5},{hole:2,par:4}]
     const round = Session.parse({...ski(0),sport:'golf',round:true,card})
     await save(user,round); await save(user,round)

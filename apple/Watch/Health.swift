@@ -77,7 +77,7 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
       toShare: write,
       read: [
         hr, energy, HKObjectType.workoutType(), HKQuantityType(.restingHeartRate),
-        HKQuantityType(.heartRateVariabilitySDNN), HKCategoryType(.sleepAnalysis),
+        HKQuantityType(.heartRateVariabilitySDNN),
       ])
     guard store.authorizationStatus(for: .workoutType()) == .sharingAuthorized else {
       throw CocoaError(.fileWriteNoPermission)
@@ -194,13 +194,8 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
       let found = (try? await query.result(for: store)) ?? []
       return found.map { ($0.startDate.seconds, $0.quantity.doubleValue(for: unit)) }
     }
-    let asleep = HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue)
-    let query = HKSampleQueryDescriptor(
-      predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: week)],
-      sortDescriptors: [SortDescriptor(\.startDate)])
-    let nights = ((try? await query.result(for: store)) ?? []).filter { asleep.contains($0.value) }
     let recovery = await Recovery(
-      at: now.seconds, asleep: nights.map { ($0.startDate.seconds, $0.endDate.seconds) },
+      at: now.seconds,
       resting: values(.restingHeartRate, beat),
       hrv: values(.heartRateVariabilitySDNN, .secondUnit(with: .milli)))
     return recovery.isEmpty ? nil : recovery

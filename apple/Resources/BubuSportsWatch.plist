@@ -21,7 +21,7 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>运动时显示心率和活动能量，并读取睡眠、静息心率和心率变异，和你平时对比。只留在手表和手机。</string>
+	<string>运动时显示心率和活动能量，并读取静息心率和心率变异，和你平时对比。只在你登录网站并打开同步后，才把每场的汇总存到你自己的账号。</string>
 	<key>NSHealthUpdateUsageDescription</key>
 	<string>经你同意，将结束的训练和你选的主观强度保存到苹果健康。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

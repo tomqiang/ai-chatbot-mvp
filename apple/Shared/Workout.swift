@@ -33,7 +33,7 @@ struct Run: Identifiable, Codable {
   var start: Double, end: Double, level: Level, descent: Double?
   var origin: Origin = .manual
   var confirmed = true
-  // Metres a second and percent. On this device only.
+  // Metres a second and percent.
   var averageSpeed: Double? = nil, maxSpeed: Double? = nil, slope: Double? = nil
   // Taken off by the person. It stays in the record so that it can be put back.
   var dismissed: Bool? = nil
@@ -79,10 +79,10 @@ struct Swing: Codable, Identifiable {
   var back: Double? = nil, down: Double? = nil, rotation: Double? = nil, acceleration: Double? = nil
   // Degrees the wrist turned going back, and its speed coming down. `lost` is the share of speed
   // that was gained and lost again on the way down: 0 is one smooth push. `shape` is the turning
-  // speed over the swing, for comparing with a template. All only for comparing with oneself, and
-  // like the heart rate on this device only.
+  // speed over the swing, for comparing with a template. All only for comparing with oneself.
   var turn: Double? = nil, hand: Double? = nil, lost: Double? = nil, shape: [Double]? = nil
-  var pulse: Double? = nil
+  // Heart rate at the ball, and what the watch said about the swing.
+  var pulse: Double? = nil, note: String? = nil
   var tempo: Double? {
     guard let back, let down, down > 0 else { return nil }
     return back / down
@@ -154,7 +154,7 @@ struct Workout: Identifiable, Codable {
   var acknowledgedRevision: Int?
   // Optional so that records saved before this existed can still be read.
   var unsorted: [Unsorted]?
-  // From Apple Health or the person's own rating (1 to 10). None of it is uploaded.
+  // From Apple Health or the person's own rating (1 to 10).
   var segments: [Segment]?, zones: [Zone]?, pulses: [String: Pulse]?, recovery: Recovery?
   var effort: Int?
   mutating func acknowledge(_ state: Delivery, revision accepted: Int) {
