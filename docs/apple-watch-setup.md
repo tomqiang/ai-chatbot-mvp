@@ -1,5 +1,26 @@
 # 在自己的 Apple Watch 上安装布布骑士运动
 
+<a id="watch-install"></a>
+## 已经装好 iPhone，怎样把 App 装到 Series 10
+
+**先在 Mac 发起配对，再找手表上的开发者模式。** 下面按 Xcode 27.3 的实际菜单写。手机和手表之间的日常配对、手表与 Mac 的开发配对是两件事。保留 iPhone 上现有 App 和配对关系。
+
+1. **准备设备。** 在 iPhone 的 Watch 应用里确认当前连接的是这块 Series 10。手表戴在腕上并解锁，手机解锁并用数据线接到 Mac。打开蓝牙，让 Mac 和手表接入同一 Wi-Fi。iPhone 17 的开发者模式本次已确认开启。
+2. **打开配对窗口。** 在 Mac 选 Xcode → Open Developer Tool → Device Hub，也可以在运行目标菜单选 Manage Devices…。点左上角 **＋ → Pair Nearby Device…**，选 iPhone 与 Apple Watch 图标。看到 **Waiting to pair** 时保持窗口打开。＋ 菜单上方的 **Apple Watch…** 是添加模拟器的入口。
+3. **在手表上确认。** 打开手表自己的「设置 → 隐私与安全性」，滑到「安全性」下的「开发者模式」。开启后按提示重启，解锁后再点「开启」。若出现信任提示，核对是自己的 Mac 后点「信任」，仅在设备上输入密码。开发者模式会降低部分安全保护，仅在使用本机开发版时开启。开发配对可能在更新系统后需要重新完成。
+4. **确认 Xcode 看到了真表。** 在 Device Hub 侧栏筛选 Physical Devices。选中 Series 10，按右侧提示完成 Pair 或等待准备结束。只看到 Series 12 Simulator 或 Any watchOS Device 时还不能安装。若仍缺开关，先核对手表「设置 → 通用 → 关于本机」的 watchOS 版本。watchOS 26 或更早时按窗口中的[旧版开发者模式说明](https://developer.apple.com/videos/play/wwdc2022/110344/)操作，保持已配对手机接线。若错过信任提示，尝试重启手表、手机并重新接线，再打开 Device Hub。无需先抹掉手表或解除与 iPhone 的配对。
+5. **安装并启动。** 打开 [BubuSports.xcodeproj](../apple/BubuSports.xcodeproj)，两个目标用同一 Personal Team 自动签名。选 **BubuSportsWatch**，运行目标选真实 **Series 10**，按 **⌘R**。若 Xcode 提示 Register Device，核对设备后登记并让它更新描述文件。手表上若有信任提示，按提示完成。原有 iPhone 安装可保留，无需为此删除 App 或关闭 HealthKit。
+6. **验收。** 在手表上看到四项运动首页，再停止 Xcode 调试，从手表应用列表重新打开一次。成功后按下方「第一次真机记录」做短测。首次测试不需要登录网站。
+
+可在仓库根目录执行下面两条只读检查。看第一条是否有真手表，第二条是否有具体的 watchOS 真机目标。原始输出可能包含设备号，分享时只摘录型号和错误文字。
+
+```sh
+xcrun devicectl list devices
+xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSportsWatch -showdestinations
+```
+
+Apple 官方说明见 [Device Hub 配对](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub/) 和 [开启开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。本次签名、测试结果和未验证项目见[交接日志](apple-watch-dev-log.md)。
+
 ## 先在 Mac 上试一次
 
 1. 在 Finder 进入仓库的 apple 文件夹，双击 BubuSports.xcodeproj。若 Xcode 提示安装平台组件，选择 iOS 和 watchOS。测试环境为 Xcode 27.3，项目最低系统为 iOS 17 和 watchOS 10。
@@ -10,7 +31,7 @@
 ## 免费签名和真机安装
 
 1. 在 Xcode → Settings → Accounts 中自己登录 Apple 账号。密码和验证码只输入苹果界面。先选 Personal Team，无需先买会员。
-2. iPhone 在「Watch」应用中配对 Series 10，确认双方解锁、蓝牙和无线网络已打开。用数据线把 iPhone 接到 Mac，按提示信任。在 Xcode → Window → Devices and Simulators 查看配对状态，等手表调试支持文件准备完毕。
+2. iPhone 在「Watch」应用中配对 Series 10，确认双方解锁、蓝牙和无线网络已打开。用数据线把 iPhone 接到 Mac，按提示信任。在 Xcode → Open Developer Tool → Device Hub 查看配对状态，等手表调试支持文件准备完毕。
 3. 在两台设备「设置」→「隐私与安全性」中开启「开发者模式」，按提示重启并确认。看不到开关时，先让 Xcode 尝试连接设备。参阅 [Apple 开发者模式说明](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。
 4. 选左侧蓝色工程图标，依次打开 BubuSports 和 BubuSportsWatch 两个目标的 Signing & Capabilities。保留自动管理签名，Team 选同一账号。工程没有预填团队或证书。
 5. 如果提示标识符已被占用，把手机的 com.bubuqishi.sports 改成你独有的反向域名。手表用同一前缀加 .watchkitapp。也要把 Resources/BubuSportsWatch.plist 的 WKCompanionAppBundleIdentifier 改成手机的新标识符。不要修改登录回调协议 bubuqishi-sports。

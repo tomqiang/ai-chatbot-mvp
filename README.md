@@ -4,6 +4,15 @@
 用受邀的 Google 账号登录一次就能全部打开。数据按账号隔离存在 Redis，
 AI 功能走 OpenAI，并有全站每日调用上限。
 
+## Apple Watch 与 iPhone · BUBUQISHI Sports
+
+**先看[真手表安装步骤](docs/apple-watch-setup.md#watch-install)和[开发交接日志](docs/apple-watch-dev-log.md)**。开发分支为 `feature/native-watch-sports`。网站接口已上线，iPhone 17 已安装并启动，下一步是让 Xcode 识别 Series 10 并运行手表 App。
+
+手表离线记录滑雪、抱石、高尔夫和健身。手机负责登录、历史、修订和可选的网站同步。第一次运行可直接用模拟器，真实传感器精度和续航仍待 Series 10 验证。
+
+- [原生工程说明](apple/README.md) · [安装与签名](docs/apple-watch-setup.md) · [验证命令](docs/apple-watch-testing.md)
+- [里程碑、测试结果与截图](docs/apple-watch-roadmap.md) · [账号与同步契约](docs/apple-watch-sync.md)
+
 ## 应用一览
 
 注册表在 `shared/apps.ts`（名字、链接、颜色、分组的唯一出处），首页按组排图标：
@@ -51,7 +60,7 @@ npm run build
 npm run eval:workout  # 健身记录 AI 解析的 eval（要真实 OpenAI key）
 ```
 
-CI（`.github/workflows/ci.yml`）在 push main 和 PR 时跑上面前四项。
+当前分支没有配置上述检查的 GitHub Actions 工作流。提交前请按改动范围在本地运行检查。原生应用另见[测试手册](docs/apple-watch-testing.md)。
 
 ## 环境变量
 
