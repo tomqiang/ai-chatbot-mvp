@@ -15,6 +15,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-29',
+    title: 'iPhone 运动首页和网站用同一套运动页面',
+    kind: '设计',
+    apps: ['workout', 'climb', 'ski', 'golf', 'swing'],
+    items: [
+      '新版手机应用可在首页打开健身记录、球场日记、磕线、滑雪、挥杆分析、运动教练、训练计划和进步趋势。',
+      '球场日记和挥杆分析的「更多」里能直接打开手机录像与回放。健康摘要、手表连接和锁屏实时活动继续在手机端使用。',
+      '旧版登录需要重新授权一次。网页编辑直接保存到网站，手表记录的自动上传仍由手机设置控制。',
+    ],
+  },
+  {
+    date: '2026-12-29',
     title: '滑雪：路上充电，带导航',
     kind: '新功能',
     apps: ['ski'],

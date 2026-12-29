@@ -12,56 +12,13 @@ struct PhoneApp: App {
         NavigationStack { Records() }.tabItem { Label("记录", systemImage: "clock.arrow.circlepath") }
         NavigationStack { Settings() }.tabItem { Label("设置", systemImage: "gearshape") }
       }
+      .preferredColorScheme(.dark).tint(.mint)
       .environmentObject(account).environmentObject(link)
       .onChange(of: phase) { _, value in if value == .active { account.sync(refresh: account.enabled) } }
     }
   }
 }
 
-struct Today: View {
-  @EnvironmentObject var account: Account
-  @EnvironmentObject var link: LinkManager
-  var body: some View {
-    List {
-      TrainingSection()
-      Section {
-        Label {
-          VStack(alignment: .leading, spacing: 4) {
-            Text(account.owner.isEmpty ? "未连接网站" : account.enabled ? "网站同步已开启" : "仅保存到手机")
-              .font(.headline)
-            Text(account.owner.isEmpty ? "登录后可将新运动同步到网站。" :
-              account.enabled ? "手表保存后自动上传。网站历史可在「记录」查看。" : "可在设置中开启网站同步。")
-              .font(.subheadline).foregroundStyle(.secondary)
-          }
-        } icon: {
-          Image(systemName: account.enabled ? "checkmark.icloud.fill" : "applewatch")
-            .foregroundStyle(.mint)
-        }.padding(.vertical, 4)
-        if account.owner.isEmpty { Button("登录网站") { account.login() } }
-        if !link.message.isEmpty { Text(link.message).font(.footnote) }
-        if !account.message.isEmpty { Text(account.message).font(.footnote) }
-      }
-      HealthToday()
-      NavigationLink { GolfFilms(workout: nil) } label: {
-        Label("挥杆录像", systemImage: "video")
-      }
-      if !link.catalog.plans.isEmpty {
-        Section("今天的计划") {
-          ForEach(link.catalog.plans.indices, id: \.self) { Text(link.catalog.plans[$0]) }
-          Link("打开运动教练", destination: Account.site.appendingPathComponent("apps/workout/coach"))
-        }
-      }
-      Section("最近运动") {
-        let recent = TimelineEntry.combine(link.visible, account.book.visible)
-        if recent.isEmpty {
-          Text(account.enabled ? "保存运动后，这里会显示手表和网站的记录。" : "在手表结束并保存运动后，记录会出现在这里。")
-            .foregroundStyle(.secondary)
-        }
-        ForEach(recent.prefix(5)) { item in HistoryItem(item: item) }
-      }
-    }.navigationTitle("今天")
-  }
-}
 struct Row: View {
   @EnvironmentObject var account: Account
   let w: Workout
@@ -94,7 +51,7 @@ struct Records: View {
         ForEach(Sport.allCases, id: \.self) { Text($0.title).tag($0 as Sport?) }
       }.pickerStyle(.segmented)
       HistoryRows(sport: sport)
-    }.navigationTitle("运动记录").refreshable {
+    }.scrollContentBackground(.hidden).background(SportsBackground()).navigationTitle("运动记录").refreshable {
       account.sync(refresh: true)
       while account.busy && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
     }
@@ -178,7 +135,7 @@ struct SyncStatus: View {
         Button("重试上传") { account.sync() }.disabled(account.busy)
       }
       if w.delivery == .synced || w.delivery == .conflict {
-        Link("打开网站记录", destination: Account.site.appendingPathComponent("apps/" + w.sport.path))
+        SportsLink(page: SportsPage(rawValue: w.sport.path) ?? .workout) { Text("打开网站记录") }
       }
       if !link.message.isEmpty { Text(link.message).font(.footnote) }
       if w.delivery == .failed && !account.message.isEmpty { Text(account.message).font(.footnote) }
@@ -383,13 +340,6 @@ struct Settings: View {
         Text("网站同步默认关闭。开启后下载网站健身记录，并同步手机对网站备注、时长、训练组和练习球数的修改。开启后把每场的汇总和明细存到你自己的网站账号，包括心率、心率区间、静息心率、心率变异和主观强度。不上传逐秒心率、活动能量、高度曲线、完整轨迹、原始动作或视频。")
         Text("在手表开始运动前可单独选择苹果健康、定位或省电模式。离线记录保留在原账号下。")
       }
-      DisclosureGroup("网站应用") {
-        Link("运动教练", destination: Account.site.appendingPathComponent("apps/workout/coach"))
-        ForEach(Sport.allCases, id: \.self) { s in
-          Link(s.title, destination: Account.site.appendingPathComponent("apps/" + s.path))
-        }
-        Link("挥杆分析", destination: Account.site.appendingPathComponent("apps/swing"))
-      }
-    }.navigationTitle("设置")
+    }.scrollContentBackground(.hidden).background(SportsBackground()).navigationTitle("设置")
   }
 }

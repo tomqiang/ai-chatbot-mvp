@@ -1,7 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { useEffect, useRef, useState } from 'react'
+import { usePathname } from 'next/navigation'
+import { SportsShell } from './SportsShell'
+import { useContext, useEffect, useRef, useState } from 'react'
 import styles from './AppFrame.module.css'
 import { openApps } from './openApps'
 
@@ -35,7 +37,10 @@ export function AppMenu({ links = [] }: { links?: MenuLink[] }) {
     }
   }, [open])
 
-  const all = [...links, { href: '/', label: '应用中心' }, { href: '/apps/overview', label: '应用总览' }, { href: '/changelog', label: '更新日志' }]
+  const sports = useContext(SportsShell)
+  const path = usePathname()
+  const films = sports && (path === '/apps/golf' || path === '/apps/swing')
+  const all = sports ? links : [...links, { href: '/', label: '应用中心' }, { href: '/apps/overview', label: '应用总览' }, { href: '/changelog', label: '更新日志' }]
   return (
     <div className={styles.more} ref={box}>
       <button ref={button} type="button" className={styles.round} aria-label="更多" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -47,7 +52,8 @@ export function AppMenu({ links = [] }: { links?: MenuLink[] }) {
       </button>
       {open && (
         <nav className={styles.menu} aria-label="更多">
-          <button
+          {films && <a href="/watch/films" onClick={() => setOpen(false)}>挥杆录像与回放</a>}
+          {sports ? <a href="/" onClick={() => setOpen(false)}>返回运动首页</a> : <button
             type="button"
             onClick={() => {
               setOpen(false)
@@ -55,7 +61,7 @@ export function AppMenu({ links = [] }: { links?: MenuLink[] }) {
             }}
           >
             换个 app
-          </button>
+          </button>}
           {all.map((link) => (
             <Link key={link.href} href={link.href} onClick={() => setOpen(false)}>
               {link.label}

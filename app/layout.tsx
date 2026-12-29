@@ -1,3 +1,6 @@
+import { headers } from 'next/headers'
+import { redirect } from 'next/navigation'
+import { SportsShellProvider } from '@/shared/ui/SportsShell'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 import { AppSwitcherHost } from '@/shared/ui/AppSwitcherHost'
@@ -37,15 +40,19 @@ export default async function RootLayout({
   children: React.ReactNode
 }) {
   const user = await getWorkoutUser()
+  const sports = headers().get('x-bubu-sports') === '1'
+  if (sports && !user) redirect('/login')
   return (
     <html lang="zh-CN" data-account={user ? ownerKey(user) : undefined}>
       <body>
-        <IosStandaloneGuard />
-        <SignOutSync />
-        <SiteWorker />
-        <RecentAppsTracker />
-        <AppSwitcherHost />
-        {children}
+        {!sports && <>
+          <IosStandaloneGuard />
+          <SignOutSync />
+          <SiteWorker />
+          <RecentAppsTracker />
+          <AppSwitcherHost />
+        </>}
+        <SportsShellProvider active={sports}>{children}</SportsShellProvider>
       </body>
     </html>
   )

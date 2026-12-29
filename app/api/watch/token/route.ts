@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { redis } from '@/features/workout/lib/storage'
-import { token, reply, digest, grant, key, valid } from '@/features/watch/auth'
+import { token, reply, digest, grant, secret, key, valid } from '@/features/watch/auth'
 
 const request = z.union([z.object({ code: token, verifier: token }), z.object({ refresh: token, revoke: z.boolean().optional() })])
 export async function POST(req: Request) {
@@ -15,8 +15,13 @@ export async function POST(req: Request) {
     if (digest(data.verifier) !== saved.challenge) return reply({ error: '授权不匹配' }, 401)
   } else {
     await db.del(saved.access)
-    if (data.revoke) return reply({ revoked: true })
+    if (data.revoke) {
+      if (saved.webHandle) await db.del(key('web', saved.webHandle))
+      return reply({ revoked: true })
+    }
   }
   if (!valid(saved.user)) return reply({ error: '请重新登录' }, 401)
-  return reply(await grant(saved.user))
+  // Scope comes only from the system-browser consent, never from the exchange body.
+  const handle = 'code' in data ? (saved.sports ? secret() : undefined) : saved.webHandle
+  return reply(await grant(saved.user, handle))
 }

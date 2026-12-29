@@ -22,7 +22,7 @@ export type Line = [Kind, string, string | string[]]
 
 // 默认全都备份，新 app 不用来登记。这里只列不备份的。
 const SKIP: RegExp[] = [
-  /^watch:(access|refresh|code):/, // 登录凭证，不该进备份
+  /^watch:(access|refresh|code|web):/, // 登录凭证，不该进备份
   /^watch:[a-f0-9]{32}:row:/, // 能从手表那一场的记录算回来，见 rowLinks
   /^online:/, // 双人游戏的临时房间
   /^cottage:invite:/, // 10 分钟的邀请码

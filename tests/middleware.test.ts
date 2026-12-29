@@ -54,3 +54,24 @@ test('the site itself, a link from another app and the nightly task get through'
   assert.equal((await run('/api/workout/entries')).status, 401)
   assert.equal(new URL((await run('/apps/workout')).location!).pathname, '/login')
 })
+
+test('iPhone sports cookie is scoped to sports pages, resources and API calls', async () => {
+  const { sportsCookie, sportsTicket } = await import('../features/watch/web')
+  const value = await sportsTicket('a'.repeat(64))
+  const auth = { cookie: sportsCookie + '=' + value }
+  for (const path of ['/apps/golf', '/apps/climb', '/apps/workout/coach/plan', '/apps/ski', '/apps/swing',
+    '/golf/app.mjs', '/swing/app.mjs', '/api/account/owner', '/api/sports/overview', '/api/workout/entries']) {
+    assert.ok((await run(path, auth)).passed, path)
+  }
+  for (const path of ['/', '/watch/connect', '/apps/workouts', '/apps/cottage', '/api/admin',
+    '/api/watch/authorize', '/api/stories', '/api/sports-other', '/api/workout/%2fadmin']) {
+    assert.equal((await run(path, auth)).passed, false, path)
+  }
+  assert.equal((await run('/api/golf/log', auth, 'POST')).passed, true)
+  assert.equal((await run('/api/golf/log', { ...auth, origin: 'https://other.test' }, 'POST')).status, 403)
+  assert.equal((await run('/apps/golf', auth, 'POST')).passed, false)
+  assert.equal((await run('/api/workout', { ...auth, 'next-action': 'other' }, 'POST')).passed, false)
+  assert.equal((await run('/api/stories', { ...auth, 'x-bubu-sports': '1' })).status, 403)
+  assert.equal((await run('/apps/golf', { cookie: auth.cookie + 'bad' })).passed, false)
+  assert.equal((await run('/apps/golf', { cookie: '__Secure-next-auth.session-token=' + value })).passed, false)
+})

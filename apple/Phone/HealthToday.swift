@@ -65,7 +65,7 @@ struct HealthToday: View {
   @State private var connecting = false
   @State private var generation = 0
   var body: some View {
-    Section {
+    VStack(alignment: .leading, spacing: 12) {
       if enabled {
         DisclosureGroup {
           metric("静息心率 · 今天或昨天", data.recovery?.resting, "次/分", data.recovery?.usualResting)
@@ -87,7 +87,7 @@ struct HealthToday: View {
         Button {
           asking = true
         } label: {
-          Label("连接 Apple 健康", systemImage: "heart")
+          Label("连接 Apple 健康", systemImage: "heart.fill").frame(minHeight: 32)
         }.disabled(connecting)
       }
       if !status.isEmpty { Text(status).font(.footnote).foregroundStyle(.secondary) }

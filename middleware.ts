@@ -1,9 +1,12 @@
 import { NextResponse, type NextRequest } from 'next/server'
+import { sportsCookie, sportsHandle, sportsPath } from '@/features/watch/web'
 import { getToken } from 'next-auth/jwt'
 import { isAllowedToken, needsSiteSession, siteLoginRequired } from '@/features/website-lab/auth/access'
 
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl
+  // Only middleware may mark a request as scoped to the iPhone sports pages.
+  if (request.headers.has('x-bubu-sports')) return new NextResponse(null, { status: 403 })
 
   // 跨站请求不许打 API：挡住诱导点击触发的 GET 副作用和跨站写请求。
   // 同源 fetch 的 sec-fetch-site 是 same-origin；cron 有自己的密钥且不带这个头。
@@ -27,6 +30,13 @@ export async function middleware(request: NextRequest) {
 
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET })
   if (isAllowedToken(token)) return NextResponse.next()
+
+  if (!request.headers.has('next-action') && sportsPath(pathname, request.method)
+      && await sportsHandle(request.cookies.get(sportsCookie)?.value)) {
+    const scoped = new Headers(request.headers)
+    scoped.set('x-bubu-sports', '1')
+    return NextResponse.next({ request: { headers: scoped } })
+  }
 
   const headers = { 'Cache-Control': 'private, no-store' }
   if (pathname.startsWith('/api/')) {

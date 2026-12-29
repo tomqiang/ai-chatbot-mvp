@@ -5,6 +5,7 @@ import SwiftUI
 
 struct Credentials: Codable {
   var access: String, refresh: String, owner: String
+  var web: String?
   static let query: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
     kSecAttrService as String: "com.bubuqishi.sports", kSecAttrAccount as String: "website",
@@ -34,7 +35,7 @@ struct Credentials: Codable {
 enum NetworkIssue: Error { case expired, conflict, retry }
 @MainActor
 final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
-  static let site = URL(string: "https://bubuqishi.com")!
+  static let site = SportsPage.site
   let link = LinkManager.shared
   private var session: ASWebAuthenticationSession?
   private let network = NWPathMonitor()
@@ -76,7 +77,9 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
       ?? UIWindow()
   }
   func login() {
-    guard !busy, credentials == nil else { return }
+    guard !busy, session == nil else { return }
+    let expected = owner
+    message = ""
     var bytes = [UInt8](repeating: 0, count: 32)
     guard SecRandomCopyBytes(kSecRandomDefault, 32, &bytes) == errSecSuccess else {
       message = "无法安全登录"
@@ -87,13 +90,17 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
       .joined()
     let state = UUID().uuidString
     let url = URL(
-      string: "/watch/connect?state=" + state + "&challenge=" + challenge, relativeTo: Self.site)!
+      string: "/watch/connect?scope=sports&state=" + state + "&challenge=" + challenge, relativeTo: Self.site)!
       .absoluteURL
     let auth = ASWebAuthenticationSession(url: url, callbackURLScheme: "bubuqishi-sports") {
       [weak self] url, _ in
       Task { @MainActor in
         guard let self else { return }
-        defer { self.session = nil }
+        var connected = false
+        defer {
+          self.session = nil
+          if connected { self.sync(refresh: true) }
+        }
         guard let url, url.host == "login",
           let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
           items.first(where: { $0.name == "state" })?.value == state,
@@ -103,26 +110,48 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
           return
         }
         do {
+          guard !self.busy, self.owner == expected else {
+            self.message = "账号正在更新，请稍后重试"
+            return
+          }
+          self.busy = true
+          defer { self.busy = false }
+          let old = self.credentials
           let c = try await self.token(["code": code, "verifier": verifier])
-          try c.save()
+          guard expected.isEmpty || expected == c.owner else {
+            try? await self.revoke(c)
+            self.message = "请选择手机已连接的账号，或在设置里先退出。"
+            return
+          }
+          do { try c.save() } catch {
+            try? await self.revoke(c)
+            throw error
+          }
           self.credentials = c
           self.restore()
-          self.sync(refresh: true)
-        } catch { self.message = "登录失败，请确认网站已部署原生接口" }
+          if let old { try? await self.revoke(old) }
+        } catch {
+          self.message = "登录失败，请检查网络后重试。"
+          return
+        }
+        connected = true
       }
     }
     session = auth
     auth.presentationContextProvider = self
     auth.prefersEphemeralWebBrowserSession = true
-    if !auth.start() { message = "无法打开系统登录页" }
+    if !auth.start() { session = nil; message = "无法打开系统登录页" }
+  }
+  private func revoke(_ c: Credentials) async throws {
+    let body = try JSONSerialization.data(withJSONObject: ["refresh": c.refresh, "revoke": true])
+    _ = try await request("token", body: body)
   }
   func logout() async {
-    guard let c = credentials, !busy else { return }
+    guard let c = credentials, !busy, session == nil else { return }
     busy = true
     defer { busy = false }
     do {
-      let body = try JSONSerialization.data(withJSONObject: ["refresh": c.refresh, "revoke": true])
-      _ = try await request("token", body: body)
+      try await revoke(c)
       message = "已退出登录"
     } catch { message = "已在本机退出，网站未确认撤销，请留意令牌有效期" }
     let status = SecItemDelete(Credentials.query as CFDictionary)
@@ -130,6 +159,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
       message = "钥匙串清除失败，请重试"
       return
     }
+    await SportsBrowser.clearSession(owner: c.owner)
     credentials = nil
     restore()
   }
@@ -247,7 +277,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
   private var pendingRefresh = false
   private var pendingSync = false
   func sync(refresh: Bool = false) {
-    guard credentials != nil else { return }
+    guard credentials != nil, session == nil else { return }
     if busy {
       pendingSync = true
       pendingRefresh = pendingRefresh || refresh

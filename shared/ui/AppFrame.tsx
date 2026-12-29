@@ -1,4 +1,4 @@
-import Link from 'next/link'
+import { AppHome } from './SportsShell'
 import type { CSSProperties, ReactNode } from 'react'
 import { getApp, type AppId } from '@/shared/apps'
 import { AppGlyph } from './AppGlyph'
@@ -34,11 +34,11 @@ export function AppFrame({
     >
       <div className={styles.wash} aria-hidden="true" />
       <header className={styles.bar}>
-        <Link href="/" className={styles.round} aria-label="返回应用中心">
+        <AppHome className={styles.round}>
           <svg viewBox="0 0 20 20" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 4 6 10l6 6" />
           </svg>
-        </Link>
+        </AppHome>
         <div className={styles.title}>
           <span className={styles.icon} style={{ background: app.gradient }}>
             <AppGlyph id={app.id} size={18} />

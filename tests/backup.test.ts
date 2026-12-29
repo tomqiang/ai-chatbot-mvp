@@ -108,7 +108,7 @@ test('加密：各种长度都能原样打开，换一把钥匙、少一截、�
 })
 
 test('备份范围：登录凭证、临时房间和计数不带走，其余默认都带', () => {
-  for (const key of ['watch:access:a', 'watch:refresh:a', 'watch:code:a', `watch:${OWNER}:row:r`, 'online:x', 'cottage:invite:1', 'ai:calls:u:1', 'overview:open:u:1', `climb:${OWNER}:lock`, 'backup:status']) assert.equal(skipped(key), true, key)
+  for (const key of ['watch:access:a', 'watch:refresh:a', 'watch:code:a', 'watch:web:a', `watch:${OWNER}:row:r`, 'online:x', 'cottage:invite:1', 'ai:calls:u:1', 'overview:open:u:1', `climb:${OWNER}:lock`, 'backup:status']) assert.equal(skipped(key), true, key)
   for (const key of ['wk:tom:entry:1', `watch:${OWNER}:session:s`, `golf:${OWNER}:photos`, 'stories:index', 'cottage:room:1', '以后的新app:tom']) assert.equal(skipped(key), false, key)
   assert.deepEqual(rowLinks(`watch:${OWNER}:session:s`, '坏的'), [])
 })
@@ -271,6 +271,7 @@ test('真的 Redis：整晚走一遍，再完整恢复', { skip: process.env.BAC
     await client.set(`watch:${OWNER}:session:s1`, JSON.stringify({ rows: ['r1'] }))
     await client.sAdd(`watch:${OWNER}:row:r1`, 's1')
     await client.set('watch:access:zzz', 'token')
+    await client.set('watch:web:zzz', 'fake-web-session')
     // 每个键的样子：类型加内容（顺序无关的先排好）
     const look = async () => {
       const seen: Record<string, unknown> = {}
@@ -283,6 +284,7 @@ test('真的 Redis：整晚走一遍，再完整恢复', { skip: process.env.BAC
     }
     const before = await look()
     delete before['watch:access:zzz']
+    delete before['watch:web:zzz']
 
     Object.assign(process.env, { BACKUP_PUBLIC_KEY: publicText(lock), BACKUP_B2_KEY_ID: 'id' })
     const site = fake()
