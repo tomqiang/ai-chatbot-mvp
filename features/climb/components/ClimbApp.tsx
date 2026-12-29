@@ -12,6 +12,7 @@ import { LineScreen } from './LineScreen'
 // 编辑器（标岩点、传照片）新建/修改时才加载，列表首屏不背。
 const Editor = dynamic(() => import('./Editor').then((m) => m.Editor))
 import { useClimb } from './useClimb'
+import { WatchReports } from '@/features/watch/components/WatchReports'
 import s from './climb.module.css'
 
 function Card({ line, open }: { line: LineView; open: () => void }) {
@@ -220,6 +221,7 @@ export function ClimbApp() {
           ))}
         </ul>
       </details>
+      <WatchReports sport="climb" />
     </div>
   )
 }
