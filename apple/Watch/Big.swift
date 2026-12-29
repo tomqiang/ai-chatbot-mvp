@@ -25,6 +25,12 @@ extension View {
     navigationTitle { Text(text).foregroundStyle(tint) }.navigationBarTitleDisplayMode(.inline)
   }
 }
+extension View {
+  // Two taps of finger and thumb press this button. One per screen, Series 9 and later.
+  @ViewBuilder func doubleTap() -> some View {
+    if #available(watchOS 11, *) { handGestureShortcut(.primaryAction) } else { self }
+  }
+}
 func short(_ seconds: Double) -> String {
   let s = Int(max(0, seconds.rounded(.up)))
   return String(format: "%d:%02d", s / 60, s % 60)

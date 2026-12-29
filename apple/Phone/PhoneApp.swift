@@ -44,7 +44,7 @@ struct Today: View {
         Link("打开运动教练", destination: Account.site.appendingPathComponent("apps/workout/coach"))
       }
       Section("最近运动") {
-        if link.visible.isEmpty { Text("完成运动后，已绑定的手表会在连接时传回记录。") }
+        if link.visible.isEmpty { Text("完成运动后，手表会在连接时自动传回记录。") }
         ForEach(link.visible.prefix(5)) { Row(w: $0) }
       }
     }.navigationTitle("今天")
@@ -59,7 +59,7 @@ struct Row: View {
       Label {
         VStack(alignment: .leading, spacing: 4) {
           Text(w.sport.title + " · " + w.headline).bold()
-          Text(w.localDate + " · " + w.delivery.rawValue).font(.caption).foregroundStyle(.secondary)
+          Text(w.localDate + " · " + (w.owner.isEmpty ? "只在本机" : w.delivery.rawValue)).font(.caption).foregroundStyle(.secondary)
         }
       } icon: {
         Image(systemName: w.sport.icon).foregroundStyle(w.sport.tint)
@@ -103,10 +103,12 @@ struct Detail: View {
           }
         }
         Section("网站同步") {
-          Text(w.delivery.rawValue)
+          Text(w.owner.isEmpty ? "没绑定网站账号，只留在这台 iPhone 和手表，不会上传" : w.delivery.rawValue)
           if w.delivery == .conflict { Text("网站已有修改或记录不完整。请先查看原日记，应用不会强行覆盖。") }
           NavigationLink("核对与修改") { EditSession(w: w) }.disabled(account.busy)
-          Link("查看网站记录", destination: Account.site.appendingPathComponent("apps/" + w.sport.path))
+          if !w.owner.isEmpty {
+            Link("查看网站记录", destination: Account.site.appendingPathComponent("apps/" + w.sport.path))
+          }
           Button("删除手机副本", role: .destructive) { deleting = true }.disabled(account.busy)
         }
       }.confirmationDialog("删除手机副本？手表、健康和网站记录将保留。", isPresented: $deleting) {

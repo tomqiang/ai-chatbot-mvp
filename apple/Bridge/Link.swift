@@ -20,7 +20,11 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
   #endif
   var onReceive: (() -> Void)?
   private var wc: WCSession? { WCSession.isSupported() ? .default : nil }
-  var visible: [Workout] { history.filter { $0.owner == catalog.owner && $0.phase == .completed } }
+  // Records made without an account belong to this watch and iPhone. They show beside those of
+  // whoever is signed in, and are never uploaded.
+  var visible: [Workout] {
+    history.filter { ($0.owner == catalog.owner || $0.owner.isEmpty) && $0.phase == .completed }
+  }
   override init() {
     super.init()
     #if os(watchOS)
@@ -98,7 +102,7 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
     func retry(_ only: UUID? = nil) {
       guard let wc, ready else { return }
       for var w in visible
-      where !w.options.lab && (!w.owner.isEmpty || only == w.id || w.delivery == .queued) {
+      where !w.options.lab {
         guard only == nil ? [.local, .queued, .failed].contains(w.delivery) : only == w.id else {
           continue
         }
@@ -114,6 +118,14 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
           let out = store.file(id + ".out")
           try store.write(w, id + ".out")
           wc.transferFile(out, metadata: ["workout": id])
+          let curve = store.curve(w.id)
+          if FileManager.default.fileExists(atPath: curve.path),
+            !wc.outstandingFileTransfers.contains(where: {
+              $0.file.metadata?["curve"] as? String == id
+            })
+          {
+            wc.transferFile(curve, metadata: ["curve": id])
+          }
         } catch { message = "传输准备失败，记录仍在手表" }
       }
       reload()
@@ -203,6 +215,11 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
             try FileManager.default.moveItem(at: file.fileURL, to: url)
           }
           DispatchQueue.main.async { self.reload() }
+        } else if let id = (file.metadata?["curve"] as? String).flatMap(UUID.init) {
+          let deleted = store.file(id.uuidString + ".deleted").path
+          guard !FileManager.default.fileExists(atPath: deleted) else { return }
+          try? FileManager.default.removeItem(at: store.curve(id))
+          try FileManager.default.moveItem(at: file.fileURL, to: store.curve(id))
         } else {
           let w = try JSONDecoder().decode(Workout.self, from: Data(contentsOf: file.fileURL))
           guard !w.options.lab, w.id.uuidString == file.metadata?["workout"] as? String else {

@@ -3,7 +3,7 @@ import SwiftUI
 import WatchKit
 
 @MainActor final class Recorder: ObservableObject {
-  let health = Health(), sensors = Sensors(), link = LinkManager.shared
+  let health = Health(), sensors = Sensors(), link = LinkManager.shared, reminder = Reminder()
   @Published var current: Workout?
   @Published var live = Analysis()
   @Published var notice = ""
@@ -13,7 +13,7 @@ import WatchKit
   @Published var latest: (id: UUID, time: Double)?
   private var segment = Workout(.ski)
   private var timer: Timer?
-  private var lastSave = 0.0
+  private var lastSave = 0.0, lockAt: Double?, quiet = Quiet(at: 0)
   init() {
     sensors.routeHandler = { [weak self] points in self?.health.locations(points) }
     health.metrics = { [weak self] now, avg, high, kcal in
@@ -114,6 +114,8 @@ import WatchKit
       persist()
       busy = false
       WKInterfaceDevice.current().play(.start)
+      if !o.lab && (sport == .ski || sport == .climb) { await reminder.ask() }
+      watchOver(lock: true)
     }
   }
   private func beginSensors() {
@@ -125,6 +127,33 @@ import WatchKit
     if w.options.highRate && w.options.health && !health.running {
       notice = "当前使用常规采样，请核对实测频率"
     }
+  }
+  // Reminders for a record that was left running, and the lock against snow and gloves.
+  private func watchOver(lock: Bool = false) {
+    guard let w = current else { return reminder.clear() }
+    let now = Date().seconds
+    if w.phase == .recording {
+      quiet = Quiet(at: now)
+      _ = quiet.active(now)
+      if lock && w.sport == .ski && !w.options.lab && w.options.lock != false { lockAt = now + 10 }
+    } else {
+      lockAt = nil
+    }
+    reminder.set(quiet.alarms(w))
+  }
+  private func watchOver(_ a: Analysis, _ now: Double) {
+    guard let w = current else { return }
+    let sporting =
+      w.sport == .ski
+      ? ["下滑中", "疑似缆车"].contains(a.ski.state) : a.climb.active || !a.climbs.isEmpty
+    if sporting && quiet.active(now) { reminder.set(quiet.alarms(w)) }
+    if quiet.driving(a.ski.driving) { reminder.now("像是在开车，滑雪还在记录。要结束吗？") }
+    // The system locks only with the app in front during a workout or location session.
+    guard let due = lockAt, now >= due, sensors.settled, health.running || sensors.locating,
+      WKApplication.shared().applicationState == .active
+    else { return }
+    lockAt = nil
+    WKInterfaceDevice.current().enableWaterLock()
   }
   private func announce(_ known: Set<UUID>) {
     guard let run = current?.runs.last(where: { !known.contains($0.id) }) else { return }
@@ -147,7 +176,12 @@ import WatchKit
         w.addRun(run)
       }
       if !a.suggestions.isEmpty { w.matchSegments() }
-      w.swings += a.candidates
+      for var swing in a.candidates {
+        swing.pulse = w.pulse
+        w.swings.append(swing)
+        // Only now that the ball is decided: a buzz during the swing would be measured too.
+        if w.remark(swing) != nil { WKInterfaceDevice.current().play(.retry) }
+      }
       for climb in a.climbs where !w.options.lab {
         let origin: Origin = w.attemptStart == nil ? .estimated : .manual
         if w.land(climb, origin: origin, at: Date().seconds) {
@@ -165,7 +199,9 @@ import WatchKit
     guard !busy, current?.phase == .recording else { return }
     let now = Date().seconds
     current?.tick(now)
-    apply(sensors.snapshot())
+    let found = sensors.snapshot()
+    apply(found)
+    watchOver(found, now)
     if let end = current?.restUntil, now >= end {
       current?.restUntil = nil
       let climbing = current?.attemptStart != nil || live.climb.active
@@ -186,6 +222,7 @@ import WatchKit
     block(&w)
     current = w
     sensors.changeClub(w.options.club)
+    if w.phase == .recording && quiet.active(Date().seconds) { reminder.set(quiet.alarms(w)) }
     persist()
   }
   func binding<T>(_ key: WritableKeyPath<Workout, T>, fallback: T) -> Binding<T> {
@@ -198,18 +235,22 @@ import WatchKit
     // Keep what the system already collected. It is stored when this record is finished.
     health.interrupt()
     notice = "健康训练已中断，可继续本地记录"
+    // Another workout app took over or the session failed. Counting has stopped, so say it.
+    WKInterfaceDevice.current().play(.failure)
   }
   func pause() {
     guard !busy, current?.phase == .recording else { return }
     apply(sensors.stop())
     current?.transition(.paused, at: Date().seconds)
     health.pause()
+    watchOver()
     persist()
   }
   func resume() {
     guard !busy, current?.transition(.recording, at: Date().seconds) == true else { return }
     health.resume()
     beginSensors()
+    watchOver(lock: true)
     persist()
   }
   func review() {
@@ -217,6 +258,7 @@ import WatchKit
     if current?.phase == .recording { pause() }
     guard current?.transition(.reviewing, at: Date().seconds) == true else { return }
     current?.batteryEnd = sensors.battery
+    watchOver()
     persist()
   }
   func finish() {
@@ -256,13 +298,14 @@ import WatchKit
   func discard() {
     guard let w = current, !busy else { return }
     do {
+      _ = sensors.stop()
       try link.store.remove(w.id)
       if w.options.lab {
         try? FileManager.default.removeItem(at: link.store.file(w.id.uuidString + ".bqs"))
       }
-      _ = sensors.stop()
       health.discard()
       current = nil
+      reminder.clear()
       notice = ""
       link.reload()
     } catch { notice = "未能删除，请重试" }

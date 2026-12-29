@@ -13,7 +13,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
   let location = CLLocationManager()
   private let queue = OperationQueue()
   private let serial = DispatchQueue(label: "sports.sample", qos: .userInitiated)
-  private var writer: LabWriter?, analysis = Analysis()
+  private var writer: LabWriter?, curve: CurveWriter?, analysis = Analysis()
   private var sport = Sport.ski, club = "", requestedGPS = false, generation = UUID()
   private var errors = Set<String>()
   var routeHandler: (([CLLocation]) -> Void)?
@@ -61,14 +61,38 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
   func mark(_ text: String) { push(Sample(Date().seconds, .marker, [], text), generation) }
   func heart(_ bpm: Double) { push(Sample(Date().seconds, .heart, [bpm]), generation) }
   func attempt() {
-    serial.sync { analysis.climb.begin(Date().seconds) }
+    serial.sync {
+      let now = Date().seconds
+      analysis.climb.begin(now)
+      analysis.trace.append(Curve.Point(t: now, kind: .begin))
+    }
     mark("开始尝试")
   }
-  func finishAttempt() -> Climb? { serial.sync { analysis.climb.finish(Date().seconds) } }
+  func finishAttempt() -> Climb? {
+    serial.sync {
+      let now = Date().seconds
+      analysis.trace.append(Curve.Point(t: now, kind: .finish))
+      return analysis.climb.finish(now)
+    }
+  }
+  // The questions the system may still ask. Locking the screen under one would leave it stuck.
+  var settled: Bool {
+    CMAltimeter.authorizationStatus() != .notDetermined
+      && (!requestedGPS || location.authorizationStatus != .notDetermined)
+  }
+  var locating: Bool { location.allowsBackgroundLocationUpdates }
   func changeClub(_ value: String) { serial.sync { club = value } }
   func snapshot(finishRun: Bool = false) -> Analysis {
     serial.sync {
-      if finishRun, let r = analysis.ski.end() { analysis.suggestions.append(r) }
+      if finishRun {
+        analysis.closeRun()
+        analysis.trace.append(Curve.Point(t: Date().seconds, kind: .finish))
+      }
+      do { try curve?.append(analysis.trace) } catch {
+        errors.insert("高度曲线没存下来")
+        curve = nil
+      }
+      analysis.trace.removeAll(keepingCapacity: true)
       do { try writer?.flush() } catch { errors.insert("实验写入失败") }
       bytes = writer?.bytes ?? bytes
       issue = errors.sorted().joined(separator: " · ")
@@ -87,12 +111,19 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
     serial.sync {
       bytes = 0
       generation = token
+      errors = []
       analysis = Analysis()
+      if !o.lab && (w.sport == .ski || w.sport == .climb) {
+        let now = Date().seconds
+        analysis.trace.append(Curve.Point(t: now, kind: .restart))
+        do { curve = try CurveWriter(Store().curve(w.id), at: now) } catch {
+          errors.insert("高度曲线没存下来")
+        }
+      }
       analysis.climb.auto = o.detect
       analysis.golf.counting = w.sport == .golf && !o.round
       sport = w.sport
       club = o.club
-      errors = []
       if o.lab {
         do {
           let store = Store()
@@ -223,7 +254,12 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
       do { try writer?.close() } catch { errors.insert("实验保存失败") }
       writer = nil
     }
-    return snapshot(finishRun: true)
+    let result = snapshot(finishRun: true)
+    serial.sync {
+      try? curve?.close()
+      curve = nil
+    }
+    return result
   }
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
     guard requestedGPS else { return }

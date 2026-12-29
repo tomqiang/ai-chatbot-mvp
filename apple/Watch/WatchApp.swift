@@ -84,6 +84,9 @@ struct Setup: View {
           Toggle("单板滑雪", isOn: $o.board)
           levelPicker($o.level)
           Toggle("公制单位", isOn: $o.metric)
+          Toggle(
+            "自动锁屏", isOn: Binding(get: { o.lock ?? true }, set: { o.lock = $0 }))
+          Text("开始 10 秒后锁住触屏，按住表冠解开。要打开健康或定位才有效。").font(.caption2)
         case .climb: RoutePicker(project: $o.project)
         case .golf:
           Button(o.round ? "切换到练习场" : "切换到下场记分") { o.round.toggle() }
@@ -145,7 +148,7 @@ struct Setup: View {
       if o.health && (sport == .golf || o.lab) { Toggle("高频采样", isOn: $o.highRate) }
       Toggle("省电模式", isOn: $o.saver)
       Text(o.health ? "同一时间只运行一项训练，请先结束其他训练。" : "手动模式下，后台采集可能中断。").font(.caption2)
-      if link.catalog.owner.isEmpty { Text("未绑定账号，仅保存在手表").font(.caption) }
+      if link.catalog.owner.isEmpty { Text("未绑定账号，只存在手表和你的 iPhone").font(.caption) }
     }.navigationTitle(sport.title)
   }
 }

@@ -14,8 +14,11 @@ struct SkiDetector {
   private typealias Point = (t: Double, h: Double)
   var limits = Thresholds()
   private var last: Point?, recent = [Double](), points = [Point](), offset = 0.0
-  private var peak: Point?, bottom: Point?, height: Point?
-  private var fastSince: Double?, slowSince: Double?, driving = false, beforeFast: Run?
+  // `edge` is the last moment still near the top, so waiting up there is not part of the run.
+  private var peak: Point?, bottom: Point?, height: Point?, edge: Point?
+  private var fastSince: Double?, slowSince: Double?, beforeFast: Run?
+  private(set) var driving = false
+  var fast: Bool { fastSince != nil }
   private(set) var open: Run?
   private var speeds = [Double]()
   private var lastBottom: Double?, climbed: Double?
@@ -113,14 +116,16 @@ struct SkiDetector {
     if now.h >= top.h || (dt > limits.blindGap && now.h < previous.h) {
       peak = now
       bottom = now
+      edge = now
     } else {
       if now.h < low.h { bottom = now }
+      if now.h >= top.h - 3 { edge = now }
       if top.h - now.h >= limits.minDrop {
         speeds.removeAll()
         climbed = lastBottom.map { top.h - $0 }
         open = Run(
-          start: top.t, end: t, level: .unknown, descent: top.h - now.h, origin: .estimated,
-          confirmed: false)
+          start: max(top.t, edge?.t ?? top.t), end: t, level: .unknown, descent: top.h - now.h,
+          origin: .estimated, confirmed: false)
       }
     }
     return closed
@@ -202,7 +207,7 @@ struct ClimbDetector {
   private var recent = [Double](), floor = [Point](), high = [Point](), motions = [Bool]()
   private var base: Double?, peak: Double?, last: Double?, landed: Double?
   private var rising = 0, moving = 0, manual = false, valid = true
-  private var motionTime = -Double.infinity
+  private(set) var motionTime = -Double.infinity
   private(set) var start: Double?
   var active: Bool { start != nil }
   var height: Double? {
@@ -310,11 +315,12 @@ struct SwingDetector {
     var least = 6.0, sure = 12.0
     // g. Below `contact` a small movement is not a ball. A full swing whose jolt is under
     // `light` of the usual one is taken for a practice swing, once enough balls are known.
-    var contact = 1.5, light = 0.35, known = 5
+    var contact = 1.5, light = 0.35, lightOther = 0.2, known = 5
     var wait = 2.5
   }
   private struct Point {
     let t: Double, x: Double, y: Double, z: Double, a: Double
+    var v = [Double]()
     var speed: Double { sqrt(x * x + y * y + z * z) }
     func dot(_ p: Self) -> Double { x * p.x + y * p.y + z * p.z }
   }
@@ -323,7 +329,7 @@ struct SwingDetector {
   private var buffer = [Point](), lastEvent = -Double.infinity
   // Acceleration around each swing: from the fast sensor when it runs, else from device motion.
   private var fast = [(t: Double, a: Double)](), slow = [(t: Double, a: Double)]()
-  private var held: Swing?, usual = [Bool: [Double]]()
+  private var held: Swing?, usual = [String: [Double]]()
   mutating func take(_ s: Sample, club: String) -> Swing? {
     if s.kind == .acceleration, s.values.count >= 3 {
       if counting { Self.keep(&fast, s) }
@@ -394,32 +400,39 @@ struct SwingDetector {
       swing.status = (swing.rotation ?? 0) >= limits.sure ? .real : .practice
       return swing
     }
-    let known = usual[sharp != nil] ?? []
-    let middle = known.sorted().dropFirst(known.count / 2).first ?? 0
+    // A driver off a tee is felt less than an iron, so each club is compared with itself first.
+    let source = sharp != nil ? "fast " : "slow "
+    let same = usual[source + swing.club] ?? []
+    let every = usual.filter { $0.key.hasPrefix(source) }.flatMap(\.value)
+    func middle(_ list: [Double]) -> Double { list.sorted()[list.count / 2] }
+    let floor =
+      same.count >= limits.known
+      ? middle(same) * limits.light
+      : every.count >= limits.known ? middle(every) * limits.lightOther : 0
     if (swing.rotation ?? 0) < limits.sure {
       swing.status = jolt >= limits.contact ? .real : .practice
     } else {
-      let practice = known.count >= limits.known && jolt < middle * limits.light
-      swing.status = practice ? .practice : .real
-      if !practice { usual[sharp != nil] = (known + [jolt]).suffix(30) }
+      swing.status = jolt < floor ? .practice : .real
+      if jolt >= floor { usual[source + swing.club] = (same + [jolt]).suffix(30) }
     }
     return swing
   }
   private mutating func swing(_ s: Sample, club: String) -> Swing? {
     let v = s.values
     let p = Point(
-      t: s.t, x: v[3], y: v[4], z: v[5], a: sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]))
+      t: s.t, x: v[3], y: v[4], z: v[5], a: sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]), v: v)
     if let last = buffer.last {
       guard p.t > last.t else { return nil }
       if p.t - last.t > 0.09 { buffer.removeAll() }
     }
     buffer.append(p)
-    buffer.removeAll { p.t - $0.t > 2.4 }
-    guard p.t - lastEvent > 1.4, p.speed < 3, buffer.count >= 15,
+    buffer.removeAll { p.t - $0.t > 3.2 }
+    guard p.t - lastEvent > 1.4, buffer.count >= 15,
       let hit = buffer.max(by: { $0.speed < $1.speed }), hit.speed >= limits.least,
-      (0.12...0.6).contains(p.t - hit.t),
+      // A full swing is still turning well after the ball, so the end is relative to its peak.
+      p.speed < max(3, hit.speed * 0.25), (0.12...1.2).contains(p.t - hit.t),
       let reverse = buffer.last(where: { $0.t < hit.t && $0.dot(hit) < -0.4 * hit.speed }),
-      let begin = buffer.first(where: { $0.t < reverse.t && $0.dot(hit) < -1.2 * hit.speed }),
+      let begin = Self.takeaway(buffer, hit: hit, top: reverse),
       reverse.t - begin.t > 0.18, hit.t - reverse.t < 0.65
     else { return nil }
     let back = reverse.t - begin.t
@@ -427,10 +440,94 @@ struct SwingDetector {
     let credible = (0.32...1.6).contains(back) && (0.09...0.55).contains(down)
     lastEvent = hit.t
     let peak = buffer.map(\.a).max()
-    buffer.removeAll()
-    return Swing(
+    var swing = Swing(
       time: hit.t, club: club, status: .pending, back: credible ? back : nil,
       down: credible ? down : nil, rotation: hit.speed, acceleration: peak)
+    if credible {
+      swing.turn = Self.turn(buffer.filter { $0.t >= begin.t - 0.2 && $0.t <= reverse.t })
+      let way = buffer.filter { $0.t >= reverse.t && $0.t <= hit.t }
+      swing.hand = Self.hand(way)
+      swing.lost = Self.lost(way)
+      swing.shape = Self.shape(buffer.filter { $0.t >= begin.t && $0.t <= hit.t }, hit)
+    }
+    buffer.removeAll()
+    return swing
+  }
+  // Back from the top while the wrist keeps turning the same way, so a waggle is not included.
+  private static func takeaway(_ list: [Point], hit: Point, top: Point) -> Point? {
+    var first: Point?
+    for p in list.reversed() where p.t < top.t {
+      if p.dot(hit) < -1.2 * hit.speed { first = p }
+      if top.t - p.t > 0.1, let first, first.t - p.t > 0.12 { break }
+    }
+    return first
+  }
+  // How far the wrist turned on the way back, in degrees. It is not the angle of the club.
+  private static func turn(_ list: [Point]) -> Double? {
+    var sum = 0.0
+    for (a, b) in zip(list, list.dropFirst()) {
+      guard b.t - a.t < 0.06 else { return nil }
+      if b.speed > 0.6 { sum += (a.speed + b.speed) / 2 * (b.t - a.t) }
+    }
+    return sum > 0 ? sum * 180 / .pi : nil
+  }
+  // Speed of the wrist on the way down, metres a second, from standing still at the top. An
+  // estimate: nothing when a sensor hit its limit or readings are missing.
+  private static func hand(_ list: [Point]) -> Double? {
+    guard list.count >= 8, list.allSatisfy({ $0.v.count >= 13 }) else { return nil }
+    var v = [0.0, 0, 0]
+    var best = 0.0
+    var before: (t: Double, a: [Double])?
+    for p in list {
+      let raw = p.v
+      guard (0..<3).allSatisfy({ abs(raw[$0] + raw[$0 + 6]) < 15.5 && abs(raw[$0 + 3]) < 34.5 })
+      else { return nil }
+      let a = level(Array(raw[0..<3]), raw).map { $0 * 9.80665 }
+      if let before {
+        let dt = p.t - before.t
+        guard dt < 0.03 else { return nil }
+        for i in 0..<3 { v[i] += (before.a[i] + a[i]) / 2 * dt }
+        best = max(best, sqrt(v.reduce(0) { $0 + $1 * $1 }))
+      }
+      before = (p.t, a)
+    }
+    return (1...15).contains(best) ? best : nil
+  }
+  private static func lost(_ list: [Point]) -> Double? {
+    guard list.count >= 10 else { return nil }
+    // Thirty milliseconds of smoothing, so that sensor noise is not taken for a broken push.
+    let smooth = list.map { p in list.filter { abs($0.t - p.t) <= 0.0155 }.map(\.speed).mean ?? 0 }
+    let steps = zip(smooth, smooth.dropFirst()).map { $1 - $0 }
+    let up = steps.filter { $0 > 0 }.reduce(0, +)
+    let down = steps.filter { $0 < 0 }.reduce(0, -)
+    return up > 0 ? min(1, down / up) : nil
+  }
+  // Turning speed at equal steps of time, as a share of the fastest. Going back is negative.
+  private static func shape(_ list: [Point], _ hit: Point) -> [Double]? {
+    guard let first = list.first, list.count >= 40 else { return nil }
+    return (0..<Template.points).map { i in
+      let t = first.t + (hit.t - first.t) * Double(i) / Double(Template.points - 1)
+      let p = list.min { abs($0.t - t) < abs($1.t - t) } ?? first
+      return (p.dot(hit) / (hit.speed * hit.speed) * 1000).rounded() / 1000
+    }
+  }
+  // From the axes of the watch to axes that stay put. Gravity shows which way the turn goes.
+  private static func level(_ a: [Double], _ raw: [Double]) -> [Double] {
+    func rotate(_ v: [Double], _ sign: Double) -> [Double] {
+      let x = raw[9] * sign
+      let y = raw[10] * sign
+      let z = raw[11] * sign
+      let w = raw[12]
+      let u = [
+        2 * (y * v[2] - z * v[1]), 2 * (z * v[0] - x * v[2]), 2 * (x * v[1] - y * v[0]),
+      ]
+      return [
+        v[0] + w * u[0] + y * u[2] - z * u[1], v[1] + w * u[1] + z * u[0] - x * u[2],
+        v[2] + w * u[2] + x * u[1] - y * u[0],
+      ]
+    }
+    let down = Array(raw[6..<9])
+    return rotate(a, rotate(down, 1)[2] <= rotate(down, -1)[2] ? 1 : -1)
   }
 }
 
@@ -439,6 +536,9 @@ struct Analysis {
   var latest = [Sample.Kind: Sample](), rates = [Sample.Kind: Rate]()
   var suggestions = [Run](), candidates = [Swing](), climbs = [Climb]()
   var distance: Double?, fastest: Double?, speed: Double?
+  // For the height curve. Emptied every second.
+  var trace = [Curve.Point]()
+  private var held = (distance: 0.0, speed: 0.0), noted = -Double.infinity
   mutating func feed(_ s: Sample, sport: Sport, club: String) {
     defer { latest[s.kind] = s }
     rates[s.kind, default: Rate()].take(s.t)
@@ -450,19 +550,27 @@ struct Analysis {
         return
       }
       speed = (0...50).contains(v[4]) ? v[4] : nil
-      if let speed { fastest = max(fastest ?? 0, speed) }
+      // Car speed is held back until it is clear that it was not a car.
+      let doubt = sport == .ski && (ski.driving || (speed ?? 0) >= ski.limits.carSpeed)
+      if ski.driving { held = (0, 0) }
+      if !doubt, held.speed > 0, !ski.fast {
+        fastest = max(fastest ?? 0, held.speed)
+        distance = (distance ?? 0) + held.distance
+        held = (0, 0)
+      }
+      if let speed {
+        if doubt { held.speed = max(held.speed, speed) } else { fastest = max(fastest ?? 0, speed) }
+      }
       if let old = latest[.gps], old.values.count >= 6, (0...30).contains(old.values[2]) {
         let dt = s.t - old.t
         let delta =
           hypot(v[0] - old.values[0], (v[1] - old.values[1]) * cos(v[0] * Double.pi / 180)) * 111195
-        if dt > 0 && dt < 30 && delta / dt < 50 && delta > 2 { distance = (distance ?? 0) + delta }
+        if dt > 0 && dt < 30 && delta / dt < 50 && delta > 2 {
+          if doubt { held.distance += delta } else { distance = (distance ?? 0) + delta }
+        }
       }
     case .altitude where !s.values.isEmpty:
-      if sport == .ski {
-        let reliableSpeed = abs(s.t - (latest[.gps]?.t ?? -.infinity)) < 5 ? speed : nil
-        if let run = ski.take(s.t, Self.height(s), speed: reliableSpeed) { suggestions.append(run) }
-      }
-      if sport == .climb, let done = climb.take(s.t, s.values[0]) { climbs.append(done) }
+      height(s, sport: sport, speed: abs(s.t - (latest[.gps]?.t ?? -.infinity)) < 5 ? speed : nil)
     case .acceleration where s.values.count >= 3:
       if sport == .golf, let swing = golf.take(s, club: club) { candidates.append(swing) }
     case .motion where s.values.count >= 6:
@@ -471,6 +579,21 @@ struct Analysis {
     default: break
     }
   }
+  mutating func height(_ s: Sample, sport: Sport, speed: Double?) {
+    if sport == .climb, climb.motionTime != noted {
+      noted = climb.motionTime
+      trace.append(Curve.Point(t: noted, kind: .motion))
+    }
+    trace.append(
+      Curve.Point(
+        t: s.t, kind: .height, a: s.values[0], b: s.values.count > 1 ? s.values[1] : .nan,
+        c: speed ?? .nan))
+    if sport == .ski, let run = ski.take(s.t, Self.height(s), speed: speed) {
+      suggestions.append(run)
+    }
+    if sport == .climb, let done = climb.take(s.t, s.values[0]) { climbs.append(done) }
+  }
+  mutating func closeRun() { if let run = ski.end() { suggestions.append(run) } }
   // Relative height can restart during a workout. Pressure in kPa, when recorded, does not.
   static func height(_ s: Sample) -> Double {
     guard s.values.count > 1, (30...120).contains(s.values[1]) else { return s.values[0] }

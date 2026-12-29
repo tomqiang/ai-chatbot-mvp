@@ -118,8 +118,8 @@ struct History: View {
             Summary(w: w)
             if !w.options.lab {
               Text(w.delivery.rawValue)
-              Button(w.owner.isEmpty ? "发送到手机本机" : "重新传到手机") { link.retry(w.id) }
-              if w.owner.isEmpty { Text("仅在手机未登录时可见，不会上传网站。").font(.caption2) }
+              Button("重新传到手机") { link.retry(w.id) }
+              if w.owner.isEmpty { Text("只留在手表和你的 iPhone，不会上传网站。").font(.caption2) }
             }
             Button("删除本机记录", role: .destructive) { target = w }
           }

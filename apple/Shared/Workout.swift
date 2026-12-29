@@ -77,9 +77,33 @@ struct Swing: Codable, Identifiable {
   var id = UUID()
   var time: Double, club: String, status: Shot
   var back: Double? = nil, down: Double? = nil, rotation: Double? = nil, acceleration: Double? = nil
+  // Degrees the wrist turned going back, and its speed coming down. `lost` is the share of speed
+  // that was gained and lost again on the way down: 0 is one smooth push. `shape` is the turning
+  // speed over the swing, for comparing with a template. All only for comparing with oneself, and
+  // like the heart rate on this device only.
+  var turn: Double? = nil, hand: Double? = nil, lost: Double? = nil, shape: [Double]? = nil
+  var pulse: Double? = nil
   var tempo: Double? {
     guard let back, let down, down > 0 else { return nil }
     return back / down
+  }
+}
+// One club on the range. A single swing is measured too roughly, so spread and hand speed wait
+// for enough balls.
+struct Rhythm {
+  static let enough = 10
+  var tempo: Double?, tempoSpread: Double?, turn: Double?, turnSpread: Double?, hand: Double?, lost: Double?
+  init(_ swings: [Swing]) {
+    let tempos = swings.compactMap(\.tempo)
+    let turns = swings.compactMap(\.turn)
+    let hands = swings.compactMap(\.hand)
+    tempo = tempos.mean
+    turn = turns.mean
+    tempoSpread = tempos.count >= Self.enough ? tempos.spread : nil
+    turnSpread = turns.count >= Self.enough ? turns.spread : nil
+    let losses = swings.compactMap(\.lost)
+    lost = losses.count >= Self.enough ? losses.mean : nil
+    hand = hands.count >= Self.enough ? hands.mean : nil
   }
 }
 struct Lift: Codable, Identifiable {
@@ -107,6 +131,12 @@ struct Options: Codable {
   var exercise = "杠铃卧推", unit = "kg", weight = 20.0, reps = 8, rest = 90, bodyweight = false
   var routine: Routine?
   var saveRoute: Bool?
+  // Lock the screen by itself while skiing. On unless switched off.
+  var lock: Bool?
+  // The longest backswing wanted with each club, in degrees of wrist turn.
+  var longest: [String: Double]?
+  // The person's best three swings, per club.
+  var best: [String: Template]?
   var health = false, highRate = false, lab = false
 }
 extension Date { var seconds: Double { timeIntervalSince1970 } }
@@ -192,6 +222,19 @@ struct Workout: Identifiable, Codable {
   var confirmedRuns: [Run] { runs.filter(\.confirmed) }
   var vertical: Double? { confirmedRuns.compactMap(\.descent).sumOrNil }
   var balls: Int { swings.filter { $0.status == .real }.count }
+  func tooLong(_ swing: Swing) -> Bool {
+    guard swing.status == .real, let turn = swing.turn, let limit = options.longest?[swing.club]
+    else { return false }
+    return turn > limit
+  }
+  // What to say after a ball, if anything. The person's own limit comes before the template.
+  func remark(_ swing: Swing) -> String? {
+    if tooLong(swing) { return "上杆长了" }
+    return options.best?[swing.club]?.drift(swing).map { $0.rawValue + "变了" }
+  }
+  func rhythm(_ club: String) -> Rhythm {
+    Rhythm(swings.filter { $0.club == club && $0.status == .real })
+  }
   var score: Int? {
     let a = card.compactMap(\.score)
     return a.isEmpty ? nil : a.reduce(0, +)
@@ -342,6 +385,11 @@ struct Workout: Identifiable, Codable {
 extension Array where Element == Double {
   var sumOrNil: Double? { isEmpty ? nil : reduce(0, +) }
   var mean: Double? { sumOrNil.map { $0 / Double(count) } }
+  // Standard deviation.
+  var spread: Double? {
+    guard count > 1, let mean else { return nil }
+    return sqrt(reduce(0) { $0 + ($1 - mean) * ($1 - mean) } / Double(count - 1))
+  }
 }
 func clock(_ seconds: Double) -> String {
   let s = Int(max(0, seconds))

@@ -103,7 +103,7 @@ final class SkiTests: XCTestCase {
     XCTAssertEqual(d.drop ?? 0, 120, accuracy: 5)
     XCTAssertEqual(d.open?.confirmed, false)
     let run = try XCTUnwrap(d.end())
-    XCTAssertEqual(run.start, 450, accuracy: 40)
+    XCTAssertEqual(run.start, 481, accuracy: 6)
     XCTAssertEqual(run.end, 580, accuracy: 5)
     XCTAssertNil(d.drop)
     let day = play([up, top, down, Leg(seconds: 90, climb: 50, speed: 2)])
@@ -112,6 +112,15 @@ final class SkiTests: XCTestCase {
     XCTAssertEqual(day.detector.downhill, 200, accuracy: 20)
     XCTAssertEqual(day.detector.lift, 510, accuracy: 30)
     XCTAssertEqual(day.detector.ascent, 290, accuracy: 15)
+  }
+  func testWaitingAtTheTopIsNotPartOfTheRun() {
+    for minutes in [1, 3, 10] {
+      for seed in 1...8 {
+        let wait = Leg(seconds: minutes * 60, climb: 0, speed: 0.2)
+        var d = play([up, wait, down], drift: 20, seed: UInt64(seed)).detector
+        XCTAssertEqual(d.end()?.start ?? 0, Double(420 + minutes * 60), accuracy: 8)
+      }
+    }
   }
   func testPressureIsPreferredOverResettingRelativeHeight() {
     var a = Analysis()

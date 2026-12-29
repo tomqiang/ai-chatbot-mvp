@@ -185,7 +185,8 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
         } catch { message = "无法刷新配置，请检查网络或重新登录" }
       }
       guard enabled else { return }
-      for var w in link.visible where [.received, .failed, .uploading].contains(w.delivery) {
+      let mine = link.visible.filter { !$0.owner.isEmpty && $0.owner == owner }
+      for var w in mine where [.received, .failed, .uploading].contains(w.delivery) {
         guard enabled, w.owner == owner else { break }
         w.delivery = .uploading
         link.update(w)

@@ -54,7 +54,15 @@ struct Upload: Encodable {
     case .strength: sets = w.sets
     case .golf:
       round = w.options.round
-      swings = w.swings.filter { $0.status != .ignored }
+      swings = w.swings.filter { $0.status != .ignored }.map { item in
+        var swing = item
+        swing.turn = nil
+        swing.hand = nil
+        swing.lost = nil
+        swing.shape = nil
+        swing.pulse = nil
+        return swing
+      }
       if w.options.round {
         course = w.options.course?.id
         tee = w.options.tee

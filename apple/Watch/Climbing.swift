@@ -73,6 +73,7 @@ struct Question: View {
       Subline("这次怎么样？")
       Button("✓ 完攀") { r.sort(item, as: .send) }
         .buttonStyle(.borderedProminent).tint(.green).foregroundStyle(.black)
+        .doubleTap()
       HStack(spacing: 4) {
         Button("掉落") { r.sort(item, as: .fall) }
         Button("自己下") { r.sort(item, as: .down) }

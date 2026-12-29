@@ -62,7 +62,11 @@ struct Store {
     }
     return w
   }
-  func remove(_ id: UUID) throws { try FileManager.default.removeItem(at: file(name(id))) }
+  func curve(_ id: UUID) -> URL { file(id.uuidString + ".curve") }
+  func remove(_ id: UUID) throws {
+    try FileManager.default.removeItem(at: file(name(id)))
+    try? FileManager.default.removeItem(at: curve(id))
+  }
   @discardableResult func receive(_ incoming: Workout) throws -> Workout {
     guard incoming.phase == .completed else { throw CocoaError(.fileReadCorruptFile) }
     var w = incoming
