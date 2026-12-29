@@ -6,7 +6,7 @@ AI 功能走 OpenAI，并有全站每日调用上限。
 
 ## Apple Watch 与 iPhone · BUBUQISHI Sports
 
-**先看[真手表安装步骤](docs/apple-watch-setup.md#watch-install)和[开发交接日志](docs/apple-watch-dev-log.md)**。网站、iPhone 和手表共用 `main`。请从最新的 `origin/main` 接手。最新源码、网站部署和两台真机的实际安装版本分别记录在交接日志中。每次推送时同步更新日志，分别记录设备安装、网站发布和数据回执。
+**开发接手**　网站、iPhone 和手表共用 `main`。先同步 `origin/main`，再看[产品评审与优先待办](docs/apple-watch-review.md)，按任务编号核对[开发交接日志](docs/apple-watch-dev-log.md)。每次推送时更新对应任务和日志，分别记录源码、网站发布、设备安装与数据回执。安装见[真手表安装步骤](docs/apple-watch-setup.md#watch-install)。
 
 手表离线记录滑雪、抱石、高尔夫和健身。手机用 SwiftUI 呈现[运动首页](docs/apple-watch-setup.md#phone-hybrid)，从首页直接进入网站的八个运动页面。手机还提供本机与网站历史、可选的 Apple 健康摘要、实时活动和挥杆视频回放。见[四项功能上手与验收](docs/apple-watch-setup.md#phone-four)。第一次运行可直接用模拟器，真实传感器精度和续航仍待 Series 10 验证。
 
