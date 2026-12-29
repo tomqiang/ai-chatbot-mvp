@@ -203,7 +203,7 @@ import WatchKit
             if partial { w.healthNote = "健康只保存到中断前，完整记录在本机" }
           } catch { w.healthNote = "健康写入未确认，请在健康中核对" }
         }
-      } else if w.options.health {
+      } else if w.options.health && w.healthNote == nil {
         w.healthNote = "本次仅保存在本机"
       }
       current = w
@@ -246,21 +246,25 @@ import WatchKit
       }
       w.count(at: w.ended ?? Date().seconds)
     }
+    WKInterfaceDevice.current().play(.click)
+  }
+  func startAttempt() {
+    var started = false
+    edit { started = $0.startAttempt(at: Date().seconds) }
+    guard started else { return }
+    sensors.attempt()
+    WKInterfaceDevice.current().play(.click)
   }
   func outcome(_ result: Outcome?, hold: String?, reason: String?) {
-    guard let start = current?.attemptStart else { return }
+    guard current?.attemptStart != nil else { return }
     let height = sensors.snapshot().climb.height
-    edit { w in
-      if let result {
-        let now = Date().seconds
-        w.attempts.append(
-          Attempt(
-            start: start, end: now, route: w.options.project, outcome: result, height: height,
-            hold: result == .fall ? hold : nil, reason: result == .fall ? reason : nil))
-        w.restUntil = now + Double(w.options.rest)
-      }
-      w.attemptStart = nil
+    var finished = false
+    edit {
+      finished = $0.finishAttempt(
+        result, at: Date().seconds, height: height, hold: hold, reason: reason)
     }
+    guard finished else { return }
     sensors.resetAttempt()
+    WKInterfaceDevice.current().play(.click)
   }
 }

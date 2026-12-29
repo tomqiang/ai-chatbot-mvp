@@ -168,9 +168,19 @@ struct ClimbDetector {
     rising = 0
     moving = 0
     valid = true
-    base = (recent.max() ?? 0) - (recent.min() ?? 0) < 0.6 && recent.count >= 3 ? recent.mean : nil
+    // Raising the wrist to tap moves it by over half a metre, so only the latest two count.
+    let now = recent.suffix(2)
+    base = recent.count >= 3 && (now.max()! - now.min()!) < 0.3 ? Array(now).mean : nil
     peak = base
     hint = "尝试中"
+  }
+  // The next attempt may start seconds later, so the latest heights stay as its baseline.
+  mutating func finish() {
+    let old = self
+    self = ClimbDetector()
+    recent = old.recent
+    last = old.last
+    motionTime = old.motionTime
   }
   mutating func take(_ t: Double, _ h: Double) {
     guard h.isFinite, t > (last ?? -Double.infinity) else { return }
@@ -187,10 +197,12 @@ struct ClimbDetector {
       }
       return
     }
-    guard let base, let p = peak, t - start < 240 else {
+    guard let base, let p = peak else {
       valid = false
       return
     }
+    // Too long for a steady baseline. Keep what was measured, a late tap must not erase it.
+    guard t - start < 240 else { return }
     let filtered = recent.suffix(2).reduce(0, +) / Double(min(2, recent.count))
     if filtered > p + 0.08 {
       rising += 1

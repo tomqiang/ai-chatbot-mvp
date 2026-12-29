@@ -203,6 +203,31 @@ struct Workout: Identifiable, Codable {
         unit: options.unit, reps: options.reps, rest: options.rest))
     restUntil = now + Double(options.rest)
   }
+  // The result buttons take the place of the start button, so a double tap must not record one.
+  @discardableResult mutating func startAttempt(at now: Double) -> Bool {
+    guard phase == .recording, attemptStart == nil, now - (attempts.last?.end ?? -.infinity) > 1 else {
+      return false
+    }
+    attemptStart = now
+    restUntil = nil
+    return true
+  }
+  @discardableResult mutating func finishAttempt(
+    _ result: Outcome?, at now: Double, height: Double?, hold: String?, reason: String?
+  ) -> Bool {
+    guard let start = attemptStart else { return false }
+    if let result {
+      guard now - start > 1 else { return false }
+      let fell = result == .fall
+      attempts.append(
+        Attempt(
+          start: start, end: now, route: options.project, outcome: result, height: height,
+          hold: fell ? hold : nil, reason: fell ? reason : nil))
+      restUntil = now + Double(options.rest)
+    }
+    attemptStart = nil
+    return true
+  }
   // One tap. It confirms the latest suggestion first. After the end several runs can be added.
   mutating func count(at now: Double) {
     if let i = runs.lastIndex(where: { !$0.confirmed }) {

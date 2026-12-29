@@ -39,6 +39,9 @@ struct Upload: Encodable {
       attempts = w.attempts.map { item in
         var a = item
         a.route.holds = []
+        // Typed on the watch. The site refuses longer text and the record would never sync.
+        a.route.name = a.route.name.cut(48)
+        a.route.color = a.route.color?.cut(12)
         return a
       }
     case .strength: sets = w.sets
@@ -56,5 +59,13 @@ struct Upload: Encodable {
         }
       }
     }
+  }
+}
+extension String {
+  // The site counts UTF-16 units.
+  func cut(_ limit: Int) -> String {
+    var s = self
+    while s.utf16.count > limit { s.removeLast() }
+    return s
   }
 }

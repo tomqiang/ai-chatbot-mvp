@@ -13,11 +13,7 @@ struct Climbing: View {
       Button("开始尝试") {
         hold = ""
         reason = ""
-        r.sensors.attempt()
-        r.edit {
-          $0.attemptStart = Date().seconds
-          $0.restUntil = nil
-        }
+        r.startAttempt()
       }.tint(.orange)
       Rest(w: w)
       if !w.attempts.isEmpty {
