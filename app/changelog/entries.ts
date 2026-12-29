@@ -15,6 +15,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-28',
+    title: '练习场一键保存，逐杆查看手速',
+    kind: '改进',
+    apps: ['golf', 'workout'],
+    items: [
+      '在手表练习场自动记录挥杆，结束时点一次「结束并保存」。正式下场仍按记分卡确认成绩。',
+      '手机和网站能看每次有效挥杆的估算手速，包括试挥。没有可靠读数时会标出缺测。球速需要外部测速设备。',
+      '手机记录会显示同步状态。登录并开启网站同步后，可以逐条确认并上传本人以前未绑定账号的练习。',
+    ],
+  },
+  {
+    date: '2026-12-28',
     title: '能收 Apple Watch 的记录了',
     kind: '新功能',
     apps: ['ski', 'climb', 'golf', 'workout'],

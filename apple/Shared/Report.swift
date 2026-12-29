@@ -7,6 +7,18 @@ extension Workout {
       String(format: "%.0f", $0 * (options.metric ? speedScale.metric : speedScale.imperial))
     }
   }
+  // A single estimate may be available long before a reliable same-club average.
+  var measuredSwings: [Swing] {
+    swings.filter { $0.status != .ignored && ($0.rotation != nil || $0.hand != nil) }
+  }
+  func handSpeed(_ swing: Swing) -> String? {
+    guard swing.status != .ignored, let v = swing.hand, v.isFinite, (1...15).contains(v) else { return nil }
+    return String(format: "%.1f", v * (options.metric ? speedScale.metric : speedScale.imperial))
+      + " " + paceUnit
+  }
+  var latestHandSpeed: String? {
+    measuredSwings.reversed().lazy.compactMap { handSpeed($0) }.first
+  }
   func whole(_ m: Double?) -> String {
     guard let m else { return "—" }
     return options.metric ? String(format: "%.0f 米", m) : String(format: "%.0f 英尺", m / 0.3048)

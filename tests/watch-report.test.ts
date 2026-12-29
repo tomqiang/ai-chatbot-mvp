@@ -31,7 +31,7 @@ test('抱石按线归在一起，漏了高度也行', () => {
   assert.deepEqual(r.items.map((x) => x.value), ['2 次，最高 2.5 米', '1 次，完攀'])
   assert.deepEqual(r.tired[0], { label: '平均休息', value: '3:00' })
 })
-test('练球只比同一支杆，球少时不给手速，乱了才说', () => {
+test('练球只比同一支杆，球少时不给平均手速，乱了才说', () => {
   const balls = (turns: number[], extra = {}) => turns.map((turn, i) => ({ id: randomUUID(), time: i, club: '7号铁', status: '已击球', back: 0.9, down: 0.3, turn, hand: 7, ...extra }))
   const now = base('golf', { swings: [...balls([140, 144, 148, 150]), { id: randomUUID(), time: 9, club: '7号铁', status: '试挥' }] as Detail['swings'], trend: { tempo: 1.2 } })
   const r = reportOf(now, base('golf', { swings: balls([160]) as Detail['swings'] }))
@@ -47,4 +47,16 @@ test('上一场只找同类的、更早的', () => {
   assert.equal(previousOf(a, [a, b, c, d]), undefined)
   const round = base('golf', { round: true, started: 500 })
   assert.equal(previousOf(round, [base('golf', { started: 400 }), round]), undefined)
+})
+
+test('单杆手速可见，标记试挥和缺测，不显示忽略或手动补球', () => {
+  const swing = { id: randomUUID(), time: 1, club: '7号铁', status: '试挥', hand: 7, rotation: 25 }
+  const swings = [swing, { ...swing, hand: undefined, status: '已击球' },
+    { ...swing, hand: 12, status: '忽略' }, { ...swing, rotation: undefined, hand: undefined, status: '已击球' }]
+  const report = reportOf(base('golf', { swings: swings as Detail['swings'] }))
+  assert.equal(report.value, '2')
+  assert.deepEqual(report.hands, { latest: '25.2 公里/时', count: 1, rows: [
+    { label: '2 · 7号铁 · 已击球', value: '未测到' }, { label: '1 · 7号铁 · 试挥', value: '25.2 公里/时' },
+  ] })
+  assert.equal(reportOf(base('ski')).hands, undefined)
 })

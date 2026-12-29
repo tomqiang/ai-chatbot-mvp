@@ -72,6 +72,8 @@ struct Store {
     var w = incoming
     if FileManager.default.fileExists(atPath: file(name(w.id)).path) {
       let old = try read(Workout.self, name(w.id))
+      if old.linkedFromGuest == true, w.owner.isEmpty, old.started == w.started,
+        old.sport == w.sport, old.revision > w.revision { return old }
       guard old.owner == w.owner else { throw CocoaError(.fileReadNoPermission) }
       if old.revision >= w.revision { return old }
     }

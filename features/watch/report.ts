@@ -10,6 +10,7 @@ export type Report = {
   line: string
   /** count 是「第 3 趟」的量词，mark 说明另一种颜色是什么。 */
   chart: { kind: 'bars' | 'dots'; title: string; unit: string; items: Bar[]; count: string; mark?: string } | null
+  hands?: { latest?: string; count: number; rows: Row[] }
   bestTitle: string
   best: Fact[]
   messy: Row[]
@@ -54,6 +55,19 @@ function byClub(balls: Swing[]) {
 
 export function reportOf(s: Detail, old?: Detail): Report {
   const r: Report = { value: '', unit: '', line: '', chart: null, bestTitle: '', best: [], messy: [], zones: [], tired: [], itemsTitle: '', items: [] }
+  if (s.sport === 'golf') {
+    // Same event order and quality bounds as Workout.measuredSwings / handSpeed.
+    const measured = s.swings.filter((x) => x.status !== '忽略' && (x.rotation != null || x.hand != null))
+    let latest: string | undefined, count = 0
+    const rows = measured.map((swing, i) => {
+      const label = [String(i + 1), swing.club, swing.status].join(' · ')
+      if (swing.hand == null || swing.hand < 1 || swing.hand > 15) return { label, value: '未测到' }
+      latest = (swing.hand * 3.6).toFixed(1) + ' 公里/时'
+      count++
+      return { label, value: latest }
+    })
+    r.hands = { latest, count, rows: rows.reverse() }
+  }
   if (s.sport === 'ski') {
     const runs = s.runs
     const drop = have(runs, 'descent').reduce((a, b) => a + b, 0)

@@ -4,36 +4,51 @@ import SwiftUI
 struct RangeView: View {
   let w: Workout
   @EnvironmentObject var r: Recorder
+  @State private var correcting = false
   var body: some View {
     let club = w.options.club
-    let last = w.swings.last { $0.rotation != nil && $0.status != .ignored }
+    let last = w.measuredSwings.last
     let fresh = last.map { Date().seconds - $0.time < 12 } ?? false
-    if let trend = r.messy {
-      messy(trend)
-    } else if fresh, let last, last.status == .real, let note = last.note {
-      remark(last, note)
-    } else {
-      BigNumber(value: "\(w.balls)", unit: " 球")
-      if fresh, last?.status == .practice {
-        Subline("刚才像试挥，没算")
-      } else {
-        Subline(last.flatMap(numbers) ?? "打一球会自己数")
+    BigNumber(value: "\(w.balls)", unit: " 球").state(club, .mint)
+    if correcting {
+      HStack {
+        Button("−1") { r.edit { $0.takeBall() } }.disabled(w.balls == 0)
+          .accessibilityLabel("去掉一球")
+        Button("＋1") { r.addBalls(1) }
+        Button("＋10") { r.addBalls(10) }
       }
-      if fresh, let last, last.status == .practice {
-        Button("其实是球") { r.set(last.id, .real) }.tint(.mint).state(club, .mint)
+      Button("收起修正") { correcting = false }
+    } else {
+      if let last {
+        if let speed = w.handSpeed(last) {
+          Text("手速约 " + speed).font(.headline).foregroundStyle(.mint)
+            .lineLimit(1).minimumScaleFactor(0.7)
+        } else {
+          Subline("这杆手速未测到")
+        }
+        Subline(last.status == .practice ? "试挥 · 不计球" : numbers(last) ?? "已自动记录")
       } else {
-        HStack(spacing: 6) {
-          Button("−1") { r.edit { $0.takeBall() } }.disabled(w.balls == 0)
-            .accessibilityLabel("去掉一球")
-          Button("＋1") { r.addBalls(1) }.tint(.mint)
-        }.state(club, .mint)
+        Subline(w.options.detect ? "挥杆自动记 · 无需点按" : "手动计球 · 识别已关")
+      }
+      Button("结束并保存") { r.saveRange() }.tint(.mint)
+      if let trend = r.messy {
+        messy(trend)
+      } else if fresh, let last, last.status == .real, let note = last.note {
+        remark(last, note)
+      } else if fresh, let last, last.status == .practice {
+        Button("其实是球") { r.set(last.id, .real) }
+      }
+      Button("修正球数") { correcting = true }
+    }
+    choices("球杆", r.binding(\.options.club, fallback: club), clubs)
+    NavigationLink("挥杆详情与目标") {
+      ScrollView {
+        if let last, last.status == .real { best(last) }
+        limit(club)
+        averages(club)
+        Text("手速按手腕动作估算。球速需要外部测速设备。").font(.caption2).foregroundStyle(.secondary)
       }
     }
-    if let last, last.status == .real { best(last) }
-    limit(club)
-    averages(club)
-    choices("球杆", r.binding(\.options.club, fallback: club), clubs)
-    Button("＋10") { r.addBalls(10) }
   }
   func numbers(_ s: Swing) -> String? {
     let parts = [
@@ -115,7 +130,7 @@ struct RangeView: View {
       if let v = m.tempo { row("节奏", number(v) + (m.tempoSpread.map { " ±" + number($0) } ?? "")) }
       if let v = w.pace(m.hand) { row("手速", v + " " + w.paceUnit) }
       if let v = m.lost { row("下杆掉速", String(format: "%.0f%%", v * 100)) }
-      if m.hand == nil { Text("手速满 10 球才给").font(.caption2).foregroundStyle(.secondary) }
+      if m.hand == nil { Text("同杆满 10 个有效手速后显示平均").font(.caption2).foregroundStyle(.secondary) }
     }
   }
   func row(_ a: String, _ b: String) -> some View {

@@ -224,7 +224,7 @@ import WatchKit
       if !climbing { WKInterfaceDevice.current().play(.notification) }
       persist()
     }
-    if now - lastSave >= 5 { persist() }
+    if !found.candidates.isEmpty || now - lastSave >= 5 { persist() }
   }
   // Targets and best swings are set while playing, and must be there next time.
   private func keepRange() {
@@ -285,6 +285,13 @@ import WatchKit
     keepRange()
     watchOver()
     persist()
+  }
+  func saveRange() {
+    guard let w = current, !busy, w.sport == .golf, !w.options.round, !w.options.lab,
+      w.phase == .recording || w.phase == .paused else { return }
+    // Drain the last pending sensor event and use the normal durable save and transfer path.
+    review()
+    finish()
   }
   func finish() {
     guard var w = current, !busy, w.phase == .reviewing else { return }

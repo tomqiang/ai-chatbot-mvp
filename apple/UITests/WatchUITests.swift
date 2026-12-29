@@ -13,14 +13,26 @@ final class WatchUITests: XCTestCase {
     screenshot.lifetime = .keepAlways
     add(screenshot)
   }
+  // The page beside this one can hold a button with the same words, so any reachable match counts.
+  // Slow swipes, first down the page and then back, so that a short screen can't fling past it.
   func tap(_ label: String) {
-    let button = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
-    for _ in 0..<4 {
-      if button.waitForExistence(timeout: 1) && button.isHittable { break }
-      app.swipeUp()
+    let buttons = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label))
+    _ = buttons.firstMatch.waitForExistence(timeout: 3)
+    for step in 0..<18 {
+      if let button = buttons.allElementsBoundByIndex.first(where: { $0.isHittable }) {
+        button.tap()
+        return
+      }
+      if step < 3 {
+        Thread.sleep(forTimeInterval: 0.4)
+      } else if step < 9 {
+        app.swipeUp(velocity: .slow)
+      } else {
+        app.swipeDown(velocity: .slow)
+      }
     }
-    XCTAssertTrue(button.isHittable, "找不到按钮 " + label)
-    button.tap()
+    shot("missing " + label)
+    XCTFail("找不到按钮 " + label)
   }
   func text(_ part: String) -> XCUIElement {
     app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
@@ -80,13 +92,19 @@ final class WatchUITests: XCTestCase {
   }
   func testGolfRange() {
     start("高尔夫")
+    tap("修正球数")
     tap("＋10")
     XCTAssertTrue(text("10 球").waitForExistence(timeout: 3))
     for _ in 0..<4 { app.swipeDown() }
     tap("去掉一球")
     XCTAssertTrue(text("9 球").waitForExistence(timeout: 3))
+    tap("收起修正")
     shot("golf")
-    save()
+    tap("结束并保存")
+    XCTAssertTrue(app.buttons["高尔夫"].waitForExistence(timeout: 8))
+    tap("本机记录")
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "9 球"))
+      .firstMatch.waitForExistence(timeout: 5))
   }
   func testOfflineSkiReview() {
     start("滑雪")

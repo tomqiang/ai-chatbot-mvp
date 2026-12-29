@@ -159,6 +159,19 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
       return try await request(path, body: body, bearer: fresh.access)
     }
   }
+  func confirmGuest(_ guest: Workout, for confirmedAccount: String) {
+    guard !busy, enabled, !confirmedAccount.isEmpty, owner == confirmedAccount,
+      link.catalog.owner == owner,
+      var saved = link.visible.first(where: { $0.id == guest.id }),
+      saved.revision == guest.revision, saved.linkGuest(to: confirmedAccount)
+    else {
+      message = "记录或账号已变化，请重新核对"
+      return
+    }
+    guard link.update(saved) else { return }
+    link.acknowledge(saved)
+    sync()
+  }
   private var pendingSync = false
   func sync(refresh: Bool = false) {
     guard credentials != nil else { return }
@@ -181,7 +194,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
           guard c.owner == owner else { throw NetworkIssue.expired }
           try link.store.write(c, owner + ".cache")
           link.use(c)
-          message = "计划和项目已更新"
+          message = "手机资料已更新，手表连接后自动接收"
         } catch { message = "无法刷新配置，请检查网络或重新登录" }
       }
       guard enabled else { return }
@@ -207,7 +220,8 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
           message = "登录已过期，请重新登录"
         } catch {
           w.delivery = .failed
-          message = "未能上传，请检查网络及球洞标准杆后重试"
+          message = w.sport == .golf && w.options.round && w.card.contains(where: { $0.par == nil })
+            ? "请在记录里补齐每洞标准杆" : "记录已保留，联网后会自动重试"
         }
         guard let saved = link.history.first(where: { $0.id == w.id }), saved.revision == w.revision
         else { continue }

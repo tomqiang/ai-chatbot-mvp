@@ -6,7 +6,7 @@
 .session summary::-webkit-details-marker { display: none }
 .session summary::after { content: '›'; opacity: .6; transition: transform .15s; margin-left: 2px }
 .session summary span { flex: 1 }
-.session[open] summary::after { transform: rotate(90deg) }
+.session[open] > summary::after, .session details[open] > summary::after { transform: rotate(90deg) }
 .session summary:focus-visible, .box button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
 .report { --tint: #4fd3ff; padding: 0 12px 4px }
 .report[data-sport='climb'] { --tint: #ff9f43 }

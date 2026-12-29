@@ -14,6 +14,7 @@ struct ReportView: View {
       )
       if !report.line.isEmpty { Text(report.line).foregroundStyle(.secondary) }
     }.accessibilityElement(children: .combine)
+    if w.sport == .golf { SwingSpeeds(w: w) }
     chart
     if !report.best.isEmpty {
       Card(report.bestTitle) {
@@ -83,6 +84,32 @@ struct ReportView: View {
           Text(row.value).bold().multilineTextAlignment(.trailing)
         }.font(.subheadline).accessibilityElement(children: .combine)
       }
+    }
+  }
+}
+
+struct SwingSpeeds: View {
+  let w: Workout
+  var body: some View {
+    let swings = w.measuredSwings
+    Card("下杆手速 · 估算") {
+      if let speed = w.latestHandSpeed {
+        Text(speed).font(.title.bold()).monospacedDigit()
+        Text("最近有效的一杆 · 共 \(swings.compactMap(w.handSpeed).count) 杆有读数")
+          .font(.subheadline).foregroundStyle(.secondary)
+      } else {
+        Text(swings.isEmpty ? "暂无可测挥杆，手动补球不含手速。" : "这场没有可靠的手速读数。")
+      }
+      if !swings.isEmpty {
+        DisclosureGroup("逐杆手速") {
+          ForEach(Array(swings.enumerated().reversed()), id: \.element.id) { i, swing in
+            LabeledContent("\(i+1) · \(swing.club) · \(swing.status.rawValue)",
+              value: w.handSpeed(swing) ?? "未测到").font(.footnote).monospacedDigit()
+          }
+        }
+      }
+      Text("手速来自手腕传感器，适合个人对比。球速需要外部测速设备。")
+        .font(.footnote).foregroundStyle(.secondary)
     }
   }
 }

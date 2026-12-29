@@ -1,16 +1,58 @@
 # 在自己的 Apple Watch 上安装布布骑士运动
 
+<a id="watch-install"></a>
+## 已经装好 iPhone，怎样把 App 装到 Series 10
+
+**先在 Mac 发起配对，再找手表上的开发者模式。** 下面按 Xcode 27.3 的实际菜单写。手机和手表之间的日常配对、手表与 Mac 的开发配对是两件事。保留 iPhone 上现有 App 和配对关系。
+
+1. **准备设备。** 在 iPhone 的 Watch 应用里确认当前连接的是这块 Series 10。手表戴在腕上并解锁，手机解锁并用数据线接到 Mac。打开蓝牙，让 Mac 和手表接入同一 Wi-Fi。iPhone 17 的开发者模式本次已确认开启。
+2. **打开配对窗口。** 在 Mac 选 Xcode → Open Developer Tool → Device Hub，也可以在运行目标菜单选 Manage Devices…。点左上角 **＋ → Pair Nearby Device…**，选 iPhone 与 Apple Watch 图标。看到 **Waiting to pair** 时保持窗口打开。＋ 菜单上方的 **Apple Watch…** 是添加模拟器的入口。
+3. **在手表上确认。** 打开手表自己的「设置 → 隐私与安全性」，滑到「安全性」下的「开发者模式」。开启后按提示重启，解锁后再点「开启」。若出现信任提示，核对是自己的 Mac 后点「信任」，仅在设备上输入密码。开发者模式会降低部分安全保护，仅在使用本机开发版时开启。开发配对可能在更新系统后需要重新完成。
+4. **确认 Xcode 看到了真表。** 在 Device Hub 侧栏筛选 Physical Devices。选中 Series 10，按右侧提示完成 Pair 或等待准备结束。只看到 Series 12 Simulator 或 Any watchOS Device 时还不能安装。若仍缺开关，先核对手表「设置 → 通用 → 关于本机」的 watchOS 版本。watchOS 26 或更早时按窗口中的[旧版开发者模式说明](https://developer.apple.com/videos/play/wwdc2022/110344/)操作，保持已配对手机接线。若错过信任提示，尝试重启手表、手机并重新接线，再打开 Device Hub。无需先抹掉手表或解除与 iPhone 的配对。
+5. **安装并启动。** 打开 [BubuSports.xcodeproj](../apple/BubuSports.xcodeproj)，两个目标用同一 Personal Team 自动签名。选 **BubuSportsWatch**，运行目标选真实 **Series 10**，按 **⌘R**。若 Xcode 提示 Register Device，核对设备后登记并让它更新描述文件。手表上若有信任提示，按提示完成。原有 iPhone 安装可保留，无需为此删除 App 或关闭 HealthKit。
+6. **验收。** 在手表上看到四项运动首页，再停止 Xcode 调试，从手表应用列表重新打开一次。成功后按下方「第一次真机记录」做短测。首次测试不需要登录网站。
+
+可在仓库根目录执行下面两条只读检查。看第一条是否有真手表，第二条是否有具体的 watchOS 真机目标。原始输出可能包含设备号，分享时只摘录型号和错误文字。
+
+```sh
+xcrun devicectl list devices
+xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSportsWatch -showdestinations
+```
+
+Apple 官方说明见 [Device Hub 配对](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub/) 和 [开启开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。本次签名、测试结果和未验证项目见[交接日志](apple-watch-dev-log.md)。
+
+### 使用命令行重新签名和安装
+
+2026 年 12 月 28 日在 Series 10、watchOS 27.3.1 上用以下流程完成安装。已经能从手表打开时可以跳过。用本机终端设置 `WATCH_UDID` 和 `DEVELOPMENT_TEAM`，只使用自己的真表和现有团队。以下操作会允许 Xcode 注册指定设备和更新开发描述文件。按顺序执行，上一步成功再继续。保留现有 App 和本机记录。
+
+```sh
+BUILD_DIR="$(mktemp -d)"
+xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSportsWatch \
+  -configuration Debug -destination "platform=watchOS,id=${WATCH_UDID:?}" \
+  -derivedDataPath "${BUILD_DIR:?}" -allowProvisioningUpdates \
+  -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:?}" \
+  CODE_SIGN_STYLE=Automatic build
+WATCH_APP="$BUILD_DIR/Build/Products/Debug-watchos/BubuSportsWatch.app"
+codesign --verify --strict "$WATCH_APP"
+xcrun devicectl device install app --device "$WATCH_UDID" "$WATCH_APP"
+xcrun devicectl device info apps --device "$WATCH_UDID" \
+  --filter "bundleIdentifier == 'com.bubuqishi.sports.watchkitapp'"
+xcrun devicectl device process launch --device "$WATCH_UDID" com.bubuqishi.sports.watchkitapp
+```
+
+启动命令的 `--device` 必须放在应用标识符前。若已查到 App，修正启动命令即可，不用重复安装。签名校验通过后仍须确认目标设备在描述文件覆盖范围内。本次最初的手表包通过了签名检查，但没有包含这块表，指定真实目的地重新构建后才匹配。
+
 ## 先在 Mac 上试一次
 
 1. 在 Finder 进入仓库的 apple 文件夹，双击 BubuSports.xcodeproj。若 Xcode 提示安装平台组件，选择 iOS 和 watchOS。测试环境为 Xcode 27.3，项目最低系统为 iOS 17 和 watchOS 10。
 2. 在 Xcode 顶部选 BubuSportsWatch，再选一个 Apple Watch 模拟器，按 ⌘R。初次启动可能需要等系统完成开机。当前 Mac 已装的是 Series 12 的 42 和 46 毫米模拟器。
 3. 点「滑雪」→「开始运动」→「＋ 记一趟」。向左轻扫到最后一页，试一次暂停、继续。再到最后一页点「结束并回顾」→「保存记录」。主列表向上滚动，进入「本机记录」核对。模拟器没有真实气压、心率或完整的手表通信行为，显示横线是正常的。
-4. 选 BubuSports 和 iPhone 模拟器，再按 ⌘R。手机有今天、记录、手表、设置四页。代码未上线前，网站登录不能完成，不影响手表的本地试用。
+4. 选 BubuSports 和 iPhone 模拟器，再按 ⌘R。手机有今天、记录、设置三页。手表管理入口在「设置 → 手表连接与资料更新」。网站接口已上线，可以在设置里登录。不登录也能在手表本地试用。
 
 ## 免费签名和真机安装
 
 1. 在 Xcode → Settings → Accounts 中自己登录 Apple 账号。密码和验证码只输入苹果界面。先选 Personal Team，无需先买会员。
-2. iPhone 在「Watch」应用中配对 Series 10，确认双方解锁、蓝牙和无线网络已打开。用数据线把 iPhone 接到 Mac，按提示信任。在 Xcode → Window → Devices and Simulators 查看配对状态，等手表调试支持文件准备完毕。
+2. iPhone 在「Watch」应用中配对 Series 10，确认双方解锁、蓝牙和无线网络已打开。用数据线把 iPhone 接到 Mac，按提示信任。在 Xcode → Open Developer Tool → Device Hub 查看配对状态，等手表调试支持文件准备完毕。
 3. 在两台设备「设置」→「隐私与安全性」中开启「开发者模式」，按提示重启并确认。看不到开关时，先让 Xcode 尝试连接设备。参阅 [Apple 开发者模式说明](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。
 4. 选左侧蓝色工程图标，依次打开 BubuSports 和 BubuSportsWatch 两个目标的 Signing & Capabilities。保留自动管理签名，Team 选同一账号。工程没有预填团队或证书。
 5. 如果提示标识符已被占用，把手机的 com.bubuqishi.sports 改成你独有的反向域名。手表用同一前缀加 .watchkitapp。也要把 Resources/BubuSportsWatch.plist 的 WKCompanionAppBundleIdentifier 改成手机的新标识符。不要修改登录回调协议 bubuqishi-sports。
@@ -18,12 +60,18 @@
 7. 苹果的 [watchOS 能力表](https://developer.apple.com/help/account/reference/supported-capabilities-watchos/) 在免费 Apple Developer 一栏给普通 HealthKit 和 Background modes 均打勾。项目用普通 HealthKit entitlement 和 workout-processing 后台模式，没有申请健康数据重校准、临床记录等特殊能力。能否装上仍取决于本人的签名描述文件、设备系统和账号状态。若 Xcode 报错，核对 Team、标识符与能力后重试，请勿绕过签名。
 8. [免费个人签名](https://developer.apple.com/help/account/basics/about-your-developer-account) 的描述文件有效期为 7 天，到期请用原团队和原标识符重新编译安装。避免删除 App，先备份或传出记录。TestFlight 和应用商店分发需要加入付费计划。发布前还需校验归档、隐私声明、图标、实际使用说明和审核要求。本工程未注册、付费、上传或送审。
 
+## 练习场快速上手
+
+在手表选「高尔夫 → 开始运动 · 练习场」。需要上传的新训练请先确认开场页显示「已连接账号」。开启自动识别后，挥杆会自动保存，不必逐杆点按。练完在首屏点「结束并保存」即可。漏记或多记可用「修正球数」。正式下场继续逐洞确认记分。
+
+手机在「今天」或「记录」打开这场练习。下杆手速显示最近一次有效估算，「逐杆手速」可查看试挥和击球。没有读数时不填零。只有「已同步到网站」代表收到网站回执。访客记录的处理见下方。
+
 ## 第一次真机记录
 
 - 先结束其他运动应用的训练。手表选择运动，向下滚动。在需要心率和后台记录时打开「保存到苹果健康」，再点开始。授权读取心率和活动能量、写入体能训练。拒绝后仍可手动计数，后台连续采集没有保证。读取权限不足显示横线。
 - 户外需要测速时打开「定位测速」并允许使用期间定位。只有额外打开「保存路线到健康」且获准才尝试写路线。正常运动不上传坐标。保持正常、安全的运动方式。
 - 建议先做 3 分钟轻量健身测试，手记两组、中间暂停 20 秒。保存后在手表本机记录和健康 App 中分别核对。再把手机暂时放远，重复一次。确认没有丢失或重复，再安排长时间运动。
-- 未登录的记录归本机，结束后自动传到配对的 iPhone，登录前后都能在「记录」里看到。未绑定的记录不会上传，也不会改归之后登录的人。已有网站账号要等后端部署后从手机「设置」登录，等配置送到手表再开始新的可同步运动。网站摘要同步还需单独打开。
-- Debug 版从手表首页向下滚动，进入「传感器实验室」。选类型 →「配置并录制」→「开始实验」。在安全停稳时选标签并点「标记」。停止、回顾、保存后，回到实验室点「传到手机」。在手机「手表」页打开文件，校验并回放，然后选择 CSV 或 JSONL 并点「导出文件」。只将自己愿意分享的文件存到本地。实验不会写成健康训练或网站运动。
-- 如果状态长期停在等待连接，先打开两端应用、解锁设备并检查配对，随后从记录详情重传。手机在「手表」页刷新配置并重试。网站有冲突时先检查原日记。不要通过新建另一场来重试。
+- 未登录的记录归本机，结束后自动传到配对的 iPhone，登录前后都能在「记录」里看到。未绑定的记录不会自动上传。若确属本人，在手机登录自己的账号并开启同步，进入那条记录，点「仅同步这条记录到网站」，核对账号和上传内容后再确认。已有网站账号可以从手机「设置」登录，等配置送到手表再开始新的可同步运动。网站摘要同步还需单独打开。
+- Debug 版从手表首页向下滚动，进入「传感器实验室」。选类型 →「配置并录制」→「开始实验」。在安全停稳时选标签并点「标记」。停止、回顾、保存后，回到实验室点「传到手机」。在手机「设置 → 手表连接与资料更新」打开文件，校验并回放，然后选择 CSV 或 JSONL 并点「导出文件」。只将自己愿意分享的文件存到本地。实验不会写成健康训练或网站运动。
+- 如果状态长期停在等待连接，先打开两端应用、解锁设备并检查配对，随后从记录详情重传。在手机「设置 → 手表连接与资料更新」点「更新手表资料并重试上传」。网站有冲突时先检查原日记。不要通过新建另一场来重试。
 - 应用意外退出后请重新打开，选择继续或结束并回顾。应用会尝试找回 HealthKit 会话，并保留上次落盘前的有效时长。无法恢复系统会话时只继续本地记录。切换到别的训练应用可能中断采集。
