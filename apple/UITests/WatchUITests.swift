@@ -13,14 +13,26 @@ final class WatchUITests: XCTestCase {
     screenshot.lifetime = .keepAlways
     add(screenshot)
   }
+  // The page beside this one can hold a button with the same words, so any reachable match counts.
+  // Slow swipes, first down the page and then back, so that a short screen can't fling past it.
   func tap(_ label: String) {
-    let button = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
-    for _ in 0..<4 {
-      if button.waitForExistence(timeout: 1) && button.isHittable { break }
-      app.swipeUp()
+    let buttons = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label))
+    _ = buttons.firstMatch.waitForExistence(timeout: 3)
+    for step in 0..<18 {
+      if let button = buttons.allElementsBoundByIndex.first(where: { $0.isHittable }) {
+        button.tap()
+        return
+      }
+      if step < 3 {
+        Thread.sleep(forTimeInterval: 0.4)
+      } else if step < 9 {
+        app.swipeUp(velocity: .slow)
+      } else {
+        app.swipeDown(velocity: .slow)
+      }
     }
-    XCTAssertTrue(button.isHittable, "找不到按钮 " + label)
-    button.tap()
+    shot("missing " + label)
+    XCTFail("找不到按钮 " + label)
   }
   func text(_ part: String) -> XCUIElement {
     app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch

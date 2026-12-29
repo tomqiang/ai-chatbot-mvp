@@ -8,40 +8,45 @@ struct Live: View {
   var big: Bool {
     w.phase == .recording && !w.options.lab && (w.sport == .ski || w.sport == .climb || w.sport == .golf && !w.options.round)
   }
+  var asking: UUID? { w.sport == .climb ? w.question(at: Date().seconds)?.id : nil }
   var body: some View {
     TabView(selection: $page) {
       NavigationStack {
-        ScrollView {
-          VStack(spacing: 5) {
-            if !big {
-              HStack {
-                Image(systemName: w.sport.icon).foregroundStyle(w.sport.tint)
-                Text(w.phase == .recording ? clock(w.active) : "已暂停").bold().font(.subheadline)
-                if let pulse = w.pulse {
-                  Text("♥ \(Int(pulse))").foregroundStyle(.pink).font(.caption2)
+        ScrollViewReader { proxy in
+          ScrollView {
+            VStack(spacing: 5) {
+              if !big {
+                HStack {
+                  Image(systemName: w.sport.icon).foregroundStyle(w.sport.tint)
+                  Text(w.phase == .recording ? clock(w.active) : "已暂停").bold().font(.subheadline)
+                  if let pulse = w.pulse {
+                    Text("♥ \(Int(pulse))").foregroundStyle(.pink).font(.caption2)
+                  }
                 }
               }
-            }
-            if w.options.lab {
-              Experiment(w: w)
-            } else if w.phase == .recording {
-              switch w.sport {
-              case .ski: Ski(w: w)
-              case .climb: Climbing(w: w)
-              case .golf: Golf(w: w)
-              case .strength: Strength(w: w)
+              if w.options.lab {
+                Experiment(w: w)
+              } else if w.phase == .recording {
+                switch w.sport {
+                case .ski: Ski(w: w)
+                case .climb: Climbing(w: w)
+                case .golf: Golf(w: w)
+                case .strength: Strength(w: w)
+                }
+              } else {
+                Text(w.headline)
+                Button("继续运动") { r.resume() }
               }
-            } else {
-              Text(w.headline)
-              Button("继续运动") { r.resume() }
-            }
-            if big { Text("运动 " + clock(w.active)).font(.caption) }
-            Label(number(w.pulse, " 次/分"), systemImage: "heart.fill").foregroundStyle(.pink)
-            Text(number(w.kcal, " 千卡")).font(.caption)
-            if !r.notice.isEmpty { Text(r.notice).font(.caption).foregroundStyle(.yellow) }
-            Button("运动控制") { page = 3 }
-          }
-        }.pickerStyle(.navigationLink)
+              if big { Text("运动 " + clock(w.active)).font(.caption) }
+              Label(number(w.pulse, " 次/分"), systemImage: "heart.fill").foregroundStyle(.pink)
+              Text(number(w.kcal, " 千卡")).font(.caption)
+              if !r.notice.isEmpty { Text(r.notice).font(.caption).foregroundStyle(.yellow) }
+              Button("运动控制") { page = 3 }
+            }.id("top")
+          }.pickerStyle(.navigationLink)
+            // The question must be on screen even if the page was scrolled down.
+            .onChange(of: asking) { _, now in if now != nil { proxy.scrollTo("top", anchor: .top) } }
+        }
       }.tag(0)
       if w.sport == .ski && !w.options.lab {
         NavigationStack { RunScreen(w: w) }.tag(1)
