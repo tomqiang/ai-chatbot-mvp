@@ -49,6 +49,19 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(recovered.active, 20)
     XCTAssertEqual(try disk.all().count, 3)
   }
+  func testUnreadableFileNeverHidesOtherRecords() throws {
+    let disk = try temporary()
+    var open = Workout(.ski, at: t)
+    open.tick(t + 10)
+    try disk.save(open)
+    try disk.save(done())
+    let broken = disk.file(UUID().uuidString + ".workout")
+    try Data("{".utf8).write(to: broken)
+    XCTAssertEqual(try disk.all().count, 2)
+    XCTAssertEqual(try disk.scan().damaged, [broken.lastPathComponent])
+    XCTAssertEqual(try disk.recover()?.id, open.id)
+    XCTAssertTrue(FileManager.default.fileExists(atPath: broken.path))
+  }
   func testRevisionAndIsolation() throws {
     let disk = try temporary()
     let first = done()

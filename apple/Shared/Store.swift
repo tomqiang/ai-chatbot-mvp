@@ -39,13 +39,18 @@ struct Store {
   }
   func name(_ id: UUID) -> String { id.uuidString + ".workout" }
   func save(_ w: Workout) throws { try write(w, name(w.id)) }
-  func all() throws -> [Workout] {
+  // One unreadable file must not hide the others or stop a new workout. It stays on disk.
+  func scan() throws -> (items: [Workout], damaged: [String]) {
     try prepare()
-    return try FileManager.default.contentsOfDirectory(atPath: root.path).filter {
-      $0.hasSuffix(".workout")
+    var items = [Workout]()
+    var damaged = [String]()
+    for name in try FileManager.default.contentsOfDirectory(atPath: root.path)
+    where name.hasSuffix(".workout") {
+      if let w = try? read(Workout.self, name) { items.append(w) } else { damaged.append(name) }
     }
-    .map { try read(Workout.self, $0) }.sorted { $0.started > $1.started }
+    return (items.sorted { $0.started > $1.started }, damaged)
   }
+  func all() throws -> [Workout] { try scan().items }
   func recover() throws -> Workout? {
     guard var w = try all().first(where: { $0.phase != .completed }) else { return nil }
     if w.phase == .recording {

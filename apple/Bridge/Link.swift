@@ -32,7 +32,11 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
   }
   func reload() {
     do {
-      history = try store.all()
+      let found = try store.scan()
+      history = found.items
+      if !found.damaged.isEmpty && message.isEmpty {
+        message = "有 \(found.damaged.count) 份旧记录读不出来，原件已保留"
+      }
       labs = try FileManager.default.contentsOfDirectory(
         at: store.root, includingPropertiesForKeys: nil
       )
