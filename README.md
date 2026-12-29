@@ -6,7 +6,7 @@ AI 功能走 OpenAI，并有全站每日调用上限。
 
 ## Apple Watch 与 iPhone · BUBUQISHI Sports
 
-**先看[真手表安装步骤](docs/apple-watch-setup.md#watch-install)和[开发交接日志](docs/apple-watch-dev-log.md)**。开发分支为 `feature/native-watch-sports`。网站接口已上线，iPhone 17 和 Apple Watch Series 10 均已完成真机安装与启动。下一步是短时离线训练和两端接力验证。
+**先看[真手表安装步骤](docs/apple-watch-setup.md#watch-install)和[开发交接日志](docs/apple-watch-dev-log.md)**。开发分支为 `feature/native-watch-sports`。网站接口已上线，iPhone 17 和 Series 10 已更新，三端版本及待验证项见交接日志。每次推送时同步更新日志，分别记录设备安装、网站发布和数据回执。
 
 手表离线记录滑雪、抱石、高尔夫和健身。手机负责登录、历史、修订和可选的网站同步。第一次运行可直接用模拟器，真实传感器精度和续航仍待 Series 10 验证。
 
