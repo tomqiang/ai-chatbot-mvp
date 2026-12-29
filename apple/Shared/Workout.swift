@@ -35,6 +35,9 @@ struct Run: Identifiable, Codable {
   var confirmed = true
   // Metres a second and percent. On this device only.
   var averageSpeed: Double? = nil, maxSpeed: Double? = nil, slope: Double? = nil
+  // Taken off by the person. It stays in the record so that it can be put back.
+  var dismissed: Bool? = nil
+  var undecided: Bool { !confirmed && dismissed != true }
 }
 struct Project: Codable, Identifiable {
   var id: String, name: String, gym: String? = nil, grade: String? = nil, color: String? = nil,
@@ -277,9 +280,26 @@ struct Workout: Identifiable, Codable {
     all[all.count - 1].asked = now
     unsorted = all
   }
-  // One tap. It confirms the latest suggestion first. After the end several runs can be added.
+  // One tap on the count button while the detector may be in the middle of the same run.
+  mutating func tapRun(measured: Run?, at now: Double) {
+    guard var run = measured else { return count(at: now) }
+    run.confirmed = true
+    run.level = options.level
+    let known = runs.count
+    addRun(run)
+    if runs.count == known, let i = runs.lastIndex(where: { $0.start < run.end }) {
+      runs[i].confirmed = true
+      runs[i].dismissed = nil
+    }
+  }
+  mutating func setCounted(_ id: UUID, _ yes: Bool) {
+    guard let i = runs.firstIndex(where: { $0.id == id }) else { return }
+    runs[i].confirmed = yes
+    runs[i].dismissed = yes ? nil : true
+  }
+  // It settles the latest open question first. After the end several runs can be added.
   mutating func count(at now: Double) {
-    if let i = runs.lastIndex(where: { !$0.confirmed }) {
+    if let i = runs.lastIndex(where: \.undecided) {
       runs[i].confirmed = true
       runs[i].level = options.level
     } else {
@@ -313,7 +333,7 @@ struct Workout: Identifiable, Codable {
     if let last = runs.last,
       run.end - last.end < 1.5 || (run.start < last.end && run.origin == .estimated)
     {
-      if run.confirmed && !last.confirmed { runs[runs.count - 1].confirmed = true }
+      if run.confirmed && last.undecided { runs[runs.count - 1].confirmed = true }
       return
     }
     runs.append(run)

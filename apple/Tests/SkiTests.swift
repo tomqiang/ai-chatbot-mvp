@@ -90,9 +90,12 @@ final class SkiTests: XCTestCase {
     expect(arrive + day(3), 3)
     // Without GPS the drive is a separate suggestion. It must not grow the last real run.
     let rest = Leg(seconds: 900, climb: 0, speed: 0)
-    let runs = play(day(2) + [rest, Leg(seconds: 1800, climb: -750, speed: 29)], gps: false).runs
-    XCTAssertEqual(runs.count, 2)
+    var (d, runs) = play(
+      day(2) + [rest, Leg(seconds: 1800, climb: -750, speed: 29)], gps: false)
+    XCTAssertEqual(runs.map(\.confirmed), [true, true])
     XCTAssertEqual(runs.last?.descent ?? 0, 240, accuracy: 6)
+    // Nor may it count by itself.
+    XCTAssertEqual(d.end()?.confirmed, false)
   }
   func testLiveValuesAndRunBounds() throws {
     var d = play([up, top, Leg(seconds: 100, climb: -120, speed: 9)]).detector
@@ -123,6 +126,50 @@ final class SkiTests: XCTestCase {
     XCTAssertEqual(a.ski.drop ?? 0, 300, accuracy: 6)
   }
 
+  func testRunsCountByThemselvesUnlessTheyLookLikeARoad() {
+    for gps in [true, false] {
+      XCTAssertEqual(play(day(6), gps: gps).runs.map(\.confirmed), Array(repeating: true, count: 5))
+    }
+    // Recording started at the top: the first run has no lift before it.
+    var (d, runs) = play([top, down, up, down])
+    XCTAssertEqual(runs.map(\.confirmed), [true])
+    XCTAssertEqual(d.end()?.confirmed, true)
+    // Rolling road: small rises do not turn the pieces into runs.
+    let road = [Leg(seconds: 500, climb: -200, speed: 25), Leg(seconds: 60, climb: 30, speed: 25)]
+    (d, runs) = play(
+      day(2) + [Leg(seconds: 900, climb: 0, speed: 0)] + road + road + road, gps: false)
+    XCTAssertEqual(runs.filter(\.confirmed).count, 2)
+    XCTAssertEqual(runs.filter { !$0.confirmed }.count, 3)
+  }
+  func testTapCountsTheRunInProgressOnce() {
+    func run(_ a: Double, _ b: Double, counted: Bool = true) -> Run {
+      Run(start: a, end: b, level: .unknown, descent: 200, origin: .estimated, confirmed: counted)
+    }
+    var w = Workout(.ski, at: 0)
+    w.options.level = .black
+    w.tapRun(measured: run(10, 200, counted: false), at: 205)
+    XCTAssertEqual(w.confirmedRuns.count, 1)
+    XCTAssertEqual(w.runs[0].level, .black)
+    XCTAssertEqual(w.vertical, 200)
+    // Tapped again on the lift, on purpose: one more, without a drop.
+    w.tapRun(measured: nil, at: 400)
+    XCTAssertEqual(w.confirmedRuns.count, 2)
+    // Taken off, put back, and never asked about again.
+    let id = w.runs[0].id
+    w.setCounted(id, false)
+    XCTAssertEqual(w.confirmedRuns.count, 1)
+    XCTAssertFalse(w.runs[0].undecided)
+    w.count(at: 500)
+    XCTAssertFalse(w.runs[0].confirmed)
+    XCTAssertEqual(w.confirmedRuns.count, 2)
+    w.setCounted(id, true)
+    XCTAssertEqual(w.confirmedRuns.count, 3)
+    // A doubtful one is settled by a tap.
+    w.addRun(run(600, 900, counted: false))
+    XCTAssertTrue(w.runs.last!.undecided)
+    w.count(at: 950)
+    XCTAssertEqual(w.confirmedRuns.count, 4)
+  }
   func testManualRunTakesMeasuredDrop() {
     var w = Workout(.ski, at: 0)
     w.addRun(Run(start: 95, end: 95, level: .green, descent: nil))

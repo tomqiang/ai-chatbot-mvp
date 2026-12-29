@@ -5,16 +5,23 @@ struct Ski: View {
   @EnvironmentObject var r: Recorder
   var body: some View {
     let ski = r.live.ski
-    let waiting = w.runs.filter { !$0.confirmed }
     let count = w.confirmedRuns.count
     let drop = [w.vertical, ski.drop].compactMap { $0 }.sumOrNil
     let blind = ski.state == "信号不足"
-    if let last = waiting.last {
-      BigNumber(value: "\(count)", unit: " +\(waiting.count)", unitTint: .yellow)
-      Subline("刚才这趟 " + w.whole(last.descent))
-      Button("✓ 算一趟") { r.countRun() }
+    let fresh = r.latest.flatMap { mark in
+      Date().seconds - mark.time < 90 ? w.confirmedRuns.first { $0.id == mark.id } : nil
+    }
+    if let odd = w.runs.last(where: \.undecided) {
+      BigNumber(value: "\(count)", unit: " +1？", unitTint: .yellow)
+      Subline("不像一趟，下降 " + w.whole(odd.descent))
+      Button("✓ 算一趟") { r.setCounted(odd.id, true) }
         .buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black)
         .state("等确认", .yellow)
+      Button("不算") { r.setCounted(odd.id, false) }
+    } else if let fresh {
+      BigNumber(value: "\(count)", unit: " 趟")
+      Subline("刚才这趟 " + w.whole(fresh.descent))
+      Button("不算这趟") { r.setCounted(fresh.id, false) }.state("数到了", .green)
     } else {
       BigNumber(value: "\(count)", unit: " 趟")
       Subline(drop.map { "落差 " + w.whole($0) } ?? (blind ? "自己点也能记" : "滑下来会自己数"))
@@ -35,8 +42,9 @@ struct SkiEdits: View {
     if !w.runs.isEmpty { Button("撤销最后一趟") { r.edit { _ = $0.runs.popLast() } } }
     ForEach(w.runs.reversed()) { run in
       VStack {
-        Text((run.confirmed ? "已确认 " : "待确认 ") + w.altitude(run.descent))
-        if !run.confirmed { Button("确认") { change(run) { $0.confirmed = true } } }
+        Text(
+          (run.confirmed ? "计入 " : run.undecided ? "待确认 " : "不计入 ") + w.altitude(run.descent))
+        Button(run.confirmed ? "不算这趟" : "算一趟") { r.setCounted(run.id, !run.confirmed) }
         levelPicker(Binding(get: { run.level }, set: { v in change(run) { $0.level = v } }))
         Stepper(
           "垂降 " + w.altitude(run.descent),

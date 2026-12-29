@@ -9,6 +9,8 @@ import WatchKit
   @Published var notice = ""
   @Published var busy = false
   @Published var blocked = false
+  // The run counted a moment ago, so that one tap can take it off again.
+  @Published var latest: (id: UUID, time: Double)?
   private var segment = Workout(.ski)
   private var timer: Timer?
   private var lastSave = 0.0
@@ -27,15 +29,17 @@ import WatchKit
       guard let self, self.current?.sport == .ski else { return }
       self.refresh()
       guard var w = self.current else { return }
+      let known = Set(w.runs.map(\.id))
       w.segments = (w.segments ?? []) + segments
       for s in segments where w.options.detect {
         w.supplement(
           Run(
             start: s.start, end: s.end, level: w.options.level, descent: s.drop,
-            origin: .estimated, confirmed: false))
+            origin: .estimated, confirmed: true))
       }
       w.matchSegments()
       self.current = w
+      self.announce(known)
       self.persist()
     }
     health.changed = { [weak self] state in
@@ -122,8 +126,14 @@ import WatchKit
       notice = "当前使用常规采样，请核对实测频率"
     }
   }
-  private func apply(_ a: Analysis) {
+  private func announce(_ known: Set<UUID>) {
+    guard let run = current?.runs.last(where: { !known.contains($0.id) }) else { return }
+    if run.confirmed { latest = (run.id, Date().seconds) }
+    WKInterfaceDevice.current().play(.notification)
+  }
+  private func apply(_ a: Analysis, tapped: Bool = false) {
     guard var w = current else { return }
+    let known = Set(w.runs.map(\.id))
     live = a
     w.distance = [segment.distance, a.distance].compactMap { $0 }.sumOrNil
     w.fastest = [segment.fastest, a.fastest].compactMap { $0 }.max()
@@ -132,7 +142,7 @@ import WatchKit
     w.stationary = segment.stationary + a.ski.rest
     w.ascent = segment.ascent + a.ski.ascent
     if w.options.detect {
-      for var run in a.suggestions {
+      for var run in a.suggestions where !tapped {
         run.level = w.options.level
         w.addRun(run)
       }
@@ -149,6 +159,7 @@ import WatchKit
     w.openRun = w.sport == .ski ? a.ski.open : nil
     w.openRun?.level = w.options.level
     current = w
+    if !tapped { announce(known) }
   }
   func refresh() {
     guard !busy, current?.phase == .recording else { return }
@@ -258,17 +269,14 @@ import WatchKit
   }
   func countRun() {
     let snapshot = sensors.snapshot(finishRun: true)
-    apply(snapshot)
-    edit { w in
-      if !w.options.detect, let measured = snapshot.suggestions.last {
-        var run = measured
-        run.confirmed = true
-        run.level = w.options.level
-        w.addRun(run)
-        return
-      }
-      w.count(at: w.ended ?? Date().seconds)
-    }
+    apply(snapshot, tapped: true)
+    latest = nil
+    edit { $0.tapRun(measured: snapshot.suggestions.last, at: $0.ended ?? Date().seconds) }
+    WKInterfaceDevice.current().play(.click)
+  }
+  func setCounted(_ id: UUID, _ yes: Bool) {
+    latest = nil
+    edit { $0.setCounted(id, yes) }
     WKInterfaceDevice.current().play(.click)
   }
   // The watch can notice climbs only while height samples arrive.

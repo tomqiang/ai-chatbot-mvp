@@ -9,6 +9,7 @@ struct SkiDetector {
     var stillWindow = 60.0, stillRange = 3.0, gap = 30.0, blindGap = 60.0, driftRate = 0.03
     var maxRest = 600.0, maxVerticalSpeed = 30.0
     var carSpeed = 25.0, carSeconds = 60.0, parkedSeconds = 120.0
+    var longest = 1500.0, deepest = 800.0
   }
   private typealias Point = (t: Double, h: Double)
   var limits = Thresholds()
@@ -17,6 +18,7 @@ struct SkiDetector {
   private var fastSince: Double?, slowSince: Double?, driving = false, beforeFast: Run?
   private(set) var open: Run?
   private var speeds = [Double]()
+  private var lastBottom: Double?, climbed: Double?
   var state = "信号不足", downhill = 0.0, lift = 0.0, rest = 0.0, ascent = 0.0
   var drop: Double? { open?.descent }
   var time: Double? { open.map { $0.end - $0.start } }
@@ -32,7 +34,19 @@ struct SkiDetector {
       points.removeAll()
       state = "信号不足"
     }
-    return open.map(paced)
+    guard let run = open else { return nil }
+    return closing(run)
+  }
+  // A run counts by itself. It stays open for a yes when it looks more like a road: no lift since
+  // the last run, or far longer or deeper than a run. Without GPS a drive home looks like this.
+  private mutating func closing(_ run: Run) -> Run {
+    var run = paced(run)
+    let descent = run.descent ?? 0
+    let lifted = climbed.map { $0 >= descent / 2 } ?? true
+    run.confirmed = lifted && descent <= limits.deepest && run.end - run.start <= limits.longest
+    lastBottom = bottom?.h
+    climbed = nil
+    return run
   }
   // Speed and slope from GPS, for when the system reports none. Slope needs most of the run.
   private func paced(_ run: Run) -> Run {
@@ -88,9 +102,10 @@ struct SkiDetector {
         if let speed { speeds.append(speed) }
       } else if now.h - low.h >= limits.minRise || t - low.t > limits.maxRest {
         open = nil
+        let done = closing(run)
         peak = now
         bottom = now
-        return paced(run)
+        return done
       }
       return closed
     }
@@ -102,6 +117,7 @@ struct SkiDetector {
       if now.h < low.h { bottom = now }
       if top.h - now.h >= limits.minDrop {
         speeds.removeAll()
+        climbed = lastBottom.map { top.h - $0 }
         open = Run(
           start: top.t, end: t, level: .unknown, descent: top.h - now.h, origin: .estimated,
           confirmed: false)
@@ -125,7 +141,8 @@ struct SkiDetector {
       guard !driving, t - since >= limits.carSeconds else { return nil }
       driving = true
       open = nil
-      return beforeFast
+      guard let run = beforeFast else { return nil }
+      return closing(run)
     }
     fastSince = nil
     guard driving else { return nil }

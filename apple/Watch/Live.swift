@@ -93,7 +93,7 @@ struct Review: View {
         if !r.notice.isEmpty { Text(r.notice).font(.caption) }
         if !w.options.lab {
           NavigationLink("核对与修改") { Corrections(w: w) }
-          if w.runs.contains(where: { !$0.confirmed }) { Text("未确认的滑行不会计入总趟数") }
+          if w.runs.contains(where: \.undecided) { Text("有一段下降不像滑雪，没计入") }
           if !w.waiting.isEmpty { Text("\(w.waiting.count) 次没选结果，不计入") }
         }
         Summary(w: w)

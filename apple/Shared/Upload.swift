@@ -35,6 +35,7 @@ struct Upload: Encodable {
         run.averageSpeed = nil
         run.maxSpeed = nil
         run.slope = nil
+        run.dismissed = nil
         return run
       }
       area = w.options.area

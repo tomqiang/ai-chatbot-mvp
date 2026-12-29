@@ -136,7 +136,7 @@ final class CoreTests: XCTestCase {
     if let r = d.end() { runs.append(r) }
     XCTAssertEqual(runs.count, 2)
     XCTAssertEqual(runs.compactMap(\.descent).reduce(0, +), 550, accuracy: 5)
-    XCTAssertTrue(runs.allSatisfy { !$0.confirmed })
+    XCTAssertTrue(runs.allSatisfy(\.confirmed))
     XCTAssertGreaterThan(d.lift, 80)
   }
   func testShortStopAndManualOverlap() throws {
