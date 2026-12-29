@@ -21,6 +21,27 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSportsWatch -showdest
 
 Apple 官方说明见 [Device Hub 配对](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub/) 和 [开启开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。本次签名、测试结果和未验证项目见[交接日志](apple-watch-dev-log.md)。
 
+### 使用命令行重新签名和安装
+
+2026 年 12 月 28 日在 Series 10、watchOS 27.3.1 上用以下流程完成安装。已经能从手表打开时可以跳过。用本机终端设置 `WATCH_UDID` 和 `DEVELOPMENT_TEAM`，只使用自己的真表和现有团队。以下操作会允许 Xcode 注册指定设备和更新开发描述文件。按顺序执行，上一步成功再继续。保留现有 App 和本机记录。
+
+```sh
+BUILD_DIR="$(mktemp -d)"
+xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSportsWatch \
+  -configuration Debug -destination "platform=watchOS,id=${WATCH_UDID:?}" \
+  -derivedDataPath "${BUILD_DIR:?}" -allowProvisioningUpdates \
+  -allowProvisioningDeviceRegistration DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM:?}" \
+  CODE_SIGN_STYLE=Automatic build
+WATCH_APP="$BUILD_DIR/Build/Products/Debug-watchos/BubuSportsWatch.app"
+codesign --verify --strict "$WATCH_APP"
+xcrun devicectl device install app --device "$WATCH_UDID" "$WATCH_APP"
+xcrun devicectl device info apps --device "$WATCH_UDID" \
+  --filter "bundleIdentifier == 'com.bubuqishi.sports.watchkitapp'"
+xcrun devicectl device process launch --device "$WATCH_UDID" com.bubuqishi.sports.watchkitapp
+```
+
+启动命令的 `--device` 必须放在应用标识符前。若已查到 App，修正启动命令即可，不用重复安装。签名校验通过后仍须确认目标设备在描述文件覆盖范围内。本次最初的手表包通过了签名检查，但没有包含这块表，指定真实目的地重新构建后才匹配。
+
 ## 先在 Mac 上试一次
 
 1. 在 Finder 进入仓库的 apple 文件夹，双击 BubuSports.xcodeproj。若 Xcode 提示安装平台组件，选择 iOS 和 watchOS。测试环境为 Xcode 27.3，项目最低系统为 iOS 17 和 watchOS 10。
