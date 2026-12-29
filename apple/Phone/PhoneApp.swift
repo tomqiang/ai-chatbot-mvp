@@ -10,7 +10,6 @@ struct PhoneApp: App {
       TabView {
         NavigationStack { Today() }.tabItem { Label("今天", systemImage: "sun.max") }
         NavigationStack { Records() }.tabItem { Label("记录", systemImage: "clock.arrow.circlepath") }
-        NavigationStack { WatchStatus() }.tabItem { Label("手表", systemImage: "applewatch") }
         NavigationStack { Settings() }.tabItem { Label("设置", systemImage: "gearshape") }
       }
       .environmentObject(account).environmentObject(link)
@@ -25,32 +24,37 @@ struct Today: View {
   var body: some View {
     List {
       Section {
-        VStack(alignment: .leading, spacing: 12) {
-          Image(systemName: "figure.run.circle.fill").font(.largeTitle).foregroundStyle(.mint)
-          Text("布布骑士运动").font(.title2.bold())
-          Text(link.reachable ? "手表已连接" : "手表离线时也可以独立记录").foregroundStyle(.secondary)
-        }.padding(.vertical, 8)
-        if account.owner.isEmpty {
-          Button("登录并连接网站") { account.login() }
-        } else {
-          Button("更新手表上的计划和项目") { account.sync(refresh: true) }.disabled(account.busy)
-        }
-        if !account.message.isEmpty { Text(account.message) }
-        if !link.message.isEmpty { Text(link.message) }
-      }
-      Section("今天的计划") {
-        if link.catalog.plans.isEmpty { Text("暂无已下载的计划").foregroundStyle(.secondary) }
-        ForEach(link.catalog.plans.indices, id: \.self) { Text(link.catalog.plans[$0]) }
-        Link("打开运动教练", destination: Account.site.appendingPathComponent("apps/workout/coach"))
+        Label {
+          VStack(alignment: .leading, spacing: 4) {
+            Text(account.owner.isEmpty ? "未连接网站" : account.enabled ? "网站同步已开启" : "仅保存到手机")
+              .font(.headline)
+            Text(account.owner.isEmpty ? "登录后可将新运动同步到网站。" :
+              account.enabled ? "手表保存后自动传到手机。每条记录下方可查看上传结果。" : "可在设置中开启网站同步。")
+              .font(.subheadline).foregroundStyle(.secondary)
+          }
+        } icon: {
+          Image(systemName: account.enabled ? "checkmark.icloud.fill" : "applewatch")
+            .foregroundStyle(.mint)
+        }.padding(.vertical, 4)
+        if account.owner.isEmpty { Button("登录网站") { account.login() } }
+        if !link.message.isEmpty { Text(link.message).font(.footnote) }
+        if !account.message.isEmpty { Text(account.message).font(.footnote) }
       }
       Section("最近运动") {
-        if link.visible.isEmpty { Text("完成运动后，手表会在连接时自动传回记录。") }
+        if link.visible.isEmpty { Text("在手表结束并保存运动后，记录会出现在这里。").foregroundStyle(.secondary) }
         ForEach(link.visible.prefix(5)) { Row(w: $0) }
+      }
+      if !link.catalog.plans.isEmpty {
+        Section("今天的计划") {
+          ForEach(link.catalog.plans.indices, id: \.self) { Text(link.catalog.plans[$0]) }
+          Link("打开运动教练", destination: Account.site.appendingPathComponent("apps/workout/coach"))
+        }
       }
     }.navigationTitle("今天")
   }
 }
 struct Row: View {
+  @EnvironmentObject var account: Account
   let w: Workout
   var body: some View {
     NavigationLink {
@@ -59,7 +63,11 @@ struct Row: View {
       Label {
         VStack(alignment: .leading, spacing: 4) {
           Text(w.sport.title + " · " + w.headline).bold()
-          Text(w.localDate + " · " + (w.owner.isEmpty ? "只在本机" : w.delivery.rawValue)).font(.caption).foregroundStyle(.secondary)
+          if w.sport == .golf, let speed = w.latestHandSpeed {
+            Text("最近有效手速约 " + speed).font(.subheadline).monospacedDigit()
+          }
+          Text(w.localDate + " · " + w.syncDescription(enabled: account.enabled))
+            .font(.caption).foregroundStyle(w.owner.isEmpty || w.delivery == .failed || w.delivery == .conflict ? Color.orange : Color.secondary)
         }
       } icon: {
         Image(systemName: w.sport.icon).foregroundStyle(w.sport.tint)
@@ -97,18 +105,11 @@ struct Detail: View {
   var body: some View {
     if let w = link.visible.first(where: { $0.id == id }) {
       List {
+        SyncStatus(w: w)
         ReportView(w: w, previous: previous(w), curve: curve)
         Section {
           DisclosureGroup("全部数字") { Summary(w: w) }
-        }
-        Section("网站同步") {
-          Text(w.owner.isEmpty ? "没绑定网站账号，只留在这台 iPhone 和手表，不会上传" : w.delivery.rawValue)
-          if w.delivery == .conflict { Text("网站已有修改或记录不完整。请先查看原日记，应用不会强行覆盖。") }
           NavigationLink("核对与修改") { EditSession(w: w) }.disabled(account.busy)
-          if !w.owner.isEmpty {
-            Link("查看网站记录", destination: Account.site.appendingPathComponent("apps/" + w.sport.path))
-          }
-          Button("删除手机副本", role: .destructive) { deleting = true }.disabled(account.busy)
         }
       }.confirmationDialog("删除手机副本？手表、健康和网站记录将保留。", isPresented: $deleting) {
         Button("确认删除", role: .destructive) {
@@ -117,6 +118,11 @@ struct Detail: View {
         }
       }.navigationTitle(w.sport.title + " · " + w.localDate)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+          Menu {
+            Button("删除手机副本", role: .destructive) { deleting = true }.disabled(account.busy)
+          } label: { Label("更多", systemImage: "ellipsis.circle") }
+        }
         .task(id: w.id) {
           let url = link.store.curve(w.id)
           let sport = w.sport
@@ -126,6 +132,44 @@ struct Detail: View {
               (try? Curve.read(url)) ?? [], sport: sport, most: sport == .climb ? 1600 : 500)
           }.value
         }
+    }
+  }
+}
+
+struct SyncStatus: View {
+  let w: Workout
+  @EnvironmentObject var account: Account
+  @EnvironmentObject var link: LinkManager
+  @State private var target: String?
+  var body: some View {
+    Section {
+      Label(w.syncDescription(enabled: account.enabled),
+        systemImage: w.delivery == .synced ? "checkmark.icloud" : "iphone")
+        .font(.subheadline.bold())
+      if w.owner.isEmpty && account.enabled && !account.owner.isEmpty {
+        Button("仅同步这条记录到网站") { target = account.owner }
+          .disabled(account.busy)
+      } else if w.delivery == .conflict {
+        Text("网站已有修改或记录不完整。请先核对原日记，应用不会覆盖它。")
+      } else if w.delivery != .synced && !account.enabled {
+        Text(account.owner.isEmpty ? "请先在设置里登录并开启网站同步。" :
+          w.owner.isEmpty ? "开启网站同步后，仍需单独确认这条记录。" : "在设置里打开网站同步后会自动上传。")
+          .font(.footnote).foregroundStyle(.secondary)
+      } else if w.delivery == .failed && account.enabled {
+        Button("重试上传") { account.sync() }.disabled(account.busy)
+      }
+      if w.delivery == .synced || w.delivery == .conflict {
+        Link("打开网站记录", destination: Account.site.appendingPathComponent("apps/" + w.sport.path))
+      }
+      if !link.message.isEmpty { Text(link.message).font(.footnote) }
+      if w.delivery == .failed && !account.message.isEmpty { Text(account.message).font(.footnote) }
+    }.alert("确认这是你的运动？", isPresented: Binding(
+      get: { target != nil }, set: { if !$0 { target = nil } }), presenting: target
+    ) { owner in
+      Button("确认绑定并上传") { account.confirmGuest(w, for: owner) }
+      Button("取消", role: .cancel) {}
+    } message: { owner in
+      Text("\(w.localDate) · \(w.sport.title) · \(w.headline)\n仅将这一场绑定到当前网站账号（\(owner.prefix(8))），上传运动明细和已有的心率摘要。其他本机记录保持不变。绑定后无法改归其他账号。")
     }
   }
 }
@@ -219,25 +263,29 @@ struct WatchStatus: View {
         if let date = account.last { Text("上次成功 " + date.formatted()) }
         if !link.message.isEmpty { Text(link.message) }
         if !account.message.isEmpty { Text(account.message) }
-        Button("刷新配置并重试") { account.sync(refresh: true) }.disabled(
+        Button("更新手表资料并重试上传") { account.sync(refresh: true) }.disabled(
           account.busy || account.owner.isEmpty)
       }
-      Section("传感器实验室") {
-        Text("原始数据仅在手表上手动发送后出现。导出文件可能含位置和心率。")
-        ForEach(link.labs, id: \.self) { url in
-          NavigationLink {
-            LabDetail(url: url)
-          } label: {
-            Text(
-              "实验 " + url.lastPathComponent.prefix(8) + " · "
-                + ByteCountFormatter.string(
-                  fromByteCount: Int64(
-                    (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0),
-                  countStyle: .file))
-          }.swipeActions { Button("删除", role: .destructive) { deleting = url } }
+      Text("从网站取回今天的计划、抱石线路、球场和训练方案。开启网站同步后也会重试待上传的记录。")
+        .font(.footnote).foregroundStyle(.secondary)
+      if !link.labs.isEmpty {
+        Section("传感器实验室") {
+          Text("原始数据仅在手表上手动发送后出现。导出文件可能含位置和心率。")
+          ForEach(link.labs, id: \.self) { url in
+            NavigationLink {
+              LabDetail(url: url)
+            } label: {
+              Text(
+                "实验 " + url.lastPathComponent.prefix(8) + " · "
+                  + ByteCountFormatter.string(
+                    fromByteCount: Int64(
+                      (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0),
+                    countStyle: .file))
+            }.swipeActions { Button("删除", role: .destructive) { deleting = url } }
+          }
         }
       }
-    }.navigationTitle("手表").confirmationDialog(
+    }.navigationTitle("手表与同步").confirmationDialog(
       "删除手机上的实验文件？",
       isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
       presenting: deleting
@@ -309,11 +357,15 @@ struct Settings: View {
         }
         if !account.message.isEmpty { Text(account.message) }
       }
-      Section("隐私") {
+      Section {
+        NavigationLink("手表连接与资料更新") { WatchStatus() }
+      }
+      DisclosureGroup("同步哪些数据？") {
         Text("网站同步默认关闭。开启后把每场的汇总和明细存到你自己的网站账号，包括心率、心率区间、静息心率、心率变异和主观强度。不上传逐秒心率、活动能量、高度曲线、完整轨迹、原始动作或视频。")
         Text("在手表开始运动前可单独选择苹果健康、定位或省电模式。离线记录保留在原账号下。")
       }
-      Section("网站应用") {
+      DisclosureGroup("网站应用") {
+        Link("运动教练", destination: Account.site.appendingPathComponent("apps/workout/coach"))
         ForEach(Sport.allCases, id: \.self) { s in
           Link(s.title, destination: Account.site.appendingPathComponent("apps/" + s.path))
         }

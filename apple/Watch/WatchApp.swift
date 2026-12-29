@@ -77,6 +77,10 @@ struct Setup: View {
         r.start(sport, o)
       }
       .buttonStyle(.borderedProminent).tint(sport.tint).foregroundStyle(.black)
+      if sport == .golf && !o.round && !o.lab {
+        Text(link.catalog.owner.isEmpty ? "未绑定账号 · 仅存本机" : "已连接账号 · 保存后传到手机")
+          .font(.caption2).foregroundStyle(link.catalog.owner.isEmpty ? Color.yellow : Color.secondary)
+      }
       if let recovery {
         NavigationLink {
           TodayScreen(recovery: recovery)
@@ -151,7 +155,7 @@ struct Setup: View {
       if sport == .strength || sport == .climb {
         Stepper("休息 \(o.rest) 秒", value: $o.rest, in: 15...600, step: 15)
       }
-      if sport != .strength { Toggle("实验性识别", isOn: $o.detect) }
+      if sport != .strength { Toggle(sport == .golf ? "自动识别挥杆" : "实验性识别", isOn: $o.detect) }
       if sport == .ski || sport == .golf && o.round || o.lab { Toggle("定位测速", isOn: $o.gps) }
       Toggle(o.lab ? "借助健康训练采样" : "保存到苹果健康", isOn: $o.health)
       if o.health && o.gps && !o.lab && (sport == .ski || sport == .golf && o.round) {

@@ -135,7 +135,7 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
       guard ready else { return }
       wc?.transferUserInfo([
         "id": w.id.uuidString, "owner": w.owner, "revision": w.revision,
-        "state": w.delivery.rawValue,
+        "state": w.delivery.rawValue, "linkedGuest": w.linkedFromGuest == true,
       ])
     }
     func sessionDidBecomeInactive(_ session: WCSession) {
@@ -184,11 +184,10 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
         guard let id = info["id"] as? String, let raw = info["state"] as? String,
           let state = Delivery(rawValue: raw),
           var w = self.history.first(where: { $0.id.uuidString == id }),
-          w.owner == info["owner"] as? String, let rev = info["revision"] as? Int,
-          rev >= w.revision,
-          w.delivery != .synced || rev > w.revision
+          let owner = info["owner"] as? String, let rev = info["revision"] as? Int,
+          w.acceptReceipt(state, revision: rev, owner: owner, linked: info["linkedGuest"] as? Bool == true,
+            currentAccount: self.catalog.owner)
         else { return }
-        w.acknowledge(state, revision: rev)
         self.update(w)
       }
     #endif

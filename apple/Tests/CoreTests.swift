@@ -73,6 +73,54 @@ final class CoreTests: XCTestCase {
     XCTAssertThrowsError(try disk.receive(newer))
     XCTAssertEqual(try disk.all().count, 1)
   }
+  func testGuestRequiresExplicitLinkAndStaleTransferCannotUndoIt() throws {
+    let store = try temporary()
+    var guest = Workout(.golf, at: t)
+    XCTAssertFalse(guest.linkGuest(to: "a"))
+    guest.transition(.reviewing, at: t + 10)
+    guest.transition(.completed, at: t + 11)
+    var phone = try store.receive(guest)
+    XCTAssertThrowsError(try Upload(phone, owner: "a"))
+    XCTAssertFalse(phone.linkGuest(to: ""))
+    XCTAssertTrue(phone.linkGuest(to: "a"))
+    XCTAssertFalse(phone.linkGuest(to: "b"))
+    XCTAssertEqual(phone.id, guest.id)
+    XCTAssertEqual(phone.revision, 2)
+    XCTAssertEqual(try Upload(phone, owner: "a").owner, "a")
+    XCTAssertThrowsError(try Upload(phone, owner: "b"))
+    try store.save(phone)
+    XCTAssertEqual(try store.receive(guest).owner, "a")
+    XCTAssertEqual(try store.all().count, 1)
+    XCTAssertFalse(guest.acceptReceipt(.synced, revision: 2, owner: "a", linked: false, currentAccount: "a"))
+    XCTAssertFalse(guest.acceptReceipt(.synced, revision: 2, owner: "a", linked: true, currentAccount: "b"))
+    XCTAssertFalse(guest.acceptReceipt(.synced, revision: 1, owner: "a", linked: true, currentAccount: "a"))
+    XCTAssertTrue(guest.owner.isEmpty)
+    XCTAssertTrue(guest.acceptReceipt(.synced, revision: 2, owner: "a", linked: true, currentAccount: "a"))
+    XCTAssertEqual(guest.owner, "a")
+    XCTAssertFalse(guest.acceptReceipt(.failed, revision: 3, owner: "b", linked: true, currentAccount: "b"))
+    XCTAssertFalse(guest.acceptReceipt(.received, revision: 1, owner: "a", linked: false, currentAccount: "a"))
+    XCTAssertEqual(guest.delivery, .synced)
+    var lab = done()
+    lab.owner = ""
+    lab.options.lab = true
+    XCTAssertFalse(lab.linkGuest(to: "a"))
+  }
+  func testSingleSwingSpeedAndMissingSamples() {
+    var w = Workout(.golf, at: t)
+    let sample = Swing(time: t, club: "7号铁", status: .practice, rotation: 25, hand: 7)
+    w.swings = [sample, Swing(time: t+1, club: "7号铁", status: .real, rotation: 20),
+      Swing(time: t+2, club: "7号铁", status: .ignored, rotation: 25, hand: 12),
+      Swing(time: t+3, club: "7号铁", status: .real)]
+    XCTAssertEqual(w.measuredSwings.count, 2)
+    XCTAssertEqual(w.latestHandSpeed, "25.2 公里/时")
+    XCTAssertNil(w.handSpeed(w.swings[1]))
+    XCTAssertNil(w.rhythm("7号铁").hand)
+    XCTAssertEqual(w.balls, 2)
+    w.options.metric = false
+    XCTAssertEqual(w.latestHandSpeed, "15.7 英里/时")
+    w.swings[0].status = .ignored
+    XCTAssertNil(w.latestHandSpeed)
+  }
   func testLateAcknowledgementAndNewCorrection() {
     var w = done()
     w.acknowledge(.synced, revision: 2)

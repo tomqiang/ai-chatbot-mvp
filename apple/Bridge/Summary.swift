@@ -103,6 +103,7 @@ struct Summary: View {
         ForEach(w.card) { h in Text("第 \(h.number) 洞 · \(h.score.map(String.init) ?? "—") 杆") }
         Text("步行距离 " + number(w.distance, " 米"))
       }
+      if let speed = w.latestHandSpeed { Text("最近有效手速约 " + speed) }
       if !w.options.goal.isEmpty { Text("练习目标 " + w.options.goal) }
       Text("传感器候选 \(w.swings.filter { $0.rotation != nil }.count) 次")
       Text("平均节奏 " + number(tempos.mean))

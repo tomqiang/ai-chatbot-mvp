@@ -152,6 +152,39 @@ struct Workout: Identifiable, Codable {
     ascent = 0.0
   var batteryStart: Double?, batteryEnd: Double?, healthNote: String?
   var acknowledgedRevision: Int?
+  // Set only by explicit confirmation on this phone. Old guest copies can arrive after linking.
+  var linkedFromGuest: Bool?
+  mutating func linkGuest(to account: String) -> Bool {
+    guard !account.isEmpty, owner.isEmpty, phase == .completed, !options.lab,
+      linkedFromGuest != true, revision < Int.max else { return false }
+    owner = account
+    linkedFromGuest = true
+    revision += 1
+    delivery = .received
+    return true
+  }
+  // Only an explicit newer receipt from the paired phone can bind the matching watch original.
+  mutating func acceptReceipt(_ state: Delivery, revision rev: Int, owner account: String,
+    linked: Bool, currentAccount: String) -> Bool {
+    guard phase == .completed, !options.lab, rev >= revision,
+      rev >= (acknowledgedRevision ?? revision) else { return false }
+    if owner != account {
+      guard linked, owner.isEmpty, !account.isEmpty, account == currentAccount,
+        rev > revision else { return false }
+      owner = account
+      linkedFromGuest = true
+    }
+    acknowledge(state, revision: rev)
+    return true
+  }
+  func syncDescription(enabled: Bool) -> String {
+    if owner.isEmpty { return "仅本机 · 运动时未绑定账号" }
+    if delivery == .synced { return "已同步到网站" }
+    if delivery == .conflict { return "需核对网站记录" }
+    if !enabled { return "已存手机 · 网站同步已关闭" }
+    if delivery == .received { return "已存手机 · 待上传" }
+    return delivery.rawValue
+  }
   // Optional so that records saved before this existed can still be read.
   var unsorted: [Unsorted]?
   // From Apple Health or the person's own rating (1 to 10).

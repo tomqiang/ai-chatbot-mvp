@@ -36,6 +36,9 @@ struct Live: View {
               } else {
                 Text(w.headline)
                 Button("继续运动") { r.resume() }
+                if w.sport == .golf && !w.options.round && !w.options.lab {
+                  Button("结束并保存") { r.saveRange() }.tint(.mint)
+                }
               }
               if big { Text("运动 " + clock(w.active)).font(.caption) }
               Label(number(w.pulse, " 次/分"), systemImage: "heart.fill").foregroundStyle(.pink)
@@ -204,6 +207,7 @@ struct Corrections: View {
         if item.options.round { Scorecard(w: item) }
         ForEach(item.swings.reversed()) { swing in
           Text(swing.club + " · " + number(swing.tempo))
+          if let speed = item.handSpeed(swing) { Text("手速约 " + speed).font(.caption) }
           Picker(
             "分类",
             selection: Binding(

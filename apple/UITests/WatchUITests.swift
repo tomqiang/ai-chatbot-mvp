@@ -92,13 +92,19 @@ final class WatchUITests: XCTestCase {
   }
   func testGolfRange() {
     start("高尔夫")
+    tap("修正球数")
     tap("＋10")
     XCTAssertTrue(text("10 球").waitForExistence(timeout: 3))
     for _ in 0..<4 { app.swipeDown() }
     tap("去掉一球")
     XCTAssertTrue(text("9 球").waitForExistence(timeout: 3))
+    tap("收起修正")
     shot("golf")
-    save()
+    tap("结束并保存")
+    XCTAssertTrue(app.buttons["高尔夫"].waitForExistence(timeout: 8))
+    tap("本机记录")
+    XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "9 球"))
+      .firstMatch.waitForExistence(timeout: 5))
   }
   func testOfflineSkiReview() {
     start("滑雪")
