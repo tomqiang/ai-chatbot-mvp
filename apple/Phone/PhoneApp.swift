@@ -87,20 +87,19 @@ struct Detail: View {
   @EnvironmentObject var account: Account
   @Environment(\.dismiss) var dismiss
   @State var deleting = false
+  @State var curve = [Curve.Dot]()
+  func previous(_ w: Workout) -> Workout? {
+    link.visible.first {
+      $0.started < w.started && $0.previousKey == w.previousKey
+        && (!w.options.round || $0.options.course?.id == w.options.course?.id)
+    }
+  }
   var body: some View {
     if let w = link.visible.first(where: { $0.id == id }) {
       List {
-        Section { Summary(w: w) }
-        if let previous = link.visible.first(where: {
-          $0.started < w.started && $0.sport == w.sport
-            && (w.sport != .golf
-              || $0.options.round == w.options.round && $0.options.club == w.options.club
-                && $0.options.course?.id == w.options.course?.id)
-        }) {
-          Section("上次同类运动") {
-            Text(previous.localDate + " · " + previous.headline)
-            Text(clock(previous.active))
-          }
+        ReportView(w: w, previous: previous(w), curve: curve)
+        Section {
+          DisclosureGroup("全部数字") { Summary(w: w) }
         }
         Section("网站同步") {
           Text(w.owner.isEmpty ? "没绑定网站账号，只留在这台 iPhone 和手表，不会上传" : w.delivery.rawValue)
@@ -116,7 +115,17 @@ struct Detail: View {
           link.delete(w)
           dismiss()
         }
-      }.navigationTitle(w.sport.title)
+      }.navigationTitle(w.sport.title + " · " + w.localDate)
+        .navigationBarTitleDisplayMode(.inline)
+        .task(id: w.id) {
+          let url = link.store.curve(w.id)
+          let sport = w.sport
+          curve = await Task.detached {
+            // Climbs are short, so they need finer steps to keep their shape.
+            Curve.line(
+              (try? Curve.read(url)) ?? [], sport: sport, most: sport == .climb ? 1600 : 500)
+          }.value
+        }
     }
   }
 }

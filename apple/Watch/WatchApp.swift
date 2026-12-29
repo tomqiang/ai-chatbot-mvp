@@ -16,6 +16,8 @@ struct WatchApp: App {
           } else {
             Live(w: w)
           }
+        } else if let done = recorder.finished {
+          NavigationStack { ZoneScreen(zones: done.zones ?? []) { recorder.finished = nil } }
         } else {
           Home()
         }
@@ -61,6 +63,7 @@ struct Setup: View {
   @State var o: Options
   @EnvironmentObject var r: Recorder
   @EnvironmentObject var link: LinkManager
+  @State var recovery: Recovery?
   static let offline: [Course] = {
     guard let url = Bundle.main.url(forResource: "Courses", withExtension: "json"),
       let data = try? Data(contentsOf: url)
@@ -74,6 +77,15 @@ struct Setup: View {
         r.start(sport, o)
       }
       .buttonStyle(.borderedProminent).tint(sport.tint).foregroundStyle(.black)
+      if let recovery {
+        NavigationLink {
+          TodayScreen(recovery: recovery)
+        } label: {
+          Text(
+            recovery.resting.map { String(format: "今天 · 静息心率 %.0f", $0) }
+              ?? "今天 · 心率变异")
+        }
+      }
       if !link.catalog.plans.isEmpty {
         Text(link.catalog.plans.joined(separator: " · ")).font(.caption)
       }
@@ -150,6 +162,8 @@ struct Setup: View {
       Text(o.health ? "同一时间只运行一项训练，请先结束其他训练。" : "手动模式下，后台采集可能中断。").font(.caption2)
       if link.catalog.owner.isEmpty { Text("未绑定账号，只存在手表和你的 iPhone").font(.caption) }
     }.navigationTitle(sport.title)
+      // Reads only what was allowed before. It never asks, so the first time shows nothing.
+      .task(id: o.health) { recovery = o.health && !o.lab ? await r.health.recovery() : nil }
   }
 }
 

@@ -1,0 +1,128 @@
+import SwiftUI
+
+// The driving range: the ball count, and one short remark when a swing was off.
+struct RangeView: View {
+  let w: Workout
+  @EnvironmentObject var r: Recorder
+  var body: some View {
+    let club = w.options.club
+    let last = w.swings.last { $0.rotation != nil && $0.status != .ignored }
+    let fresh = last.map { Date().seconds - $0.time < 12 } ?? false
+    if let trend = r.messy {
+      messy(trend)
+    } else if fresh, let last, last.status == .real, let note = last.note {
+      remark(last, note)
+    } else {
+      BigNumber(value: "\(w.balls)", unit: " 球")
+      if fresh, last?.status == .practice {
+        Subline("刚才像试挥，没算")
+      } else {
+        Subline(last.flatMap(numbers) ?? "打一球会自己数")
+      }
+      if fresh, let last, last.status == .practice {
+        Button("其实是球") { r.set(last.id, .real) }.tint(.mint).state(club, .mint)
+      } else {
+        HStack(spacing: 6) {
+          Button("−1") { r.edit { $0.takeBall() } }.disabled(w.balls == 0)
+            .accessibilityLabel("去掉一球")
+          Button("＋1") { r.addBalls(1) }.tint(.mint)
+        }.state(club, .mint)
+      }
+    }
+    if let last, last.status == .real { best(last) }
+    limit(club)
+    averages(club)
+    choices("球杆", r.binding(\.options.club, fallback: club), clubs)
+    Button("＋10") { r.addBalls(10) }
+  }
+  func numbers(_ s: Swing) -> String? {
+    let parts = [
+      s.turn.map { "上杆 " + degrees($0) }, s.tempo.map { "节奏 " + number($0) },
+    ].compactMap { $0 }
+    return parts.isEmpty ? nil : parts.joined(separator: " · ")
+  }
+  func degrees(_ v: Double) -> String { String(format: "%.0f°", v) }
+  @ViewBuilder func remark(_ s: Swing, _ note: String) -> some View {
+    let best = w.options.best?[s.club]?.swings ?? []
+    Text(note).font(.title.bold()).foregroundStyle(.yellow).lineLimit(1).minimumScaleFactor(0.7)
+    if w.tooLong(s), let turn = s.turn, let limit = w.options.longest?[s.club] {
+      Text(degrees(turn)).font(.title2.bold())
+      Subline("你的目标 " + degrees(limit))
+    } else if note.hasPrefix(Template.Part.turn.rawValue), let turn = s.turn {
+      Text(degrees(turn)).font(.title2.bold())
+      Subline("最好三杆 " + (best.compactMap(\.turn).mean.map(degrees) ?? "—"))
+    } else if note.hasPrefix(Template.Part.tempo.rawValue), let tempo = s.tempo {
+      Text(number(tempo)).font(.title2.bold())
+      Subline("最好三杆 " + number(best.compactMap(\.tempo).mean))
+    } else {
+      Subline("和你最好的三杆不一样")
+    }
+    Button("不算这球") { r.set(s.id, .ignored) }.state("第 \(w.balls) 球", .yellow)
+  }
+  @ViewBuilder func messy(_ t: Trend) -> some View {
+    Text("越打越乱").font(.title2.bold())
+    if let end = t.turnEnd, let start = t.turnStart, (t.turn ?? 0) >= Trend.worse {
+      Subline("上杆每次差 " + degrees(end) + "，原来 " + degrees(start))
+    } else {
+      Subline("节奏比开始时乱 " + number(t.tempo) + " 倍")
+    }
+    let why = [
+      t.pace.flatMap { $0 < 0.85 ? "间隔短了" : nil },
+      t.pulse.flatMap { $0 > 5 ? String(format: "心率高 %.0f", $0) : nil },
+    ].compactMap { $0 }
+    if !why.isEmpty { Subline(why.joined(separator: "，")) }
+    Button("知道了") { r.messy = nil }.state("歇会儿？", .yellow)
+  }
+  // The three swings the person liked best, picked right after hitting them.
+  @ViewBuilder func best(_ s: Swing) -> some View {
+    let best = w.options.best?[s.club]
+    Divider()
+    if let best, best.ready, let gap = best.gaps(s) {
+      row("和最好三杆比", "")
+      row("上杆", gap.turn.magnitude < 2 ? "一样" : (gap.turn > 0 ? "长 " : "短 ") + degrees(gap.turn.magnitude))
+      row("节奏", gap.tempo.magnitude < 0.2 ? "一样" : (gap.tempo > 0 ? "慢 " : "快 ") + number(gap.tempo.magnitude))
+    }
+    let kept = best?.swings.contains { $0.id == s.id } == true
+    let count = best?.swings.count ?? 0
+    Button(kept ? "已选 · \(count)/3" : "这杆很好 · \(count)/3") { r.edit { $0.praise(s) } }
+      .disabled(kept || s.shape == nil || s.turn == nil || s.tempo == nil)
+  }
+  // No target until the person sets one. The first guess comes from their own swings.
+  @ViewBuilder func limit(_ club: String) -> some View {
+    let suggested = w.suggestedLimit(club)
+    if let limit = w.options.longest?[club] {
+      Stepper(
+        "上杆目标 " + degrees(limit),
+        value: Binding(
+          get: { limit }, set: { v in r.edit { $0.options.longest?[club] = v } }), in: 30...400,
+        step: 5)
+      Button("不设目标") { r.edit { $0.options.longest?[club] = nil } }
+    } else if let suggested {
+      Button("设上杆目标 " + degrees(suggested)) {
+        r.edit { $0.options.longest = ($0.options.longest ?? [:]).merging([club: suggested]) { $1 } }
+      }
+      Text("比你平时长一点，超过就震一下。").font(.caption2).foregroundStyle(.secondary)
+    } else {
+      Text("打 3 球后可以设上杆目标").font(.caption2).foregroundStyle(.secondary)
+    }
+  }
+  @ViewBuilder func averages(_ club: String) -> some View {
+    let m = w.rhythm(club)
+    if m.turn != nil || m.tempo != nil {
+      Divider()
+      row(club + " 平均", "")
+      if let v = m.turn { row("上杆", degrees(v) + (m.turnSpread.map { " ±" + degrees($0) } ?? "")) }
+      if let v = m.tempo { row("节奏", number(v) + (m.tempoSpread.map { " ±" + number($0) } ?? "")) }
+      if let v = w.pace(m.hand) { row("手速", v + " " + w.paceUnit) }
+      if let v = m.lost { row("下杆掉速", String(format: "%.0f%%", v * 100)) }
+      if m.hand == nil { Text("手速满 10 球才给").font(.caption2).foregroundStyle(.secondary) }
+    }
+  }
+  func row(_ a: String, _ b: String) -> some View {
+    HStack {
+      Text(a).foregroundStyle(.secondary)
+      Spacer()
+      Text(b).bold()
+    }.font(.footnote).lineLimit(1).minimumScaleFactor(0.7)
+  }
+}

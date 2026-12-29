@@ -35,6 +35,8 @@ final class WatchUITests: XCTestCase {
   func save(_ pages: Int = 2) {
     for _ in 0..<pages { app.swipeLeft() }
     tap("结束并回顾")
+    shot("effort")
+    tap("存好")
     tap("保存记录")
     XCTAssertTrue(
       app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "滑雪")).firstMatch
@@ -79,7 +81,10 @@ final class WatchUITests: XCTestCase {
   func testGolfRange() {
     start("高尔夫")
     tap("＋10")
-    XCTAssertTrue(app.staticTexts["10 球"].waitForExistence(timeout: 3))
+    XCTAssertTrue(text("10 球").waitForExistence(timeout: 3))
+    for _ in 0..<4 { app.swipeDown() }
+    tap("去掉一球")
+    XCTAssertTrue(text("9 球").waitForExistence(timeout: 3))
     shot("golf")
     save()
   }

@@ -4,9 +4,9 @@ struct Live: View {
   let w: Workout
   @EnvironmentObject var r: Recorder
   @State var page = 0
-  // Skiing and climbing fill the first screen with one number and name their state beside the time.
+  // Skiing, climbing and the range fill the first screen with one number and name their state beside the time.
   var big: Bool {
-    w.phase == .recording && !w.options.lab && (w.sport == .ski || w.sport == .climb)
+    w.phase == .recording && !w.options.lab && (w.sport == .ski || w.sport == .climb || w.sport == .golf && !w.options.round)
   }
   var body: some View {
     TabView(selection: $page) {
@@ -44,18 +44,7 @@ struct Live: View {
         }.pickerStyle(.navigationLink)
       }.tag(0)
       if w.sport == .ski && !w.options.lab {
-        ScrollView {
-          VStack(alignment: .leading) {
-            Text("当前滑行").foregroundStyle(.cyan)
-            Text(w.altitude(r.live.ski.drop)).font(.title2)
-            Text(r.live.ski.time.map(clock) ?? "—")
-            let scale = w.options.metric ? 3.6 : 2.23694
-            let unit = w.options.metric ? " 公里/时" : " 英里/时"
-            Text("速度 " + number(r.live.speed.map { $0 * scale }, unit))
-            Text("最高 " + number(w.fastest.map { $0 * scale }, unit))
-            Text("累计 " + number(w.distance, " 米"))
-          }
-        }.tag(1)
+        NavigationStack { RunScreen(w: w) }.tag(1)
       }
       if !w.options.lab { NavigationStack { Corrections(w: w) }.tag(2) }
       ScrollView {
@@ -86,22 +75,36 @@ struct Review: View {
   let w: Workout
   @EnvironmentObject var r: Recorder
   @State private var confirm = false
+  @State private var rated = false
   var body: some View {
     NavigationStack {
-      List {
-        Button("保存记录") { r.finish() }.tint(.mint)
-        if !r.notice.isEmpty { Text(r.notice).font(.caption) }
-        if !w.options.lab {
-          NavigationLink("核对与修改") { Corrections(w: w) }
-          if w.runs.contains(where: \.undecided) { Text("有一段下降不像滑雪，没计入") }
-          if !w.waiting.isEmpty { Text("\(w.waiting.count) 次没选结果，不计入") }
-        }
-        Summary(w: w)
-        Button("放弃记录", role: .destructive) { confirm = true }
-      }.navigationTitle("运动回顾").confirmationDialog("确认放弃本次记录？", isPresented: $confirm) {
-        Button("确认放弃", role: .destructive) { r.discard() }
-        Button("取消", role: .cancel) {}
+      if !rated && w.effort == nil && !w.options.lab {
+        EffortScreen { rated = true }
+      } else {
+        list
       }
+    }
+  }
+  var list: some View {
+    List {
+      Button("保存记录") { r.finish() }.tint(.mint)
+      if !r.notice.isEmpty { Text(r.notice).font(.caption) }
+      if !w.options.lab {
+        NavigationLink("核对与修改") { Corrections(w: w) }
+        if w.runs.contains(where: \.undecided) { Text("有一段下降不像滑雪，没计入") }
+        if !w.waiting.isEmpty { Text("\(w.waiting.count) 次没选结果，不计入") }
+      }
+      Summary(w: w)
+      if !w.options.lab {
+        Button(w.effort.map { "多累：\($0) " + Workout.effortWord($0) } ?? "打个分") {
+          r.edit { $0.effort = nil }
+          rated = false
+        }
+      }
+      Button("放弃记录", role: .destructive) { confirm = true }
+    }.navigationTitle("运动回顾").confirmationDialog("确认放弃本次记录？", isPresented: $confirm) {
+      Button("确认放弃", role: .destructive) { r.discard() }
+      Button("取消", role: .cancel) {}
     }
   }
 }

@@ -11,6 +11,11 @@ import WatchKit
   @Published var blocked = false
   // The run counted a moment ago, so that one tap can take it off again.
   @Published var latest: (id: UUID, time: Double)?
+  // The swings got less even. Shown until it is read, and not again for a while.
+  @Published var messy: Trend?
+  // A record saved a moment ago whose heart rate zones are still on the screen.
+  @Published var finished: Workout?
+  private var messyAt = 0
   private var segment = Workout(.ski)
   private var timer: Timer?
   private var lastSave = 0.0, lockAt: Double?, quiet = Quiet(at: 0)
@@ -96,6 +101,9 @@ import WatchKit
       return
     }
     current = w
+    messy = nil
+    messyAt = 0
+    finished = nil
     Task {
       if o.health {
         do {
@@ -183,6 +191,13 @@ import WatchKit
         // Only now that the ball is decided: a buzz during the swing would be measured too.
         if swing.note != nil { WKInterfaceDevice.current().play(.retry) }
       }
+      if !a.candidates.isEmpty && w.sport == .golf && !w.options.round && messy == nil
+        && w.balls >= messyAt + (messyAt == 0 ? 0 : 30), let t = Trend(w.swings), t.messy
+      {
+        messy = t
+        messyAt = w.balls
+        WKInterfaceDevice.current().play(.notification)
+      }
       for climb in a.climbs where !w.options.lab {
         let origin: Origin = w.attemptStart == nil ? .estimated : .manual
         if w.land(climb, origin: origin, at: Date().seconds) {
@@ -210,6 +225,14 @@ import WatchKit
       persist()
     }
     if now - lastSave >= 5 { persist() }
+  }
+  // Targets and best swings are set while playing, and must be there next time.
+  private func keepRange() {
+    guard let w = current, w.sport == .golf, !w.options.lab else { return }
+    var o = options(.golf)
+    o.longest = w.options.longest
+    o.best = w.options.best
+    try? link.store.write(o, w.owner + Sport.golf.rawValue + ".prefs")
   }
   func persist() {
     guard let w = current else { return }
@@ -259,6 +282,7 @@ import WatchKit
     if current?.phase == .recording { pause() }
     guard current?.transition(.reviewing, at: Date().seconds) == true else { return }
     current?.batteryEnd = sensors.battery
+    keepRange()
     watchOver()
     persist()
   }
@@ -289,6 +313,7 @@ import WatchKit
         try link.store.save(w)
         current = nil
         notice = ""
+        if !w.options.lab, w.zones?.contains(where: { $0.seconds > 0 }) == true { finished = w }
         link.reload()
         link.retry()
         WKInterfaceDevice.current().play(.success)
@@ -321,6 +346,20 @@ import WatchKit
   func setCounted(_ id: UUID, _ yes: Bool) {
     latest = nil
     edit { $0.setCounted(id, yes) }
+    WKInterfaceDevice.current().play(.click)
+  }
+  func addBalls(_ n: Int) {
+    edit { w in
+      for _ in 0..<n {
+        w.swings.append(Swing(time: Date().seconds, club: w.options.club, status: .real))
+      }
+    }
+    WKInterfaceDevice.current().play(.click)
+  }
+  func set(_ id: UUID, _ status: Shot) {
+    edit { w in
+      if let i = w.swings.firstIndex(where: { $0.id == id }) { w.swings[i].status = status }
+    }
     WKInterfaceDevice.current().play(.click)
   }
   // The watch can notice climbs only while height samples arrive.

@@ -6,6 +6,13 @@ struct Template: Codable {
   var club: String, swings: [Swing]
   var ready: Bool { swings.count == 3 }
   enum Part: String { case turn = "上杆幅度", tempo = "节奏", force = "发力" }
+  // How this swing compares, for showing beside the three. Nil when it was not measured.
+  func gaps(_ swing: Swing) -> (turn: Double, tempo: Double)? {
+    guard let turn = swing.turn, let tempo = swing.tempo, let t = swings.compactMap(\.turn).mean,
+      let r = swings.compactMap(\.tempo).mean
+    else { return nil }
+    return (turn - t, tempo - r)
+  }
   // Keeps the latest three. Only a swing that was measured whole can be one of them.
   mutating func add(_ swing: Swing) {
     guard swing.shape?.count == Self.points, swing.turn != nil, swing.tempo != nil,
@@ -45,6 +52,8 @@ struct Template: Codable {
 struct Trend: Codable {
   static let first = 20, last = 15, worse = 1.8
   var tempo: Double?, turn: Double?, pace: Double?, pulse: Double?
+  // Usual difference between two backswings in degrees, at the end and at the start.
+  var turnEnd: Double? = nil, turnStart: Double? = nil
   var messy: Bool { max(tempo ?? 0, turn ?? 0) >= Self.worse }
   init?(_ swings: [Swing]) {
     let balls = swings.filter { $0.status == .real && $0.rotation != nil }
@@ -71,6 +80,12 @@ struct Trend: Codable {
     }
     tempo = ratio(\.tempo)
     turn = ratio(\.turn)
+    if let a = spread(start, \.turn), let b = spread(end, \.turn),
+      let first = start.compactMap(\.turn).mean, let last = end.compactMap(\.turn).mean
+    {
+      turnStart = a * first
+      turnEnd = b * last
+    }
     pace = gap(start) > 0 ? gap(end) / gap(start) : nil
     if let a = start.compactMap(\.pulse).mean, let b = end.compactMap(\.pulse).mean {
       pulse = b - a

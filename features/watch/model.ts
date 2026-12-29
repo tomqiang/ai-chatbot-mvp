@@ -42,7 +42,7 @@ export const Session = z.object({
   pulses:z.record(uuid,Pulse).optional(),effort:z.number().int().min(1).max(10).optional(),
   recovery:z.object({resting:bpm.optional(),usualResting:bpm.optional(),hrv:z.number().min(0).max(500).optional(),
     usualHRV:z.number().min(0).max(500).optional()}).optional(),
-  trend:z.object({tempo:z.number().min(0).optional(),turn:z.number().min(0).optional(),pace:z.number().min(0).optional(),
+  trend:z.object({turnEnd:z.number().min(0).optional(),turnStart:z.number().min(0).optional(),tempo:z.number().min(0).optional(),turn:z.number().min(0).optional(),pace:z.number().min(0).optional(),
     pulse:z.number().min(-200).max(200).optional()}).optional(),
 }).strict().superRefine((s,ctx) => {
   const bad = () => ctx.addIssue({ code:'custom',message:'记录内容不一致' })

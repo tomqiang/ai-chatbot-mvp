@@ -3,23 +3,11 @@ import SwiftUI
 struct Golf: View {
   let w: Workout
   @EnvironmentObject var r: Recorder
-  func balls(_ n: Int) {
-    r.edit { w in
-      for _ in 0..<n {
-        w.swings.append(Swing(time: Date().seconds, club: w.options.club, status: .real))
-      }
-    }
-  }
   var body: some View {
-    if w.options.round {
-      Scorecard(w: w)
-    } else {
-      Text("\(w.balls) 球").font(.title2.bold()).foregroundStyle(.mint)
-      HStack {
-        Button("＋1") { balls(1) }
-        Button("＋10") { balls(10) }
-      }
-    }
+    if w.options.round { round } else { RangeView(w: w) }
+  }
+  @ViewBuilder var round: some View {
+    Scorecard(w: w)
     if let s = w.swings.last(where: { $0.status == .pending }) {
       Text("待确认 · 节奏 " + number(s.tempo))
       Text("上杆 " + number(s.back, " 秒") + " 下杆 " + number(s.down, " 秒")).font(.caption2)

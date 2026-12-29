@@ -35,9 +35,3 @@ func short(_ seconds: Double) -> String {
   let s = Int(max(0, seconds.rounded(.up)))
   return String(format: "%d:%02d", s / 60, s % 60)
 }
-extension Workout {
-  func whole(_ m: Double?) -> String {
-    guard let m else { return "—" }
-    return options.metric ? String(format: "%.0f 米", m) : String(format: "%.0f 英尺", m / 0.3048)
-  }
-}
