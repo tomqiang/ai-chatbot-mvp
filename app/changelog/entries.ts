@@ -15,6 +15,18 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-29',
+    title: '滑雪：路上充电，带导航',
+    kind: '新功能',
+    apps: ['ski'],
+    items: [
+      '山上页多了「路上充电」，按去程、山上、回程排：North Bend TA Petro 超充、雪场 Silver Fir 的慢充、North Bend Outlets 超充。',
+      '每个站写了几个桩、多少 kW、几点什么价，点「导航」用 Google 地图开过去，也可以选 Apple 地图。',
+      '回程那站会按这天雪场关门时间算你大约几点到、是哪个价。Outlets 晚上 9 点到早上 10 点 $0.21/度，白天 $0.46。',
+      '价格照 Tesla 官网给车主的价抄的，写了读取日期；Tesla 改价后要再更新。',
+    ],
+  },
+  {
+    date: '2026-12-29',
     title: '数据每晚自动备份，要先设好 Backblaze',
     kind: '新功能',
     apps: ['overview'],

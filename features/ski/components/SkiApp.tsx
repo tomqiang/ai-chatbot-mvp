@@ -35,6 +35,7 @@ import { DayForm } from './DayForm'
 import { SkiTabs } from './SkiTabs'
 import { useSkiLog } from './useSkiLog'
 import { useOpenSession } from './RunCounter'
+import { ChargeCard } from './ChargeCard'
 import styles from './Ski.module.css'
 
 // 四驱结论用哪种颜色：绿、黄、橙、红。
@@ -463,13 +464,9 @@ export function SkiApp({ planSlot }: { planSlot?: PlanSlot }) {
               WSDOT 雪胎和链条规定 ↗
             </a>
           </p>
-          <div className={styles.ev}>
-            <b>电动车</b>
-            <p>路上：North Bend 的 TA Petro 超充站，8 个桩，最高 250 kW，24 小时开，在 I-90 上山前。</p>
-            <p>山上：Silver Fir Lodge 有 9 个 Tesla 目的地充电桩，最高 11 kW，是慢充。</p>
-            <p>冷天加上一路爬坡会比平时多耗电，出门前电多留一些，并提前预热电池和车厢。</p>
-          </div>
         </div>
+
+        <ChargeCard until={skiable ? plan.until : ''} isToday={selected === today} />
 
         <div className={styles.card}>
           <h2 className={styles.h2}>雪况</h2>
