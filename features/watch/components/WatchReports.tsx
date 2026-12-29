@@ -18,15 +18,22 @@ export function WatchReports({ sport, date, version }: { sport?: Sport; date?: s
   const [shown, setShown] = useState(5)
   useEffect(() => {
     let live = true
-    accountFetch('/api/watch/details' + (sport ? `?sport=${sport}` : ''))
-      .then(async (res) => {
-        const data = await res.json().catch(() => ({}))
-        if (!res.ok) throw new Error(data.error || String(res.status))
-        if (live) setAll(data.sessions)
-      })
-      // 这一块只是补充，读不出来不打扰。
-      .catch(() => {})
+    let request = 0
+    const refresh = () => {
+      const latest = ++request
+      void accountFetch('/api/watch/details' + (sport ? `?sport=${sport}` : ''))
+        .then(async (res) => {
+          const data = await res.json().catch(() => ({}))
+          if (!res.ok) throw new Error(data.error || String(res.status))
+          if (live && latest === request) setAll(data.sessions)
+        })
+        // 这一块只是补充，读不出来不打扰。
+        .catch(() => {})
+    }
+    refresh()
+    window.addEventListener('focus', refresh)
     return () => {
+      window.removeEventListener('focus', refresh)
       live = false
     }
   }, [sport, version])
@@ -81,6 +88,21 @@ export function ReportBody({ report: r, sport }: { report: Report; sport: Sport 
         <b>{r.value}</b> {r.unit}
       </p>
       {r.line && <p className={s.line}>{r.line}</p>}
+      {r.hands && (
+        <div className={s.card}>
+          <h3>下杆手速 · 估算</h3>
+          {r.hands.latest ? (
+            <p>最近有效的一杆约 <b>{r.hands.latest}</b> · 共 {r.hands.count} 杆有读数</p>
+          ) : <p>暂无可靠的手速读数</p>}
+          {r.hands.rows.length > 0 && (
+            <details>
+              <summary>逐杆手速</summary>
+              <RowList rows={r.hands.rows} />
+            </details>
+          )}
+          <p className={s.read}>手速来自手腕传感器，适合个人对比。球速需要外部测速设备。</p>
+        </div>
+      )}
       {r.chart && (
         <div className={s.card}>
           <h3>{r.chart.title}</h3>
