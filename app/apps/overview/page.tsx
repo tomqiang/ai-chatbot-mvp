@@ -2,6 +2,7 @@ import { APPS, appGroupName } from '@/shared/apps'
 import { readUsage } from '@/shared/lib/aiUsage'
 import { getWorkoutUser } from '@/features/workout/lib/auth'
 import { latestChangeFor } from '@/app/changelog/entries'
+import { backupNotice } from '@/features/backup/run'
 import { OverviewApp } from '@/features/overview/OverviewApp'
 import type { OverviewRow } from '@/features/overview/lib'
 
@@ -40,5 +41,7 @@ export default async function OverviewPage() {
     }
   })
 
-  return <OverviewApp rows={rows} usageError={usageError} now={Date.now()} />
+  const backup = user ? await backupNotice() : null
+
+  return <OverviewApp backup={backup} rows={rows} usageError={usageError} now={Date.now()} />
 }

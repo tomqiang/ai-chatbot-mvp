@@ -76,4 +76,5 @@ Google 登录五项（`GOOGLE_CLIENT_ID/SECRET`、`NEXTAUTH_SECRET/URL`、
 - 全站检查和打分：`docs/product-audit.md`
 - 更新日志：站内 `/changelog`，数据源 `app/changelog/entries.ts`
   （每条要写 `apps` 归属，应用总览靠它找最近更新）
+- 每晚自动备份和怎么恢复：`docs/backup.md`
 - 日记夜间任务：`docs/adventure.md`；登录配置：`docs/website-lab-login.md`

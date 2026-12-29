@@ -64,5 +64,6 @@ tests/                  node:test，npm test 跑全部
 ## 部署
 
 Vercel（push main 自动部署）。日记夜间任务由 GitHub Actions 每小时
-带 `CRON_SECRET` 调 `/api/cron/adventure`。环境变量见 `.env.example`。
+带 `CRON_SECRET` 调 `/api/cron/adventure`。数据库每晚由 Vercel 的定时任务
+（`vercel.json`）调 `/api/cron/backup`，加密备份到 Backblaze，见 `docs/backup.md`。环境变量见 `.env.example`。
 10. **运动教练**（`features/sports/`，页面在 `/apps/workout/coach`）见 `docs/sports-coach.md`。

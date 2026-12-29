@@ -14,6 +14,7 @@ import {
   type SortKey,
   type WindowKey,
 } from './lib'
+import type { Notice } from '@/features/backup/status'
 import { DataPanel } from './DataPanel'
 import { ResourcePanel } from './ResourcePanel'
 import styles from './overview.module.css'
@@ -30,10 +31,12 @@ export function OverviewApp({
   rows,
   usageError,
   now,
+  backup = null,
 }: {
   rows: OverviewRow[]
   usageError: boolean
   now: number
+  backup?: Notice | null
 }) {
   const [windowKey, setWindowKey] = useState<WindowKey>('last30')
   const [sort, setSort] = useState<SortKey>('recent')
@@ -69,6 +72,12 @@ export function OverviewApp({
 
   return (
     <div className={styles.wrap}>
+      {backup?.bad && (
+        <p className={styles.warn} role="alert">
+          {backup.text}
+        </p>
+      )}
+
       <ResourcePanel />
 
       <h2 className={styles.heading}>每个应用</h2>
@@ -173,7 +182,7 @@ export function OverviewApp({
         })}
       </ul>
 
-      <DataPanel />
+      <DataPanel backup={backup && !backup.bad ? backup.text : ''} />
 
       <p className={styles.footnote}>
         AI 成本按 OpenAI 公开价格估算（价格表在 shared/lib/aiUsage.ts），实际账单以 OpenAI

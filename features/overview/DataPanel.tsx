@@ -11,7 +11,7 @@ const PARTS = [
 ] as const
 
 // 把自己的东西带走：表格、日记和故事的文字、完整的 JSON。
-export function DataPanel() {
+export function DataPanel({ backup = '' }: { backup?: string }) {
   const [busy, setBusy] = useState('')
   const [note, setNote] = useState<{ text: string; bad?: boolean }>()
 
@@ -58,6 +58,7 @@ export function DataPanel() {
           {note.text}
         </p>
       )}
+      {backup && <p className={styles.dataNote}>{backup}</p>}
     </section>
   )
 }

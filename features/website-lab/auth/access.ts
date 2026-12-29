@@ -32,7 +32,7 @@ export function siteLoginRequired(): boolean {
 // The OAuth endpoints handle their own protocol. The scheduled job requires
 // its own CRON_SECRET and must remain callable without a browser session.
 const exceptions = new Set([
-  '/login', '/access-denied', '/api/auth', '/api/cron/adventure',
+  '/login', '/access-denied', '/api/auth', '/api/cron/adventure', '/api/cron/backup',
   '/favicon.ico', '/manifest.webmanifest', '/workout.webmanifest', '/japanese.webmanifest',
   '/workout-sw.js', '/sw.js', '/offline.html',
 ])

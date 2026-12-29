@@ -30,7 +30,7 @@ test('the launcher, every listed app and future routes require the same session'
 
 test('sign-in, app install resources and the independently authenticated nightly task remain reachable', () => {
   for (const path of ['/login', '/access-denied', '/api/auth/callback/google', '/api/auth/session', '/api/auth/signout',
-    '/api/cron/adventure', '/manifest.webmanifest', '/workout-sw.js', '/icon-192.png', '/japanese-icon-apple.png']) {
+    '/api/cron/adventure', '/api/cron/backup', '/manifest.webmanifest', '/workout-sw.js', '/icon-192.png', '/japanese-icon-apple.png']) {
     assert.equal(needsSiteSession(path), false, path)
   }
 })

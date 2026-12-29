@@ -13,7 +13,7 @@ concurrency:
 jobs:
   write:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 9
     steps:
       - name: Run nightly chapters for local evenings
         env:
@@ -26,3 +26,13 @@ jobs:
           curl --fail --silent --show-error --max-time 70 \
             --header "Authorization: Bearer $CRON_SECRET" \
             https://bubuqishi.com/api/cron/adventure
+      # Vercel runs the backup every night. This only makes up for a night that was missed or failed.
+      - name: Make up a missed database backup
+        if: always()
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          [ -n "$CRON_SECRET" ] || exit 0
+          curl --fail --silent --show-error --max-time 310 \
+            --header "Authorization: Bearer $CRON_SECRET" \
+            https://bubuqishi.com/api/cron/backup

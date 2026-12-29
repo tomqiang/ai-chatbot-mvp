@@ -14,6 +14,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2026-12-29',
+    title: '数据每晚自动备份，要先设好 Backblaze',
+    kind: '新功能',
+    apps: ['overview'],
+    items: [
+      '设好以后，每天凌晨把各个应用的记录备份一份，加密后存到 Backblaze，留 30 天。手表每一场的明细和日记照片也在里面，滑雪、高尔夫等应用上传的照片暂时不在。',
+      '「我的数据」下面会写上次什么时候备份成功。哪天没成，或者记录一下子少了一大半，应用总览最上面会提醒。',
+      '备份只有自己能打开：在 /apps/overview/backup 做一对钥匙，开锁的那把自己收好，网站不会收到。',
+    ],
+  },
+  {
     date: '2026-12-28',
     title: 'iPhone 开发版接入网站历史、健康摘要和挥杆录像',
     kind: '新功能',

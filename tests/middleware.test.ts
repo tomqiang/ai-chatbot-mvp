@@ -50,6 +50,7 @@ test('the site itself, a link from another app and the nightly task get through'
   assert.equal((await run('/api/workout/entries', { ...session, 'sec-fetch-site': 'same-origin', origin: ORIGIN }, 'POST')).passed, true)
   assert.equal((await run('/apps/workout', { ...session, 'sec-fetch-site': 'cross-site' })).passed, true)
   assert.equal((await run('/api/cron/adventure')).passed, true)
+  assert.equal((await run('/api/cron/backup')).passed, true)
   assert.equal((await run('/api/workout/entries')).status, 401)
   assert.equal(new URL((await run('/apps/workout')).location!).pathname, '/login')
 })
