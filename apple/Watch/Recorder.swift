@@ -23,6 +23,17 @@ import WatchKit
       if let now { self.sensors.heart(now) }
     }
     health.failed = { [weak self] in self?.interrupt() }
+    health.found = { [weak self] runs in
+      guard let self, self.current?.sport == .ski, self.current?.options.detect == true else {
+        return
+      }
+      self.refresh()
+      for var run in runs {
+        run.level = self.current?.options.level ?? .unknown
+        self.current?.supplement(run)
+      }
+      self.persist()
+    }
     health.changed = { [weak self] state in
       guard let self, !self.busy else { return }
       if state == .ended { self.interrupt() }
@@ -32,6 +43,8 @@ import WatchKit
     do {
       current = try link.store.recover()
       if let w = current {
+        // Totals saved so far are the base for anything measured later.
+        segment = w
         notice = "已恢复上次记录，请确认后继续"
         if w.options.health {
           busy = true
@@ -113,13 +126,8 @@ import WatchKit
       w.swings += a.candidates
     }
     if !sensors.issue.isEmpty { notice = sensors.issue }
-    if let drop = a.ski.drop, let time = a.ski.time, drop >= 12, w.sport == .ski {
-      w.openRun = Run(
-        start: w.checkpoint - time, end: w.checkpoint, level: w.options.level, descent: drop,
-        origin: .estimated, confirmed: false)
-    } else {
-      w.openRun = nil
-    }
+    w.openRun = w.sport == .ski ? a.ski.open : nil
+    w.openRun?.level = w.options.level
     current = w
   }
   func refresh() {
@@ -155,7 +163,8 @@ import WatchKit
   }
   func interrupt() {
     if current?.phase == .recording { pause() }
-    health.discard()
+    // Keep what the system already collected. It is stored when this record is finished.
+    health.interrupt()
     notice = "健康训练已中断，可继续本地记录"
   }
   func pause() {
@@ -186,10 +195,12 @@ import WatchKit
         if w.options.lab {
           health.discard()
         } else {
+          let partial = health.interrupted != nil
           do {
             w.healthID = try await health.finish(w.ended ?? Date().seconds)
             w.healthNote = w.healthID == nil ? "未确认健康写入" : "已存入苹果健康"
             if health.routeError { w.healthNote = "训练已保存，路线可能不完整" }
+            if partial { w.healthNote = "健康只保存到中断前，完整记录在本机" }
           } catch { w.healthNote = "健康写入未确认，请在健康中核对" }
         }
       } else if w.options.health {
@@ -233,13 +244,7 @@ import WatchKit
         w.addRun(run)
         return
       }
-      if let i = w.runs.lastIndex(where: { !$0.confirmed }) {
-        w.runs[i].confirmed = true
-        w.runs[i].level = w.options.level
-      } else {
-        let now = w.ended ?? Date().seconds
-        w.addRun(Run(start: now, end: now, level: w.options.level, descent: nil))
-      }
+      w.count(at: w.ended ?? Date().seconds)
     }
   }
   func outcome(_ result: Outcome?, hold: String?, reason: String?) {

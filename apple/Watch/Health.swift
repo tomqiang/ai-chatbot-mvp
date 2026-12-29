@@ -26,6 +26,9 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
   var metrics: ((Double?, Double?, Double?, Double?) -> Void)?
   var changed: ((HKWorkoutSessionState) -> Void)?
   var failed: (() -> Void)?
+  var found: (([Run]) -> Void)?
+  private var eventsSeen = 0
+  private(set) var interrupted: Date?
   var running: Bool { session?.state == .running }
   var attached: Bool { session != nil }
   var permission: String {
@@ -40,6 +43,8 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
     let b = s.associatedWorkoutBuilder()
     session = s
     builder = b
+    interrupted = nil
+    eventsSeen = b.workoutEvents.count
     s.delegate = self
     b.delegate = self
     b.dataSource = HKLiveWorkoutDataSource(
@@ -90,8 +95,14 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
       routeError = route == nil
     }
   }
-  func pause() { session?.pause() }
-  func resume() { session?.resume() }
+  func pause() { if interrupted == nil { session?.pause() } }
+  func resume() { if interrupted == nil { session?.resume() } }
+  // The session is over but its builder still holds the data, so `finish` can save it.
+  func interrupt() {
+    guard interrupted == nil, let session else { return }
+    interrupted = Date()
+    session.end()
+  }
   func discard() {
     let s = session
     let b = builder
@@ -99,18 +110,21 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
     builder = nil
     route = nil
     pendingRoute = nil
+    interrupted = nil
     s?.end()
     b?.discardWorkout()
   }
   @MainActor func finish(_ end: Double) async throws -> UUID? {
     guard let b = builder, let s = session else { return nil }
+    let stop = min(Date(timeIntervalSince1970: end), interrupted ?? .distantFuture)
     session = nil
     builder = nil
+    interrupted = nil
     s.end()
     await pendingRoute?.value
     route = nil
     pendingRoute = nil
-    try await b.endCollection(at: Date(timeIntervalSince1970: end))
+    try await b.endCollection(at: stop)
     return try await b.finishWorkout()?.uuid
   }
   func workoutSession(
@@ -128,7 +142,25 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
       self.failed?()
     }
   }
-  func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {}
+  // Downhill sessions report each run as a segment event with its elevation change.
+  func workoutBuilderDidCollectEvent(_ workoutBuilder: HKLiveWorkoutBuilder) {
+    DispatchQueue.main.async {
+      guard workoutBuilder === self.builder else { return }
+      let events = workoutBuilder.workoutEvents
+      let fresh = events.dropFirst(self.eventsSeen)
+      self.eventsSeen = events.count
+      let runs = fresh.compactMap { event -> Run? in
+        guard event.type == .segment,
+          let drop = event.metadata?[HKMetadataKeyElevationDescended] as? HKQuantity
+        else { return nil }
+        return Run(
+          start: event.dateInterval.start.seconds, end: event.dateInterval.end.seconds,
+          level: .unknown, descent: drop.doubleValue(for: .meter()), origin: .estimated,
+          confirmed: false)
+      }
+      if !runs.isEmpty { self.found?(runs) }
+    }
+  }
   func workoutBuilder(
     _ workoutBuilder: HKLiveWorkoutBuilder, didCollectDataOf collectedTypes: Set<HKSampleType>
   ) {

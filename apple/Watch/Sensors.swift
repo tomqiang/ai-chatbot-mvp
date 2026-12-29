@@ -2,6 +2,12 @@ import CoreLocation
 import CoreMotion
 import WatchKit
 
+// Sensor timestamps count from boot. That clock can stop while the watch sleeps, so convert each
+// sample against the current time instead of once at the start.
+private func wall(_ timestamp: TimeInterval) -> Double {
+  timestamp + Date().seconds - ProcessInfo.processInfo.systemUptime
+}
+
 final class Sensors: NSObject, CLLocationManagerDelegate {
   let standard = CMMotionManager(), batch = CMBatchedSensorManager(), altimeter = CMAltimeter()
   let location = CLLocationManager()
@@ -115,14 +121,14 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
           }
           self?.push(
             Sample(
-              offset + d.timestamp, .altitude,
+              wall(d.timestamp), .altitude,
               [d.relativeAltitude.doubleValue, d.pressure.doubleValue]), token)
         }
       }
       if o.lab && CMAltimeter.isAbsoluteAltitudeAvailable() {
         altimeter.startAbsoluteAltitudeUpdates(to: queue) { [weak self] d, _ in
           if let d {
-            self?.push(Sample(offset + d.timestamp, .absolute, [d.altitude, d.accuracy]), token)
+            self?.push(Sample(wall(d.timestamp), .absolute, [d.altitude, d.accuracy]), token)
           }
         }
       }
@@ -137,12 +143,12 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
       let q = d.attitude.quaternion
       self?.push(
         Sample(
-          offset + d.timestamp, .motion,
+          wall(d.timestamp), .motion,
           [a.x, a.y, a.z, r.x, r.y, r.z, g.x, g.y, g.z, q.x, q.y, q.z, q.w]), token)
     }
     let accel: (CMAccelerometerData) -> Void = { [weak self] d in
       let a = d.acceleration
-      self?.push(Sample(offset + d.timestamp, .acceleration, [a.x, a.y, a.z]), token)
+      self?.push(Sample(wall(d.timestamp), .acceleration, [a.x, a.y, a.z]), token)
     }
     standard.deviceMotionUpdateInterval = interval
     standard.accelerometerUpdateInterval = interval
@@ -189,7 +195,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
       standard.startGyroUpdates(to: queue) { [weak self] d, _ in
         if let d {
           let r = d.rotationRate
-          self?.push(Sample(offset + d.timestamp, .gyro, [r.x, r.y, r.z]), token)
+          self?.push(Sample(wall(d.timestamp), .gyro, [r.x, r.y, r.z]), token)
         }
       }
     }
