@@ -37,7 +37,7 @@ const local = {
   },
 }
 
-export function mount(root, { request, owner }) {
+export function mount(root, { request, owner, watchHost }) {
   root.className = 'gd'
   root.innerHTML = `<aside class="gd-side" aria-label="球场列表"></aside>
     <section class="gd-map" aria-label="球场地图"><div class="gd-box"></div><div class="gd-top"></div></section>
@@ -144,6 +144,8 @@ export function mount(root, { request, owner }) {
     if (form) return
     const page = { c: () => coursePage(route[1], rounds, want), r: () => roundPage(route[1], rounds), stats: () => statsPage(rounds), progress: () => progressPage(rounds, want) }[route[0]]
     main.innerHTML = page ? page() : home(rounds, want)
+    // Keep the same report host across diary refreshes. Leave score entry and maps alone.
+    if (!page && watchHost) main.querySelector('.gd-panel')?.prepend(watchHost)
   }
 
   // ---- 顶上：筛选和搜索 ----

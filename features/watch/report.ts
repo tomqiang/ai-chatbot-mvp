@@ -10,7 +10,8 @@ export type Report = {
   line: string
   /** count 是「第 3 趟」的量词，mark 说明另一种颜色是什么。 */
   chart: { kind: 'bars' | 'dots'; title: string; unit: string; items: Bar[]; count: string; mark?: string } | null
-  hands?: { latest?: string; count: number; rows: Row[] }
+  hands?: { latest?: string; count: number; rows: (Row & { speed?: number; practice: boolean })[] }
+  practice?: number
   bestTitle: string
   best: Fact[]
   messy: Row[]
@@ -61,10 +62,11 @@ export function reportOf(s: Detail, old?: Detail): Report {
     let latest: string | undefined, count = 0
     const rows = measured.map((swing, i) => {
       const label = [String(i + 1), swing.club, swing.status].join(' · ')
-      if (swing.hand == null || swing.hand < 1 || swing.hand > 15) return { label, value: '未测到' }
+      const practice = swing.status === '试挥'
+      if (swing.hand == null || !Number.isFinite(swing.hand) || swing.hand < 1 || swing.hand > 15) return { label, value: '未测到', practice }
       latest = (swing.hand * 3.6).toFixed(1) + ' 公里/时'
       count++
-      return { label, value: latest }
+      return { label, value: latest, speed: swing.hand, practice }
     })
     r.hands = { latest, count, rows: rows.reverse() }
   }
@@ -127,6 +129,7 @@ export function reportOf(s: Detail, old?: Detail): Report {
     r.line = `${scored.length} 洞`
   } else if (s.sport === 'golf') {
     const balls = ballsOf(s), practice = s.swings.filter((x) => x.status === '试挥').length
+    r.practice = practice
     r.value = String(balls.length)
     r.unit = '球'
     r.line = join([practice > 0 && `试挥 ${practice} 次，没算`, more(balls.length, old && ballsOf(old).length, '球')], '，')

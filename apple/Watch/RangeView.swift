@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The driving range: the ball count, and one short remark when a swing was off.
+// Keep the most recent swing legible at a glance. Manual corrections never create speed readings.
 struct RangeView: View {
   let w: Workout
   @EnvironmentObject var r: Recorder
@@ -9,8 +9,8 @@ struct RangeView: View {
     let club = w.options.club
     let last = w.measuredSwings.last
     let fresh = last.map { Date().seconds - $0.time < 12 } ?? false
-    BigNumber(value: "\(w.balls)", unit: " 球").state(club, .mint)
     if correcting {
+      BigNumber(value: "\(w.balls)", unit: " 球").state(club, .mint)
       HStack {
         Button("−1") { r.edit { $0.takeBall() } }.disabled(w.balls == 0)
           .accessibilityLabel("去掉一球")
@@ -20,14 +20,26 @@ struct RangeView: View {
       Button("收起修正") { correcting = false }
     } else {
       if let last {
-        if let speed = w.handSpeed(last) {
-          Text("手速约 " + speed).font(.headline).foregroundStyle(.mint)
-            .lineLimit(1).minimumScaleFactor(0.7)
+        HStack(alignment: .firstTextBaseline) {
+          Text("\(w.balls) 球").font(.title3.bold())
+          Spacer()
+          Text(last.status == .practice ? "试挥 · 未计球" : last.status.rawValue)
+            .font(.caption.bold()).foregroundStyle(last.status == .practice ? Color.yellow : Color.mint)
+        }.lineLimit(1).minimumScaleFactor(0.75).state(last.club, .mint)
+        if let speed = w.handSpeedValue(last) {
+          HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text("手速约").font(.caption)
+            Text(speed)
+              .font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(.mint)
+            Text(w.paceUnit).font(.caption2)
+          }.lineLimit(1).minimumScaleFactor(0.7)
+            .accessibilityElement(children: .ignore).accessibilityLabel("手速约 " + speed + " " + w.paceUnit)
         } else {
-          Subline("这杆手速未测到")
+          Text("这杆手速未测到").font(.headline).foregroundStyle(.secondary)
         }
-        Subline(last.status == .practice ? "试挥 · 不计球" : numbers(last) ?? "已自动记录")
+        Subline(last.note ?? numbers(last) ?? "挥杆已记录")
       } else {
+        BigNumber(value: "\(w.balls)", unit: " 球").state(club, .mint)
         Subline(w.options.detect ? "挥杆自动记 · 无需点按" : "手动计球 · 识别已关")
       }
       Button("结束并保存") { r.saveRange() }.tint(.mint)

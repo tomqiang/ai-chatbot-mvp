@@ -11,10 +11,12 @@ extension Workout {
   var measuredSwings: [Swing] {
     swings.filter { $0.status != .ignored && ($0.rotation != nil || $0.hand != nil) }
   }
-  func handSpeed(_ swing: Swing) -> String? {
+  func handSpeedValue(_ swing: Swing) -> String? {
     guard swing.status != .ignored, let v = swing.hand, v.isFinite, (1...15).contains(v) else { return nil }
     return String(format: "%.1f", v * (options.metric ? speedScale.metric : speedScale.imperial))
-      + " " + paceUnit
+  }
+  func handSpeed(_ swing: Swing) -> String? {
+    handSpeedValue(swing).map { $0 + " " + paceUnit }
   }
   var latestHandSpeed: String? {
     measuredSwings.reversed().lazy.compactMap { handSpeed($0) }.first

@@ -55,8 +55,20 @@ test('单杆手速可见，标记试挥和缺测，不显示忽略或手动补�
     { ...swing, hand: 12, status: '忽略' }, { ...swing, rotation: undefined, hand: undefined, status: '已击球' }]
   const report = reportOf(base('golf', { swings: swings as Detail['swings'] }))
   assert.equal(report.value, '2')
+  assert.equal(report.practice, 1)
   assert.deepEqual(report.hands, { latest: '25.2 公里/时', count: 1, rows: [
-    { label: '2 · 7号铁 · 已击球', value: '未测到' }, { label: '1 · 7号铁 · 试挥', value: '25.2 公里/时' },
+    { label: '2 · 7号铁 · 已击球', value: '未测到', practice: false }, { label: '1 · 7号铁 · 试挥', value: '25.2 公里/时', speed: 7, practice: true },
   ] })
   assert.equal(reportOf(base('ski')).hands, undefined)
+})
+
+test('逐杆图用原始速度，超界读数不替代最近有效值，下场不统计练习球', () => {
+  const swings = [1, 15, 15.1, 0, NaN].map((hand, time) => ({
+    id: randomUUID(), time, club: '7号铁', status: '已击球', hand, rotation: 25,
+  })) as Detail['swings']
+  const report = reportOf(base('golf', { round: true, swings }))
+  assert.equal(report.practice, undefined)
+  assert.equal(report.hands?.latest, '54.0 公里/时')
+  assert.equal(report.hands?.count, 2)
+  assert.deepEqual(report.hands?.rows.map((row) => row.speed), [undefined, undefined, undefined, 15, 1])
 })

@@ -15,7 +15,8 @@ const label = (d: string) => `${Number(d.slice(5, 7))} 月 ${Number(d.slice(8))}
 export function WatchReports({ sport, date, version }: { sport?: Sport; date?: string; version?: unknown }) {
   const [all, setAll] = useState<Detail[]>([])
   const [error, setError] = useState('')
-  const [shown, setShown] = useState(5)
+  const golf = sport === 'golf'
+  const [shown, setShown] = useState(golf ? 1 : 5)
   useEffect(() => {
     let live = true
     let request = 0
@@ -51,7 +52,7 @@ export function WatchReports({ sport, date, version }: { sport?: Sport; date?: s
     }
   }
   return (
-    <section className={s.box} aria-label="手表记录">
+    <section className={s.box} data-journal={golf || undefined} aria-label="手表记录">
       <h2>手表记录</h2>
       {error && <p role="alert">{error}</p>}
       {list.slice(0, shown).map((x) => {
@@ -59,9 +60,16 @@ export function WatchReports({ sport, date, version }: { sport?: Sport; date?: s
         return (
           <details key={x.id} className={s.session} open={!!date && list.length === 1}>
             <summary>
-              <span>{date ? NAMES[x.sport] : `${label(x.localDate)}${sport ? '' : ' · ' + NAMES[x.sport]}`}</span>
+              <span>
+                {golf ? <>{x.round ? '下场' : '练习场'} · {label(x.localDate)}</> :
+                  date ? NAMES[x.sport] : label(x.localDate) + (sport ? '' : ' · ' + NAMES[x.sport])}
+                {golf && report.hands && report.hands.rows.length > 0 && (
+                  <small>{report.hands.latest ? '最近有效手速约 ' + report.hands.latest : '暂无手速读数'}</small>
+                )}
+              </span>
               <b>
                 {report.value} {report.unit}
+                {golf && !!report.practice && <small>试挥 {report.practice} 次</small>}
               </b>
             </summary>
             <ReportBody report={report} sport={x.sport} />
@@ -73,7 +81,7 @@ export function WatchReports({ sport, date, version }: { sport?: Sport; date?: s
       })}
       {list.length > shown && (
         <button type="button" className={s.more} onClick={() => setShown(shown + 10)}>
-          更早的
+          {golf ? '查看更早的记录（还有 ' + (list.length - shown) + ' 场）' : '更早的'}
         </button>
       )}
     </section>
@@ -92,11 +100,12 @@ export function ReportBody({ report: r, sport }: { report: Report; sport: Sport 
         <div className={s.card}>
           <h3>下杆手速 · 估算</h3>
           {r.hands.latest ? (
-            <p>最近有效的一杆约 <b>{r.hands.latest}</b> · 共 {r.hands.count} 杆有读数</p>
+            <p>最近有效值约 <b>{r.hands.latest}</b> · {r.hands.count} 杆有读数</p>
           ) : <p>暂无可靠的手速读数</p>}
+          {r.hands.count > 1 && <SpeedStrip rows={r.hands.rows} />}
           {r.hands.rows.length > 0 && (
             <details>
-              <summary>逐杆手速</summary>
+              <summary>逐杆手速 · {r.hands.rows.length} 次挥杆</summary>
               <RowList rows={r.hands.rows} />
             </details>
           )}
@@ -137,6 +146,29 @@ export function ReportBody({ report: r, sport }: { report: Report; sport: Sport 
       )}
       <Rows title="累不累" rows={r.tired} />
       <Rows title={r.itemsTitle} rows={r.items} />
+    </div>
+  )
+}
+
+function SpeedStrip({ rows }: { rows: NonNullable<Report['hands']>['rows'] }) {
+  const recent = rows.slice(0, 24).reverse()
+  if (!recent.some((row) => row.speed != null)) return null
+  const peak = Math.max(1, ...recent.map((row) => row.speed ?? 0))
+  return (
+    <div className={s.speeds}>
+      <div className={s.strip} aria-hidden="true">
+        {recent.map((row) => (
+          <i key={row.label} data-practice={row.practice || undefined} data-missing={row.speed == null || undefined}
+            title={row.label + ' · ' + row.value}
+            style={{ height: row.speed == null ? 3 : Math.max(6, row.speed / peak * 100) + '%' }} />
+        ))}
+      </div>
+      <div className={s.legend}>
+        <span>{rows.length > 24 ? '最近 24 杆' : '从早到晚'}</span>
+        {recent.some((x) => !x.practice && x.speed != null) && <span>击球</span>}
+        {recent.some((x) => x.practice && x.speed != null) && <span data-practice>试挥</span>}
+        {recent.some((x) => x.speed == null) && <span data-missing>缺测</span>}
+      </div>
     </div>
   )
 }

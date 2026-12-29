@@ -49,6 +49,7 @@
 .gd .gd-chip[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
 
 /* 内容 */
+.gd-watch-host:empty { display: none; }
 .gd-panel { position: relative; display: grid; gap: 18px; align-content: start; padding: 18px 18px calc(20px + env(safe-area-inset-bottom)); }
 .gd[data-page='home'] .gd-panel, .gd-panel.up { margin-top: -24px; border-radius: 24px 24px 0 0; background: var(--bg); }
 .gd-panel section { display: grid; gap: 8px; }
