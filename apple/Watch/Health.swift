@@ -26,7 +26,9 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
   var metrics: ((Double?, Double?, Double?, Double?) -> Void)?
   var changed: ((HKWorkoutSessionState) -> Void)?
   var failed: (() -> Void)?
-  var found: (([Run]) -> Void)?
+  var found: (([Segment]) -> Void)?
+  // The workout just saved. The effort rating can only be attached to a saved workout.
+  private var saved: HKWorkout?
   private var eventsSeen = 0
   private(set) var interrupted: Date?
   var running: Bool { session?.state == .running }
@@ -44,6 +46,7 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
     session = s
     builder = b
     interrupted = nil
+    saved = nil
     eventsSeen = b.workoutEvents.count
     s.delegate = self
     b.delegate = self
@@ -68,7 +71,14 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
     routeError = false
     var write: Set<HKSampleType> = [HKObjectType.workoutType()]
     if w.wantsRoute { write.insert(HKSeriesType.workoutRoute()) }
-    try await store.requestAuthorization(toShare: write, read: [hr, energy])
+    // Each of these can be refused on its own. The record then simply lacks that number.
+    if #available(watchOS 11, *) { write.insert(HKQuantityType(.workoutEffortScore)) }
+    try await store.requestAuthorization(
+      toShare: write,
+      read: [
+        hr, energy, HKObjectType.workoutType(), HKQuantityType(.restingHeartRate),
+        HKQuantityType(.heartRateVariabilitySDNN), HKCategoryType(.sleepAnalysis),
+      ])
     guard store.authorizationStatus(for: .workoutType()) == .sharingAuthorized else {
       throw CocoaError(.fileWriteNoPermission)
     }
@@ -125,7 +135,75 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
     route = nil
     pendingRoute = nil
     try await b.endCollection(at: stop)
-    return try await b.finishWorkout()?.uuid
+    saved = try await b.finishWorkout()
+    return saved?.uuid
+  }
+
+  private var beat: HKUnit { HKUnit.count().unitDivided(by: .minute()) }
+  // Everything read after the workout is stored. Any part may be missing.
+  @MainActor func details(for w: Workout) async -> Workout {
+    var w = w
+    let start = Date(timeIntervalSince1970: w.started)
+    let end = Date(timeIntervalSince1970: (w.ended ?? w.checkpoint) + 20)
+    var beats = [Beat]()
+    let samples = HKQuantitySeriesSampleQueryDescriptor(
+      predicate: .quantitySample(
+        type: hr, predicate: HKQuery.predicateForSamples(withStart: start, end: end)),
+      options: .orderByQuantitySampleStartDate
+    ).results(for: store)
+    do {
+      for try await entry in samples {
+        beats.append(
+          Beat(t: entry.dateInterval.start.seconds, bpm: entry.quantity.doubleValue(for: beat)))
+      }
+    } catch {}
+    if #available(watchOS 27, *) { w.zones = await zones(beats) }
+    w.measure(beats)
+    return w
+  }
+  // The person's own zones from Health. Older systems offer none, and none are made up here.
+  @available(watchOS 27, *)
+  private func zones(_ beats: [Beat]) async -> [Zone]? {
+    if let group = saved?.zoneGroupsByType?[hr] {
+      return group.zoneDurations.map {
+        Zone(
+          low: $0.zone.minimum?.doubleValue(for: beat), high: $0.zone.maximum?.doubleValue(for: beat),
+          seconds: $0.duration)
+      }
+    }
+    guard !beats.isEmpty, let own = try? await store.preferredWorkoutZoneConfiguration(for: hr)
+    else { return nil }
+    return Beats.zones(beats, bounds: own.zones.compactMap { $0.minimum?.doubleValue(for: beat) })
+  }
+  @MainActor func rate(_ effort: Int) async -> Bool {
+    guard #available(watchOS 11, *), let saved, (1...10).contains(effort) else { return false }
+    let sample = HKQuantitySample(
+      type: HKQuantityType(.workoutEffortScore),
+      quantity: HKQuantity(unit: .appleEffortScore(), doubleValue: Double(effort)),
+      start: saved.startDate, end: saved.endDate)
+    return (try? await store.relateWorkoutEffortSample(sample, with: saved, activity: nil)) ?? false
+  }
+  // The watch keeps about a week, which is enough for "usual".
+  @MainActor func recovery(at now: Date = Date()) async -> Recovery? {
+    guard HKHealthStore.isHealthDataAvailable() else { return nil }
+    let week = HKQuery.predicateForSamples(withStart: now.addingTimeInterval(-9 * 86400), end: now)
+    func values(_ id: HKQuantityTypeIdentifier, _ unit: HKUnit) async -> [(t: Double, v: Double)] {
+      let query = HKSampleQueryDescriptor(
+        predicates: [.quantitySample(type: HKQuantityType(id), predicate: week)],
+        sortDescriptors: [SortDescriptor(\.startDate)])
+      let found = (try? await query.result(for: store)) ?? []
+      return found.map { ($0.startDate.seconds, $0.quantity.doubleValue(for: unit)) }
+    }
+    let asleep = HKCategoryValueSleepAnalysis.allAsleepValues.map(\.rawValue)
+    let query = HKSampleQueryDescriptor(
+      predicates: [.categorySample(type: HKCategoryType(.sleepAnalysis), predicate: week)],
+      sortDescriptors: [SortDescriptor(\.startDate)])
+    let nights = ((try? await query.result(for: store)) ?? []).filter { asleep.contains($0.value) }
+    let recovery = await Recovery(
+      at: now.seconds, asleep: nights.map { ($0.startDate.seconds, $0.endDate.seconds) },
+      resting: values(.restingHeartRate, beat),
+      hrv: values(.heartRateVariabilitySDNN, .secondUnit(with: .milli)))
+    return recovery.isEmpty ? nil : recovery
   }
   func workoutSession(
     _ workoutSession: HKWorkoutSession, didChangeTo toState: HKWorkoutSessionState,
@@ -149,16 +227,24 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
       let events = workoutBuilder.workoutEvents
       let fresh = events.dropFirst(self.eventsSeen)
       self.eventsSeen = events.count
-      let runs = fresh.compactMap { event -> Run? in
-        guard event.type == .segment,
-          let drop = event.metadata?[HKMetadataKeyElevationDescended] as? HKQuantity
-        else { return nil }
-        return Run(
+      let segments = fresh.compactMap { event -> Segment? in
+        guard event.type == .segment else { return nil }
+        // A value in an unexpected unit is skipped instead of crashing the workout.
+        func value(_ key: String, _ unit: HKUnit) -> Double? {
+          guard let q = event.metadata?[key] as? HKQuantity, q.is(compatibleWith: unit) else {
+            return nil
+          }
+          return q.doubleValue(for: unit)
+        }
+        let speed = HKUnit.meter().unitDivided(by: .second())
+        return Segment(
           start: event.dateInterval.start.seconds, end: event.dateInterval.end.seconds,
-          level: .unknown, descent: drop.doubleValue(for: .meter()), origin: .estimated,
-          confirmed: false)
+          drop: value(HKMetadataKeyElevationDescended, .meter()),
+          average: value(HKMetadataKeyAverageSpeed, speed),
+          maximum: value(HKMetadataKeyMaximumSpeed, speed),
+          slope: value(HKMetadataKeyAlpineSlopeGrade, .percent()).map { $0 * 100 })
       }
-      if !runs.isEmpty { self.found?(runs) }
+      if !segments.isEmpty { self.found?(segments) }
     }
   }
   func workoutBuilder(

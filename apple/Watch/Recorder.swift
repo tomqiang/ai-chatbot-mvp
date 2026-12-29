@@ -23,15 +23,19 @@ import WatchKit
       if let now { self.sensors.heart(now) }
     }
     health.failed = { [weak self] in self?.interrupt() }
-    health.found = { [weak self] runs in
-      guard let self, self.current?.sport == .ski, self.current?.options.detect == true else {
-        return
-      }
+    health.found = { [weak self] segments in
+      guard let self, self.current?.sport == .ski else { return }
       self.refresh()
-      for var run in runs {
-        run.level = self.current?.options.level ?? .unknown
-        self.current?.supplement(run)
+      guard var w = self.current else { return }
+      w.segments = (w.segments ?? []) + segments
+      for s in segments where w.options.detect {
+        w.supplement(
+          Run(
+            start: s.start, end: s.end, level: w.options.level, descent: s.drop,
+            origin: .estimated, confirmed: false))
       }
+      w.matchSegments()
+      self.current = w
       self.persist()
     }
     health.changed = { [weak self] state in
@@ -90,7 +94,16 @@ import WatchKit
     current = w
     Task {
       if o.health {
-        do { try await health.start(w) } catch { notice = "健康不可用，已切换手动记录，后台计时可能中断" }
+        do {
+          try await health.start(w)
+          // Read beside the workout: a slow answer must not hold up the start.
+          if !o.lab {
+            Task {
+              guard let recovery = await health.recovery(), current?.id == w.id else { return }
+              current?.recovery = recovery
+            }
+          }
+        } catch { notice = "健康不可用，已切换手动记录，后台计时可能中断" }
       }
       current?.checkpoint = Date().seconds
       beginSensors()
@@ -123,6 +136,7 @@ import WatchKit
         run.level = w.options.level
         w.addRun(run)
       }
+      if !a.suggestions.isEmpty { w.matchSegments() }
       w.swings += a.candidates
       for climb in a.climbs where !w.options.lab {
         let origin: Origin = w.attemptStart == nil ? .estimated : .manual
@@ -208,6 +222,8 @@ import WatchKit
             w.healthNote = w.healthID == nil ? "未确认健康写入" : "已存入苹果健康"
             if health.routeError { w.healthNote = "训练已保存，路线可能不完整" }
             if partial { w.healthNote = "健康只保存到中断前，完整记录在本机" }
+            w = await health.details(for: w)
+            if let effort = w.effort { _ = await health.rate(effort) }
           } catch { w.healthNote = "健康写入未确认，请在健康中核对" }
         }
       } else if w.options.health && w.healthNote == nil {

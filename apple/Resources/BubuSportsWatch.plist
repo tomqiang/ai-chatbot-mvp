@@ -21,9 +21,9 @@
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>NSHealthShareUsageDescription</key>
-	<string>运动时显示心率和活动能量，供你回顾本次表现。</string>
+	<string>运动时显示心率和活动能量，并读取睡眠、静息心率和心率变异，和你平时对比。只留在手表和手机。</string>
 	<key>NSHealthUpdateUsageDescription</key>
-	<string>经你同意，将结束的训练保存到苹果健康。</string>
+	<string>经你同意，将结束的训练和你选的主观强度保存到苹果健康。</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>开启定位后估算户外运动的距离和速度。普通记录不会上传轨迹。</string>
 	<key>NSMotionUsageDescription</key>
