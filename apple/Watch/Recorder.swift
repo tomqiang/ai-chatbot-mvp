@@ -1,0 +1,185 @@
+import SwiftUI
+import WatchKit
+import HealthKit
+
+@MainActor final class Recorder: ObservableObject {
+    let health = Health(), sensors = Sensors(), link = LinkManager.shared
+    @Published var current: Workout?; @Published var live = Analysis(); @Published var notice = ""; @Published var busy = false; @Published var blocked = false
+    private var segment = Workout(.ski)
+    private var timer: Timer?
+    private var lastSave = 0.0
+    init() {
+        health.metrics = { [weak self] now,avg,high,kcal in
+            guard let self, self.current?.phase == .recording else { return }
+            self.current?.pulse = now; self.current?.average = avg; self.current?.maximum = high; self.current?.kcal = kcal
+            if let now { self.sensors.heart(now) }
+        }
+        health.failed = { [weak self] in self?.interrupt() }
+        health.changed = { [weak self] state in
+            guard let self, !self.busy else { return }
+            if state == .ended { self.interrupt() }
+            if state == .paused && self.current?.phase == .recording { self.pause() }
+            if state == .running && self.current?.phase == .paused { self.resume() }
+        }
+        do {
+            current = try link.store.recover()
+            if let w = current {
+                notice = "已恢复上次记录，请确认后继续"
+                if w.options.health {
+                    busy = true
+                    Task {
+                        if !(await health.recover()) { notice = "健康训练未恢复，仍可手动记录" }
+                        busy = false
+                    }
+                }
+            }
+        } catch { blocked = true; notice = "历史文件读取失败，无法安全开始新训练" }
+        timer = Timer.scheduledTimer(withTimeInterval:1,repeats:true) { [weak self] _ in
+            Task { @MainActor in self?.refresh() }
+        }
+    }
+    func options(_ sport: Sport) -> Options {
+        let catalog = link.catalog
+        var o = (try? link.store.read(Options.self,catalog.owner+sport.rawValue+".prefs")) ?? Options()
+        if !catalog.projects.contains(where: { $0.id == o.project.id }) && !o.project.id.isEmpty { o.project = Options().project }
+        if let fresh = catalog.projects.first(where: { $0.id == o.project.id }) { o.project = fresh }
+        return o
+    }
+    func start(_ sport: Sport, _ o: Options) {
+        guard current == nil, !busy, !blocked else { return }
+        busy = true; notice = ""
+        var w = Workout(sport,owner:link.catalog.owner,options:o)
+        w.batteryStart = sensors.battery
+        do {
+            try link.store.save(w)
+            if !o.lab { try link.store.write(o,w.owner+sport.rawValue+".prefs") }
+        } catch { notice = "无法保存，请检查存储空间"; busy = false; blocked = true; return }
+        current = w
+        Task {
+            if o.health {
+                do { try await health.start(w) }
+                catch { notice = "健康不可用，已切换手动记录，后台计时可能中断" }
+            }
+            current?.checkpoint = Date().seconds
+            beginSensors()
+            persist()
+            busy = false
+            WKInterfaceDevice.current().play(.start)
+        }
+    }
+    private func beginSensors() {
+        guard let w = current else { return }
+        segment = w; live = Analysis()
+        sensors.start(w,healthRunning:health.running)
+        if w.attemptStart != nil { sensors.attempt() }
+    }
+    private func apply(_ a: Analysis) {
+        guard var w = current else { return }
+        live = a
+        w.distance = [segment.distance,a.distance].compactMap { $0 }.sumOrNil
+        w.fastest = [segment.fastest,a.fastest].compactMap { $0 }.max()
+        w.downhill = segment.downhill+a.ski.downhill; w.lift = segment.lift+a.ski.lift
+        w.stationary = segment.stationary+a.ski.rest; w.ascent = segment.ascent+a.ski.ascent
+        if w.options.detect {
+            for var run in a.suggestions { run.level = w.options.level; w.addRun(run) }
+            w.swings += a.candidates
+        }
+        if !sensors.issue.isEmpty { notice = sensors.issue }
+        current = w
+    }
+    func refresh() {
+        guard !busy, current?.phase == .recording else { return }
+        let now = Date().seconds
+        current?.tick(now)
+        apply(sensors.snapshot())
+        if let end = current?.restUntil, now >= end { current?.restUntil = nil; WKInterfaceDevice.current().play(.notification); persist() }
+        if now-lastSave >= 5 { persist() }
+    }
+    func persist() {
+        guard let w = current else { return }
+        do { try link.store.save(w); lastSave = Date().seconds }
+        catch { notice = "保存失败，请检查空间后重试" }
+    }
+    func edit(_ block: (inout Workout)->Void) {
+        guard !busy, var w = current else { return }
+        block(&w); current = w; sensors.changeClub(w.options.club); persist()
+    }
+    func binding<T>(_ key: WritableKeyPath<Workout,T>, fallback: T) -> Binding<T> {
+        Binding(get:{ self.current?[keyPath:key] ?? fallback },set:{ value in self.edit { $0[keyPath:key] = value } })
+    }
+    func interrupt() {
+        if current?.phase == .recording { pause() }
+        health.discard()
+        notice = "健康训练已中断，可继续本地记录"
+    }
+    func pause() {
+        guard !busy, current?.phase == .recording else { return }
+        apply(sensors.stop())
+        current?.transition(.paused,at:Date().seconds)
+        health.pause(); persist()
+    }
+    func resume() {
+        guard !busy, current?.transition(.recording,at:Date().seconds) == true else { return }
+        health.resume(); beginSensors(); persist()
+    }
+    func review() {
+        guard !busy else { return }
+        if current?.phase == .recording { pause() }
+        guard current?.transition(.reviewing,at:Date().seconds) == true else { return }
+        current?.batteryEnd = sensors.battery
+        persist()
+    }
+    func finish() {
+        guard var w = current, !busy, w.phase == .reviewing else { return }
+        busy = true
+        Task {
+            if health.attached {
+                if w.options.lab { health.discard() }
+                else {
+                    do {
+                        w.healthID = try await health.finish(w.ended ?? Date().seconds)
+                        w.healthNote = w.healthID == nil ? "未确认健康写入" : "已存入苹果健康"
+                    } catch { w.healthNote = "健康写入未确认，请在健康中核对" }
+                }
+            } else if w.options.health { w.healthNote = "本次仅保存在本机" }
+            current = w
+            w.transition(.completed,at:Date().seconds)
+            do {
+                try link.store.save(w)
+                current = nil; notice = ""
+                link.reload(); link.retry()
+                WKInterfaceDevice.current().play(.success)
+            } catch { notice = "保存失败，请重试" }
+            busy = false
+        }
+    }
+    func discard() {
+        guard let w = current, !busy else { return }
+        do {
+            try link.store.remove(w.id)
+            if w.options.lab { try? FileManager.default.removeItem(at:link.store.file(w.id.uuidString+".bqs")) }
+            _ = sensors.stop(); health.discard(); current = nil; notice = ""; link.reload()
+        } catch { notice = "未能删除，请重试" }
+    }
+    func countRun() {
+        apply(sensors.snapshot(finishRun:true))
+        edit { w in
+            if let i = w.runs.lastIndex(where:{ !$0.confirmed }) { w.runs[i].confirmed = true; w.runs[i].level = w.options.level }
+            else { let now = Date().seconds; w.addRun(Run(start:now,end:now,level:w.options.level,descent:nil)) }
+        }
+    }
+    func outcome(_ result: Outcome?, hold: String?, reason: String?) {
+        guard let start = current?.attemptStart else { return }
+        let height = sensors.snapshot().climb.height
+        edit { w in
+            if let result {
+                let now = Date().seconds
+                w.attempts.append(Attempt(start:start,end:now,route:w.options.project,outcome:result,height:height,
+                                           hold:result == .fall ? hold : nil,reason:result == .fall ? reason : nil))
+                w.restUntil = now+Double(w.options.rest)
+            }
+            w.attemptStart = nil
+        }
+        sensors.resetAttempt()
+    }
+}

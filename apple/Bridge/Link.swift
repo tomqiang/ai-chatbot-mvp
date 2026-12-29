@@ -1,0 +1,163 @@
+import Foundation
+import WatchConnectivity
+import SwiftUI
+
+final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
+    static let shared = LinkManager()
+    let store = Store()
+    @Published var ready = false; @Published var reachable = false; @Published var message = ""
+    @Published var catalog = Catalog(); @Published var history = [Workout](); @Published var labs = [URL]()
+    var onReceive: (() -> Void)?
+    private var wc: WCSession? { WCSession.isSupported() ? .default : nil }
+    var visible: [Workout] { history.filter { $0.owner == catalog.owner && $0.phase == .completed } }
+    override init() {
+        super.init()
+        #if os(watchOS)
+        catalog = (try? store.read(Catalog.self,"catalog")) ?? Catalog()
+        #endif
+        reload()
+        wc?.delegate = self
+        wc?.activate()
+    }
+    func reload() {
+        do {
+            history = try store.all()
+            labs = try FileManager.default.contentsOfDirectory(at:store.root,includingPropertiesForKeys:nil)
+                .filter { url in
+                    guard url.pathExtension == "bqs" else { return false }
+                    let id = url.deletingPathExtension().lastPathComponent
+                    if let w = history.first(where: { $0.id.uuidString == id }) {
+                        return w.owner == catalog.owner && w.phase == .completed
+                    }
+                    return (try? store.read(String.self,id+".owner")) == catalog.owner
+                }
+        } catch { message = "读取本地文件失败，请检查存储空间" }
+    }
+    func use(_ data: Catalog) {
+        do {
+            try store.write(data,"catalog")
+            catalog = data
+            reload()
+            #if os(iOS)
+            if ready { try wc?.updateApplicationContext(["catalog":try JSONEncoder().encode(data)]) }
+            #endif
+        } catch { message = "设置尚未传到手表，请重试" }
+    }
+    func update(_ w: Workout) {
+        do { try store.save(w); reload() }
+        catch { message = "本地保存失败，请重试" }
+    }
+    func delete(_ w: Workout) {
+        do {
+            try store.write(w.revision,w.id.uuidString+".deleted")
+            try store.remove(w.id)
+            reload()
+        } catch { message = "无法删除本机记录" }
+    }
+    func removeLab(_ url: URL) {
+        do { try FileManager.default.removeItem(at:url); reload() }
+        catch { message = "无法删除实验文件" }
+    }
+    #if os(watchOS)
+    func sendLab(_ url: URL) {
+        guard let wc, ready else { message = "手机尚未配对"; return }
+        wc.transferFile(url,metadata:["lab":url.deletingPathExtension().lastPathComponent,"owner":catalog.owner])
+        message = "实验文件已加入传输队列"
+    }
+    func retry(_ only: UUID? = nil) {
+        guard let wc, ready else { return }
+        for var w in visible where !w.options.lab && !w.owner.isEmpty {
+            guard only == nil ? [.local,.queued,.failed].contains(w.delivery) : only == w.id else { continue }
+            let id = w.id.uuidString
+            if wc.outstandingFileTransfers.contains(where: { $0.file.metadata?["workout"] as? String == id }) { continue }
+            do {
+                w.delivery = .queued
+                try store.save(w)
+                let out = store.file(id+".out")
+                try store.write(w,id+".out")
+                wc.transferFile(out,metadata:["workout":id])
+            } catch { message = "传输准备失败，记录仍在手表" }
+        }
+        reload()
+    }
+    #else
+    func acknowledge(_ w: Workout) {
+        guard ready else { return }
+        wc?.transferUserInfo(["id":w.id.uuidString,"owner":w.owner,"revision":w.revision,"state":w.delivery.rawValue])
+    }
+    func sessionDidBecomeInactive(_ session: WCSession) { DispatchQueue.main.async { self.ready = false } }
+    func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+    #endif
+    func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
+        DispatchQueue.main.async {
+            self.ready = activationState == .activated
+            self.reachable = session.isReachable
+            guard self.ready else { self.message = "手表连接尚未就绪"; return }
+            #if os(watchOS)
+            self.session(session,didReceiveApplicationContext:session.receivedApplicationContext)
+            self.retry()
+            #else
+            self.use(self.catalog)
+            #endif
+        }
+    }
+    func sessionReachabilityDidChange(_ session: WCSession) {
+        DispatchQueue.main.async {
+            self.reachable = session.isReachable
+            #if os(watchOS)
+            if self.reachable { self.retry() }
+            #endif
+        }
+    }
+    func session(_ session: WCSession, didReceiveApplicationContext context: [String:Any]) {
+        #if os(watchOS)
+        guard let bytes = context["catalog"] as? Data, let data = try? JSONDecoder().decode(Catalog.self,from:bytes) else { return }
+        DispatchQueue.main.async { self.use(data) }
+        #endif
+    }
+    func session(_ session: WCSession, didReceiveUserInfo info: [String:Any]) {
+        #if os(watchOS)
+        DispatchQueue.main.async {
+            guard let id = info["id"] as? String, let raw = info["state"] as? String, let state = Delivery(rawValue:raw),
+                  var w = self.history.first(where: { $0.id.uuidString == id }),
+                  w.owner == info["owner"] as? String, let rev = info["revision"] as? Int, rev >= w.revision,
+                  w.delivery != .synced || rev > w.revision else { return }
+            w.delivery = state
+            self.update(w)
+        }
+        #endif
+    }
+    func session(_ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: Error?) {
+        #if os(watchOS)
+        if fileTransfer.file.fileURL.pathExtension == "out" { try? FileManager.default.removeItem(at:fileTransfer.file.fileURL) }
+        if error != nil { DispatchQueue.main.async { self.message = "传输中断，可从记录重试" } }
+        #endif
+    }
+    func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        #if os(iOS)
+        // The temporary URL is only valid during this delegate callback.
+        do {
+            try store.prepare()
+            if let id = file.metadata?["lab"] as? String, UUID(uuidString:id) != nil, let owner = file.metadata?["owner"] as? String {
+                let url = store.file(id+".bqs")
+                if !FileManager.default.fileExists(atPath:url.path) {
+                    try store.write(owner,id+".owner")
+                    try FileManager.default.moveItem(at:file.fileURL,to:url)
+                }
+                DispatchQueue.main.async { self.reload() }
+            } else {
+                let w = try JSONDecoder().decode(Workout.self,from:Data(contentsOf:file.fileURL))
+                guard !w.owner.isEmpty, !w.options.lab, w.id.uuidString == file.metadata?["workout"] as? String else { return }
+                let receive = {
+                    do {
+                        if FileManager.default.fileExists(atPath:self.store.file(w.id.uuidString+".deleted").path) { return }
+                        let saved = try self.store.receive(w)
+                        self.reload(); self.acknowledge(saved); self.onReceive?()
+                    } catch { self.message = "接收失败，请从手表重试" }
+                }
+                if Thread.isMainThread { receive() } else { DispatchQueue.main.sync(execute:receive) }
+            }
+        } catch { DispatchQueue.main.async { self.message = "接收文件失败" } }
+        #endif
+    }
+}
