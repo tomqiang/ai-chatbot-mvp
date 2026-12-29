@@ -30,7 +30,13 @@ struct Upload: Encodable {
     fastest = w.fastest
     switch sport {
     case .ski:
-      runs = w.confirmedRuns
+      runs = w.confirmedRuns.map { item in
+        var run = item
+        run.averageSpeed = nil
+        run.maxSpeed = nil
+        run.slope = nil
+        return run
+      }
       area = w.options.area
       board = w.options.board
       downhill = w.downhill

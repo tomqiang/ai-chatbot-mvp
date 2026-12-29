@@ -33,6 +33,8 @@ struct Run: Identifiable, Codable {
   var start: Double, end: Double, level: Level, descent: Double?
   var origin: Origin = .manual
   var confirmed = true
+  // Metres a second and percent. On this device only.
+  var averageSpeed: Double? = nil, maxSpeed: Double? = nil, slope: Double? = nil
 }
 struct Project: Codable, Identifiable {
   var id: String, name: String, gym: String? = nil, grade: String? = nil, color: String? = nil,
@@ -119,6 +121,9 @@ struct Workout: Identifiable, Codable {
   var acknowledgedRevision: Int?
   // Optional so that records saved before this existed can still be read.
   var unsorted: [Unsorted]?
+  // From Apple Health or the person's own rating (1 to 10). None of it is uploaded.
+  var segments: [Segment]?, zones: [Zone]?, pulses: [String: Pulse]?, recovery: Recovery?
+  var effort: Int?
   mutating func acknowledge(_ state: Delivery, revision accepted: Int) {
     let floor = acknowledgedRevision ?? revision
     guard accepted >= floor else { return }
@@ -300,6 +305,9 @@ struct Workout: Identifiable, Codable {
       runs[runs.count - 1].end = max(last.end, run.end)
       runs[runs.count - 1].descent = run.descent
       runs[runs.count - 1].origin = run.origin
+      runs[runs.count - 1].averageSpeed = run.averageSpeed
+      runs[runs.count - 1].maxSpeed = run.maxSpeed
+      runs[runs.count - 1].slope = run.slope
       return
     }
     if let last = runs.last,

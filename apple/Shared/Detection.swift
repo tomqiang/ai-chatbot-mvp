@@ -16,6 +16,7 @@ struct SkiDetector {
   private var peak: Point?, bottom: Point?, height: Point?
   private var fastSince: Double?, slowSince: Double?, driving = false, beforeFast: Run?
   private(set) var open: Run?
+  private var speeds = [Double]()
   var state = "信号不足", downhill = 0.0, lift = 0.0, rest = 0.0, ascent = 0.0
   var drop: Double? { open?.descent }
   var time: Double? { open.map { $0.end - $0.start } }
@@ -31,7 +32,20 @@ struct SkiDetector {
       points.removeAll()
       state = "信号不足"
     }
-    return open
+    return open.map(paced)
+  }
+  // Speed and slope from GPS, for when the system reports none. Slope needs most of the run.
+  private func paced(_ run: Run) -> Run {
+    guard let average = speeds.mean, let descent = run.descent else { return run }
+    var run = run
+    run.averageSpeed = average
+    run.maxSpeed = speeds.max()
+    let seconds = run.end - run.start
+    let length = average * seconds
+    if Double(speeds.count) > seconds / 2, length > descent * 1.05 {
+      run.slope = 100 * descent / sqrt(length * length - descent * descent)
+    }
+    return run
   }
   mutating func take(_ t: Double, _ value: Double, speed: Double?) -> Run? {
     guard t.isFinite, value.isFinite else { return nil }
@@ -71,11 +85,12 @@ struct SkiDetector {
         run.end = t
         run.descent = top.h - now.h
         open = run
+        if let speed { speeds.append(speed) }
       } else if now.h - low.h >= limits.minRise || t - low.t > limits.maxRest {
         open = nil
         peak = now
         bottom = now
-        return run
+        return paced(run)
       }
       return closed
     }
@@ -86,6 +101,7 @@ struct SkiDetector {
     } else {
       if now.h < low.h { bottom = now }
       if top.h - now.h >= limits.minDrop {
+        speeds.removeAll()
         open = Run(
           start: top.t, end: t, level: .unknown, descent: top.h - now.h, origin: .estimated,
           confirmed: false)
