@@ -22,4 +22,4 @@ Shared 是手机和手表共用的 Foundation 源码，同时构成独立的 Spo
 
 首页在 [Dashboard.swift](Phone/Dashboard.swift)，问候与网站默认主题沿用同样的时段、图标布局和渐变。网站更新五枚运动图标后，在仓库根目录执行 `python3 scripts/phone-glyphs.py` 重新导出并检查 Xcode 资源。名称、颜色和新增路由需要同步检查。SwiftUI 首页和手机原生功能更新需要重新安装。
 
-[SportsPage.swift](Shared/SportsPage.swift) 定义入口、站点和导航边界。[SportsBrowser.swift](Phone/SportsBrowser.swift) 用 WebKit 打开网站运动页面。网站通过 [SportsShell](../shared/ui/SportsShell.tsx) 调整返回和更多菜单。账号与自动同步见[授权范围](../docs/apple-watch-sync.md#sports-web)。开发时保留系统登录窗口，禁止将原生令牌注入网页。真实账号不用于自动测试。
+[SportsPage.swift](Shared/SportsPage.swift) 定义入口、站点和导航边界。[SportsBrowser.swift](Phone/SportsBrowser.swift) 用 WebKit 打开网站运动页面。新版使用 SwiftUI NavigationStack 承担系统返回、侧滑、标题和工具栏。网站仅在运动会话和新版客户端标记同时存在时隐藏网页顶栏，旧版继续使用 [SportsShell](../shared/ui/SportsShell.tsx) 的返回和更多菜单。客户端标记只控制显示。账号与自动同步见[授权范围](../docs/apple-watch-sync.md#sports-web)。开发时保留系统登录窗口，禁止将原生令牌注入网页。真实账号不用于自动测试。
