@@ -41,9 +41,10 @@ export default async function RootLayout({
 }) {
   const user = await getWorkoutUser()
   const sports = headers().get('x-bubu-sports') === '1'
+  const nativeBar = sports && headers().get('user-agent')?.includes('BubuSportsNative/2')
   if (sports && !user) redirect('/login')
   return (
-    <html lang="zh-CN" data-account={user ? ownerKey(user) : undefined}>
+    <html lang="zh-CN" data-native-sports={nativeBar || undefined} data-account={user ? ownerKey(user) : undefined}>
       <body>
         {!sports && <>
           <IosStandaloneGuard />

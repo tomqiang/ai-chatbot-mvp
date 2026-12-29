@@ -27,6 +27,17 @@ final class SportsPageTests: XCTestCase {
     XCTAssertNil(SportsPage.sessionCookie(ticket: "bad; Domain=other.test"))
   }
 
+  func testNativeBarFollowsTheMostSpecificSportsRoute() {
+    for page in SportsPage.allCases {
+      XCTAssertEqual(SportsPage.destination(page.url), page)
+    }
+    XCTAssertEqual(
+      SportsPage.destination(SportsPage.coach.url.appendingPathComponent("setup")), .coach)
+    XCTAssertEqual(
+      SportsPage.destination(SportsPage.workout.url.appendingPathComponent("settings")), .workout)
+    XCTAssertNil(SportsPage.destination(URL(string: "https://other.test/apps/golf")!))
+  }
+
   func testBrowserBoundary() {
     for address in [
       "http://bubuqishi.com/apps/golf", "javascript:alert(1)", "file:///private/tmp/",

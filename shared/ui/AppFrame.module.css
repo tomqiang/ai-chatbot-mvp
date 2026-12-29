@@ -161,3 +161,12 @@
     padding-top: env(safe-area-inset-top);
   }
 }
+
+/* Only the new iPhone shell provides the navigation bar and safe area. */
+:global(html[data-native-sports]) .frame {
+  --app-bar: 0px;
+}
+
+:global(html[data-native-sports]) .frame > .bar {
+  display: none;
+}

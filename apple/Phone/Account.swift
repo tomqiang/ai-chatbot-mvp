@@ -76,10 +76,27 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
       ?? UIWindow()
   }
-  func login() {
-    guard !busy, session == nil else { return }
+  @Published var signInIssue: String?
+  private var webLoginRequired = false
+  private var lastRepair: Date?
+
+  func openSports(_ show: @escaping () -> Void) {
+    if credentials?.web != nil && !webLoginRequired {
+      show()
+    } else {
+      login(then: show)
+    }
+  }
+
+  func login(then show: (() -> Void)? = nil) {
+    guard session == nil else { return }
+    guard !busy else {
+      signInIssue = "正在同步，请稍后再试。"
+      return
+    }
     let expected = owner
     message = ""
+    signInIssue = nil
     var bytes = [UInt8](repeating: 0, count: 32)
     guard SecRandomCopyBytes(kSecRandomDefault, 32, &bytes) == errSecSuccess else {
       message = "无法安全登录"
@@ -99,7 +116,14 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
         var connected = false
         defer {
           self.session = nil
-          if connected { self.sync(refresh: true) }
+          if connected {
+            self.webLoginRequired = false
+            self.lastRepair = nil
+            show?()
+            self.sync(refresh: true)
+          } else if show != nil && self.message != "未完成登录" {
+            self.signInIssue = self.message
+          }
         }
         guard let url, url.host == "login",
           let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
@@ -118,6 +142,11 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
           defer { self.busy = false }
           let old = self.credentials
           let c = try await self.token(["code": code, "verifier": verifier])
+          guard c.web != nil else {
+            try? await self.revoke(c)
+            self.message = "网站暂时没有返回运动页面授权，请稍后再试。"
+            return
+          }
           guard expected.isEmpty || expected == c.owner else {
             try? await self.revoke(c)
             self.message = "请选择手机已连接的账号，或在设置里先退出。"
@@ -140,7 +169,11 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     session = auth
     auth.presentationContextProvider = self
     auth.prefersEphemeralWebBrowserSession = true
-    if !auth.start() { session = nil; message = "无法打开系统登录页" }
+    if !auth.start() {
+      session = nil
+      message = "无法打开系统登录页"
+      signInIssue = message
+    }
   }
   private func revoke(_ c: Credentials) async throws {
     let body = try JSONSerialization.data(withJSONObject: ["refresh": c.refresh, "revoke": true])
@@ -160,6 +193,8 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
       return
     }
     await SportsBrowser.clearSession(owner: c.owner)
+    webLoginRequired = false
+    lastRepair = nil
     credentials = nil
     restore()
   }
@@ -184,13 +219,52 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     try await JSONDecoder().decode(
       Credentials.self, from: request("token", body: JSONEncoder().encode(body)))
   }
+  private func renew(_ c: Credentials) async throws -> Credentials {
+    let fresh = try await token(["refresh": c.refresh])
+    guard fresh.owner == c.owner, credentials?.refresh == c.refresh else { throw NetworkIssue.expired }
+    try fresh.save()
+    credentials = fresh
+    return fresh
+  }
+
+  // A redirect may be a lost WebKit cookie, not a revoked grant. Resolve it
+  // once per account before asking the user to go through browser consent.
+  func recoverWebSession(rejected: String) async throws {
+    while busy {
+      try await Task.sleep(for: .milliseconds(150))
+    }
+    try Task.checkCancellation()
+    guard let c = credentials, c.web != nil, !webLoginRequired else { throw NetworkIssue.expired }
+    guard c.web == rejected else { return }
+    guard session == nil, lastRepair.map({ Date().timeIntervalSince($0) > 60 }) ?? true else {
+      throw NetworkIssue.retry
+    }
+    busy = true
+    defer {
+      busy = false
+      if pendingSync {
+        let refresh = pendingRefresh
+        pendingSync = false
+        pendingRefresh = false
+        sync(refresh: refresh)
+      }
+    }
+    // Don't interrupt a single-use refresh token exchange when the screen closes.
+    let rotation = Task { try await self.renew(c) }
+    do {
+      let fresh = try await rotation.value
+      lastRepair = Date()
+      guard fresh.web != nil else { throw NetworkIssue.expired }
+    } catch NetworkIssue.expired {
+      webLoginRequired = true
+      throw NetworkIssue.expired
+    }
+  }
+
   private func authorized(_ path: String, _ body: Data? = nil) async throws -> Data {
     guard let c = credentials else { throw NetworkIssue.expired }
     do { return try await request(path, body: body, bearer: c.access) } catch NetworkIssue.expired {
-      let fresh = try await token(["refresh": c.refresh])
-      guard fresh.owner == c.owner else { throw NetworkIssue.expired }
-      try fresh.save()
-      credentials = fresh
+      let fresh = try await renew(c)
       return try await request(path, body: body, bearer: fresh.access)
     }
   }

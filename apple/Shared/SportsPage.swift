@@ -32,6 +32,13 @@ enum SportsPage: String, CaseIterable, Identifiable {
   }
   var url: URL { Self.site.appendingPathComponent("apps/" + rawValue) }
 
+  static func destination(_ url: URL) -> SportsPage? {
+    guard route(url) == .page else { return nil }
+    return allCases.filter { page in
+      url.path == page.url.path || url.path.hasPrefix(page.url.path + "/")
+    }.max { $0.rawValue.count < $1.rawValue.count }
+  }
+
   enum Route { case page, home, login, films, external, blocked }
   static func route(_ url: URL) -> Route {
     guard url.scheme == "https", url.user == nil, url.password == nil,

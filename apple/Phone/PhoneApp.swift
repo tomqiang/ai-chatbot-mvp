@@ -8,11 +8,17 @@ struct PhoneApp: App {
   var body: some Scene {
     WindowGroup {
       TabView {
-        NavigationStack { Today() }.tabItem { Label("今天", systemImage: "sun.max") }
-        NavigationStack { Records() }.tabItem { Label("记录", systemImage: "clock.arrow.circlepath") }
+        SportsStack { Today() }.tabItem { Label("今天", systemImage: "sun.max") }
+        SportsStack { Records() }.tabItem { Label("记录", systemImage: "clock.arrow.circlepath") }
         NavigationStack { Settings() }.tabItem { Label("设置", systemImage: "gearshape") }
       }
       .preferredColorScheme(.dark).tint(.mint)
+      .alert("网站连接", isPresented: Binding(
+        get: { account.signInIssue != nil },
+        set: { if !$0 { account.signInIssue = nil } }
+      )) {
+        Button("知道了", role: .cancel) {}
+      } message: { Text(account.signInIssue ?? "") }
       .environmentObject(account).environmentObject(link)
       .onChange(of: phase) { _, value in if value == .active { account.sync(refresh: account.enabled) } }
     }

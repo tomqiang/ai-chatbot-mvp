@@ -1,35 +1,65 @@
 import SwiftUI
 import WebKit
 
-struct SportsLink<Content: View>: View {
-  let page: SportsPage
-  @ViewBuilder let label: () -> Content
-  @State private var open = false
+@MainActor private final class SportsRouter: ObservableObject {
+  @Published var page: SportsPage?
+}
+
+// Each tab retains its own navigation stack and scroll position. The system
+// owns the interactive pop gesture, including cancellation halfway through.
+struct SportsStack<Content: View>: View {
+  @ViewBuilder let content: () -> Content
+  @StateObject private var router = SportsRouter()
   @EnvironmentObject var account: Account
 
   var body: some View {
-    Button {
-      open = true
-    } label: {
-      label()
-    }
-    .fullScreenCover(
-      isPresented: $open,
-      onDismiss: {
-        if !account.owner.isEmpty { account.sync(refresh: true) }
+    NavigationStack {
+      content().navigationDestination(item: $router.page) { page in
+        SportsScreen(page: page)
       }
-    ) {
-      SportsScreen(page: page)
+    }
+    .environmentObject(router)
+    .onChange(of: router.page) { previous, next in
+      if previous != nil && next == nil && !account.owner.isEmpty {
+        account.sync(refresh: true)
+      }
     }
   }
 }
 
+struct SportsLink<Content: View>: View {
+  @EnvironmentObject private var router: SportsRouter
+  let page: SportsPage
+  @ViewBuilder let label: () -> Content
+  @EnvironmentObject var account: Account
+  var body: some View {
+    Button {
+      account.openSports { router.page = page }
+    } label: {
+      label()
+    }
+  }
+}
+
+@MainActor final class PageControls: ObservableObject {
+  weak var web: WKWebView?
+  @Published var current: SportsPage?
+  @Published var hasHistory = false
+
+  func visit(_ url: URL) {
+    guard SportsPage.route(url) == .page else { return }
+    web?.load(URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData))
+  }
+}
+
 private struct SportsScreen: View {
+  @StateObject private var controls = PageControls()
+  private var current: SportsPage { controls.current ?? page }
   let page: SportsPage
   @EnvironmentObject var account: Account
   @Environment(\.dismiss) var dismiss
   @State private var films = false
-  @State private var expired = false
+  @State private var rejected: String?
   @State private var failed = false
   @State private var loading = true
   @State private var attempt = 0
@@ -37,42 +67,92 @@ private struct SportsScreen: View {
   var body: some View {
     ZStack {
       SportsBackground()
-      if let ticket = account.credentials?.web, !expired, !failed {
-        SportsBrowser(
-          page: page, ticket: ticket, owner: account.owner,
-          loading: $loading, failed: $failed, expired: $expired, films: $films, close: { dismiss() }
-        )
-        .id(attempt)
-        if loading {
-          ProgressView().allowsHitTesting(false).accessibilityLabel("正在打开" + page.title)
-          closeButton
-        }
-      } else {
+      if failed {
         VStack(spacing: 18) {
-          Image(systemName: failed ? "wifi.exclamationmark" : "person.crop.circle")
-            .font(.system(size: 46)).foregroundStyle(.mint)
+          Image(systemName: "wifi.exclamationmark").font(.system(size: 46)).foregroundStyle(.mint)
           Text(page.title).font(.title.bold())
-          Text(
-            failed
-              ? "暂时无法打开网站。你可以离线查看手机记录或拍摄挥杆视频。"
-              : "使用\(account.owner.isEmpty ? "受邀" : "手机已连接的")账号授权运动页面。网页修改直接保存到网站，手表自动上传由你在设置中开启。"
-          )
-          .foregroundStyle(.secondary).multilineTextAlignment(.center)
-          Button(failed ? "重新加载" : account.owner.isEmpty ? "登录并继续" : "重新授权") {
-            if failed {
-              failed = false
-              loading = true
-              attempt += 1
-            } else {
-              account.login()
-            }
-          }.buttonStyle(.borderedProminent).disabled(account.busy && !failed)
-          if !failed && !account.message.isEmpty {
-            Text(account.message).font(.footnote).foregroundStyle(.secondary)
-          }
+          Text("暂时无法打开网页。手机记录和挥杆录像仍可离线使用。")
+            .foregroundStyle(.secondary).multilineTextAlignment(.center)
+          Button("重新加载") {
+            failed = false
+            loading = true
+            attempt += 1
+          }.buttonStyle(.borderedProminent)
         }.padding(32)
-        closeButton
+      } else if let ticket = account.credentials?.web, rejected == nil {
+        SportsBrowser(
+          controls: controls, page: page, ticket: ticket, owner: account.owner,
+          loading: $loading, failed: $failed, rejected: $rejected, films: $films,
+          close: { dismiss() }
+        ).id(attempt)
       }
+      if loading && !failed {
+        ProgressView().allowsHitTesting(false).accessibilityLabel("正在打开" + page.title)
+      }
+    }
+    .navigationTitle(current.title)
+    .navigationBarTitleDisplayMode(.inline)
+    .toolbar(.visible, for: .navigationBar)
+    .toolbar(.hidden, for: .tabBar)
+    .toolbar {
+      ToolbarItemGroup(placement: .topBarTrailing) {
+        if current == .golf || current == .swing {
+          Button {
+            films = true
+          } label: {
+            Label("挥杆录像与回放", systemImage: "video")
+          }
+        }
+        Menu {
+          if controls.hasHistory {
+            Button {
+              controls.web?.goBack()
+            } label: {
+              Label("返回上个网页", systemImage: "chevron.backward")
+            }
+          }
+          if current == .coach || current == .plan {
+            Button("教练设置") { controls.visit(SportsPage.coach.url.appendingPathComponent("setup")) }
+            ForEach([SportsPage.workout, .golf, .swing, .ski]) { item in
+              Button(item.title) { controls.visit(item.url) }
+            }
+          } else {
+            if current == .workout || current == .progress {
+              Button("健身设置") {
+                controls.visit(SportsPage.workout.url.appendingPathComponent("settings"))
+              }
+            }
+            Button("运动教练") { controls.visit(SportsPage.coach.url) }
+          }
+          Divider()
+          Button {
+            controls.web?.reload()
+          } label: {
+            Label("刷新", systemImage: "arrow.clockwise")
+          }
+        } label: {
+          Label("更多", systemImage: "ellipsis")
+        }
+        .disabled(failed || rejected != nil)
+      }
+    }
+    .task(id: rejected) {
+      guard let ticket = rejected else { return }
+      loading = true
+      do {
+        try await account.recoverWebSession(rejected: ticket)
+        guard !Task.isCancelled else { return }
+        attempt += 1
+      } catch NetworkIssue.expired {
+        guard !Task.isCancelled else { return }
+        dismiss()
+        account.signInIssue = "网站登录已过期。下次打开任一运动页面时登录一次即可。"
+        return
+      } catch {
+        if Task.isCancelled { return }
+        failed = true
+      }
+      rejected = nil
     }
     .sheet(isPresented: $films) {
       NavigationStack {
@@ -81,53 +161,36 @@ private struct SportsScreen: View {
         }
       }
     }
-    .onChange(of: account.credentials?.web) { _, new in
-      if new != nil && expired {
-        expired = false
-        loading = true
-      }
-    }
   }
 
-  private var closeButton: some View {
-    VStack {
-      HStack {
-        Button {
-          dismiss()
-        } label: {
-          Image(systemName: "xmark").frame(width: 44, height: 44).background(
-            .thinMaterial, in: Circle())
-        }.accessibilityLabel("返回运动首页")
-        Spacer()
-      }.padding(.horizontal)
-      Spacer()
-    }
-  }
 }
 
 struct SportsBrowser: UIViewRepresentable {
+  let controls: PageControls
   let page: SportsPage
   let ticket: String
   let owner: String
   @Binding var loading: Bool
   @Binding var failed: Bool
-  @Binding var expired: Bool
+  @Binding var rejected: String?
   @Binding var films: Bool
   let close: () -> Void
 
   // Isolate web drafts and cookies by the same opaque account key used by the phone.
+  private static var current: (owner: String, store: WKWebsiteDataStore)?
   private static func store(_ owner: String) -> WKWebsiteDataStore {
+    if let current, current.owner == owner { return current.store }
     let key = "sportsWeb." + owner
     let defaults = UserDefaults.standard
-    if let raw = defaults.string(forKey: key), let id = UUID(uuidString: raw) {
-      return WKWebsiteDataStore(forIdentifier: id)
-    }
-    let id = UUID()
+    let id = defaults.string(forKey: key).flatMap(UUID.init(uuidString:)) ?? UUID()
     defaults.set(id.uuidString, forKey: key)
-    return WKWebsiteDataStore(forIdentifier: id)
+    let store = WKWebsiteDataStore(forIdentifier: id)
+    current = (owner, store)
+    return store
   }
   static func clearSession(owner: String) async {
     let store = store(owner)
+    current = nil
     await store.removeData(
       ofTypes: [
         WKWebsiteDataTypeCookies, WKWebsiteDataTypeDiskCache,
@@ -139,10 +202,15 @@ struct SportsBrowser: UIViewRepresentable {
     let config = WKWebViewConfiguration()
     config.websiteDataStore = Self.store(owner)
     config.allowsInlineMediaPlayback = true
+    config.applicationNameForUserAgent = "BubuSportsNative/2"
     let web = WKWebView(frame: .zero, configuration: config)
     web.isOpaque = false
     web.backgroundColor = .clear
-    web.allowsBackForwardNavigationGestures = true
+    web.scrollView.contentInsetAdjustmentBehavior = .never
+    web.scrollView.keyboardDismissMode = .interactive
+    web.scrollView.scrollsToTop = true
+    controls.web = web
+    context.coordinator.observe(web)
     web.navigationDelegate = context.coordinator
     return web
   }
@@ -157,9 +225,18 @@ struct SportsBrowser: UIViewRepresentable {
         failed = true
         return
       }
-      await web?.configuration.websiteDataStore.httpCookieStore.setCookie(cookie)
+      guard let jar = web?.configuration.websiteDataStore.httpCookieStore else { return }
+      let saved = await jar.allCookies()
+      if !saved.contains(where: {
+        $0.name == cookie.name && $0.domain == cookie.domain && $0.value == ticket && $0.isHTTPOnly
+          && $0.isSecure
+      }) {
+        await jar.setCookie(cookie)
+      }
       guard !Task.isCancelled else { return }
-      if first || web?.url == nil { web?.load(URLRequest(url: page.url)) }
+      if first || web?.url == nil {
+        web?.load(URLRequest(url: page.url, cachePolicy: .reloadIgnoringLocalCacheData))
+      }
     }
   }
   static func dismantleUIView(_ web: WKWebView, coordinator: Coordinator) {
@@ -173,6 +250,22 @@ struct SportsBrowser: UIViewRepresentable {
     var installed: String?
     var install: Task<Void, Never>?
     init(_ screen: SportsBrowser) { self.screen = screen }
+
+    private var observations: [NSKeyValueObservation] = []
+    func observe(_ web: WKWebView) {
+      observations = [
+        web.observe(\.url, options: [.new]) { [weak self] _, change in
+          guard let url = change.newValue ?? nil, let value = SportsPage.destination(url) else {
+            return
+          }
+          Task { @MainActor in self?.screen.controls.current = value }
+        },
+        web.observe(\.canGoBack, options: [.new]) { [weak self] _, change in
+          let hasHistory = change.newValue ?? false
+          Task { @MainActor in self?.screen.controls.hasHistory = hasHistory }
+        },
+      ]
+    }
 
     func webView(_ web: WKWebView, decidePolicyFor action: WKNavigationAction) async
       -> WKNavigationActionPolicy
@@ -191,7 +284,7 @@ struct SportsBrowser: UIViewRepresentable {
           screen.films = true
         }
       case .home: screen.close()
-      case .login: screen.expired = true
+      case .login: screen.rejected = installed
       case .external:
         if action.navigationType == .linkActivated {
           _ = await UIApplication.shared.open(url)
@@ -209,8 +302,8 @@ struct SportsBrowser: UIViewRepresentable {
       if response.isForMainFrame, let http = response.response as? HTTPURLResponse,
         http.statusCode >= 400
       {
-        if [401, 403].contains(http.statusCode) {
-          screen.expired = true
+        if http.statusCode == 401 {
+          screen.rejected = installed
         } else {
           screen.failed = true
         }
@@ -220,7 +313,7 @@ struct SportsBrowser: UIViewRepresentable {
     }
     func webView(_ web: WKWebView, didFinish navigation: WKNavigation!) { screen.loading = false }
     func webView(_ web: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
-      if screen.expired || (error as? URLError)?.code == .cancelled { return }
+      if screen.rejected != nil || (error as? URLError)?.code == .cancelled { return }
       screen.failed = true
     }
     func webView(
