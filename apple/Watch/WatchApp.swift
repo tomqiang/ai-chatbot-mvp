@@ -70,8 +70,10 @@ struct Setup: View {
   var courses: [Course] { link.catalog.courses.isEmpty ? Self.offline : link.catalog.courses }
   var body: some View {
     Form {
-      Button(o.lab ? "开始实验" : "开始运动") { r.start(sport, o) }
-        .buttonStyle(.borderedProminent).tint(sport.tint).foregroundStyle(.black)
+      Button(o.lab ? "开始实验" : sport == .golf ? (o.round ? "开始运动 · 下场" : "开始运动 · 练习场") : "开始运动") {
+        r.start(sport, o)
+      }
+      .buttonStyle(.borderedProminent).tint(sport.tint).foregroundStyle(.black)
       if !link.catalog.plans.isEmpty {
         Text(link.catalog.plans.joined(separator: " · ")).font(.caption)
       }
@@ -84,7 +86,7 @@ struct Setup: View {
           Toggle("公制单位", isOn: $o.metric)
         case .climb: RoutePicker(project: $o.project)
         case .golf:
-          Toggle("下场记分", isOn: $o.round)
+          Button(o.round ? "切换到练习场" : "切换到下场记分") { o.round.toggle() }
           if o.round {
             Picker(
               "球场",
