@@ -64,7 +64,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
     serial.sync { analysis.climb.begin(Date().seconds) }
     mark("开始尝试")
   }
-  func resetAttempt() { serial.sync { analysis.climb = ClimbDetector() } }
+  func resetAttempt() { serial.sync { analysis.climb.finish() } }
   func changeClub(_ value: String) { serial.sync { club = value } }
   func snapshot(finishRun: Bool = false) -> Analysis {
     serial.sync {
@@ -210,6 +210,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
     altimeter.stopAbsoluteAltitudeUpdates()
     requestedGPS = false
     location.stopUpdatingLocation()
+    location.allowsBackgroundLocationUpdates = false
     serial.sync {
       generation = UUID()
       do { try writer?.close() } catch { errors.insert("实验保存失败") }
@@ -220,6 +221,8 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
   func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
     guard requestedGPS else { return }
     if [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) {
+      // A workout session alone does not deliver locations with the wrist down.
+      manager.allowsBackgroundLocationUpdates = true
       manager.startUpdatingLocation()
     } else if manager.authorizationStatus != .notDetermined {
       warn("定位未授权")

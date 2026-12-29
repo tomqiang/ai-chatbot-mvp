@@ -26,3 +26,5 @@
 | marker | 空数组，label 保存用户选择的事件 |
 
 仅允许本人处理和导出。没有把任何实验、视频、完整位置、心率流或健康能量传给网站与 AI。正式发布前还需核对 [Apple 审核指南 5.1.3](https://developer.apple.com/app-store/review/guidelines/#health-and-health-research)，发布隐私政策并按实际服务填写数据披露。
+
+放下手腕后的行为按 Apple 的说明设置，还没在真手表上确认。体能训练让应用继续运行。[后台定位](https://developer.apple.com/documentation/corelocation/handling-location-updates-in-the-background)需要单独的 location 后台模式，并在取得许可后打开，只有体能训练不够。[体能训练中的震动](https://developer.apple.com/documentation/healthkit/running-workout-sessions)要求 audio 后台模式。
