@@ -40,3 +40,12 @@ data/
 # workout parse eval: your own pictures and cases, and run results
 /evals/workout-parse/local/
 /evals/workout-parse/results/
+
+# Apple local builds and signing
+/apple/.build/
+/apple/DerivedData/
+xcuserdata/
+*.xcuserstate
+*.mobileprovision
+*.p12
+*.cer

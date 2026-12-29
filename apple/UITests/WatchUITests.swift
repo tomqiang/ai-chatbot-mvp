@@ -1,0 +1,132 @@
+import XCTest
+
+final class WatchUITests: XCTestCase {
+  let app = XCUIApplication()
+  override func setUpWithError() throws {
+    continueAfterFailure = false
+    app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
+    app.launch()
+  }
+  func shot(_ name: String) {
+    let screenshot = XCTAttachment(screenshot: app.screenshot())
+    screenshot.name = name
+    screenshot.lifetime = .keepAlways
+    add(screenshot)
+  }
+  func tap(_ label: String) {
+    let button = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+    for _ in 0..<4 {
+      if button.waitForExistence(timeout: 1) && button.isHittable { break }
+      app.swipeUp()
+    }
+    XCTAssertTrue(button.isHittable, "找不到按钮 " + label)
+    button.tap()
+  }
+  func text(_ part: String) -> XCUIElement {
+    app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+  }
+  func start(_ sport: String) {
+    XCTAssertTrue(
+      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "滑雪")).firstMatch
+        .waitForExistence(timeout: 10))
+    tap(sport)
+    tap("开始运动")
+  }
+  func save(_ pages: Int = 2) {
+    for _ in 0..<pages { app.swipeLeft() }
+    tap("结束并回顾")
+    shot("effort")
+    tap("存好")
+    tap("保存记录")
+    XCTAssertTrue(
+      app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "滑雪")).firstMatch
+        .waitForExistence(timeout: 6))
+  }
+  func testClimbing() {
+    start("抱石")
+    tap("开始尝试")
+    shot("climb")
+    tap("下来了")
+    // An answer within a second of the question is treated as a double tap.
+    Thread.sleep(forTimeInterval: 1.2)
+    shot("climb-result")
+    tap("完攀")
+    XCTAssertTrue(text("1 次 · 完攀 1").waitForExistence(timeout: 4))
+    shot("climb-rest")
+    save()
+  }
+  func testMissedClimbAndWrongGuess() {
+    start("抱石")
+    tap("补一次")
+    Thread.sleep(forTimeInterval: 1.2)
+    tap("掉落")
+    XCTAssertTrue(text("1 次 · 完攀 0").waitForExistence(timeout: 4))
+    tap("补一次")
+    Thread.sleep(forTimeInterval: 1.2)
+    tap("没在爬")
+    XCTAssertTrue(text("1 次 · 完攀 0").waitForExistence(timeout: 4))
+    save()
+  }
+  func testScorecard() {
+    tap("高尔夫")
+    tap("切换到下场记分")
+    tap("开始运动 · 下场")
+    let confirm = app.buttons["确认杆数"]
+    XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+    shot("course")
+    tap("确认杆数")
+    XCTAssertTrue(app.buttons["更新杆数"].waitForExistence(timeout: 4))
+    save()
+  }
+  func testGolfRange() {
+    start("高尔夫")
+    tap("＋10")
+    XCTAssertTrue(text("10 球").waitForExistence(timeout: 3))
+    for _ in 0..<4 { app.swipeDown() }
+    tap("去掉一球")
+    XCTAssertTrue(text("9 球").waitForExistence(timeout: 3))
+    shot("golf")
+    save()
+  }
+  func testOfflineSkiReview() {
+    start("滑雪")
+    tap("记一趟")
+    XCTAssertTrue(
+      app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1 趟")).firstMatch
+        .waitForExistence(timeout: 5))
+    shot("ski")
+    app.swipeLeft()
+    app.swipeLeft()
+    app.swipeLeft()
+    tap("暂停")
+    tap("继续")
+    save(3)
+  }
+  func testStrength() {
+    start("健身")
+    shot("strength-start")
+    tap("完成这组")
+    shot("strength")
+    save()
+  }
+  func testRecoveryAfterTermination() {
+    start("滑雪")
+    tap("记一趟")
+    app.terminate()
+    app.launch()
+    tap("继续运动")
+    XCTAssertTrue(
+      app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "1 趟")).firstMatch
+        .waitForExistence(timeout: 4))
+    save(3)
+  }
+  func testSensorLab() {
+    tap("传感器实验室")
+    tap("配置并录制")
+    tap("开始实验")
+    tap("标记")
+    shot("lab")
+    tap("停止并回顾")
+    tap("保存记录")
+  }
+}

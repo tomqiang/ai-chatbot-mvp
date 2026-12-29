@@ -1,0 +1,42 @@
+/* 手表记录：和 iPhone 详情页同样的顺序。一页往下看，深色底，每种运动一个颜色。 */
+.box { margin-top: 14px; color: #f2f4f8; font-size: 15px; line-height: 1.5 }
+.box h2 { margin: 0 0 8px; font-size: 17px }
+.session { border: 1px solid rgba(255,255,255,.12); border-radius: 18px; background: rgba(20,23,30,.72); margin-bottom: 8px }
+.session summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; padding: 4px 16px; cursor: pointer; list-style: none }
+.session summary::-webkit-details-marker { display: none }
+.session summary::after { content: '›'; opacity: .6; transition: transform .15s; margin-left: 2px }
+.session summary span { flex: 1 }
+.session[open] summary::after { transform: rotate(90deg) }
+.session summary:focus-visible, .box button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px }
+.report { --tint: #4fd3ff; padding: 0 12px 4px }
+.report[data-sport='climb'] { --tint: #ff9f43 }
+.report[data-sport='golf'] { --tint: #5ff0b4 }
+.report[data-sport='strength'] { --tint: #ff7b7b }
+.big { margin: 0 4px; font-size: 19px; font-weight: 600 }
+.big b { font-size: 52px; line-height: 1.1; font-weight: 800 }
+.line { margin: 0 4px 10px; color: #b4bbc7 }
+.card { background: rgba(255,255,255,.06); border-radius: 14px; padding: 12px; margin-bottom: 8px }
+.card h3 { margin: 0 0 8px; font-size: 13px; font-weight: 500; color: #b4bbc7 }
+.facts { display: grid; grid-template-columns: repeat(auto-fit,minmax(84px,1fr)); gap: 10px; margin: 0 }
+.facts div { display: flex; flex-direction: column }
+.facts dt { order: 1; font-size: 12px; color: #b4bbc7 }
+.facts dd { margin: 0; font-size: 20px; font-weight: 700 }
+.facts dd.note { order: 2; font-size: 12px; font-weight: 400 }
+.rows { margin: 0 }
+.rows div { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.09) }
+.rows div:first-child { border-top: 0 }
+.rows dt { color: #b4bbc7 }
+.rows dd { margin: 0; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums }
+.zones { display: flex; gap: 2px; height: 14px; margin-bottom: 8px }
+.zones i { flex: 0 1 0; min-width: 3px; border-radius: 4px; background: #ffa04d }
+.plot { display: block; width: 100%; max-height: 220px }
+.axis { stroke: rgba(255,255,255,.16) }
+.mark { fill: var(--tint); opacity: .7 }
+.mark[data-on] { opacity: 1 }
+.marked .mark { fill: #ffd43b }
+.report[data-sport='climb'] .marked .mark { fill: #5ff0b4 }
+.read { margin: 6px 0 0; font-size: 13px; color: #b4bbc7 }
+.key { display: flex; align-items: center; gap: 6px; margin-top: 2px }
+.key svg { width: 10px; height: 10px }
+.drop, .more { min-height: 44px; padding: 0 16px; border: 0; background: none; color: #b4bbc7; font: inherit; font-size: 13px; cursor: pointer }
+.more { width: 100% }

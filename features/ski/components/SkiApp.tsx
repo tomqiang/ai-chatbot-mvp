@@ -29,6 +29,7 @@ import { quickSkills } from '../lib/skills'
 import { rankWeek } from '../lib/rank'
 import { reminders } from '../lib/season'
 import { hoursText } from '../lib/words'
+import { WatchReports } from '@/features/watch/components/WatchReports'
 import { DayCard } from './DayCard'
 import { DayForm } from './DayForm'
 import { SkiTabs } from './SkiTabs'
@@ -418,6 +419,7 @@ export function SkiApp({ planSlot }: { planSlot?: PlanSlot }) {
           )}
           {log && logError && <p className={styles.error}>{logError}</p>}
           {log?.workoutError && <p className={styles.error}>{log.workoutError}</p>}
+          {selectedLog && !editing && <WatchReports sport="ski" date={selected} version={selectedLog} />}
         </section>
       )}
       {logError && !canLog && <p className={styles.error}>{logError}</p>}

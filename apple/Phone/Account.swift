@@ -1,0 +1,218 @@
+import AuthenticationServices
+import CryptoKit
+import Network
+import SwiftUI
+
+struct Credentials: Codable {
+  var access: String, refresh: String, owner: String
+  static let query: [String: Any] = [
+    kSecClass as String: kSecClassGenericPassword,
+    kSecAttrService as String: "com.bubuqishi.sports", kSecAttrAccount as String: "website",
+  ]
+  static func read() -> Self? {
+    var q = query
+    var result: CFTypeRef?
+    q[kSecReturnData as String] = true
+    guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess,
+      let data = result as? Data
+    else { return nil }
+    return try? JSONDecoder().decode(Self.self, from: data)
+  }
+  func save() throws {
+    let data = try JSONEncoder().encode(self)
+    let attrs = [
+      kSecValueData as String: data as Any,
+      kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+    ]
+    var status = SecItemUpdate(Self.query as CFDictionary, attrs as CFDictionary)
+    if status == errSecItemNotFound {
+      status = SecItemAdd(Self.query.merging(attrs) { _, b in b } as CFDictionary, nil)
+    }
+    guard status == errSecSuccess else { throw CocoaError(.fileWriteNoPermission) }
+  }
+}
+enum NetworkIssue: Error { case expired, conflict, retry }
+@MainActor
+final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
+  static let site = URL(string: "https://bubuqishi.com")!
+  let link = LinkManager.shared
+  private var session: ASWebAuthenticationSession?
+  private let network = NWPathMonitor()
+  private let http = URLSession(configuration: .ephemeral)
+  @Published private(set) var credentials = Credentials.read()
+  @Published var message = ""
+  @Published var busy = false
+  @Published var enabled = false {
+    didSet {
+      if let owner = credentials?.owner {
+        UserDefaults.standard.set(enabled, forKey: "sync." + owner)
+      }
+    }
+  }
+  var owner: String { credentials?.owner ?? "" }
+  var last: Date? { UserDefaults.standard.object(forKey: "last." + owner) as? Date }
+  override init() {
+    super.init()
+    restore()
+    link.onReceive = { [weak self] in self?.sync() }
+    network.pathUpdateHandler = { [weak self] path in
+      if path.status == .satisfied { Task { @MainActor in self?.sync() } }
+    }
+    network.start(queue: DispatchQueue(label: "sports.network"))
+  }
+  private func restore() {
+    var data = (try? link.store.read(Catalog.self, owner + ".cache")) ?? Catalog()
+    data.owner = owner
+    link.use(data)
+    enabled = !owner.isEmpty && UserDefaults.standard.bool(forKey: "sync." + owner)
+  }
+  func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+    UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+      ?? UIWindow()
+  }
+  func login() {
+    guard !busy, credentials == nil else { return }
+    var bytes = [UInt8](repeating: 0, count: 32)
+    guard SecRandomCopyBytes(kSecRandomDefault, 32, &bytes) == errSecSuccess else {
+      message = "无法安全登录"
+      return
+    }
+    let verifier = bytes.map { String(format: "%02x", $0) }.joined()
+    let challenge = SHA256.hash(data: Data(verifier.utf8)).map { String(format: "%02x", $0) }
+      .joined()
+    let state = UUID().uuidString
+    let url = URL(
+      string: "/watch/connect?state=" + state + "&challenge=" + challenge, relativeTo: Self.site)!
+      .absoluteURL
+    let auth = ASWebAuthenticationSession(url: url, callbackURLScheme: "bubuqishi-sports") {
+      [weak self] url, _ in
+      Task { @MainActor in
+        guard let self else { return }
+        defer { self.session = nil }
+        guard let url, url.host == "login",
+          let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+          items.first(where: { $0.name == "state" })?.value == state,
+          let code = items.first(where: { $0.name == "code" })?.value
+        else {
+          self.message = "未完成登录"
+          return
+        }
+        do {
+          let c = try await self.token(["code": code, "verifier": verifier])
+          try c.save()
+          self.credentials = c
+          self.restore()
+          self.sync(refresh: true)
+        } catch { self.message = "登录失败，请确认网站已部署原生接口" }
+      }
+    }
+    session = auth
+    auth.presentationContextProvider = self
+    auth.prefersEphemeralWebBrowserSession = true
+    if !auth.start() { message = "无法打开系统登录页" }
+  }
+  func logout() async {
+    guard let c = credentials, !busy else { return }
+    busy = true
+    defer { busy = false }
+    do {
+      let body = try JSONSerialization.data(withJSONObject: ["refresh": c.refresh, "revoke": true])
+      _ = try await request("token", body: body)
+      message = "已退出登录"
+    } catch { message = "已在本机退出，网站未确认撤销，请留意令牌有效期" }
+    let status = SecItemDelete(Credentials.query as CFDictionary)
+    guard status == errSecSuccess || status == errSecItemNotFound else {
+      message = "钥匙串清除失败，请重试"
+      return
+    }
+    credentials = nil
+    restore()
+  }
+  private func request(_ path: String, body: Data? = nil, bearer: String? = nil) async throws
+    -> Data
+  {
+    var req = URLRequest(
+      url: Self.site.appendingPathComponent("api/watch/" + path), timeoutInterval: 18)
+    req.httpMethod = body == nil ? "GET" : "POST"
+    req.httpBody = body
+    if body != nil { req.setValue("application/json", forHTTPHeaderField: "Content-Type") }
+    if let bearer { req.setValue("Bearer " + bearer, forHTTPHeaderField: "Authorization") }
+    let (data, response) = try await http.data(for: req)
+    switch (response as? HTTPURLResponse)?.statusCode {
+    case 200: return data
+    case 401: throw NetworkIssue.expired
+    case 409, 422, 413: throw NetworkIssue.conflict
+    default: throw NetworkIssue.retry
+    }
+  }
+  private func token(_ body: [String: String]) async throws -> Credentials {
+    try await JSONDecoder().decode(
+      Credentials.self, from: request("token", body: JSONEncoder().encode(body)))
+  }
+  private func authorized(_ path: String, _ body: Data? = nil) async throws -> Data {
+    guard let c = credentials else { throw NetworkIssue.expired }
+    do { return try await request(path, body: body, bearer: c.access) } catch NetworkIssue.expired {
+      let fresh = try await token(["refresh": c.refresh])
+      guard fresh.owner == c.owner else { throw NetworkIssue.expired }
+      try fresh.save()
+      credentials = fresh
+      return try await request(path, body: body, bearer: fresh.access)
+    }
+  }
+  private var pendingSync = false
+  func sync(refresh: Bool = false) {
+    guard credentials != nil else { return }
+    if busy {
+      pendingSync = true
+      return
+    }
+    busy = true
+    Task {
+      defer {
+        busy = false
+        if pendingSync {
+          pendingSync = false
+          sync()
+        }
+      }
+      if refresh {
+        do {
+          let c = try await JSONDecoder().decode(Catalog.self, from: authorized("bootstrap"))
+          guard c.owner == owner else { throw NetworkIssue.expired }
+          try link.store.write(c, owner + ".cache")
+          link.use(c)
+          message = "计划和项目已更新"
+        } catch { message = "无法刷新配置，请检查网络或重新登录" }
+      }
+      guard enabled else { return }
+      let mine = link.visible.filter { !$0.owner.isEmpty && $0.owner == owner }
+      for var w in mine where [.received, .failed, .uploading].contains(w.delivery) {
+        guard enabled, w.owner == owner else { break }
+        w.delivery = .uploading
+        link.update(w)
+        do {
+          let data = try JSONEncoder().encode(Upload(w, owner: owner))
+          let response = try await authorized("sessions", data)
+          struct Ack: Decodable { var id: UUID, revision: Int }
+          let ack = try JSONDecoder().decode(Ack.self, from: response)
+          guard ack.id == w.id, ack.revision == w.revision else { throw NetworkIssue.conflict }
+          w.delivery = .synced
+          UserDefaults.standard.set(Date(), forKey: "last." + owner)
+          message = "已收到网站回执"
+        } catch NetworkIssue.conflict {
+          w.delivery = .conflict
+          message = "网站已有修改或数据不完整，请核对记录"
+        } catch NetworkIssue.expired {
+          w.delivery = .failed
+          message = "登录已过期，请重新登录"
+        } catch {
+          w.delivery = .failed
+          message = "未能上传，请检查网络及球洞标准杆后重试"
+        }
+        guard let saved = link.history.first(where: { $0.id == w.id }), saved.revision == w.revision
+        else { continue }
+        if link.update(w) { link.acknowledge(w) }
+      }
+    }
+  }
+}

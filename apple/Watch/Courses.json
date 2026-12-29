@@ -1,0 +1,724 @@
+[
+  {
+    "id": "jackson-park",
+    "name": "Jackson Park",
+    "pars": "534454344435344434",
+    "tees": [
+      "Blue",
+      "White",
+      "Gold",
+      "Green"
+    ],
+    "lat": 47.7317,
+    "lon": -122.3227
+  },
+  {
+    "id": "jackson-short",
+    "name": "Jackson Park · 9 洞短场",
+    "pars": "333333333",
+    "tees": [],
+    "lat": 47.7278,
+    "lon": -122.3134
+  },
+  {
+    "id": "bill-wright",
+    "name": "Bill Wright（Jefferson Park）",
+    "pars": "443443455333444354",
+    "tees": [
+      "Blue",
+      "White",
+      "Red"
+    ],
+    "lat": 47.569,
+    "lon": -122.3034
+  },
+  {
+    "id": "bill-wright-short",
+    "name": "Bill Wright · 9 洞短场",
+    "pars": "333333333",
+    "tees": [],
+    "lat": 47.5661,
+    "lon": -122.3076
+  },
+  {
+    "id": "west-seattle",
+    "name": "West Seattle",
+    "pars": "543543445435344444",
+    "tees": [
+      "Black",
+      "Blue",
+      "White",
+      "Green",
+      "Purple",
+      "Gold"
+    ],
+    "lat": 47.5624,
+    "lon": -122.3739
+  },
+  {
+    "id": "interbay",
+    "name": "Interbay",
+    "pars": "433333333",
+    "tees": [],
+    "lat": 47.6438,
+    "lon": -122.3775
+  },
+  {
+    "id": "green-lake",
+    "name": "Green Lake Pitch & Putt",
+    "pars": "333333333",
+    "tees": [],
+    "lat": 47.6712,
+    "lon": -122.342
+  },
+  {
+    "id": "bellevue",
+    "name": "Bellevue",
+    "pars": "453453434443443545",
+    "tees": [
+      "Blue",
+      "White"
+    ],
+    "lat": 47.6566,
+    "lon": -122.1531
+  },
+  {
+    "id": "crossroads",
+    "name": "Crossroads Par 3",
+    "pars": "333333333",
+    "tees": [],
+    "lat": 47.6231,
+    "lon": -122.1278
+  },
+  {
+    "id": "newcastle-coal",
+    "name": "Newcastle · Coal Creek",
+    "pars": "544354434353454354",
+    "tees": [
+      "Tournament",
+      "Championship",
+      "Regular"
+    ],
+    "lat": 47.5363,
+    "lon": -122.1519
+  },
+  {
+    "id": "newcastle-china",
+    "name": "Newcastle · China Creek",
+    "pars": "534544353534443444",
+    "tees": [
+      "Tournament",
+      "Championship",
+      "Combo",
+      "Regular"
+    ],
+    "lat": 47.5309,
+    "lon": -122.1299
+  },
+  {
+    "id": "willows-eagle",
+    "name": "Willows Run · Eagle's Talon",
+    "pars": "454444343554434435",
+    "tees": [
+      "Black",
+      "White",
+      "Gold"
+    ],
+    "lat": 47.7034,
+    "lon": -122.1487
+  },
+  {
+    "id": "willows-coyote",
+    "name": "Willows Run · Coyote Creek",
+    "pars": "454434453544344435",
+    "tees": [
+      "Blue",
+      "White",
+      "Green"
+    ],
+    "lat": 47.6969,
+    "lon": -122.1469
+  },
+  {
+    "id": "willows-heron",
+    "name": "Willows Run · Heron Links",
+    "pars": "333333333",
+    "tees": [],
+    "lat": 47.6902,
+    "lon": -122.1466
+  },
+  {
+    "id": "redmond-ridge",
+    "name": "Redmond Ridge",
+    "pars": "435345344443443445",
+    "tees": [
+      "Blue",
+      "White",
+      "Gold",
+      "Green"
+    ],
+    "lat": 47.7037,
+    "lon": -122.0261
+  },
+  {
+    "id": "tolt",
+    "name": "Tolt（原 Blue Heron）",
+    "pars": "434344535545343454",
+    "tees": [
+      "Blue",
+      "White",
+      "Red"
+    ],
+    "lat": 47.6247,
+    "lon": -121.9262
+  },
+  {
+    "id": "snoqualmie-falls",
+    "name": "Snoqualmie Falls",
+    "pars": "443454435354344435",
+    "tees": [
+      "Front"
+    ],
+    "lat": 47.5605,
+    "lon": -121.8768
+  },
+  {
+    "id": "twin-rivers",
+    "name": "Twin Rivers",
+    "pars": "433434445443553435",
+    "tees": [
+      "Blue",
+      "White"
+    ],
+    "lat": 47.5636,
+    "lon": -121.888
+  },
+  {
+    "id": "mount-si",
+    "name": "Mount Si",
+    "pars": "454344534435444534",
+    "tees": [
+      "Blue",
+      "White",
+      "Yellow"
+    ],
+    "lat": 47.5193,
+    "lon": -121.7997
+  },
+  {
+    "id": "foster",
+    "name": "Foster Golf Links",
+    "pars": "444434443534444334",
+    "tees": [
+      "Blue"
+    ],
+    "lat": 47.4793,
+    "lon": -122.2615
+  },
+  {
+    "id": "maplewood",
+    "name": "Maplewood",
+    "pars": "434453544543435444",
+    "tees": [],
+    "lat": 47.4725,
+    "lon": -122.1624
+  },
+  {
+    "id": "riverbend",
+    "name": "Riverbend",
+    "pars": "445435434444354345",
+    "tees": [
+      "Blue",
+      "White"
+    ],
+    "lat": 47.3835,
+    "lon": -122.265
+  },
+  {
+    "id": "auburn",
+    "name": "Auburn",
+    "pars": "444344435545434344",
+    "tees": [
+      "Middle"
+    ],
+    "lat": 47.3377,
+    "lon": -122.2081
+  },
+  {
+    "id": "tapps-island",
+    "name": "Tapps Island",
+    "pars": "443454344",
+    "tees": [],
+    "lat": 47.2295,
+    "lon": -122.1517
+  },
+  {
+    "id": "druids-glen",
+    "name": "Druids Glen",
+    "pars": "453453444443454345",
+    "tees": [
+      "Tournament",
+      "Championship",
+      "Standard",
+      "Gold"
+    ],
+    "lat": 47.3333,
+    "lon": -122.0665
+  },
+  {
+    "id": "lake-wilderness",
+    "name": "Lake Wilderness",
+    "pars": "443544334544543344",
+    "tees": [
+      "Gold",
+      "Black",
+      "Silver"
+    ],
+    "lat": 47.375,
+    "lon": -122.0477
+  },
+  {
+    "id": "washington-national",
+    "name": "Washington National",
+    "pars": "544534434434454354",
+    "tees": [
+      "Husky",
+      "Senior",
+      "Junior",
+      "Graduate",
+      "Sophomore",
+      "Freshman"
+    ],
+    "lat": 47.3075,
+    "lon": -122.1502
+  },
+  {
+    "id": "enumclaw",
+    "name": "Enumclaw",
+    "pars": "543534344444344534",
+    "tees": [
+      "Middle"
+    ],
+    "lat": 47.1963,
+    "lon": -121.9582
+  },
+  {
+    "id": "nile",
+    "name": "Nile Shrine",
+    "pars": "444344343444434443",
+    "tees": [
+      "Yellow"
+    ],
+    "lat": 47.783,
+    "lon": -122.3213
+  },
+  {
+    "id": "lynnwood",
+    "name": "Lynnwood",
+    "pars": "434344434433444334",
+    "tees": [
+      "White"
+    ],
+    "lat": 47.8154,
+    "lon": -122.3292
+  },
+  {
+    "id": "harbour-pointe",
+    "name": "Harbour Pointe",
+    "pars": "443545344543444345",
+    "tees": [
+      "Black",
+      "Blue",
+      "Member",
+      "White",
+      "Gold",
+      "Red"
+    ],
+    "lat": 47.8904,
+    "lon": -122.3112
+  },
+  {
+    "id": "echo-falls",
+    "name": "Echo Falls",
+    "pars": "444535344345335443",
+    "tees": [
+      "Blue",
+      "White",
+      "Gold"
+    ],
+    "lat": 47.8112,
+    "lon": -122.0698
+  },
+  {
+    "id": "walter-hall",
+    "name": "Walter Hall",
+    "pars": "453444435454435434",
+    "tees": [
+      "Black",
+      "Blue",
+      "White",
+      "Gold"
+    ],
+    "lat": 47.9184,
+    "lon": -122.2513
+  },
+  {
+    "id": "legion",
+    "name": "Legion Memorial",
+    "pars": "443434445444345345",
+    "tees": [
+      "Blue",
+      "White",
+      "White/Gold",
+      "Gold",
+      "Silver"
+    ],
+    "lat": 48.0144,
+    "lon": -122.1973
+  },
+  {
+    "id": "snohomish",
+    "name": "Snohomish",
+    "pars": "544434534534344445",
+    "tees": [
+      "Championship",
+      "Regular"
+    ],
+    "lat": 47.9252,
+    "lon": -122.0331
+  },
+  {
+    "id": "blue-boy-west",
+    "name": "Blue Boy West",
+    "pars": "433444443",
+    "tees": [],
+    "lat": 47.883,
+    "lon": -121.8581
+  },
+  {
+    "id": "cedarcrest",
+    "name": "Cedarcrest",
+    "pars": "434444345443544344",
+    "tees": [
+      "Blue",
+      "White",
+      "Red"
+    ],
+    "lat": 48.0715,
+    "lon": -122.139
+  },
+  {
+    "id": "battle-creek",
+    "name": "Battle Creek",
+    "pars": "453444543543544534",
+    "tees": [
+      "Blue",
+      "White"
+    ],
+    "lat": 48.0553,
+    "lon": -122.2379
+  },
+  {
+    "id": "battle-creek-short",
+    "name": "Battle Creek · 9 洞短场",
+    "pars": "333333333",
+    "tees": [],
+    "lat": 48.0534,
+    "lon": -122.2297
+  },
+  {
+    "id": "gleneagle",
+    "name": "Gleneagle",
+    "pars": "443354444454344344",
+    "tees": [
+      "Black",
+      "Blue",
+      "White"
+    ],
+    "lat": 48.1573,
+    "lon": -122.1269
+  },
+  {
+    "id": "chambers-bay",
+    "name": "Chambers Bay",
+    "pars": "443544453444543435",
+    "tees": [
+      "Navy",
+      "Sand",
+      "Combo",
+      "White",
+      "Blue"
+    ],
+    "lat": 47.2001,
+    "lon": -122.5697
+  },
+  {
+    "id": "meadow-park",
+    "name": "Meadow Park",
+    "pars": "444344534544344534",
+    "tees": [
+      "Black",
+      "Blue",
+      "White",
+      "Red"
+    ],
+    "lat": 47.1983,
+    "lon": -122.5178
+  },
+  {
+    "id": "meadow-park-williams",
+    "name": "Meadow Park · Williams Nine",
+    "pars": "433343334",
+    "tees": [],
+    "lat": 47.1941,
+    "lon": -122.5148
+  },
+  {
+    "id": "highlands",
+    "name": "Highlands",
+    "pars": "333433333",
+    "tees": [],
+    "lat": 47.2646,
+    "lon": -122.5245
+  },
+  {
+    "id": "allenmore",
+    "name": "Allenmore",
+    "pars": "434445435453444344",
+    "tees": [
+      "White"
+    ],
+    "lat": 47.2401,
+    "lon": -122.4762
+  },
+  {
+    "id": "madrona-links",
+    "name": "Madrona Links",
+    "pars": "534443454443445434",
+    "tees": [
+      "Blue",
+      "White",
+      "Red"
+    ],
+    "lat": 47.2929,
+    "lon": -122.5692
+  },
+  {
+    "id": "cedar-irons",
+    "name": "Cedar Irons（原 North Shore）",
+    "pars": "444353445544344345",
+    "tees": [
+      "Black",
+      "White",
+      "Red",
+      "Yellow"
+    ],
+    "lat": 47.2934,
+    "lon": -122.3974
+  },
+  {
+    "id": "oakbrook",
+    "name": "Oakbrook",
+    "pars": "544343445444354344",
+    "tees": [
+      "Blue",
+      "Blue/White",
+      "White",
+      "White/Green",
+      "Green",
+      "Gold"
+    ],
+    "lat": 47.1943,
+    "lon": -122.5448
+  },
+  {
+    "id": "lake-spanaway",
+    "name": "Lake Spanaway",
+    "pars": "443453445544534434",
+    "tees": [
+      "Black",
+      "Blue",
+      "White",
+      "Red"
+    ],
+    "lat": 47.1167,
+    "lon": -122.4362
+  },
+  {
+    "id": "the-classic",
+    "name": "The Classic",
+    "pars": "444344535434453445",
+    "tees": [
+      "Black",
+      "Blue",
+      "White",
+      "Green"
+    ],
+    "lat": 47.0673,
+    "lon": -122.3655
+  },
+  {
+    "id": "high-cedars",
+    "name": "High Cedars",
+    "pars": "534454434534344445",
+    "tees": [
+      "Blue",
+      "White",
+      "Red"
+    ],
+    "lat": 47.1123,
+    "lon": -122.239
+  },
+  {
+    "id": "high-cedars-short",
+    "name": "High Cedars · 9 洞短场",
+    "pars": "333343343",
+    "tees": [],
+    "lat": 47.1184,
+    "lon": -122.2324
+  },
+  {
+    "id": "home-course",
+    "name": "The Home Course",
+    "pars": "444353454543434544",
+    "tees": [
+      "Dynamite",
+      "Black",
+      "Blue",
+      "Blue/White",
+      "White",
+      "White/Gold",
+      "Gold"
+    ],
+    "lat": 47.1043,
+    "lon": -122.6656
+  },
+  {
+    "id": "eagles-pride",
+    "name": "Eagles Pride",
+    "pars": "535445434443434445",
+    "tees": [
+      "Blue",
+      "White",
+      "Gold",
+      "Red"
+    ],
+    "lat": 47.0892,
+    "lon": -122.6504
+  },
+  {
+    "id": "white-horse",
+    "name": "White Horse",
+    "pars": "445343454444354534",
+    "tees": [
+      "Green",
+      "Black",
+      "Blue",
+      "White/Blue",
+      "White"
+    ],
+    "lat": 47.7696,
+    "lon": -122.5305
+  },
+  {
+    "id": "gold-olympic",
+    "name": "Gold Mountain · Olympic",
+    "pars": "444435435453454344",
+    "tees": [
+      "Pro",
+      "Tourney",
+      "Player",
+      "Scoring",
+      "Forward"
+    ],
+    "lat": 47.5234,
+    "lon": -122.7538
+  },
+  {
+    "id": "gold-cascade",
+    "name": "Gold Mountain · Cascade",
+    "pars": "543454344444435435",
+    "tees": [
+      "Pro",
+      "Tourney",
+      "Player",
+      "Scoring",
+      "Forward"
+    ],
+    "lat": 47.5107,
+    "lon": -122.7486
+  },
+  {
+    "id": "mccormick",
+    "name": "McCormick Woods",
+    "pars": "454344345534544434",
+    "tees": [
+      "Black",
+      "Blue",
+      "White",
+      "Green"
+    ],
+    "lat": 47.5024,
+    "lon": -122.6893
+  },
+  {
+    "id": "trophy-lake",
+    "name": "Trophy Lake",
+    "pars": "453434544454344435",
+    "tees": [
+      "Black",
+      "Blue",
+      "White",
+      "Gold",
+      "Red"
+    ],
+    "lat": 47.473,
+    "lon": -122.7043
+  },
+  {
+    "id": "horseshoe-lake",
+    "name": "Horseshoe Lake",
+    "pars": "453435444435344345",
+    "tees": [
+      "Blue",
+      "White"
+    ],
+    "lat": 47.4054,
+    "lon": -122.6726
+  },
+  {
+    "id": "village-greens",
+    "name": "Village Greens",
+    "pars": "443333334333433333",
+    "tees": [
+      "Men"
+    ],
+    "lat": 47.5278,
+    "lon": -122.5984
+  },
+  {
+    "id": "rolling-hills",
+    "name": "Rolling Hills",
+    "pars": "445344443544344344",
+    "tees": [
+      "White"
+    ],
+    "lat": 47.621,
+    "lon": -122.6167
+  },
+  {
+    "id": "meadowmeer",
+    "name": "Meadowmeer",
+    "tees": [],
+    "lat": 47.6665,
+    "lon": -122.5348
+  },
+  {
+    "id": "vashon-island",
+    "name": "Vashon Island",
+    "pars": "444534434",
+    "tees": [],
+    "lat": 47.3832,
+    "lon": -122.4284
+  }
+]

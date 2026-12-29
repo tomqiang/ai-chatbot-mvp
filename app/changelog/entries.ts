@@ -15,6 +15,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-28',
+    title: '能收 Apple Watch 的记录了',
+    kind: '新功能',
+    apps: ['ski', 'climb', 'golf', 'workout'],
+    items: [
+      '网站能收自己手表 app 的记录：滑雪、抱石、高尔夫和健身。手表 app 还在试，装好后在 iPhone 上登录并打开同步，才会上传。',
+      '滑雪、磕线、高尔夫和健身记录页会多一块「手表记录」，能看每趟、每次、练球的节奏和心率，也和上次比。收到第一条之前，页面和原来一样。',
+      '这些明细只有自己登录后能看，不会放进给 AI 的内容。可以单独删掉，日记不受影响；删了健身记录，带来它的手表明细也会一起删。',
+    ],
+  },
+  {
+    date: '2026-12-28',
     title: '滑雪：开始滑雪，一趟一趟数',
     kind: '新功能',
     apps: ['ski'],

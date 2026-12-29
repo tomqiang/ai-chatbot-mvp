@@ -8,6 +8,7 @@ import type { RecordHit, RecordMap } from '../lib/records'
 import type { Entry } from '../lib/schema'
 import { PracticeCalendar } from './PracticeCalendar'
 import { api, cached } from './client'
+import { WatchReports } from '@/features/watch/components/WatchReports'
 import { SessionList } from './SessionList'
 import { useSettings } from './SettingsContext'
 import s from './workout.module.css'
@@ -131,6 +132,7 @@ function HistoryList({ today, end, selected, sport, onChange }: {
             <span className={s.muted}> · {[...new Set(list.map((e) => sportName(e.sport)))].join('、')}</span>
           </h2>}
           <SessionList repeat entries={list} settings={settings} records={records} onSaved={replace} onDeleted={drop} />
+          {selected && <WatchReports date={day} version={entries} />}
         </section>
       ))}
       {!selected && older && (
