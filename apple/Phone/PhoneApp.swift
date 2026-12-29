@@ -13,7 +13,7 @@ struct PhoneApp: App {
         NavigationStack { Settings() }.tabItem { Label("设置", systemImage: "gearshape") }
       }
       .environmentObject(account).environmentObject(link)
-      .onChange(of: phase) { _, value in if value == .active { account.sync() } }
+      .onChange(of: phase) { _, value in if value == .active { account.sync(refresh: account.enabled) } }
     }
   }
 }
@@ -23,13 +23,14 @@ struct Today: View {
   @EnvironmentObject var link: LinkManager
   var body: some View {
     List {
+      TrainingSection()
       Section {
         Label {
           VStack(alignment: .leading, spacing: 4) {
             Text(account.owner.isEmpty ? "未连接网站" : account.enabled ? "网站同步已开启" : "仅保存到手机")
               .font(.headline)
             Text(account.owner.isEmpty ? "登录后可将新运动同步到网站。" :
-              account.enabled ? "手表保存后自动传到手机。每条记录下方可查看上传结果。" : "可在设置中开启网站同步。")
+              account.enabled ? "手表保存后自动上传。网站历史可在「记录」查看。" : "可在设置中开启网站同步。")
               .font(.subheadline).foregroundStyle(.secondary)
           }
         } icon: {
@@ -40,15 +41,23 @@ struct Today: View {
         if !link.message.isEmpty { Text(link.message).font(.footnote) }
         if !account.message.isEmpty { Text(account.message).font(.footnote) }
       }
-      Section("最近运动") {
-        if link.visible.isEmpty { Text("在手表结束并保存运动后，记录会出现在这里。").foregroundStyle(.secondary) }
-        ForEach(link.visible.prefix(5)) { Row(w: $0) }
+      HealthToday()
+      NavigationLink { GolfFilms(workout: nil) } label: {
+        Label("挥杆录像", systemImage: "video")
       }
       if !link.catalog.plans.isEmpty {
         Section("今天的计划") {
           ForEach(link.catalog.plans.indices, id: \.self) { Text(link.catalog.plans[$0]) }
           Link("打开运动教练", destination: Account.site.appendingPathComponent("apps/workout/coach"))
         }
+      }
+      Section("最近运动") {
+        let recent = TimelineEntry.combine(link.visible, account.book.visible)
+        if recent.isEmpty {
+          Text(account.enabled ? "保存运动后，这里会显示手表和网站的记录。" : "在手表结束并保存运动后，记录会出现在这里。")
+            .foregroundStyle(.secondary)
+        }
+        ForEach(recent.prefix(5)) { item in HistoryItem(item: item) }
       }
     }.navigationTitle("今天")
   }
@@ -76,7 +85,7 @@ struct Row: View {
   }
 }
 struct Records: View {
-  @EnvironmentObject var link: LinkManager
+  @EnvironmentObject var account: Account
   @State var sport: Sport?
   var body: some View {
     List {
@@ -84,9 +93,11 @@ struct Records: View {
         Text("全部").tag(Sport?.none)
         ForEach(Sport.allCases, id: \.self) { Text($0.title).tag($0 as Sport?) }
       }.pickerStyle(.segmented)
-      ForEach(link.visible.filter { sport == nil || $0.sport == sport }) { Row(w: $0) }
-      if link.visible.isEmpty { Text("暂无手机记录") }
-    }.navigationTitle("运动记录")
+      HistoryRows(sport: sport)
+    }.navigationTitle("运动记录").refreshable {
+      account.sync(refresh: true)
+      while account.busy && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
+    }
   }
 }
 struct Detail: View {
@@ -106,7 +117,15 @@ struct Detail: View {
     if let w = link.visible.first(where: { $0.id == id }) {
       List {
         SyncStatus(w: w)
+        if w.sport == .golf && !w.measuredSwings.isEmpty {
+          NavigationLink { GolfFilms(workout: w) } label: {
+            Label("逐杆视频回放", systemImage: "film")
+          }
+        }
         ReportView(w: w, previous: previous(w), curve: curve)
+        ForEach(account.book.rows.filter { $0.sessions.contains(w.id) }) { row in
+          NavigationLink("网站记录 · " + row.title) { SiteDetails(id: row.id) }
+        }
         Section {
           DisclosureGroup("全部数字") { Summary(w: w) }
           NavigationLink("核对与修改") { EditSession(w: w) }.disabled(account.busy)
@@ -349,7 +368,7 @@ struct Settings: View {
           Button("使用受邀账号登录") { account.login() }
         } else {
           Text("已连接 · " + account.owner.prefix(8))
-          Toggle("同步运动摘要到网站", isOn: $account.enabled).onChange(of: account.enabled) { _, on in
+          Toggle("同步网站运动记录", isOn: $account.enabled).onChange(of: account.enabled) { _, on in
             if on { account.sync() }
           }
           Button("退出并撤销授权", role: .destructive) { Task { await account.logout() } }.disabled(
@@ -361,7 +380,7 @@ struct Settings: View {
         NavigationLink("手表连接与资料更新") { WatchStatus() }
       }
       DisclosureGroup("同步哪些数据？") {
-        Text("网站同步默认关闭。开启后把每场的汇总和明细存到你自己的网站账号，包括心率、心率区间、静息心率、心率变异和主观强度。不上传逐秒心率、活动能量、高度曲线、完整轨迹、原始动作或视频。")
+        Text("网站同步默认关闭。开启后下载网站健身记录，并同步手机对网站备注、时长、训练组和练习球数的修改。开启后把每场的汇总和明细存到你自己的网站账号，包括心率、心率区间、静息心率、心率变异和主观强度。不上传逐秒心率、活动能量、高度曲线、完整轨迹、原始动作或视频。")
         Text("在手表开始运动前可单独选择苹果健康、定位或省电模式。离线记录保留在原账号下。")
       }
       DisclosureGroup("网站应用") {

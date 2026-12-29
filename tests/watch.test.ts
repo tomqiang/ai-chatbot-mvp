@@ -11,6 +11,7 @@ import { changeLine, getLines } from '../features/climb/lib/storage'
 import { grant, identity, digest, key, secret } from '../features/watch/auth'
 import { POST as exchange } from '../app/api/watch/token/route'
 import { GET as bootstrap } from '../app/api/watch/bootstrap/route'
+import { POST as history } from '../app/api/watch/history/route'
 import { POST as upload } from '../app/api/watch/sessions/route'
 
 const user = randomUUID()+'@example.invalid'
@@ -168,6 +169,50 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     const visits = (await listEntries(user,day,day)).filter(e=>e.sport==='climb')
     assert.equal(visits.length,2)
     assert.equal(visits.reduce((m,e)=>m+(e.minutes ?? 0),0),100)
+    const page = { owner, offset: 0 }
+    const mobile = (body: unknown) => history(post(body, credentials.access))
+    assert.equal((await history(post(page))).status, 401)
+    assert.equal((await mobile({ ...page, owner: ownerKey('other') })).status, 422)
+    const original = await (await mobile(page)).json()
+    assert.ok(original.rows.some((x: {sessions: string[]}) => x.sessions.includes(round.id)))
+    const linked = original.rows.find((x: {sessions: string[]}) => x.sessions.includes(round.id))
+    assert.equal((await mobile({ owner, id: linked.id, version: linked.version, note: 'test' })).status, 409)
+    const ids = Array.from({ length: 35 }, () => randomUUID())
+    for (const id of ids) {
+      await db.set('wk:' + user + ':entry:' + id, JSON.stringify({ id, date: day, createdAt: '2025-12-18T22:00:00Z',
+        raw: 'private input', photo: 'private image', sport: 'gym', gym: { exercise: '卧推', sets: [{ reps: 5, weight: 25 }], weightUnit: 'kg' } }))
+      await db.zAdd('wk:' + user + ':entries', { score: 20251218, value: id })
+    }
+    const first = await (await mobile(page)).json()
+    assert.equal(first.rows.length, 32)
+    assert.equal((await mobile({ ...page, offset: first.next, snapshot: original.snapshot })).status, 409)
+    const second = await (await mobile({ owner, offset: first.next, snapshot: first.snapshot })).json()
+    const rows = [...first.rows, ...second.rows]
+    assert.equal(rows.filter(row => ids.includes(row.id)).length, ids.length)
+    assert.doesNotMatch(JSON.stringify(rows), /private input|private image|hrv|pulse/)
+    const row = rows.find(x => x.id === ids[0])
+    const edit = { owner, id: row.id, version: row.version, note: '下次加重', minutes: 25 }
+    assert.equal((await mobile({ ...edit, balls: 8 })).status, 409)
+    assert.equal((await mobile({ ...edit, sets: [] })).status, 409)
+    assert.equal((await mobile({ ...edit, sets: [{ reps: -1, weight: null }] })).status, 422)
+    const updated = await (await mobile(edit)).json()
+    assert.equal(updated.row.note, edit.note)
+    assert.equal((await mobile(edit)).status, 200)
+    assert.equal((await mobile({ ...edit, note: '过期' })).status, 409)
+    const kept = JSON.parse((await db.get('wk:' + user + ':entry:' + row.id))!)
+    assert.equal(kept.photo, 'private image')
+    assert.equal(kept.minutes, 25)
+    const reps = { ...edit, version: updated.row.version, sets: [{ reps: 8, weight: 26.5 }] }
+    assert.equal((await mobile(reps)).status, 200)
+    assert.equal((await mobile(reps)).status, 200)
+    assert.equal((await mobile({ ...reps, sets: [{ reps: 10, weight: 28 }] })).status, 409)
+    const golfId = ids[1]
+    await db.set('wk:' + user + ':entry:' + golfId, JSON.stringify({ ...kept, id: golfId, sport: 'golf',
+      golf: { mode: 'session', place: null, balls: 4, clubs: [] } }))
+    const golfEdit = { owner, id: golfId, version: digest((await db.get('wk:' + user + ':entry:' + golfId))!), note: '', balls: 8 }
+    assert.equal((await (await mobile(golfEdit)).json()).row.balls, 8)
+    await deleteEntry(user, row.id)
+    assert.equal((await mobile(edit)).status, 409)
     const refreshed = await (await exchange(post({refresh:credentials.refresh}))).json()
     assert.equal(await identity(post({},credentials.access)),null)
     assert.equal(await identity(post({},refreshed.access)),user)

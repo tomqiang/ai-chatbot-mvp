@@ -15,6 +15,17 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-28',
+    title: 'iPhone 开发版接入网站历史、健康摘要和挥杆录像',
+    kind: '新功能',
+    apps: ['golf', 'workout', 'climb', 'ski'],
+    items: [
+      '开启同步后可在手机查看网站健身记录，修改独立网站记录的备注、时长、健身组数据和练习球数。离线修改会保留，两端发生冲突时可以核对。',
+      '在「今天」选择连接 Apple 健康，或在手表记录运动时打开锁屏和灵动岛显示。',
+      '用手机拍摄挥杆，手表保存后可按时间逐杆慢放，查看估算手速与关键帧姿态。手机读取的健康摘要和录像只留在本机。',
+    ],
+  },
+  {
+    date: '2026-12-28',
     title: '练习场一键保存，逐杆查看手速',
     kind: '改进',
     apps: ['golf', 'workout'],

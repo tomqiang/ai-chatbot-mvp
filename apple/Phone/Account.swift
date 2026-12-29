@@ -61,6 +61,11 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     network.start(queue: DispatchQueue(label: "sports.network"))
   }
   private func restore() {
+    historyNotice = ""
+    book = SiteHistory(owner: owner)
+    if !owner.isEmpty, let saved = try? link.store.read(SiteHistory.self, book.filename), saved.owner == owner {
+      book = saved
+    }
     var data = (try? link.store.read(Catalog.self, owner + ".cache")) ?? Catalog()
     data.owner = owner
     link.use(data)
@@ -172,11 +177,80 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     link.acknowledge(saved)
     sync()
   }
+  @Published private(set) var book = SiteHistory(owner: "")
+  @Published var historyNotice = ""
+
+  private func keep(_ value: SiteHistory) throws {
+    guard value.owner == owner, !owner.isEmpty else { throw NetworkIssue.expired }
+    try link.store.write(value, value.filename)
+    book = value
+  }
+  func saveDraft(_ row: SiteRow) -> Bool {
+    guard !busy, enabled else { return false }
+    do {
+      var copy = book
+      try copy.edit(row)
+      try keep(copy)
+      sync()
+      return true
+    } catch { return false }
+  }
+  func dropDraft(_ id: String) {
+    guard !busy else { return }
+    var copy = book
+    copy.drafts[id] = nil
+    copy.conflicts.remove(id)
+    do { try keep(copy) } catch { historyNotice = "本机修改尚未清除" }
+  }
+  private func exchangeHistory() async throws {
+    let expected = owner
+    guard enabled, !expected.isEmpty, book.owner == expected else { return }
+    struct Saved: Decodable { let owner: String; let row: SiteRow }
+    for row in book.drafts.values where !book.conflicts.contains(row.id) {
+      guard enabled, owner == expected else { return }
+      do {
+        let data = try await authorized("history", row.editPayload(for: expected))
+        let saved = try JSONDecoder().decode(Saved.self, from: data)
+        guard saved.owner == expected, saved.row.id == row.id, enabled else { return }
+        var copy = book
+        copy.drafts[row.id] = nil
+        if let index = copy.rows.firstIndex(where: { $0.id == row.id }) { copy.rows[index] = saved.row }
+        try keep(copy)
+      } catch NetworkIssue.conflict {
+        var copy = book
+        copy.conflicts.insert(row.id)
+        try keep(copy)
+      }
+    }
+    var rows = [SiteRow](), offset = 0
+    var snapshot: String?
+    repeat {
+      guard enabled, owner == expected else { return }
+      var query: [String: Any] = ["owner": expected, "offset": offset]
+      query["snapshot"] = snapshot
+      let data = try await authorized("history", JSONSerialization.data(withJSONObject: query))
+      let page = try JSONDecoder().decode(SitePage.self, from: data)
+      guard page.owner == expected, snapshot == nil || page.snapshot == snapshot else { throw NetworkIssue.conflict }
+      rows += page.rows
+      snapshot = page.snapshot
+      guard let next = page.next else { break }
+      guard next > offset else { throw NetworkIssue.conflict }
+      offset = next
+    } while true
+    guard enabled, owner == expected else { return }
+    var copy = book
+    try copy.merge(rows, owner: expected)
+    try keep(copy)
+    historyNotice = book.conflicts.isEmpty ? "" : "有 \(book.conflicts.count) 条修改需要核对。"
+  }
+
+  private var pendingRefresh = false
   private var pendingSync = false
   func sync(refresh: Bool = false) {
     guard credentials != nil else { return }
     if busy {
       pendingSync = true
+      pendingRefresh = pendingRefresh || refresh
       return
     }
     busy = true
@@ -185,7 +259,9 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
         busy = false
         if pendingSync {
           pendingSync = false
-          sync()
+          let again = pendingRefresh
+          pendingRefresh = false
+          sync(refresh: again)
         }
       }
       if refresh {
@@ -227,6 +303,9 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
         else { continue }
         if link.update(w) { link.acknowledge(w) }
       }
+      do { try await exchangeHistory() }
+      catch NetworkIssue.expired { historyNotice = "登录已过期，请重新登录。" }
+      catch { historyNotice = "网站记录暂未更新，已保留本机数据。下拉可重试。" }
     }
   }
 }

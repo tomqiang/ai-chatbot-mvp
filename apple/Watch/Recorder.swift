@@ -238,6 +238,7 @@ import WatchKit
     guard let w = current else { return }
     do {
       try link.store.save(w)
+      link.broadcast(w)
       lastSave = Date().seconds
     } catch { notice = "保存失败，请检查空间后重试" }
   }
@@ -337,6 +338,7 @@ import WatchKit
         try? FileManager.default.removeItem(at: link.store.file(w.id.uuidString + ".bqs"))
       }
       health.discard()
+      link.broadcast(w, closing: true)
       current = nil
       reminder.clear()
       notice = ""

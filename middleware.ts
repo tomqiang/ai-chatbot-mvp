@@ -22,7 +22,7 @@ export async function middleware(request: NextRequest) {
     }
   }
   // These exact routes validate short-lived native credentials. Consent still needs a browser session.
-  if (['/api/watch/token', '/api/watch/bootstrap', '/api/watch/sessions'].includes(pathname)) return NextResponse.next()
+  if (['/api/watch/token', '/api/watch/bootstrap', '/api/watch/sessions', '/api/watch/history'].includes(pathname)) return NextResponse.next()
   if (!needsSiteSession(pathname) || !siteLoginRequired()) return NextResponse.next()
 
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET })

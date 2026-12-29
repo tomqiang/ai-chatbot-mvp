@@ -57,10 +57,16 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
   func use(_ data: Catalog) {
     do {
       try store.write(data, "catalog")
+      #if os(iOS)
+        if catalog.owner != data.owner { Task { @MainActor in TrainingDisplay.shared.clear() } }
+      #endif
       catalog = data
       reload()
       #if os(iOS)
-        if ready { try wc?.updateApplicationContext(["catalog": try JSONEncoder().encode(data)]) }
+        if ready, let wc, wc.isPaired && wc.isWatchAppInstalled {
+          try wc.updateApplicationContext(["catalog": try JSONEncoder().encode(data)])
+          if message == "设置尚未传到手表，请重试" { message = "" }
+        }
       #endif
     } catch { message = "设置尚未传到手表，请重试" }
   }
@@ -89,6 +95,17 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
     } catch { message = "无法删除实验文件" }
   }
   #if os(watchOS)
+    private var sent: TrainingSignal?
+    func broadcast(_ w: Workout, closing: Bool = false) {
+      guard let wc, ready, let value = TrainingSignal(w, at: Date().seconds, closing: closing) else { return }
+      if let old = sent, old.id == value.id, old.paused == value.paused, old.rest == value.rest,
+        old.title == value.title, old.detail == value.detail, old.ended == value.ended,
+        value.time - old.time < 30 { return }
+      guard let bytes = try? JSONEncoder().encode(value) else { return }
+      // Context replaces the last state when disconnected. No queue of outdated timers.
+      do { try wc.updateApplicationContext(["live": bytes]); sent = value } catch { sent = nil }
+      if wc.isReachable { wc.sendMessageData(bytes, replyHandler: nil, errorHandler: { _ in }) }
+    }
     func sendLab(_ url: URL) {
       guard let wc, ready else {
         message = "手机尚未配对"
@@ -138,6 +155,9 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
         "state": w.delivery.rawValue, "linkedGuest": w.linkedFromGuest == true,
       ])
     }
+    func sessionWatchStateDidChange(_ session: WCSession) {
+      DispatchQueue.main.async { self.use(self.catalog) }
+    }
     func sessionDidBecomeInactive(_ session: WCSession) {
       DispatchQueue.main.async { self.ready = false }
     }
@@ -159,6 +179,7 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
         self.retry()
       #else
         self.use(self.catalog)
+        self.session(session, didReceiveApplicationContext: session.receivedApplicationContext)
       #endif
     }
   }
@@ -176,8 +197,19 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
         let data = try? JSONDecoder().decode(Catalog.self, from: bytes)
       else { return }
       DispatchQueue.main.async { self.use(data) }
+    #else
+      if let data = context["live"] as? Data { self.session(session, didReceiveMessageData: data) }
     #endif
   }
+  #if os(iOS)
+    func session(_ session: WCSession, didReceiveMessageData data: Data) {
+      guard let value = try? JSONDecoder().decode(TrainingSignal.self, from: data) else { return }
+      Task { @MainActor in
+        if self.history.contains(where: { $0.id == value.id && $0.phase == .completed }) { return }
+        TrainingDisplay.shared.accept(value, owner: self.catalog.owner)
+      }
+    }
+  #endif
   func session(_ session: WCSession, didReceiveUserInfo info: [String: Any]) {
     #if os(watchOS)
       DispatchQueue.main.async {
@@ -234,6 +266,9 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
               let saved = try self.store.receive(w)
               self.reload()
               self.acknowledge(saved)
+              Task { @MainActor in
+                if TrainingDisplay.shared.signal?.id == saved.id { TrainingDisplay.shared.clear() }
+              }
               self.onReceive?()
             } catch { self.message = "接收失败，请从手表重试" }
           }

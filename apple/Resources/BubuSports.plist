@@ -29,6 +29,12 @@
 	</array>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSHealthShareUsageDescription</key>
+	<string>在这台手机上查看静息心率、心率变异性、睡眠、活动能量与运动时间。此处读取的数据不会上传。</string>
+	<key>NSCameraUsageDescription</key>
+	<string>拍摄无声挥杆视频，按手表记录的时间在本机回看动作。</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
