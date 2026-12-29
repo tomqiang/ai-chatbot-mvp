@@ -17,7 +17,7 @@ iPhone 使用 ASWebAuthenticationSession 打开 /watch/connect。旧的 NextAuth
 
 ## 第 1 版数据
 
-Workout 包含 id、schemaVersion、revision、owner、sport、options、started、ended、localDate、timezone、active、checkpoint、phase、delivery。时间为 Unix 秒，active 不含暂停。elapsed 为起止差，差值减 active 包括暂停和中断。相对高度、距离为米，速度为米每秒，重量显式保存 kg 或 lb。无测量时用可选值。健康 ID、心率摘要、能量、电量、未确认记录与实验文件留在设备。原始传感器数据不进入普通会话。
+Workout 包含 id、schemaVersion、revision、owner、sport、options、started、ended、localDate、timezone、active、checkpoint、phase、delivery。时间为 Unix 秒，active 不含暂停。elapsed 为起止差，差值减 active 包括暂停和中断。相对高度、距离为米，速度为米每秒，重量显式保存 kg 或 lb。无测量时用可选值。健康 ID、心率摘要、能量、电量、未确认记录与实验文件留在设备。每趟速度和坡度、心率区间、睡眠和恢复、主观强度也只留在手表和手机。原始传感器数据不进入普通会话。
 
 POST /api/watch/sessions 仅接收 Upload 的白名单字段。服务端从访问凭证获取身份，owner 只能用于拒绝不匹配的上传。Redis 的 watch:{owner}:session:{UUID} 是修订回执和该次摘要，内含业务条目 ID 与版本指纹。独立连接 WATCH 所有相关记录，再用 MULTI/EXEC 一次提交。重复请求返回同一 id 和 revision，旧版本和同版本不同正文拒绝。未另建体育数据库或教练事件表。
 
