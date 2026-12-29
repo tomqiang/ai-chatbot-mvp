@@ -1,155 +1,207 @@
 import Foundation
 
 enum Sport: String, Codable, CaseIterable {
-    case ski, climb, golf, strength
-    var title: String { switch self { case .ski: "滑雪"; case .climb: "抱石"; case .golf: "高尔夫"; case .strength: "健身" } }
+  case ski, climb, golf, strength
+  var title: String {
+    switch self {
+    case .ski: "滑雪"
+    case .climb: "抱石"
+    case .golf: "高尔夫"
+    case .strength: "健身"
+    }
+  }
 }
 enum Phase: String, Codable { case recording, paused, interrupted, reviewing, completed }
 enum Delivery: String, Codable {
-    case local = "已保存在手表", queued = "等待连接手机", received = "已传到手机", uploading = "正在同步网站"
-    case synced = "已同步", failed = "同步失败，请重试", conflict = "需要确认"
+  case local = "已保存在手表"
+  case queued = "等待连接手机"
+  case received = "已传到手机"
+  case uploading = "正在同步网站"
+  case synced = "已同步"
+  case failed = "同步失败，请重试"
+  case conflict = "需要确认"
 }
 enum Level: String, Codable, CaseIterable {
-    case unknown, green, blue, black, double
-    var title: String { ["unknown":"未分类","green":"绿道","blue":"蓝道","black":"黑道","double":"双黑道"][rawValue]! }
+  case unknown, green, blue, black, double
+  var title: String {
+    ["unknown": "未分类", "green": "绿道", "blue": "蓝道", "black": "黑道", "double": "双黑道"][rawValue]!
+  }
 }
 enum Origin: String, Codable { case manual, estimated, corrected, measured }
 struct Run: Identifiable, Codable {
-    var id = UUID()
-    var start: Double, end: Double, level: Level, descent: Double?
-    var origin: Origin = .manual
-    var confirmed = true
+  var id = UUID()
+  var start: Double, end: Double, level: Level, descent: Double?
+  var origin: Origin = .manual
+  var confirmed = true
 }
 struct Project: Codable, Identifiable {
-    var id: String, name: String, gym: String? = nil, grade: String? = nil, color: String? = nil, holds: [String]
+  var id: String, name: String, gym: String? = nil, grade: String? = nil, color: String? = nil,
+    holds: [String]
 }
-enum Outcome: String, Codable { case send = "完攀", fall = "掉落", down = "主动下来" }
+enum Outcome: String, Codable {
+  case send = "完攀"
+  case fall = "掉落"
+  case down = "主动下来"
+}
 struct Attempt: Identifiable, Codable {
-    var id = UUID()
-    var start: Double, end: Double, route: Project, outcome: Outcome
-    var height: Double? = nil, hold: String? = nil, reason: String? = nil, origin: Origin = .estimated
+  var id = UUID()
+  var start: Double, end: Double, route: Project, outcome: Outcome
+  var height: Double? = nil, hold: String? = nil, reason: String? = nil, origin: Origin = .estimated
 }
 struct Course: Codable, Identifiable {
-    var id: String, name: String, pars: String?, tees: [String], lat: Double?, lon: Double?
+  var id: String, name: String, pars: String?, tees: [String], lat: Double?, lon: Double?
 }
 struct Hole: Codable, Identifiable {
-    var number: Int, par: Int?, score: Int? = nil, putts: Int? = nil, penalty: Int? = nil, fairway: Bool? = nil
-    var id: Int { number }
+  var number: Int, par: Int?, score: Int? = nil, putts: Int? = nil, penalty: Int? = nil,
+    fairway: Bool? = nil
+  var id: Int { number }
 }
-enum Shot: String, Codable { case pending = "待确认", real = "已击球", practice = "试挥", ignored = "忽略" }
+enum Shot: String, Codable {
+  case pending = "待确认"
+  case real = "已击球"
+  case practice = "试挥"
+  case ignored = "忽略"
+}
 struct Swing: Codable, Identifiable {
-    var id = UUID()
-    var time: Double, club: String, status: Shot
-    var back: Double? = nil, down: Double? = nil, rotation: Double? = nil, acceleration: Double? = nil
-    var tempo: Double? { guard let back, let down, down > 0 else { return nil }; return back / down }
+  var id = UUID()
+  var time: Double, club: String, status: Shot
+  var back: Double? = nil, down: Double? = nil, rotation: Double? = nil, acceleration: Double? = nil
+  var tempo: Double? {
+    guard let back, let down, down > 0 else { return nil }
+    return back / down
+  }
 }
 struct Lift: Codable, Identifiable {
-    var id = UUID()
-    var time: Double, exercise: String, weight: Double?, unit: String, reps: Int, rest: Int
+  var id = UUID()
+  var time: Double, exercise: String, weight: Double?, unit: String, reps: Int, rest: Int
 }
 struct Routine: Codable, Identifiable {
-    struct Move: Codable {
-        struct Target: Codable { var weight: Double?, reps: Int? }
-        var name: String, targets: [Target]
-    }
-    var id: String, name: String, unit: String, rest: Int, moves: [Move]
+  struct Move: Codable {
+    struct Target: Codable { var weight: Double?, reps: Int? }
+    var name: String, targets: [Target]
+  }
+  var id: String, name: String, unit: String, rest: Int, moves: [Move]
 }
 struct Catalog: Codable {
-    var owner = "", plans = [String](), gyms = [String](), projects = [Project](), courses = [Course]()
-    var exercises = [String](), routines = [Routine](), recent = [Lift](), clubs = [String](), unit = "kg"
+  var owner = "", plans = [String](), gyms = [String](), projects = [Project](),
+    courses = [Course]()
+  var exercises = [String](), routines = [Routine](), recent = [Lift](), clubs = [String](),
+    unit = "kg"
 }
 struct Options: Codable {
-    var area = "west", board = false, level = Level.blue, detect = true, gps = false, saver = false, metric = true
-    var project = Project(id: "", name: "自由线路", holds: [])
-    var club = "7号铁", course: Course?, round = false, tee = "", section = "全场", goal = ""
-    var exercise = "杠铃卧推", unit = "kg", weight = 20.0, reps = 8, rest = 90, bodyweight = false
-    var routine: Routine?
-    var health = false, highRate = false, lab = false
+  var area = "west", board = false, level = Level.blue, detect = true, gps = false, saver = false,
+    metric = true
+  var project = Project(id: "", name: "自由线路", holds: [])
+  var club = "7号铁", course: Course?, round = false, tee = "", section = "全场", goal = ""
+  var exercise = "杠铃卧推", unit = "kg", weight = 20.0, reps = 8, rest = 90, bodyweight = false
+  var routine: Routine?
+  var saveRoute: Bool?
+  var health = false, highRate = false, lab = false
 }
 extension Date { var seconds: Double { timeIntervalSince1970 } }
 struct Workout: Identifiable, Codable {
-    var id = UUID()
-    var schemaVersion = 1, revision = 1, owner: String
-    var sport: Sport, options: Options, started: Double, localDate: String, timezone: String
-    var phase = Phase.recording, delivery = Delivery.local
-    var checkpoint: Double, active = 0.0, ended: Double?, restUntil: Double?, attemptStart: Double?
-    var runs = [Run](), attempts = [Attempt](), swings = [Swing](), sets = [Lift](), card = [Hole]()
-    var pulse: Double?, average: Double?, maximum: Double?, kcal: Double?, healthID: UUID?
-    var distance: Double?, fastest: Double?, downhill = 0.0, lift = 0.0, stationary = 0.0, ascent = 0.0
-    var batteryStart: Double?, batteryEnd: Double?, healthNote: String?
-    var holeIndex = 0
-    init(_ sport: Sport, owner: String = "", options: Options = Options(), at: Double = Date().seconds) {
-        self.sport = sport
-        self.owner = owner
-        self.options = options
-        checkpoint = at
-        started = at
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = sport == .ski ? TimeZone(identifier: "America/Los_Angeles")! : .current
-        f.dateFormat = "yyyy-MM-dd"
-        localDate = f.string(from: Date(timeIntervalSince1970: at))
-        timezone = f.timeZone.identifier
-        if sport == .golf && options.round {
-            let pars = (options.course?.pars ?? "").map { $0.wholeNumberValue }
-            let first = options.section == "后九洞" ? 10 : 1
-            let last = options.section == "前九洞" || pars.count == 9 ? 9 : 18
-            card = (min(first,last == 9 ? 1 : 10)...last).map { Hole(number: $0, par: pars.indices.contains($0-1) ? pars[$0-1] : nil) }
-        }
+  var id = UUID()
+  var schemaVersion = 1, revision = 1, owner: String
+  var sport: Sport, options: Options, started: Double, localDate: String, timezone: String
+  var phase = Phase.recording, delivery = Delivery.local
+  var checkpoint: Double, active = 0.0, ended: Double?, restUntil: Double?, attemptStart: Double?
+  var runs = [Run](), attempts = [Attempt](), swings = [Swing](), sets = [Lift](), card = [Hole]()
+  var pulse: Double?, average: Double?, maximum: Double?, kcal: Double?, healthID: UUID?
+  var distance: Double?, fastest: Double?, downhill = 0.0, lift = 0.0, stationary = 0.0,
+    ascent = 0.0
+  var batteryStart: Double?, batteryEnd: Double?, healthNote: String?
+  var openRun: Run?
+  var holeIndex = 0
+  init(
+    _ sport: Sport, owner: String = "", options: Options = Options(), at: Double = Date().seconds
+  ) {
+    self.sport = sport
+    self.owner = owner
+    self.options = options
+    checkpoint = at
+    started = at
+    let f = DateFormatter()
+    f.locale = Locale(identifier: "en_US_POSIX")
+    f.timeZone = sport == .ski ? TimeZone(identifier: "America/Los_Angeles")! : .current
+    f.dateFormat = "yyyy-MM-dd"
+    localDate = f.string(from: Date(timeIntervalSince1970: at))
+    timezone = f.timeZone.identifier
+    if sport == .golf && options.round {
+      let pars = (options.course?.pars ?? "").map { $0.wholeNumberValue }
+      let first = options.section == "后九洞" ? 10 : 1
+      let last = options.section == "前九洞" || pars.count == 9 ? 9 : 18
+      card = (min(first, last == 9 ? 1 : 10)...last).map {
+        Hole(number: $0, par: pars.indices.contains($0 - 1) ? pars[$0 - 1] : nil)
+      }
     }
-    var elapsed: Double { max(0, (ended ?? checkpoint) - started) }
-    func duration(_ now: Double) -> Double { active + (phase == .recording ? max(0, now - checkpoint) : 0) }
-    mutating func tick(_ now: Double) {
-        guard ended == nil else { return }
-        active = duration(now)
-        checkpoint = max(checkpoint, now)
+  }
+  var elapsed: Double { max(0, (ended ?? checkpoint) - started) }
+  func duration(_ now: Double) -> Double {
+    active + (phase == .recording ? max(0, now - checkpoint) : 0)
+  }
+  mutating func tick(_ now: Double) {
+    guard ended == nil else { return }
+    active = duration(now)
+    checkpoint = max(checkpoint, now)
+  }
+  @discardableResult mutating func transition(_ next: Phase, at now: Double) -> Bool {
+    switch (phase, next) {
+    case (.recording, .paused), (.recording, .interrupted), (.paused, .recording),
+      (.interrupted, .recording),
+      (.paused, .reviewing), (.interrupted, .reviewing), (.recording, .reviewing),
+      (.reviewing, .completed):
+      tick(now)
+      if next == .reviewing { ended = checkpoint }
+      phase = next
+      return true
+    default: return false
     }
-    @discardableResult mutating func transition(_ next: Phase, at now: Double) -> Bool {
-        switch (phase,next) {
-        case (.recording,.paused),(.recording,.interrupted),(.paused,.recording),(.interrupted,.recording),
-             (.paused,.reviewing),(.interrupted,.reviewing),(.recording,.reviewing),(.reviewing,.completed):
-            tick(now)
-            if next == .reviewing { ended = checkpoint }
-            phase = next
-            return true
-        default: return false
-        }
+  }
+  var confirmedRuns: [Run] { runs.filter(\.confirmed) }
+  var vertical: Double? { confirmedRuns.compactMap(\.descent).sumOrNil }
+  var balls: Int { swings.filter { $0.status == .real }.count }
+  var score: Int? {
+    let a = card.compactMap(\.score)
+    return a.isEmpty ? nil : a.reduce(0, +)
+  }
+  var headline: String {
+    switch sport {
+    case .ski: return "\(confirmedRuns.count) 趟 · " + altitude(vertical)
+    case .climb: return "\(attempts.count) 次 · 完攀 \(attempts.filter { $0.outcome == .send }.count)"
+    case .golf:
+      return options.round
+        ? "\(card.compactMap(\.score).count) 洞 · \(score.map(String.init) ?? "—") 杆"
+        : "\(balls) 球 · \(swings.filter { $0.status == .practice }.count) 次试挥"
+    case .strength: return "\(sets.count) 组 · \(sets.reduce(0) { $0 + $1.reps }) 次"
     }
-    var confirmedRuns: [Run] { runs.filter(\.confirmed) }
-    var vertical: Double? { confirmedRuns.compactMap(\.descent).sumOrNil }
-    var balls: Int { swings.filter { $0.status == .real }.count }
-    var score: Int? { let a = card.compactMap(\.score); return a.isEmpty ? nil : a.reduce(0,+) }
-    var headline: String {
-        switch sport {
-        case .ski: return "\(confirmedRuns.count) 趟 · " + altitude(vertical)
-        case .climb: return "\(attempts.count) 次 · 完攀 \(attempts.filter { $0.outcome == .send }.count)"
-        case .golf: return options.round ? "\(card.compactMap(\.score).count) 洞 · \(score.map(String.init) ?? "—") 杆" : "\(balls) 球 · \(swings.filter { $0.status == .practice }.count) 次试挥"
-        case .strength: return "\(sets.count) 组 · \(sets.reduce(0) { $0 + $1.reps }) 次"
-        }
+  }
+  func altitude(_ m: Double?) -> String {
+    guard let m else { return "—" }
+    return options.metric ? String(format: "%.1f 米", m) : String(format: "%.0f 英尺", m / 0.3048)
+  }
+  mutating func addSet(_ now: Double) {
+    guard phase == .recording, now - (sets.last?.time ?? 0) > 1 else { return }
+    sets.append(
+      Lift(
+        time: now, exercise: options.exercise, weight: options.bodyweight ? nil : options.weight,
+        unit: options.unit, reps: options.reps, rest: options.rest))
+    restUntil = now + Double(options.rest)
+  }
+  mutating func addRun(_ run: Run) {
+    if let last = runs.last,
+      run.end - last.end < 1.5 || (run.start < last.end && run.origin == .estimated)
+    {
+      if run.confirmed && !last.confirmed { runs[runs.count - 1].confirmed = true }
+      return
     }
-    func altitude(_ m: Double?) -> String {
-        guard let m else { return "—" }
-        return options.metric ? String(format: "%.1f 米",m) : String(format: "%.0f 英尺",m / 0.3048)
-    }
-    mutating func addSet(_ now: Double) {
-        guard phase == .recording, now - (sets.last?.time ?? 0) > 1 else { return }
-        sets.append(Lift(time: now, exercise: options.exercise, weight: options.bodyweight ? nil : options.weight,
-                         unit: options.unit, reps: options.reps, rest: options.rest))
-        restUntil = now + Double(options.rest)
-    }
-    mutating func addRun(_ run: Run) {
-        if let last = runs.last, run.end - last.end < 1.5 || (run.start < last.end && run.origin == .estimated) {
-            if run.confirmed && !last.confirmed { runs[runs.count-1].confirmed = true }
-            return
-        }
-        runs.append(run)
-    }
+    runs.append(run)
+  }
 }
 extension Array where Element == Double {
-    var sumOrNil: Double? { isEmpty ? nil : reduce(0,+) }
-    var mean: Double? { sumOrNil.map { $0 / Double(count) } }
+  var sumOrNil: Double? { isEmpty ? nil : reduce(0, +) }
+  var mean: Double? { sumOrNil.map { $0 / Double(count) } }
 }
 func clock(_ seconds: Double) -> String {
-    let s = Int(max(0,seconds))
-    return String(format: "%02d:%02d:%02d",s/3600,s/60%60,s%60)
+  let s = Int(max(0, seconds))
+  return String(format: "%02d:%02d:%02d", s / 3600, s / 60 % 60, s % 60)
 }

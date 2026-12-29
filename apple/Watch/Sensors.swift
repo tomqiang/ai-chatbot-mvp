@@ -1,162 +1,238 @@
-import CoreMotion
 import CoreLocation
+import CoreMotion
 import WatchKit
 
 final class Sensors: NSObject, CLLocationManagerDelegate {
-    let standard = CMMotionManager(), batch = CMBatchedSensorManager(), altimeter = CMAltimeter()
-    let location = CLLocationManager()
-    private let queue = OperationQueue()
-    private let serial = DispatchQueue(label: "sports.sample", qos: .userInitiated)
-    private var writer: LabWriter?, analysis = Analysis()
-    private var sport = Sport.ski, club = "", requestedGPS = false, generation = UUID()
-    private var errors = Set<String>()
-    var issue = "", bytes: UInt64 = 0
-    override init() {
-        super.init()
-        queue.maxConcurrentOperationCount = 1
-        location.delegate = self
-        WKInterfaceDevice.current().isBatteryMonitoringEnabled = true
+  let standard = CMMotionManager(), batch = CMBatchedSensorManager(), altimeter = CMAltimeter()
+  let location = CLLocationManager()
+  private let queue = OperationQueue()
+  private let serial = DispatchQueue(label: "sports.sample", qos: .userInitiated)
+  private var writer: LabWriter?, analysis = Analysis()
+  private var sport = Sport.ski, club = "", requestedGPS = false, generation = UUID()
+  private var errors = Set<String>()
+  var routeHandler: (([CLLocation]) -> Void)?
+  var issue = "", bytes: UInt64 = 0
+  override init() {
+    super.init()
+    queue.maxConcurrentOperationCount = 1
+    location.delegate = self
+    WKInterfaceDevice.current().isBatteryMonitoringEnabled = true
+  }
+  var capabilities: [String] {
+    let d = WKInterfaceDevice.current()
+    let flags = [
+      ("动作", standard.isDeviceMotionAvailable), ("加速度", standard.isAccelerometerAvailable),
+      ("陀螺仪", standard.isGyroAvailable), ("相对高度", CMAltimeter.isRelativeAltitudeAvailable()),
+      ("绝对高度", CMAltimeter.isAbsoluteAltitudeAvailable()),
+      ("批量动作", CMBatchedSensorManager.isDeviceMotionSupported),
+      ("批量加速度", CMBatchedSensorManager.isAccelerometerSupported),
+    ]
+    let permission = [0: "未申请", 1: "受限", 2: "拒绝", 3: "允许"]
+    return [
+      "\(d.model) · watchOS \(d.systemVersion)",
+      "定位 "
+        + ([.authorizedAlways, .authorizedWhenInUse].contains(location.authorizationStatus)
+          ? "允许" : "未授权"),
+      "气压 " + (permission[CMAltimeter.authorizationStatus().rawValue] ?? "未知"),
+      "批量 " + (permission[CMBatchedSensorManager.authorizationStatus.rawValue] ?? "未知"),
+    ] + flags.map { $0.0 + ($0.1 ? " 可用" : " 不可用") }
+  }
+  var battery: Double? {
+    let b = WKInterfaceDevice.current().batteryLevel
+    return b < 0 ? nil : Double(b) * 100
+  }
+  private func push(_ sample: Sample, _ token: UUID) {
+    serial.async {
+      guard token == self.generation else { return }
+      self.analysis.feed(sample, sport: self.sport, club: self.club)
+      do { try self.writer?.append(sample) } catch {
+        self.errors.insert("实验写入失败")
+        self.writer = nil
+      }
     }
-    var capabilities: [String] {
-        let d = WKInterfaceDevice.current()
-        let flags = [("动作",standard.isDeviceMotionAvailable),("加速度",standard.isAccelerometerAvailable),
-                     ("陀螺仪",standard.isGyroAvailable),("相对高度",CMAltimeter.isRelativeAltitudeAvailable()),
-                     ("绝对高度",CMAltimeter.isAbsoluteAltitudeAvailable()),("批量动作",CMBatchedSensorManager.isDeviceMotionSupported),
-                     ("批量加速度",CMBatchedSensorManager.isAccelerometerSupported)]
-        let permission = ["未申请","受限","拒绝","允许"]
-        return ["\(d.model) · watchOS \(d.systemVersion)", "定位 " + ([.authorizedAlways,.authorizedWhenInUse].contains(location.authorizationStatus) ? "允许" : "未授权"),
-                "气压 " + permission[CMAltimeter.authorizationStatus().rawValue],
-                "批量 " + permission[CMBatchedSensorManager.authorizationStatus.rawValue]] + flags.map { $0.0 + ($0.1 ? " 可用" : " 不可用") }
+  }
+  private func warn(_ message: String) { serial.async { self.errors.insert(message) } }
+  func mark(_ text: String) { push(Sample(Date().seconds, .marker, [], text), generation) }
+  func heart(_ bpm: Double) { push(Sample(Date().seconds, .heart, [bpm]), generation) }
+  func attempt() {
+    serial.sync { analysis.climb.begin(Date().seconds) }
+    mark("开始尝试")
+  }
+  func resetAttempt() { serial.sync { analysis.climb = ClimbDetector() } }
+  func changeClub(_ value: String) { serial.sync { club = value } }
+  func snapshot(finishRun: Bool = false) -> Analysis {
+    serial.sync {
+      if finishRun, let r = analysis.ski.end() { analysis.suggestions.append(r) }
+      do { try writer?.flush() } catch { errors.insert("实验写入失败") }
+      bytes = writer?.bytes ?? bytes
+      issue = errors.sorted().joined(separator: " · ")
+      let result = analysis
+      analysis.candidates.removeAll()
+      analysis.suggestions.removeAll()
+      return result
     }
-    var battery: Double? {
-        let b = WKInterfaceDevice.current().batteryLevel
-        return b < 0 ? nil : Double(b)*100
+  }
+  func start(_ w: Workout, healthRunning: Bool) {
+    let token = UUID()
+    let o = w.options
+    let offset = Date().seconds - ProcessInfo.processInfo.systemUptime
+    let low = o.saver || (battery ?? 100) < 15
+    serial.sync {
+      bytes = 0
+      generation = token
+      analysis = Analysis()
+      sport = w.sport
+      club = o.club
+      errors = []
+      if o.lab {
+        do {
+          let store = Store()
+          try store.prepare()
+          writer = try LabWriter(store.file(w.id.uuidString + ".bqs"))
+          try writer?.append(
+            Sample(
+              Date().seconds, .info, [offset],
+              w.sport.title + " · " + WKInterfaceDevice.current().systemVersion))
+        } catch { errors.insert("无法打开实验文件") }
+      }
     }
-    private func push(_ sample: Sample, _ token: UUID) {
-        serial.async {
-            guard token == self.generation else { return }
-            self.analysis.feed(sample,sport:self.sport,club:self.club)
-            do { try self.writer?.append(sample) }
-            catch { self.errors.insert("实验写入失败"); self.writer = nil }
+    requestedGPS = o.gps && (w.sport == .ski || (w.sport == .golf && o.round) || o.lab)
+    if requestedGPS {
+      location.desiredAccuracy = low ? kCLLocationAccuracyHundredMeters : kCLLocationAccuracyBest
+      location.distanceFilter = low ? 25 : 4
+      if location.authorizationStatus == .notDetermined {
+        location.requestWhenInUseAuthorization()
+      } else {
+        locationManagerDidChangeAuthorization(location)
+      }
+    }
+    if w.sport == .ski || w.sport == .climb || o.lab {
+      if CMAltimeter.isRelativeAltitudeAvailable() {
+        altimeter.startRelativeAltitudeUpdates(to: queue) { [weak self] d, _ in
+          guard let d else {
+            self?.warn("气压不可用")
+            return
+          }
+          self?.push(
+            Sample(
+              offset + d.timestamp, .altitude,
+              [d.relativeAltitude.doubleValue, d.pressure.doubleValue]), token)
         }
-    }
-    private func warn(_ message: String) { serial.async { self.errors.insert(message) } }
-    func mark(_ text: String) { push(Sample(Date().seconds,.marker,[],text),generation) }
-    func heart(_ bpm: Double) { push(Sample(Date().seconds,.heart,[bpm]),generation) }
-    func attempt() { serial.sync { analysis.climb.begin(Date().seconds) }; mark("开始尝试") }
-    func resetAttempt() { serial.sync { analysis.climb = ClimbDetector() } }
-    func changeClub(_ value: String) { serial.sync { club = value } }
-    func snapshot(finishRun: Bool = false) -> Analysis {
-        serial.sync {
-            if finishRun, let r = analysis.ski.end() { analysis.suggestions.append(r) }
-            do { try writer?.flush() } catch { errors.insert("实验写入失败") }
-            bytes = writer?.bytes ?? bytes
-            issue = errors.sorted().joined(separator: " · ")
-            let result = analysis
-            analysis.candidates.removeAll()
-            analysis.suggestions.removeAll()
-            return result
+      }
+      if o.lab && CMAltimeter.isAbsoluteAltitudeAvailable() {
+        altimeter.startAbsoluteAltitudeUpdates(to: queue) { [weak self] d, _ in
+          if let d {
+            self?.push(Sample(offset + d.timestamp, .absolute, [d.altitude, d.accuracy]), token)
+          }
         }
+      }
     }
-    func start(_ w: Workout, healthRunning: Bool) {
-        let token = UUID(), o = w.options, offset = Date().seconds - ProcessInfo.processInfo.systemUptime
-        let low = o.saver || (battery ?? 100) < 15
-        serial.sync {
-            generation = token; analysis = Analysis(); sport = w.sport; club = o.club; errors = []
-            if o.lab {
-                do {
-                    let store = Store()
-                    try store.prepare()
-                    writer = try LabWriter(store.file(w.id.uuidString+".bqs"))
-                    try writer?.append(Sample(Date().seconds,.info,[offset],w.sport.title+" · "+WKInterfaceDevice.current().systemVersion))
-                } catch { errors.insert("无法打开实验文件") }
+    guard o.lab || (o.detect && (w.sport == .golf || w.sport == .climb)) else { return }
+    let high = o.highRate && !low && healthRunning && (w.sport == .golf || o.lab)
+    let interval = low ? 0.05 : w.sport == .golf || o.lab ? 0.01 : 0.04
+    let motion: (CMDeviceMotion) -> Void = { [weak self] d in
+      let a = d.userAcceleration
+      let g = d.gravity
+      let r = d.rotationRate
+      let q = d.attitude.quaternion
+      self?.push(
+        Sample(
+          offset + d.timestamp, .motion,
+          [a.x, a.y, a.z, r.x, r.y, r.z, g.x, g.y, g.z, q.x, q.y, q.z, q.w]), token)
+    }
+    let accel: (CMAccelerometerData) -> Void = { [weak self] d in
+      let a = d.acceleration
+      self?.push(Sample(offset + d.timestamp, .acceleration, [a.x, a.y, a.z]), token)
+    }
+    standard.deviceMotionUpdateInterval = interval
+    standard.accelerometerUpdateInterval = interval
+    let fallback: (Bool) -> Void = { [weak self] device in
+      guard let self, self.generation == token else { return }
+      if device && self.standard.isDeviceMotionAvailable {
+        self.standard.startDeviceMotionUpdates(to: self.queue) { d, _ in if let d { motion(d) } }
+      } else if !device && self.standard.isAccelerometerAvailable {
+        self.standard.startAccelerometerUpdates(to: self.queue) { d, _ in if let d { accel(d) } }
+      }
+    }
+    if high && CMBatchedSensorManager.isDeviceMotionSupported {
+      batch.startDeviceMotionUpdates { [weak self] items, error in
+        if error != nil {
+          DispatchQueue.main.async {
+            self?.batch.stopDeviceMotionUpdates()
+            fallback(true)
+            self?.warn("已改用常规动作")
+          }
+        }
+        items?.forEach(motion)
+      }
+    } else {
+      fallback(true)
+    }
+    if o.lab || high {
+      if high && CMBatchedSensorManager.isAccelerometerSupported {
+        batch.startAccelerometerUpdates { [weak self] items, error in
+          if error != nil {
+            DispatchQueue.main.async {
+              self?.batch.stopAccelerometerUpdates()
+              fallback(false)
+              self?.warn("已改用常规加速度")
             }
+          }
+          items?.forEach(accel)
         }
-        requestedGPS = o.gps && (w.sport == .ski || (w.sport == .golf && o.round) || o.lab)
-        if requestedGPS {
-            location.desiredAccuracy = low ? kCLLocationAccuracyHundredMeters : kCLLocationAccuracyBest
-            location.distanceFilter = low ? 25 : 4
-            if location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }
-            else { locationManagerDidChangeAuthorization(location) }
-        }
-        if w.sport == .ski || w.sport == .climb || o.lab {
-            if CMAltimeter.isRelativeAltitudeAvailable() {
-                altimeter.startRelativeAltitudeUpdates(to: queue) { [weak self] d,_ in
-                    guard let d else { self?.warn("气压不可用"); return }
-                    self?.push(Sample(offset+d.timestamp,.altitude,[d.relativeAltitude.doubleValue,d.pressure.doubleValue]),token)
-                }
-            }
-            if o.lab && CMAltimeter.isAbsoluteAltitudeAvailable() {
-                altimeter.startAbsoluteAltitudeUpdates(to: queue) { [weak self] d,_ in
-                    if let d { self?.push(Sample(offset+d.timestamp,.absolute,[d.altitude,d.accuracy]),token) }
-                }
-            }
-        }
-        guard o.lab || (o.detect && (w.sport == .golf || w.sport == .climb)) else { return }
-        let high = o.highRate && !low && healthRunning && (w.sport == .golf || o.lab)
-        let interval = low ? 0.05 : w.sport == .golf || o.lab ? 0.01 : 0.04
-        let motion: (CMDeviceMotion) -> Void = { [weak self] d in
-            let a = d.userAcceleration, g = d.gravity, r = d.rotationRate, q = d.attitude.quaternion
-            self?.push(Sample(offset+d.timestamp,.motion,[a.x,a.y,a.z,r.x,r.y,r.z,g.x,g.y,g.z,q.x,q.y,q.z,q.w]),token)
-        }
-        let accel: (CMAccelerometerData) -> Void = { [weak self] d in
-            let a = d.acceleration
-            self?.push(Sample(offset+d.timestamp,.acceleration,[a.x,a.y,a.z]),token)
-        }
-        standard.deviceMotionUpdateInterval = interval
-        standard.accelerometerUpdateInterval = interval
-        let fallback: (Bool)->Void = { [weak self] device in
-            guard let self, self.generation == token else { return }
-            if device && self.standard.isDeviceMotionAvailable {
-                self.standard.startDeviceMotionUpdates(to:self.queue) { d,_ in if let d { motion(d) } }
-            } else if !device && self.standard.isAccelerometerAvailable {
-                self.standard.startAccelerometerUpdates(to:self.queue) { d,_ in if let d { accel(d) } }
-            }
-        }
-        if high && CMBatchedSensorManager.isDeviceMotionSupported {
-            batch.startDeviceMotionUpdates { [weak self] items,error in
-                if error != nil { DispatchQueue.main.async { self?.batch.stopDeviceMotionUpdates(); fallback(true); self?.warn("已改用常规动作") } }
-                items?.forEach(motion)
-            }
-        } else { fallback(true) }
-        if o.lab || high {
-            if high && CMBatchedSensorManager.isAccelerometerSupported {
-                batch.startAccelerometerUpdates { [weak self] items,error in
-                    if error != nil { DispatchQueue.main.async { self?.batch.stopAccelerometerUpdates(); fallback(false); self?.warn("已改用常规加速度") } }
-                    items?.forEach(accel)
-                }
-            } else { fallback(false) }
-        }
-        if o.lab && standard.isGyroAvailable {
-            standard.gyroUpdateInterval = interval
-            standard.startGyroUpdates(to:queue) { [weak self] d,_ in
-                if let d { let r = d.rotationRate; self?.push(Sample(offset+d.timestamp,.gyro,[r.x,r.y,r.z]),token) }
-            }
-        }
+      } else {
+        fallback(false)
+      }
     }
-    func stop() -> Analysis {
-        standard.stopDeviceMotionUpdates(); standard.stopAccelerometerUpdates(); standard.stopGyroUpdates()
-        batch.stopAccelerometerUpdates(); batch.stopDeviceMotionUpdates()
-        altimeter.stopRelativeAltitudeUpdates(); altimeter.stopAbsoluteAltitudeUpdates()
-        requestedGPS = false
-        location.stopUpdatingLocation()
-        serial.sync {
-            generation = UUID()
-            do { try writer?.close() } catch { errors.insert("实验保存失败") }
-            writer = nil
+    if o.lab && standard.isGyroAvailable {
+      standard.gyroUpdateInterval = interval
+      standard.startGyroUpdates(to: queue) { [weak self] d, _ in
+        if let d {
+          let r = d.rotationRate
+          self?.push(Sample(offset + d.timestamp, .gyro, [r.x, r.y, r.z]), token)
         }
-        return snapshot(finishRun:true)
+      }
     }
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
-        guard requestedGPS else { return }
-        if [.authorizedWhenInUse,.authorizedAlways].contains(manager.authorizationStatus) { manager.startUpdatingLocation() }
-        else if manager.authorizationStatus != .notDetermined { warn("定位未授权") }
+  }
+  func stop() -> Analysis {
+    standard.stopDeviceMotionUpdates()
+    standard.stopAccelerometerUpdates()
+    standard.stopGyroUpdates()
+    batch.stopAccelerometerUpdates()
+    batch.stopDeviceMotionUpdates()
+    altimeter.stopRelativeAltitudeUpdates()
+    altimeter.stopAbsoluteAltitudeUpdates()
+    requestedGPS = false
+    location.stopUpdatingLocation()
+    serial.sync {
+      generation = UUID()
+      do { try writer?.close() } catch { errors.insert("实验保存失败") }
+      writer = nil
     }
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { warn("定位暂不可用") }
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard requestedGPS else { return }
-        for d in locations where abs(d.timestamp.timeIntervalSinceNow)<15 {
-            push(Sample(d.timestamp.seconds,.gps,[d.coordinate.latitude,d.coordinate.longitude,d.horizontalAccuracy,d.verticalAccuracy,d.speed,d.altitude]),generation)
-        }
+    return snapshot(finishRun: true)
+  }
+  func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
+    guard requestedGPS else { return }
+    if [.authorizedWhenInUse, .authorizedAlways].contains(manager.authorizationStatus) {
+      manager.startUpdatingLocation()
+    } else if manager.authorizationStatus != .notDetermined {
+      warn("定位未授权")
     }
+  }
+  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    warn("定位暂不可用")
+  }
+  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    guard requestedGPS else { return }
+    routeHandler?(locations)
+    for d in locations where abs(d.timestamp.timeIntervalSinceNow) < 15 {
+      push(
+        Sample(
+          d.timestamp.seconds, .gps,
+          [
+            d.coordinate.latitude, d.coordinate.longitude, d.horizontalAccuracy, d.verticalAccuracy,
+            d.speed, d.altitude,
+          ]), generation)
+    }
+  }
 }
