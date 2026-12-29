@@ -1,71 +1,154 @@
 import Foundation
 
+// Counts runs from height alone. A run opens after `minDrop` below the highest point and closes
+// after `minRise` above the lowest point, so a rest or a bump on the way down stays in one run.
+// Slow pressure changes while standing still are treated as weather, not as movement.
 struct SkiDetector {
   struct Thresholds {
-    var minDrop = 12.0, window = 8.0, stop = 55.0, minSlope = 0.55, maxGap = 6.0
+    var minDrop = 25.0, minRise = 20.0, slope = 0.3, window = 8.0
+    var stillWindow = 60.0, stillRange = 3.0, gap = 30.0, blindGap = 60.0, driftRate = 0.03
+    var maxRest = 600.0, maxVerticalSpeed = 30.0
+    var carSpeed = 25.0, carSeconds = 60.0, parkedSeconds = 120.0
   }
+  private typealias Point = (t: Double, h: Double)
   var limits = Thresholds()
-  private var points = [(t: Double, h: Double)]()
-  private var peak: (t: Double, h: Double)?, bottom: (t: Double, h: Double)?
-  private var climbingFrom: Double?
+  private var last: Point?, recent = [Double](), points = [Point](), offset = 0.0
+  private var peak: Point?, bottom: Point?, height: Point?
+  private var fastSince: Double?, slowSince: Double?, driving = false, beforeFast: Run?
+  private(set) var open: Run?
   var state = "信号不足", downhill = 0.0, lift = 0.0, rest = 0.0, ascent = 0.0
-  var drop: Double? {
-    guard let peak, let bottom else { return nil }
-    return peak.h - bottom.h
-  }
-  var time: Double? {
-    guard let peak, let bottom else { return nil }
-    return bottom.t - peak.t
-  }
+  var drop: Double? { open?.descent }
+  var time: Double? { open.map { $0.end - $0.start } }
+
   mutating func end() -> Run? {
     defer {
+      open = nil
       peak = nil
       bottom = nil
+      height = nil
+      last = nil
+      recent.removeAll()
       points.removeAll()
       state = "信号不足"
-      climbingFrom = nil
     }
-    guard let peak, let bottom, let drop, drop >= limits.minDrop else { return nil }
-    return Run(
-      start: peak.t, end: bottom.t, level: .unknown, descent: drop, origin: .estimated,
-      confirmed: false)
+    return open
   }
-  mutating func take(_ t: Double, _ height: Double, speed: Double?) -> Run? {
-    guard height.isFinite else { return nil }
-    let dt = t - (points.last?.t ?? t - 1)
-    guard dt > 0 else { return nil }
-    if dt > limits.maxGap {
-      let result = end()
-      points = [(t, height)]
-      return result
+  mutating func take(_ t: Double, _ value: Double, speed: Double?) -> Run? {
+    guard t.isFinite, value.isFinite else { return nil }
+    if let last {
+      guard t > last.t, abs(value - last.h) <= limits.maxVerticalSpeed * max(t - last.t, 1)
+      else { return nil }
     }
-    if let last = points.last, abs(height - last.h) > max(10, dt * 18) { return nil }
-    let h = (points.last?.h ?? height) * 0.25 + height * 0.75
-    points.append((t, h))
-    points.removeAll { $0.t < t - limits.window }
-    guard let base = points.first, t - base.t >= 4 else { return nil }
-    let velocity = (h - base.h) / (t - base.t)
-    if velocity < -limits.minSlope && (speed == nil || speed! > 2 || velocity < -1.4) {
-      if peak == nil { peak = points.max { $0.h < $1.h } }
-      if h < (bottom?.h ?? .infinity) { bottom = (t, h) }
+    let dt = last.map { t - $0.t } ?? 0
+    last = (t, value)
+    let closed = driver(t, speed)
+    if dt > limits.gap {
+      recent.removeAll()
+      points.removeAll()
+    }
+    recent = (recent + [value]).suffix(3)
+    let raw = recent.sorted()[recent.count / 2]
+    points.append((t, raw))
+    points.removeAll { t - $0.t > limits.stillWindow }
+    let previous = height
+    // Weather: a whole still window, or a gap whose average change is slower than any lift.
+    if let previous {
+      let change = raw - offset - previous.h
+      if dt > limits.gap ? abs(change) / dt < limits.driftRate : still(t) { offset += change }
+    }
+    let now = Point(t, raw - offset)
+    height = now
+    classify(t, dt, speed)
+    guard !driving else { return closed }
+    guard let top = peak, let low = bottom, let previous else {
+      peak = now
+      bottom = now
+      return closed
+    }
+    if var run = open {
+      if now.h < low.h {
+        bottom = now
+        run.end = t
+        run.descent = top.h - now.h
+        open = run
+      } else if now.h - low.h >= limits.minRise || t - low.t > limits.maxRest {
+        open = nil
+        peak = now
+        bottom = now
+        return run
+      }
+      return closed
+    }
+    // Nothing is known about a descent that happened entirely without samples.
+    if now.h >= top.h || (dt > limits.blindGap && now.h < previous.h) {
+      peak = now
+      bottom = now
+    } else {
+      if now.h < low.h { bottom = now }
+      if top.h - now.h >= limits.minDrop {
+        open = Run(
+          start: top.t, end: t, level: .unknown, descent: top.h - now.h, origin: .estimated,
+          confirmed: false)
+      }
+    }
+    return closed
+  }
+  private func still(_ t: Double) -> Bool {
+    guard let first = points.first, t - first.t >= limits.stillWindow * 0.9 else { return false }
+    let h = points.map(\.h)
+    return (h.max() ?? 0) - (h.min() ?? 0) < limits.stillRange
+  }
+  // Forgetting to stop before driving home must not add a run. Needs GPS speed.
+  private mutating func driver(_ t: Double, _ speed: Double?) -> Run? {
+    guard let speed else { return nil }
+    if speed >= limits.carSpeed {
+      if fastSince == nil { beforeFast = open }
+      let since = fastSince ?? t
+      fastSince = since
+      slowSince = nil
+      guard !driving, t - since >= limits.carSeconds else { return nil }
+      driving = true
+      open = nil
+      return beforeFast
+    }
+    fastSince = nil
+    guard driving else { return nil }
+    let since = slowSince ?? t
+    slowSince = since
+    if t - since >= limits.parkedSeconds {
+      driving = false
+      slowSince = nil
+      peak = nil
+      bottom = nil
+    }
+    return nil
+  }
+  // Only for the live label and the time totals. It never opens or closes a run.
+  private mutating func classify(_ t: Double, _ dt: Double, _ speed: Double?) {
+    guard !driving else {
+      state = "移动中"
+      return
+    }
+    guard dt <= limits.gap, let base = points.first(where: { t - $0.t <= limits.window }),
+      let now = points.last, t - base.t >= 4
+    else {
+      state = "信号不足"
+      return
+    }
+    let velocity = (now.h - base.h) / (t - base.t)
+    if velocity < -limits.slope {
       state = "下滑中"
       downhill += dt
-      climbingFrom = nil
-    } else if velocity > limits.minSlope {
-      if let bottom, h - bottom.h > 6 { return end() }
-      if climbingFrom == nil { climbingFrom = base.h }
-      if let last = climbingFrom, h > last {
-        ascent += h - last
-        climbingFrom = h
-      }
+    } else if velocity > limits.slope {
       state = "疑似缆车"
       lift += dt
+      ascent += velocity * dt
+    } else if (speed ?? 0) > 1 {
+      state = "移动中"
     } else {
-      state = (speed ?? 0) > 1 ? "移动中" : "停留"
-      if state == "停留" { rest += dt }
+      state = "停留"
+      rest += dt
     }
-    if let bottom, t - bottom.t > limits.stop { return end() }
-    return nil
   }
 }
 
@@ -186,7 +269,7 @@ struct Analysis {
     case .altitude where !s.values.isEmpty:
       if sport == .ski {
         let reliableSpeed = abs(s.t - (latest[.gps]?.t ?? -.infinity)) < 5 ? speed : nil
-        if let run = ski.take(s.t, s.values[0], speed: reliableSpeed) { suggestions.append(run) }
+        if let run = ski.take(s.t, Self.height(s), speed: reliableSpeed) { suggestions.append(run) }
       }
       if sport == .climb { climb.take(s.t, s.values[0]) }
     case .motion where s.values.count >= 6:
@@ -194,6 +277,11 @@ struct Analysis {
       if sport == .golf, let swing = golf.take(s, club: club) { candidates.append(swing) }
     default: break
     }
+  }
+  // Relative height can restart during a workout. Pressure in kPa, when recorded, does not.
+  static func height(_ s: Sample) -> Double {
+    guard s.values.count > 1, (30...120).contains(s.values[1]) else { return s.values[0] }
+    return 44330 * (1 - pow(s.values[1] / 101.325, 1 / 5.255))
   }
   static func replay(_ url: URL, sport: Sport) throws -> Analysis {
     var a = Analysis()

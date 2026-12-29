@@ -203,7 +203,36 @@ struct Workout: Identifiable, Codable {
         unit: options.unit, reps: options.reps, rest: options.rest))
     restUntil = now + Double(options.rest)
   }
+  // One tap. It confirms the latest suggestion first. After the end several runs can be added.
+  mutating func count(at now: Double) {
+    if let i = runs.lastIndex(where: { !$0.confirmed }) {
+      runs[i].confirmed = true
+      runs[i].level = options.level
+    } else {
+      let run = Run(start: now, end: now, level: options.level, descent: nil)
+      if ended == nil { addRun(run) } else { runs.append(run) }
+    }
+  }
+  // A run seen by the system workout. It only fills a hole that the detector left.
+  mutating func supplement(_ run: Run) {
+    let known = runs + [openRun].compactMap { $0 }
+    guard phase != .completed, run.end > run.start, (run.descent ?? 0) >= 12,
+      !known.contains(where: { $0.start <= run.end && run.start <= $0.end })
+    else { return }
+    let i = runs.firstIndex { $0.start > run.start } ?? runs.count
+    runs.insert(run, at: i)
+  }
   mutating func addRun(_ run: Run) {
+    if let last = runs.last, last.origin == .manual, last.descent == nil, run.descent != nil,
+      run.start <= last.end
+    {
+      // Tapped before the detector finished: keep the tap, take over the measured part.
+      runs[runs.count - 1].start = min(last.start, run.start)
+      runs[runs.count - 1].end = max(last.end, run.end)
+      runs[runs.count - 1].descent = run.descent
+      runs[runs.count - 1].origin = run.origin
+      return
+    }
     if let last = runs.last,
       run.end - last.end < 1.5 || (run.start < last.end && run.origin == .estimated)
     {
