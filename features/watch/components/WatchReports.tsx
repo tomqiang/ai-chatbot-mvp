@@ -1,6 +1,7 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useContext, useEffect, useState } from 'react'
+import { SportsShell } from '@/shared/ui/SportsShell'
 import { accountFetch } from '@/shared/lib/accountClient'
 import { ask } from '@/shared/ui/ask'
 import type { Detail } from '../details'
@@ -13,6 +14,7 @@ const label = (d: string) => `${Number(d.slice(5, 7))} 月 ${Number(d.slice(8))}
 
 /** 手表记的几场，点开看详情。没有就什么都不显示。date 只看那一天，不给就看最近的。 */
 export function WatchReports({ sport, date, version }: { sport?: Sport; date?: string; version?: unknown }) {
+  const sportsShell = useContext(SportsShell)
   const [all, setAll] = useState<Detail[]>([])
   const [error, setError] = useState('')
   const golf = sport === 'golf'
@@ -73,9 +75,9 @@ export function WatchReports({ sport, date, version }: { sport?: Sport; date?: s
               </b>
             </summary>
             <ReportBody report={report} sport={x.sport} />
-            <button type="button" className={s.drop} onClick={() => void drop(x.id)}>
+            {!sportsShell && <button type="button" className={s.drop} onClick={() => void drop(x.id)}>
               删掉手表明细
-            </button>
+            </button>}
           </details>
         )
       })}

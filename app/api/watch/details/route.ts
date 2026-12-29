@@ -13,7 +13,7 @@ const Query = z.object({
   sport: z.enum(['ski', 'golf', 'climb', 'strength']).optional(),
 })
 
-// 手表记录的明细，给滑雪、抱石、高尔夫和健身页面看。只给网页登录的本人，手机凭证不能用。
+// 本人网页会话（包括 App 内运动网页）可读。原生 Bearer 不能用，运动网页票据无权删除。
 export async function GET(request: Request) {
   return withUser(async (user) => {
     const q = Query.parse(Object.fromEntries(new URL(request.url).searchParams))

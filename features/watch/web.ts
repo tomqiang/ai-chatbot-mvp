@@ -9,6 +9,9 @@ export function sportsPath(path: string, method: string) {
   if (path.includes('\\') || /%2f|%5c|%2e/i.test(path) || path.includes('..')) return false
   if (/^\/api\/(workout|climb|golf|swing|ski|sports)(\/|$)/.test(path)) return true
   if (!['GET', 'HEAD'].includes(method)) return false
+  // All four sports embed WatchReports. Its accountFetch redirects to login on 401.
+  // The in-app viewer can read its own reports, never delete or authorize devices.
+  if (path === '/api/watch/details') return true
   return path === '/api/account/owner' || /^\/(apps\/(workout|climb|golf|swing|ski)|golf|swing|fonts|workout-splash)(\/|$)/.test(path)
 }
 export async function sportsTicket(handle: string) {

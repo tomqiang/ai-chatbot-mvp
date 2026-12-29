@@ -75,3 +75,19 @@ test('iPhone sports cookie is scoped to sports pages, resources and API calls', 
   assert.equal((await run('/apps/golf', { cookie: auth.cookie + 'bad' })).passed, false)
   assert.equal((await run('/apps/golf', { cookie: '__Secure-next-auth.session-token=' + value })).passed, false)
 })
+
+test('embedded WatchReports can fetch each sport without a sign-in loop or granting deletion', async () => {
+  const { sportsCookie, sportsTicket } = await import('../features/watch/web')
+  const scoped = { cookie: sportsCookie + '=' + await sportsTicket('b'.repeat(64)) }
+  const path = '/api/watch/details'
+  for (const sport of ['golf', 'climb', 'strength', 'ski']) {
+    assert.equal((await run(path + '?sport=' + sport, scoped)).passed, true)
+  }
+  assert.equal((await run(path, scoped, 'HEAD')).passed, true)
+  assert.equal((await run(path)).status, 401)
+  assert.equal((await run(path, scoped, 'DELETE')).status, 401)
+  assert.equal((await run(path, scoped, 'POST')).status, 401)
+  assert.equal((await run(path + '/other', scoped)).status, 401)
+  assert.equal((await run(path, { ...scoped, 'sec-fetch-site': 'cross-site' })).status, 403)
+  assert.equal((await run(path, await signedIn(), 'DELETE')).passed, true)
+})
