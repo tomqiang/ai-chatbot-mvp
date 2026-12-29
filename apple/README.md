@@ -2,8 +2,9 @@
 
 **继续开发从[交接日志](../docs/apple-watch-dev-log.md)开始**。先同步 `main`，再按日志选择下一项任务。网站和两端 App 共用这一条主线。日志记录了源码分工、需要保留的行为、已知风险和验收方法。
 
-在 Xcode 打开 [BubuSports.xcodeproj](BubuSports.xcodeproj)，手机选 BubuSports，手表选 BubuSportsWatch。用 Debug 在模拟器先试，无需账号或证书。手表可以独立启动。苹果健康、定位和向网站上传默认关闭。
+在 Xcode 打开 [BubuSports.xcodeproj](BubuSports.xcodeproj)，手机选 BubuSports，手表选 BubuSportsWatch。用 Debug 在模拟器先试，无需账号或证书。手机目标还内嵌 SportsLive 实时活动扩展。手表可以独立启动。苹果健康、定位和向网站上传默认关闭。
 
+- [手机四项功能与验收](../docs/apple-watch-setup.md#phone-four)
 - [第一次安装](../docs/apple-watch-setup.md)
 - [工程与数据边界](../docs/apple-watch-architecture.md)
 - [传感器与文件](../docs/apple-watch-sensors.md)
