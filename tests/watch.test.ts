@@ -83,6 +83,17 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     log.days[0].runs++
     await db.set(logKey,JSON.stringify(log))
     await assert.rejects(save(user,{...revised,revision:3}),Conflict)
+    // An edit on the site must not block later sessions of the same day, nor their own corrections.
+    const later = ski(3)
+    await save(user,later)
+    await save(user,{...later,revision:2,runs:later.runs.slice(1)})
+    await assert.rejects(save(user,{...revised,revision:3}),Conflict)
+    const added = JSON.parse((await db.get(logKey))!)
+    assert.equal(added.days[0].runs,14)
+    // The site is still busy with this day: a retry, not a conflict that needs the user.
+    await db.set(logKey,JSON.stringify({...added,days:[{...added.days[0],owed:true}]}))
+    await assert.rejects(save(user,ski(1)),(e:unknown)=>!(e instanceof Conflict))
+    await db.set(logKey,JSON.stringify(added))
     const card = [{hole:1,par:4,score:5},{hole:2,par:4}]
     const round = Session.parse({...ski(0),sport:'golf',round:true,card})
     await save(user,round); await save(user,round)

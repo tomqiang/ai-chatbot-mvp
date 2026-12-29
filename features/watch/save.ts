@@ -72,18 +72,25 @@ export async function save(user:string,s:Session) {
             await db.watch([key,stamp])
             const log = SkiLog.parse(JSON.parse(await db.get(key) ?? '{}'))
             const before = log.days.find(d=>d.date===day)
-            const last = await db.get(stamp)
-            if (last && (!before || skiMetrics(before) !== last) || prev && !before || before?.owed) throw new Conflict()
+            // The site is still writing this day to the workout log. Try again shortly.
+            if (before?.owed) throw new WatchError()
+            // A new session only adds, so an edit on the site in between is fine. A revision takes
+            // its old share out first, so it needs the day exactly as the watch left it.
+            const [era,last] = (await db.get(stamp))?.split('|') ?? ['0']
+            const untouched = !!before && skiMetrics(before) === last
+            if (prev && (!untouched || old?.versions.ski !== era)) throw new Conflict()
+            const nextEra = untouched ? era : String(Number(era)+1)
+            next.versions.ski = nextEra
             const row = skiDelta(before,s,prev)
             const entry = await existing(row.workoutId)
             if (entry && (entry.sport !== 'gym' || entry.gym.exercise !== '滑雪' || entry.date !== day ||
-                entry.minutes !== before?.minutes || !entry.gym.session || entry.gym.sets.length)) throw new Conflict()
+                (entry.minutes ?? null) !== (before?.minutes ?? null) || !entry.gym.session || entry.gym.sets.length)) throw new Conflict()
             const body = skiWorkoutBody(row.area ?? null,row.minutes ?? null,row.note)
             if (entry) body.note = entry.note
             row.workoutId = put(body,entry)
             row.syncId ??= randomUUID()
             log.days = [...log.days.filter(d=>d.date!==day),row].sort((a,b)=>a.date.localeCompare(b.date))
-            tx.set(key,JSON.stringify(SkiLog.parse(log))).set(stamp,skiMetrics(row))
+            tx.set(key,JSON.stringify(SkiLog.parse(log))).set(stamp,nextEra+'|'+skiMetrics(row))
           } else if (s.sport === 'golf' && s.round) {
             const prefix = 'golf:'+owner, key = prefix+':rounds'
             await unlocked(prefix)
