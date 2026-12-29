@@ -21,6 +21,8 @@ export async function middleware(request: NextRequest) {
       return NextResponse.json({ error: '跨站请求已被拒绝。' }, { status: 403 })
     }
   }
+  // These exact routes validate short-lived native credentials. Consent still needs a browser session.
+  if (['/api/watch/token', '/api/watch/bootstrap', '/api/watch/sessions'].includes(pathname)) return NextResponse.next()
   if (!needsSiteSession(pathname) || !siteLoginRequired()) return NextResponse.next()
 
   const token = await getToken({ req: request, secret: process.env.NEXTAUTH_SECRET })
