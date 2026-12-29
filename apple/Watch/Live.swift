@@ -4,16 +4,22 @@ struct Live: View {
   let w: Workout
   @EnvironmentObject var r: Recorder
   @State var page = 0
+  // Skiing and climbing fill the first screen with one number and name their state beside the time.
+  var big: Bool {
+    w.phase == .recording && !w.options.lab && (w.sport == .ski || w.sport == .climb)
+  }
   var body: some View {
     TabView(selection: $page) {
       NavigationStack {
         ScrollView {
           VStack(spacing: 5) {
-            HStack {
-              Image(systemName: w.sport.icon).foregroundStyle(w.sport.tint)
-              Text(w.phase == .recording ? clock(w.active) : "已暂停").bold().font(.subheadline)
-              if let pulse = w.pulse {
-                Text("♥ \(Int(pulse))").foregroundStyle(.pink).font(.caption2)
+            if !big {
+              HStack {
+                Image(systemName: w.sport.icon).foregroundStyle(w.sport.tint)
+                Text(w.phase == .recording ? clock(w.active) : "已暂停").bold().font(.subheadline)
+                if let pulse = w.pulse {
+                  Text("♥ \(Int(pulse))").foregroundStyle(.pink).font(.caption2)
+                }
               }
             }
             if w.options.lab {
@@ -29,6 +35,7 @@ struct Live: View {
               Text(w.headline)
               Button("继续运动") { r.resume() }
             }
+            if big { Text("运动 " + clock(w.active)).font(.caption) }
             Label(number(w.pulse, " 次/分"), systemImage: "heart.fill").foregroundStyle(.pink)
             Text(number(w.kcal, " 千卡")).font(.caption)
             if !r.notice.isEmpty { Text(r.notice).font(.caption).foregroundStyle(.yellow) }
@@ -62,8 +69,8 @@ struct Live: View {
             }
           }
           if w.attemptStart != nil {
-            Text("请先确认本次尝试")
-            Button("忽略本次尝试") { r.outcome(nil, hold: nil, reason: nil) }
+            Text("请先点「下来了」")
+            Button("忽略本次尝试") { r.dropAttempt() }
           } else {
             Button("结束并回顾") { r.review() }.tint(.orange)
           }
@@ -87,6 +94,7 @@ struct Review: View {
         if !w.options.lab {
           NavigationLink("核对与修改") { Corrections(w: w) }
           if w.runs.contains(where: { !$0.confirmed }) { Text("未确认的滑行不会计入总趟数") }
+          if !w.waiting.isEmpty { Text("\(w.waiting.count) 次没选结果，不计入") }
         }
         Summary(w: w)
         Button("放弃记录", role: .destructive) { confirm = true }
@@ -141,6 +149,16 @@ struct Corrections: View {
       switch item.sport {
       case .ski: SkiEdits(w: item)
       case .climb:
+        Button("补一次") { r.edit { $0.addMissed(at: Date().seconds) } }
+        ForEach(item.waiting.reversed()) { found in
+          VStack {
+            Text("待选结果 " + item.altitude(found.height)).foregroundStyle(.yellow)
+            Button("完攀") { r.sort(found, as: .send) }
+            Button("掉落") { r.sort(found, as: .fall) }
+            Button("自己下") { r.sort(found, as: .down) }
+            Button("没在爬") { r.sort(found, as: nil) }
+          }.buttonStyle(.bordered)
+        }
         ForEach(item.attempts.reversed()) { a in
           VStack {
             Text(a.route.name)
@@ -170,6 +188,7 @@ struct Corrections: View {
                     }
                   }
                 }), in: 0...15, step: 0.1)
+            if a.outcome == .fall && !a.route.holds.isEmpty { FallDetails(attempt: a) }
             Button("移除") { r.edit { $0.attempts.removeAll { $0.id == a.id } } }
           }
         }

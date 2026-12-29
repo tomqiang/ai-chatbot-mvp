@@ -88,6 +88,7 @@ struct Summary: View {
       Text("估计手腕爬升 " + w.altitude(heights.sumOrNil))
       Text("最高 " + w.altitude(heights.max()) + " · 有效 \(heights.count)/\(a.count)")
       Text("尝试 " + clock(duration) + " · 间歇 " + clock(w.active - duration))
+      if !w.waiting.isEmpty { Text("\(w.waiting.count) 次没选结果，不计入") }
       ForEach(a) { item in
         Text(item.route.name + " · " + item.outcome.rawValue + " " + w.altitude(item.height))
       }

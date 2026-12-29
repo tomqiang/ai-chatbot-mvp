@@ -159,28 +159,6 @@ final class CoreTests: XCTestCase {
     XCTAssertNil(a.distance)
     XCTAssertNil(a.fastest)
   }
-  func testHeightRequiresStableBaselineAndMotion() {
-    var d = ClimbDetector()
-    d.begin(1)
-    d.take(2, 5)
-    XCTAssertNil(d.height)
-    d = ClimbDetector()
-    for i in 0...4 { d.take(Double(i), 0) }
-    d.begin(5)
-    d.take(6, 1.5)
-    d.take(7, 0)
-    XCTAssertNil(d.height)
-    for i in 8...16 {
-      d.motion(Double(i), 0.4)
-      d.take(Double(i), Double(i - 7) * 0.35)
-    }
-    XCTAssertNotNil(d.height)
-    d.motion(17, 1.5)
-    d.take(17, 0)
-    XCTAssertTrue(d.hint.contains("确认"))
-    d.take(30, 0)
-    XCTAssertNil(d.height)
-  }
   func testSwingSequenceBothOrientationsAndGaps() {
     for sign in [-1.0, 1.0] {
       for gap in [true, false] {

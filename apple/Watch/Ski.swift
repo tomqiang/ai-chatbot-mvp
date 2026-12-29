@@ -4,12 +4,23 @@ struct Ski: View {
   let w: Workout
   @EnvironmentObject var r: Recorder
   var body: some View {
-    let drop = [w.vertical, r.live.ski.drop].compactMap { $0 }.sumOrNil
-    Text(w.altitude(drop)).font(.system(size: 32, weight: .bold, design: .rounded))
-      .minimumScaleFactor(0.55).lineLimit(1).foregroundStyle(.cyan)
-    Text("估计垂降 · \(w.confirmedRuns.count) 趟").font(.caption)
-    Text(r.live.ski.state).font(.caption).foregroundStyle(.secondary)
-    Button(w.runs.contains { !$0.confirmed } ? "确认一趟" : "＋ 记一趟") { r.countRun() }.tint(.cyan)
+    let ski = r.live.ski
+    let waiting = w.runs.filter { !$0.confirmed }
+    let count = w.confirmedRuns.count
+    let drop = [w.vertical, ski.drop].compactMap { $0 }.sumOrNil
+    let blind = ski.state == "信号不足"
+    if let last = waiting.last {
+      BigNumber(value: "\(count)", unit: " +\(waiting.count)", unitTint: .yellow)
+      Subline("刚才这趟 " + w.whole(last.descent))
+      Button("✓ 算一趟") { r.countRun() }
+        .buttonStyle(.borderedProminent).tint(.yellow).foregroundStyle(.black)
+        .state("等确认", .yellow)
+    } else {
+      BigNumber(value: "\(count)", unit: " 趟")
+      Subline(drop.map { "落差 " + w.whole($0) } ?? (blind ? "自己点也能记" : "滑下来会自己数"))
+      Button("＋ 记一趟") { r.countRun() }.tint(.cyan)
+        .state(blind ? "没有高度" : ski.state, blind ? .gray : .cyan)
+    }
     levelPicker(r.binding(\.options.level, fallback: w.options.level)).frame(height: 60)
   }
 }

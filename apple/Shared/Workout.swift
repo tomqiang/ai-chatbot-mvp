@@ -48,6 +48,12 @@ struct Attempt: Identifiable, Codable {
   var start: Double, end: Double, route: Project, outcome: Outcome
   var height: Double? = nil, hold: String? = nil, reason: String? = nil, origin: Origin = .estimated
 }
+// A climb that still needs its result. It counts only after the person picks one.
+struct Unsorted: Identifiable, Codable {
+  var id = UUID()
+  var start: Double, end: Double, route: Project, height: Double?, origin: Origin
+  var asked: Double, restBefore: Double?
+}
 struct Course: Codable, Identifiable {
   var id: String, name: String, pars: String?, tees: [String], lat: Double?, lon: Double?
 }
@@ -111,6 +117,8 @@ struct Workout: Identifiable, Codable {
     ascent = 0.0
   var batteryStart: Double?, batteryEnd: Double?, healthNote: String?
   var acknowledgedRevision: Int?
+  // Optional so that records saved before this existed can still be read.
+  var unsorted: [Unsorted]?
   mutating func acknowledge(_ state: Delivery, revision accepted: Int) {
     let floor = acknowledgedRevision ?? revision
     guard accepted >= floor else { return }
@@ -203,30 +211,66 @@ struct Workout: Identifiable, Codable {
         unit: options.unit, reps: options.reps, rest: options.rest))
     restUntil = now + Double(options.rest)
   }
-  // The result buttons take the place of the start button, so a double tap must not record one.
+  var waiting: [Unsorted] { unsorted ?? [] }
+  var climbs: Int { attempts.count + waiting.count }
+  // The latest climb is asked about for a minute. After that the rest timer matters more.
+  func question(at now: Double) -> Unsorted? {
+    waiting.last.flatMap { now - $0.asked < 60 && attemptStart == nil ? $0 : nil }
+  }
   @discardableResult mutating func startAttempt(at now: Double) -> Bool {
-    guard phase == .recording, attemptStart == nil, now - (attempts.last?.end ?? -.infinity) > 1 else {
-      return false
-    }
+    guard phase == .recording, attemptStart == nil else { return false }
     attemptStart = now
-    restUntil = nil
     return true
   }
-  @discardableResult mutating func finishAttempt(
-    _ result: Outcome?, at now: Double, height: Double?, hold: String?, reason: String?
-  ) -> Bool {
-    guard let start = attemptStart else { return false }
-    if let result {
-      guard now - start > 1 else { return false }
-      let fell = result == .fall
-      attempts.append(
-        Attempt(
-          start: start, end: now, route: options.project, outcome: result, height: height,
-          hold: fell ? hold : nil, reason: fell ? reason : nil))
-      restUntil = now + Double(options.rest)
-    }
+  // Back on the floor, noticed by the watch or tapped. The rest starts here, not at the answer.
+  @discardableResult mutating func land(_ climb: Climb, origin: Origin, at now: Double) -> Bool {
+    let start = attemptStart ?? climb.start
+    guard ended == nil, climb.end >= start, climb.end >= started,
+      !attempts.contains(where: { $0.end > start && $0.start < climb.end }),
+      !waiting.contains(where: { $0.end > start && $0.start < climb.end })
+    else { return false }
+    unsorted = waiting + [
+      Unsorted(
+        start: max(start, started), end: climb.end, route: options.project, height: climb.height,
+        origin: origin, asked: now, restBefore: restUntil)
+    ]
     attemptStart = nil
+    restUntil = climb.end + Double(options.rest)
     return true
+  }
+  // A climb the watch did not see. The question follows at once.
+  mutating func addMissed(at now: Double) {
+    let t = ended ?? now
+    unsorted = waiting + [
+      Unsorted(
+        start: t, end: t, route: options.project, height: nil, origin: .manual, asked: now,
+        restBefore: restUntil)
+    ]
+    if ended == nil { restUntil = now + Double(options.rest) }
+  }
+  // The buttons appear under the finger that just tapped, so the first second does not count.
+  @discardableResult mutating func sort(_ id: UUID, as outcome: Outcome?, at now: Double) -> Bool {
+    guard let i = waiting.firstIndex(where: { $0.id == id }), abs(now - waiting[i].asked) > 1 else {
+      return false
+    }
+    let item = waiting[i]
+    unsorted?.remove(at: i)
+    if let outcome {
+      let new = Attempt(
+        id: item.id, start: item.start, end: item.end, route: item.route, outcome: outcome,
+        height: item.height, origin: item.origin)
+      attempts.insert(new, at: attempts.firstIndex { $0.start > new.start } ?? attempts.count)
+    } else if ended == nil, restUntil == item.end + Double(options.rest) {
+      // Not a climb after all, so the rest that was running goes on.
+      restUntil = item.restBefore.flatMap { $0 > now ? $0 : nil }
+    }
+    return true
+  }
+  mutating func ask(at now: Double) {
+    var all = waiting
+    guard !all.isEmpty else { return }
+    all[all.count - 1].asked = now
+    unsorted = all
   }
   // One tap. It confirms the latest suggestion first. After the end several runs can be added.
   mutating func count(at now: Double) {

@@ -124,6 +124,12 @@ import WatchKit
         w.addRun(run)
       }
       w.swings += a.candidates
+      for climb in a.climbs where !w.options.lab {
+        let origin: Origin = w.attemptStart == nil ? .estimated : .manual
+        if w.land(climb, origin: origin, at: Date().seconds) {
+          WKInterfaceDevice.current().play(.notification)
+        }
+      }
     }
     if !sensors.issue.isEmpty { notice = sensors.issue }
     w.openRun = w.sport == .ski ? a.ski.open : nil
@@ -137,7 +143,8 @@ import WatchKit
     apply(sensors.snapshot())
     if let end = current?.restUntil, now >= end {
       current?.restUntil = nil
-      WKInterfaceDevice.current().play(.notification)
+      let climbing = current?.attemptStart != nil || live.climb.active
+      if !climbing { WKInterfaceDevice.current().play(.notification) }
       persist()
     }
     if now - lastSave >= 5 { persist() }
@@ -248,6 +255,8 @@ import WatchKit
     }
     WKInterfaceDevice.current().play(.click)
   }
+  // The watch can notice climbs only while height samples arrive.
+  var noticesClimbs: Bool { current?.options.detect == true && live.latest[.altitude] != nil }
   func startAttempt() {
     var started = false
     edit { started = $0.startAttempt(at: Date().seconds) }
@@ -255,16 +264,25 @@ import WatchKit
     sensors.attempt()
     WKInterfaceDevice.current().play(.click)
   }
-  func outcome(_ result: Outcome?, hold: String?, reason: String?) {
-    guard current?.attemptStart != nil else { return }
-    let height = sensors.snapshot().climb.height
-    var finished = false
-    edit {
-      finished = $0.finishAttempt(
-        result, at: Date().seconds, height: height, hold: hold, reason: reason)
-    }
-    guard finished else { return }
-    sensors.resetAttempt()
+  func comeDown() {
+    guard !busy, let w = current else { return }
+    let now = Date().seconds
+    let origin: Origin = w.attemptStart == nil ? .estimated : .manual
+    guard let climb = sensors.finishAttempt()
+      ?? w.attemptStart.map({ Climb(start: $0, end: now, height: nil) })
+    else { return }
+    live.climb = ClimbDetector()
+    edit { $0.land(climb, origin: origin, at: now) }
     WKInterfaceDevice.current().play(.click)
+  }
+  func dropAttempt() {
+    _ = sensors.finishAttempt()
+    live.climb = ClimbDetector()
+    edit { $0.attemptStart = nil }
+  }
+  func sort(_ item: Unsorted, as outcome: Outcome?) {
+    var done = false
+    edit { done = $0.sort(item.id, as: outcome, at: Date().seconds) }
+    if done { WKInterfaceDevice.current().play(.click) }
   }
 }

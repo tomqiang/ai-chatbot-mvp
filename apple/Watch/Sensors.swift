@@ -64,7 +64,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
     serial.sync { analysis.climb.begin(Date().seconds) }
     mark("开始尝试")
   }
-  func resetAttempt() { serial.sync { analysis.climb.finish() } }
+  func finishAttempt() -> Climb? { serial.sync { analysis.climb.finish(Date().seconds) } }
   func changeClub(_ value: String) { serial.sync { club = value } }
   func snapshot(finishRun: Bool = false) -> Analysis {
     serial.sync {
@@ -75,6 +75,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
       let result = analysis
       analysis.candidates.removeAll()
       analysis.suggestions.removeAll()
+      analysis.climbs.removeAll()
       return result
     }
   }
@@ -87,6 +88,7 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
       bytes = 0
       generation = token
       analysis = Analysis()
+      analysis.climb.auto = o.detect
       sport = w.sport
       club = o.club
       errors = []

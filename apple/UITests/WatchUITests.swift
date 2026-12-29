@@ -22,6 +22,9 @@ final class WatchUITests: XCTestCase {
     XCTAssertTrue(button.isHittable, "找不到按钮 " + label)
     button.tap()
   }
+  func text(_ part: String) -> XCUIElement {
+    app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+  }
   func start(_ sport: String) {
     XCTAssertTrue(
       app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "滑雪")).firstMatch
@@ -41,9 +44,25 @@ final class WatchUITests: XCTestCase {
     start("抱石")
     tap("开始尝试")
     shot("climb")
-    // A result within a second of the start is treated as a double tap.
+    tap("下来了")
+    // An answer within a second of the question is treated as a double tap.
     Thread.sleep(forTimeInterval: 1.2)
+    shot("climb-result")
     tap("完攀")
+    XCTAssertTrue(text("1 次 · 完攀 1").waitForExistence(timeout: 4))
+    shot("climb-rest")
+    save()
+  }
+  func testMissedClimbAndWrongGuess() {
+    start("抱石")
+    tap("补一次")
+    Thread.sleep(forTimeInterval: 1.2)
+    tap("掉落")
+    XCTAssertTrue(text("1 次 · 完攀 0").waitForExistence(timeout: 4))
+    tap("补一次")
+    Thread.sleep(forTimeInterval: 1.2)
+    tap("没在爬")
+    XCTAssertTrue(text("1 次 · 完攀 0").waitForExistence(timeout: 4))
     save()
   }
   func testScorecard() {

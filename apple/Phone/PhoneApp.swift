@@ -274,8 +274,8 @@ struct LabDetail: View {
           text =
             "共 \(a.rates.values.reduce(0){$0+$1.count}) 个样本 · \(a.rates[.marker]?.count ?? 0) 个标记\n动作频率 "
             + number(a.rates[.motion]?.hz, " 赫兹")
-            + "\n滑行候选 \(a.suggestions.count) 趟 · 挥杆候选 \(a.candidates.count) 次\n估计手腕爬升 "
-            + number(a.climb.height, " 米")
+            + "\n滑行候选 \(a.suggestions.count) 趟 · 爬升候选 \(a.climbs.count) 次 · 挥杆候选 \(a.candidates.count) 次\n估计手腕爬升 "
+            + number(a.climb.height ?? a.climbs.last?.height, " 米")
         }
       } catch { text = "文件不完整或校验失败，已保留原件" }
     }

@@ -152,69 +152,120 @@ struct SkiDetector {
   }
 }
 
+struct Climb {
+  var start: Double, end: Double, height: Double?
+}
+
+// Watches wrist height for one climb at a time. A climb starts by hand, or by itself once the wrist
+// is higher than an arm can reach from the floor. It lands when the wrist is back near the floor.
 struct ClimbDetector {
-  private var recent = [Double](), base: Double?, peak: Double?, last: Double?
-  private var rising = 0, moving = 0, start: Double?, motionTime = -Double.infinity
-  var hint = "等待稳定", valid = true
+  struct Thresholds {
+    var rise = 1.6, shown = 1.2, floor = 0.8, landing = 3, gap = 5.0, longest = 240.0
+    var memory = 40, sameFloor = 60.0, sameRange = 0.9
+  }
+  private typealias Point = (t: Double, h: Double)
+  var limits = Thresholds()
+  var auto = true
+  private var recent = [Double](), floor = [Point](), high = [Point](), motions = [Bool]()
+  private var base: Double?, peak: Double?, last: Double?, landed: Double?
+  private var rising = 0, moving = 0, manual = false, valid = true
+  private var motionTime = -Double.infinity
+  private(set) var start: Double?
+  var active: Bool { start != nil }
   var height: Double? {
-    guard valid, let peak, let base, peak - base >= 1.2, rising >= 3, moving >= 2 else {
+    guard valid, let peak, let base, peak - base >= limits.shown, rising >= 3, moving >= 2 else {
       return nil
     }
     return peak - base
   }
   mutating func motion(_ t: Double, _ a: Double) { if a > 0.12 { motionTime = t } }
   mutating func begin(_ t: Double) {
+    clear()
     start = t
-    rising = 0
-    moving = 0
-    valid = true
+    manual = true
     // Raising the wrist to tap moves it by over half a metre, so only the latest two count.
     let now = recent.suffix(2)
     base = recent.count >= 3 && (now.max()! - now.min()!) < 0.3 ? Array(now).mean : nil
     peak = base
-    hint = "尝试中"
   }
-  // The next attempt may start seconds later, so the latest heights stay as its baseline.
-  mutating func finish() {
-    let old = self
-    self = ClimbDetector()
-    recent = old.recent
-    last = old.last
-    motionTime = old.motionTime
+  // The person says it is over. Whatever was measured so far goes with it.
+  mutating func finish(_ t: Double) -> Climb? {
+    defer { clear() }
+    return start.map { Climb(start: $0, end: max($0, landed ?? t), height: height) }
   }
-  mutating func take(_ t: Double, _ h: Double) {
-    guard h.isFinite, t > (last ?? -Double.infinity) else { return }
-    if let last, t - last > 5 {
+  private mutating func clear() {
+    start = nil
+    base = nil
+    peak = nil
+    landed = nil
+    rising = 0
+    moving = 0
+    manual = false
+    valid = true
+    floor.removeAll()
+    high.removeAll()
+  }
+  mutating func take(_ t: Double, _ h: Double) -> Climb? {
+    guard h.isFinite, t > (last ?? -Double.infinity) else { return nil }
+    if let last, t - last > limits.gap {
       valid = false
       recent.removeAll()
+      floor.removeAll()
+      motions.removeAll()
+      if start == nil { valid = true }
+      if !manual && t - last > limits.sameFloor { clear() }
     }
     last = t
-    recent.append(h)
-    recent = Array(recent.suffix(4))
+    recent = (recent + [h]).suffix(4)
+    let busy = abs(t - motionTime) < 1.5
+    motions = (motions + [busy]).suffix(6)
+    let now = recent.suffix(2).reduce(0, +) / Double(min(2, recent.count))
     guard let start else {
-      if recent.count >= 3 {
-        hint = h - recent[0] > 0.9 && abs(t - motionTime) < 2 ? "可能起攀" : "准备就绪"
-      }
-      return
+      idle(t, now)
+      return nil
     }
-    guard let base, let p = peak else {
-      valid = false
-      return
-    }
+    guard let base, let top = peak else { return nil }
     // Too long for a steady baseline. Keep what was measured, a late tap must not erase it.
-    guard t - start < 240 else { return }
-    let filtered = recent.suffix(2).reduce(0, +) / Double(min(2, recent.count))
-    if filtered > p + 0.08 {
+    guard t - start < limits.longest else {
+      if !manual { clear() }
+      return nil
+    }
+    if now > top + 0.08 {
       rising += 1
-      peak = filtered
+      peak = now
     }
-    if abs(t - motionTime) < 1.5 { moving += 1 }
-    if filtered - base > 9 { valid = false }
-    if p - filtered > 1 && moving >= 2 {
-      hint = abs(t - motionTime) < 1.5 && p - h > 1.6 ? "可能掉落，请确认" : "下降中，请确认"
-    } else {
-      hint = filtered - base > 0.7 ? "攀爬中" : "尝试中"
+    if busy { moving += 1 }
+    if now - base > 9 { valid = false }
+    guard auto else { return nil }
+    if (peak ?? now) - base >= limits.rise && now - base < limits.floor {
+      landed = landed ?? t
+      high.removeAll()
+      if t - (landed ?? t) >= Double(limits.landing - 1) { return finish(t) }
+      return nil
     }
+    landed = nil
+    // A minute at one height is another floor of the building, not a climb.
+    high.append((t, now))
+    high.removeAll { t - $0.t > limits.sameFloor }
+    if !manual, let first = high.first, t - first.t >= limits.sameFloor * 0.95 {
+      let h = high.map(\.h)
+      if (h.max() ?? 0) - (h.min() ?? 0) < limits.sameRange { clear() }
+    }
+    return nil
+  }
+  private mutating func idle(_ t: Double, _ now: Double) {
+    guard auto else { return }
+    floor = (floor + [(t, now)]).suffix(limits.memory)
+    let sorted = floor.map(\.h).sorted()
+    let low = sorted[sorted.count / 4]
+    guard now - low >= limits.rise, motions.filter({ $0 }).count >= 3 else { return }
+    let left = floor.last { $0.h < low + 0.4 }?.t ?? t
+    clear()
+    start = left
+    base = low
+    peak = now
+    rising = 3
+    moving = 2
   }
 }
 
@@ -258,7 +309,7 @@ struct SwingDetector {
 struct Analysis {
   var ski = SkiDetector(), climb = ClimbDetector(), golf = SwingDetector()
   var latest = [Sample.Kind: Sample](), rates = [Sample.Kind: Rate]()
-  var suggestions = [Run](), candidates = [Swing]()
+  var suggestions = [Run](), candidates = [Swing](), climbs = [Climb]()
   var distance: Double?, fastest: Double?, speed: Double?
   mutating func feed(_ s: Sample, sport: Sport, club: String) {
     defer { latest[s.kind] = s }
@@ -283,7 +334,7 @@ struct Analysis {
         let reliableSpeed = abs(s.t - (latest[.gps]?.t ?? -.infinity)) < 5 ? speed : nil
         if let run = ski.take(s.t, Self.height(s), speed: reliableSpeed) { suggestions.append(run) }
       }
-      if sport == .climb { climb.take(s.t, s.values[0]) }
+      if sport == .climb, let done = climb.take(s.t, s.values[0]) { climbs.append(done) }
     case .motion where s.values.count >= 6:
       if sport == .climb { climb.motion(s.t, sqrt(s.values.prefix(3).reduce(0) { $0 + $1 * $1 })) }
       if sport == .golf, let swing = golf.take(s, club: club) { candidates.append(swing) }

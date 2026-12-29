@@ -2,10 +2,11 @@ import SwiftUI
 
 struct Rest: View {
   let w: Workout
+  var timer = true
   @EnvironmentObject var r: Recorder
   var body: some View {
     if let until = w.restUntil {
-      Text("休息 " + clock(until - Date().seconds)).foregroundStyle(.yellow)
+      if timer { Text("休息 " + clock(until - Date().seconds)).foregroundStyle(.yellow) }
       HStack {
         Button("−15 秒") { r.edit { $0.restUntil = until - 15 } }
         Button("＋15 秒") { r.edit { $0.restUntil = until + 15 } }
