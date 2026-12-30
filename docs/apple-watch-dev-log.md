@@ -400,7 +400,9 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 - 有测试、全过了，就直接合进 `main`。改了 Swift 的要先在 Mac 上编译和跑过界面测试。有一项没过就不合，先告诉他。
 - 保留已有数据和备份功能。不要删掉应用重装，访客记录只存在设备上。测试数据不要写进他的真实账号。
 - Redis 里新加一种键，先想它要不要进备份，见 `features/backup/dump.ts` 的 `SKIP`。
-- 每次推送都更新本日志和评审表。网站上看得见的改动还要加更新记录。
+- 开工先拉最新的 `main`，做完就推，本地和 GitHub 不留差异。合进 `main` 后，Mac 上的工程文件夹也要更新到最新。
+- 同一个分支同时只由一边改。
+- 每次改动都在同一次推送里更新[任务状态表](apple-watch-review.md)和本日志，写明做了什么、测了什么、什么没验证。交接只用这两份，不另开新文件。网站上看得见的改动还要加更新记录。
 - 自动检查在 [checks.yml](../.github/workflows/checks.yml)。`adventure.yml` 里的日记和备份补跑不要动。
 
 ### 测试的坑
