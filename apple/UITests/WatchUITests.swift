@@ -120,6 +120,9 @@ final class WatchUITests: XCTestCase {
     let correction = reveal("修正球数")
     shot("range-correction")
     correction.tap()
+    let close = app.buttons["收起修正"]
+    XCTAssertTrue(close.waitForExistence(timeout: 4))
+    XCTAssertLessThanOrEqual(close.frame.maxY, app.frame.maxY - 8, "收起修正不能压住翻页圆点")
     shot("range-count-controls")
     tap("＋10")
     XCTAssertTrue(text("10 球").waitForExistence(timeout: 3))

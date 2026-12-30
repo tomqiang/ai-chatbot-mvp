@@ -12,7 +12,7 @@ struct RangeView: View {
     let last = w.measuredSwings.last
     let fresh = last.map { Date().seconds - $0.time < 12 } ?? false
     if correcting {
-      BigNumber(value: "\(w.balls)", unit: " 球").state(club, .mint)
+      BigNumber(value: "\(w.balls)", unit: " 球", compact: true).state(club, .mint)
       HStack {
         Button("−1") { r.edit { $0.takeBall() } }.disabled(w.balls == 0)
           .accessibilityLabel("去掉一球")
