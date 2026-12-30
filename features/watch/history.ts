@@ -4,7 +4,7 @@ import { ownerKey } from '@/features/workout/lib/auth'
 import { GymSet, type Entry } from '@/features/workout/lib/schema'
 import { redis } from '@/features/workout/lib/storage'
 import { digest } from './auth'
-import { rowKey } from './details'
+import { deletedDetails, rowKey } from './details'
 import { Conflict } from './model'
 
 const base = { owner: z.string().regex(/^[a-f0-9]{32}$/) }
@@ -13,6 +13,8 @@ export const HistoryRequest = z.union([
   z.object({ ...base, id: z.string().uuid(), version: z.string().length(64), note: z.string().trim().max(300),
     sets: z.array(GymSet.strict()).max(50).optional(), balls: z.number().int().nonnegative().nullable().optional(),
     minutes: z.number().min(0).max(1440).nullable().optional() }).strict(),
+  // 手机问：这几场的明细还在不在。只答已删除的编号。
+  z.object({ ...base, check: z.array(z.string().uuid()).min(1).max(100) }).strict(),
 ])
 
 // Account-scoped training log. Never return the raw input, photos, prompts or HR data.
@@ -50,6 +52,7 @@ export async function syncHistory(user: string, body: z.infer<typeof HistoryRequ
   const owner = ownerKey(user)
   if (owner !== body.owner) throw new Conflict()
   const db = await redis()
+  if ('check' in body) return { owner, deleted: await deletedDetails(db, owner, body.check) }
   const key = (id: string) => 'wk:' + user + ':entry:' + id
   if ('id' in body) {
     // Never recreate a deleted entry or overwrite a concurrent web edit. Watch-generated rows

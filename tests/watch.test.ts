@@ -5,7 +5,7 @@ import { Session, skiDelta, ordinary, Conflict } from '../features/watch/model'
 import { ownerKey } from '../features/workout/lib/auth'
 import { redis, listEntries, deleteEntry } from '../features/workout/lib/storage'
 import { save } from '../features/watch/save'
-import { dropDetail, listDetails, receiptKey } from '../features/watch/details'
+import { deletedDetails, dropDetail, listDetails, receiptKey } from '../features/watch/details'
 import { getRounds } from '../features/golf/lib/storage'
 import { changeLine, getLines } from '../features/climb/lib/storage'
 import { grant, identity, digest, key, secret } from '../features/watch/auth'
@@ -105,7 +105,12 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     a.runs[4].level = 'green'
     assert.equal((await upload(post(a))).status,401)
     assert.equal((await upload(post(a,credentials.access))).status,200)
-    await Promise.all([save(user,a),save(user,b),save(user,b)])
+    const results = (await Promise.all([save(user,a),save(user,b),save(user,b)])).map(r=>r.result)
+    assert.equal(results[0],'repeated')
+    assert.deepEqual(results.slice(1).sort(),['repeated','saved'])
+    const changed = await upload(post({...a,active:2000},credentials.access))
+    assert.equal(changed.status,409)
+    assert.equal((await changed.json()).result,undefined)
     const revised = {...a,revision:2,runs:a.runs.slice(1)}
     await save(user,revised)
     await assert.rejects(save(user,a),Conflict)
@@ -143,9 +148,26 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     assert.equal(await dropDetail(db,owner,w.id),true)
     assert.equal(await dropDetail(db,owner,w.id),false)
     assert.doesNotMatch((await db.get(receiptKey(owner,w.id)))!,/163|runs/)
-    await save(user,Session.parse({...w,revision:2,effort:7}))
+    // 同一版重传：仍是 200 和原来的编号、版本，旧版 app 照常收下，多一项说明明细已删。
+    for (let i=0;i<2;i++) {
+      const again = await upload(post({...w,revision:2,effort:7},credentials.access))
+      assert.equal(again.status,200)
+      assert.deepEqual(await again.json(),{id:w.id,revision:2,result:'detail-deleted'})
+    }
+    // 手机改过再传：409 不变，说清是删除，不是网站改过。
+    const edited = await upload(post({...w,revision:3},credentials.access))
+    assert.equal(edited.status,409)
+    assert.equal((await edited.json()).result,'detail-deleted')
     await assert.rejects(save(user,Session.parse({...w,revision:3})),Conflict)
     assert.equal((await listDetails(db,owner)).some(s=>s.id===w.id),false)
+    // 早就同步过的场次：手机刷新历史时可以问，没传过的和别人的不算删除。
+    const unknown = randomUUID()
+    const asked = await history(post({owner,check:[w.id,later.id,unknown]},credentials.access))
+    assert.deepEqual(await asked.json(),{owner,deleted:[w.id]})
+    assert.deepEqual(await deletedDetails(db,ownerKey('another@example.invalid'),[w.id]),[])
+    assert.equal((await history(post({owner,check:[w.id]}))).status,401)
+    for (const check of [[],['x'],Array.from({length:101},()=>randomUUID())])
+      assert.equal((await history(post({owner,check},credentials.access))).status,422)
     assert.equal(JSON.parse((await db.get(logKey))!).days[0].runs,total)
     // 健身记录里删掉那一条，明细一起删。
     const lift = Session.parse({...ski(0),sport:'strength',pulse:{average:99,maximum:140}})

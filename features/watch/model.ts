@@ -61,6 +61,10 @@ export const Session = z.object({
 })
 export type Session = z.infer<typeof Session>
 export class Conflict extends Error {}
+/** 本人在网站上删过这一场的明细，手机又传来了别的版本。旧版 app 仍当作需要核对。 */
+export class DetailDeleted extends Conflict {}
+/** 回执多带的一项。旧版 app 只认编号和版本，不受影响。 */
+export type Outcome = 'saved' | 'repeated' | 'detail-deleted'
 export const minutes = (s:Session) => Math.round(s.active/60)
 
 export function skiDelta(day:SkiDay | undefined, s:Session, previous?:Session): SkiDay {
