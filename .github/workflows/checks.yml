@@ -68,26 +68,19 @@ jobs:
           REDIS_URL: redis://127.0.0.1:16482/14
         run: npx tsx --test tests/backup.test.ts
 
-  swift:
-    name: Swift 核心
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: swift test --package-path apple
-
-  apps:
-    name: iPhone 和手表能编译
+  apple:
+    name: Swift 核心测试，iPhone 和手表编译
     # The apps use the watchOS 27 SDK, which macos-latest does not have yet.
+    # One job, because GitHub's Macs are scarce and a job that waits too long is cancelled.
     runs-on: xcode-27
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: swift test --package-path apple
       # Unsigned simulator build. UI tests and real devices are still checked on a Mac by hand.
-      - run: >-
+      - if: success() || failure()
+        run: >-
           xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports
           -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO -quiet build

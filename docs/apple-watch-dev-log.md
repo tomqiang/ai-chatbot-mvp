@@ -6,7 +6,7 @@
 
 ## 2026 年 12 月 29 日 · 手表和手机按选定的样子改，历史只问变了的（分支，待 Mac 验证）
 
-分支 `claude/r8-watch-phone`，从 `38da2d6` 开始。样子由 Tom 从图里选定，五处都是 A。**没有用 Xcode 编译，没有合进 `main`，两台设备没有重装。**
+分支 `claude/r8-watch-phone`，从 `38da2d6` 开始。样子由 Tom 从图里选定，五处都是 A。**没有合进 `main`，两台设备没有重装。**
 
 - **手表首页**　练过一次后，顶上多「再来练习场」，按上次的球杆和设置直接开始，写明传到手机还是未绑定账号。
 - **练习场首屏**　大字是球数，下面一行是最近一杆的手速，试挥写「试挥不计球」。换了球杆，标题立刻跟着换，上一杆用的是别的杆会写出来。
@@ -15,13 +15,13 @@
 - **R7 手机部分**　刷新网站记录时带上已有的编号和版本，没变就只有一次请求。未同步的手机修改和冲突照原规则处理。
 - **R5 样本**　两端共用一份编造的高尔夫样本，说法必须一样。
 
-**实测**　Linux 核心 115 项，仍只有 `testWebKitSessionCookie` 在 Linux 上不过。真实 `Recorder.swift` 和 `Link.swift` 加替身 43 项检查通过，新增 12 项覆盖先存后打分、传输途中改版本、关掉页面、换账号和再来一场。新界面用替身查过类型。网站样本测试 8 项通过。**跳过**　Xcode 编译、模拟器、真机。
+**实测**　Linux 核心 115 项，仍只有 `testWebKitSessionCookie` 在 Linux 上不过。真实 `Recorder.swift` 和 `Link.swift` 加替身 43 项检查通过，新增 12 项覆盖先存后打分、传输途中改版本、关掉页面、换账号和再来一场。网站样本测试 8 项通过，全部网站测试 591 项没有失败。GitHub 上用 Xcode 27 不签名编译 iPhone 和手表应用通过。**跳过**　模拟器界面测试、真机。
 
 **Mac 上要跑**　`swift test`、SportsTests、PhoneUITests（9 项，新增 `testGolfSessionLeadsToFilmsAnalysisAndDiary`）、42 和 46 毫米 WatchUITests（11 项，新增 `testRepeatRangeAndRateAfterSaving`），编译 BubuSports。看 `golf`、`range-saved`、`range-rated`、`home-repeat`、`golf-session` 截图有没有放不下。
 
 ## 2026 年 12 月 29 日 · 每次推送自动检查，真机和恢复备份的步骤
 
-- **R9**　新增 [Checks](../.github/workflows/checks.yml)，四项各自独立：网站类型、规范、测试和构建；两个一次性 Redis 上的手表同步 19 项与备份恢复 9 项；Swift 核心在 macOS 上 111 项；iPhone 和手表应用不签名编译。只读权限，没有密钥，不部署。原来的定时日记和备份补跑没有动。GitHub 上先在分支跑通才合。
+- **R9**　新增 [Checks](../.github/workflows/checks.yml)，三项各自独立：网站类型、规范、测试和构建；两个一次性 Redis 上的手表同步 19 项与备份恢复 9 项；一台 Mac 上的 Swift 核心 111 项，加上 iPhone 和手表应用不签名编译，用 Xcode 27。GitHub 的 Mac 有时排不到，等 15 分钟会自动取消，那不算测试没过，重跑就行。只读权限，没有密钥，不部署。原来的定时日记和备份补跑没有动。GitHub 上先在分支跑通才合。
 - **R5、R6**　把[真机验收](apple-watch-testing.md)和[拿真备份练恢复](backup.md)写成逐步清单。都没有做，要本人的设备、账号和私钥。
 - **跳过**　没有改应用和网站代码。模拟器界面测试没有放进自动检查。
 
