@@ -74,6 +74,8 @@ struct SiteHistory: Codable {
     let present = Set(rows.map(\.id))
     return drafts.values.filter { !present.contains($0.id) } + rows.map { drafts[$0.id] ?? $0 }
   }
+  // The website entries this session went into. A ski day or a climbing visit can hold several.
+  func rows(of session: UUID) -> [SiteRow] { rows.filter { $0.sessions.contains(session) } }
   mutating func edit(_ row: SiteRow) throws {
     guard !owner.isEmpty, row.canEdit, row.note.utf16.count <= 300,
       row.minutes.map({ (0...1440).contains($0) }) ?? true,

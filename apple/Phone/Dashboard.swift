@@ -23,7 +23,7 @@ struct SportsBackground: View {
 }
 
 extension View {
-  fileprivate func panel() -> some View {
+  func panel() -> some View {
     padding(16).frame(maxWidth: .infinity, alignment: .leading)
       .background(.white.opacity(0.065), in: RoundedRectangle(cornerRadius: 20))
       .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.1)))
@@ -78,14 +78,7 @@ struct Today: View {
   @EnvironmentObject var link: LinkManager
   @ObservedObject private var display = TrainingDisplay.shared
   @Environment(\.dynamicTypeSize) private var textSize
-  private var pending: Int {
-    link.visible.filter(\.awaitsSite).count
-  }
-  private var status: String {
-    if account.owner.isEmpty { return "登录网站" }
-    if !account.enabled { return "仅存本机" }
-    return pending > 0 ? "\(pending) 场待同步" : "同步已开启"
-  }
+  private var pending: Int { link.visible.filter { account.place($0).needsPerson }.count }
   var body: some View {
     ScrollView {
       VStack(alignment: .leading, spacing: 24) {
@@ -96,6 +89,7 @@ struct Today: View {
         if display.signal != nil {
           VStack(alignment: .leading, spacing: 12) { TrainingSection() }.panel()
         }
+        if let latest = link.visible.first { LatestCard(w: latest) }
         if !link.catalog.plans.isEmpty {
           SportsLink(page: .plan) {
             VStack(alignment: .leading, spacing: 8) {
@@ -136,9 +130,11 @@ struct Today: View {
           }.buttonStyle(.plain)
         }.panel()
         VStack(alignment: .leading, spacing: 12) {
-          Text("最近运动").font(.subheadline.bold())
+          // The newest one has its own card above.
           let recent = TimelineEntry.combine(link.visible, account.book.visible)
-          if recent.isEmpty {
+            .filter { $0.id != link.visible.first.map { TimelineEntry.watch($0).id } }
+          if !recent.isEmpty || link.visible.isEmpty { Text("最近运动").font(.subheadline.bold()) }
+          if recent.isEmpty && link.visible.isEmpty {
             HStack(spacing: 12) {
               Image(systemName: "applewatch").font(.title2).foregroundStyle(.mint)
               Text(account.enabled ? "手表和网站的运动记录会显示在这里。" : "在手表上结束并保存运动后，就能在这里查看。")
@@ -187,19 +183,26 @@ struct Today: View {
         Button {
           account.login()
         } label: {
-          statusLabel
+          pill("登录网站", .mint)
         }.disabled(account.busy)
+      } else if pending > 0 {
+        NavigationLink {
+          Waiting()
+        } label: {
+          pill("\(pending) 场待处理", .orange)
+        }
       } else {
+        // The switch lives in the settings. Nothing waiting does not mean everything was synced.
         NavigationLink {
           Settings()
         } label: {
-          statusLabel
+          pill("设置", .mint)
         }
       }
     }.buttonStyle(.plain)
   }
-  private var statusLabel: some View {
-    Text(status).font(.footnote.bold()).foregroundStyle(.mint)
-      .padding(.horizontal, 13).frame(minHeight: 44).background(.mint.opacity(0.13), in: Capsule())
+  private func pill(_ text: String, _ tint: Color) -> some View {
+    Text(text).font(.footnote.bold()).foregroundStyle(tint)
+      .padding(.horizontal, 13).frame(minHeight: 44).background(tint.opacity(0.13), in: Capsule())
   }
 }

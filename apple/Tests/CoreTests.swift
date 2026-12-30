@@ -213,13 +213,12 @@ final class CoreTests: XCTestCase {
     for body in ["{\"error\":\"x\"}", "", "<html>"] {
       XCTAssertFalse(UploadRefusal.detailDeleted(Data(body.utf8)))
     }
-    w.delivery = .synced
-    XCTAssertEqual(w.syncDescription(enabled: true), "已同步到网站")
     for state in [Delivery.synced, .conflict, .received] {
       w.delivery = state
       w.siteDeleted = true
-      XCTAssertTrue(w.syncDescription(enabled: true).hasPrefix("网站明细已删除"))
-      XCTAssertTrue(w.syncDescription(enabled: false).hasPrefix("网站明细已删除"))
+      for on in [true, false] {
+        XCTAssertEqual(Place(w, signedIn: true, syncing: on, online: on), .deleted)
+      }
       XCTAssertEqual(w.deliveryText, "网站明细已删除")
       XCTAssertFalse(w.awaitsSite, "不再算待同步")
       w.siteDeleted = nil
@@ -281,6 +280,79 @@ final class CoreTests: XCTestCase {
     XCTAssertEqual(batches.flatMap(\.check), mine.map(\.id))
     XCTAssertTrue(DetailCheck.batches(mine + rest, owner: "").isEmpty)
     XCTAssertTrue(DetailCheck.batches(rest, owner: "a").isEmpty)
+  }
+  func testPlaceMovesOnlyWithEvidence() {
+    func place(
+      _ owner: String, _ state: Delivery, signedIn: Bool = true, syncing: Bool = true,
+      online: Bool = true
+    ) -> Place {
+      var w = done()
+      w.owner = owner
+      w.delivery = state
+      return Place(w, signedIn: signedIn, syncing: syncing, online: online)
+    }
+    // Sync is on, yet a session recorded without an account has not left this iPhone.
+    XCTAssertEqual(place("", .received), .unclaimed)
+    XCTAssertEqual(place("", .received, signedIn: false), .signedOut)
+    XCTAssertEqual(place("", .received, syncing: false), .off)
+    XCTAssertEqual(place("a", .received, syncing: false), .off)
+    XCTAssertEqual(place("a", .received), .queued)
+    XCTAssertEqual(place("a", .uploading), .uploading)
+    for state in [Delivery.received, .uploading, .failed] {
+      XCTAssertEqual(place("a", state, online: false), .offline)
+    }
+    XCTAssertEqual(place("a", .failed), .failed)
+    XCTAssertEqual(place("a", .conflict, syncing: false, online: false), .conflict)
+    XCTAssertEqual(place("a", .synced, syncing: false, online: false), .saved)
+    XCTAssertEqual(Place.allCases.filter(\.needsPerson), [.unclaimed, .failed, .conflict])
+    let reached = Place.allCases.filter { $0.title.contains("网站已收到") }
+    XCTAssertEqual(reached, [.saved])
+    XCTAssertEqual(Set(Place.allCases.map(\.title)).count, Place.allCases.count)
+  }
+  func testKeepingAGuestRecordLocalCanBeUndone() throws {
+    var guest = done()
+    guest.owner = ""
+    guest.delivery = .received
+    let revision = guest.revision
+    XCTAssertTrue(guest.keepLocal())
+    XCTAssertEqual(guest.revision, revision)
+    for (signedIn, syncing) in [(true, true), (true, false), (false, false)] {
+      XCTAssertEqual(Place(guest, signedIn: signedIn, syncing: syncing, online: true), .kept)
+    }
+    let phone = try temporary()
+    try phone.save(guest)
+    var again = guest
+    again.keptLocal = nil
+    XCTAssertEqual(try phone.receive(again).keptLocal, true, "手表重传不改本人的决定")
+    XCTAssertTrue(guest.linkGuest(to: "a"))
+    XCTAssertNil(guest.keptLocal)
+    XCTAssertEqual(Place(guest, signedIn: true, syncing: true, online: true), .queued)
+    XCTAssertFalse(guest.keepLocal(), "已绑定的不能再改成只留本机")
+    var open = Workout(.golf, at: t)
+    XCTAssertFalse(open.keepLocal())
+  }
+  func testRoundWithoutParsSaysWhatIsMissing() {
+    var o = Options()
+    o.round = true
+    var w = Workout(.golf, owner: "a", options: o)
+    w.delivery = .failed
+    XCTAssertTrue(w.missingPars)
+    XCTAssertTrue(Place.failed.note(for: w).contains("标准杆"))
+    for i in w.card.indices { w.card[i].par = 4 }
+    XCTAssertFalse(w.missingPars)
+    XCTAssertFalse(Place.failed.note(for: w).contains("标准杆"))
+  }
+  func testSiteRowsOfASession() {
+    let id = UUID()
+    func row(_ name: String, _ sessions: [UUID]) -> SiteRow {
+      SiteRow(
+        id: name, date: "2026-12-29", created: "2026-12-29T10:00:00Z", note: "", minutes: 10,
+        version: "v", sessions: sessions, sport: .ski, title: "滑雪", details: [])
+    }
+    var book = SiteHistory(owner: "a")
+    book.rows = [row("one", [UUID()]), row("two", [UUID(), id]), row("three", [])]
+    XCTAssertEqual(book.rows(of: id).map(\.id), ["two"])
+    XCTAssertTrue(book.rows(of: UUID()).isEmpty)
   }
   func testSingleSwingSpeedAndMissingSamples() {
     var w = Workout(.golf, at: t)

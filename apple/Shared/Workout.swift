@@ -157,6 +157,8 @@ struct Workout: Identifiable, Codable {
   // The person deleted this session's detail on the website. It is never sent back there. A field
   // beside `delivery`, because an older app could not read a record with an unknown state.
   var siteDeleted: Bool?
+  // Set on the iPhone when the person decides that a guest record stays there.
+  var keptLocal: Bool?
   // Records made without an account belong to this device and show beside anyone's own.
   func belongs(to account: String) -> Bool { owner.isEmpty || owner == account }
   mutating func linkGuest(to account: String) -> Bool {
@@ -164,6 +166,7 @@ struct Workout: Identifiable, Codable {
       linkedFromGuest != true, revision < Int.max else { return false }
     owner = account
     linkedFromGuest = true
+    keptLocal = nil
     revision += 1
     delivery = .received
     return true
@@ -182,15 +185,6 @@ struct Workout: Identifiable, Codable {
     acknowledge(state, revision: rev)
     if deleted { siteDeleted = true }
     return true
-  }
-  func syncDescription(enabled: Bool) -> String {
-    if owner.isEmpty { return "仅本机 · 运动时未绑定账号" }
-    if siteDeleted == true { return "网站明细已删除 · 原件在手机" }
-    if delivery == .synced { return "已同步到网站" }
-    if delivery == .conflict { return "需核对网站记录" }
-    if !enabled { return "已存手机 · 网站同步已关闭" }
-    if delivery == .received { return "已存手机 · 待上传" }
-    return delivery.rawValue
   }
   // Still has to reach the website, or needs the person to look at it.
   var awaitsSite: Bool { !owner.isEmpty && delivery != .synced && siteDeleted != true }

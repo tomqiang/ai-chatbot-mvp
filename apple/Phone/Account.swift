@@ -43,6 +43,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
   @Published private(set) var credentials = Credentials.read()
   @Published var message = ""
   @Published var busy = false
+  @Published private(set) var online = true
   @Published var enabled = false {
     didSet {
       if let owner = credentials?.owner {
@@ -51,13 +52,20 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     }
   }
   var owner: String { credentials?.owner ?? "" }
+  func place(_ w: Workout) -> Place {
+    Place(w, signedIn: !owner.isEmpty, syncing: enabled, online: online)
+  }
   var last: Date? { UserDefaults.standard.object(forKey: "last." + owner) as? Date }
   override init() {
     super.init()
     restore()
     link.onReceive = { [weak self] in self?.sync() }
     network.pathUpdateHandler = { [weak self] path in
-      if path.status == .satisfied { Task { @MainActor in self?.sync() } }
+      let up = path.status == .satisfied
+      Task { @MainActor in
+        self?.online = up
+        if up { self?.sync() }
+      }
     }
     network.start(queue: DispatchQueue(label: "sports.network"))
   }
@@ -427,7 +435,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
           message = "登录已过期，请重新登录"
         } catch {
           w.delivery = .failed
-          message = w.sport == .golf && w.options.round && w.card.contains(where: { $0.par == nil })
+          message = w.missingPars
             ? "请在记录里补齐每洞标准杆" : "记录已保留，联网后会自动重试"
         }
         guard let saved = link.history.first(where: { $0.id == w.id }), saved.revision == w.revision

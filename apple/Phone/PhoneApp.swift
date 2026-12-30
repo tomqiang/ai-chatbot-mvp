@@ -38,8 +38,9 @@ struct Row: View {
           if w.sport == .golf, let speed = w.latestHandSpeed {
             Text("最近有效手速约 " + speed).font(.subheadline).monospacedDigit()
           }
-          Text(w.localDate + " · " + w.syncDescription(enabled: account.enabled))
-            .font(.caption).foregroundStyle(w.owner.isEmpty || w.delivery == .failed || w.delivery == .conflict && w.siteDeleted != true ? Color.orange : Color.secondary)
+          let place = account.place(w)
+          Text(w.localDate + " · " + place.title)
+            .font(.caption).foregroundStyle(place.needsPerson ? Color.orange : Color.secondary)
         }
       } icon: {
         Image(systemName: w.sport.icon).foregroundStyle(w.sport.tint)
@@ -86,7 +87,7 @@ struct Detail: View {
           }
         }
         ReportView(w: w, previous: previous(w), curve: curve)
-        ForEach(account.book.rows.filter { $0.sessions.contains(w.id) }) { row in
+        ForEach(account.book.rows(of: w.id)) { row in
           NavigationLink("网站记录 · " + row.title) { SiteDetails(id: row.id) }
         }
         Section {
@@ -125,17 +126,17 @@ struct SyncStatus: View {
   @State private var target: String?
   var body: some View {
     Section {
-      Label(w.syncDescription(enabled: account.enabled),
-        systemImage: w.delivery == .synced && w.siteDeleted != true ? "checkmark.icloud" : "iphone")
+      let place = account.place(w)
+      Label(place.title, systemImage: place == .saved ? "checkmark.icloud" : "iphone")
         .font(.subheadline.bold())
       if w.owner.isEmpty && account.enabled && !account.owner.isEmpty {
         Button("仅同步这条记录到网站") { target = account.owner }
           .disabled(account.busy)
       } else if w.siteDeleted == true {
-        Text("你在网站删掉了这一场的明细，所以不会重新上传。手机和手表里的原件还在。")
-          .font(.footnote).foregroundStyle(.secondary)
+        Text(place.note(for: w)).font(.footnote).foregroundStyle(.secondary)
       } else if w.delivery == .conflict {
-        Text("网站已有修改或记录不完整。请先核对原日记，应用不会覆盖它。")
+        Text(place.note(for: w))
+        NavigationLink("看差在哪") { SiteCompare(w: w) }
       } else if w.delivery != .synced && !account.enabled {
         Text(account.owner.isEmpty ? "请先在设置里登录并开启网站同步。" :
           w.owner.isEmpty ? "开启网站同步后，仍需单独确认这条记录。" : "在设置里打开网站同步后会自动上传。")
