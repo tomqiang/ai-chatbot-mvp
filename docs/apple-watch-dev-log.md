@@ -4,6 +4,29 @@
 
 [接手先看这里](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+<a id="r8-navigation"></a>
+## 2026 年 12 月 29 日 · R8 单场页返回、练习场首屏和大字号
+
+从 `ffced06` 接手，界面和测试见 [`e2cc30f`](https://github.com/tomqiang/ai-chatbot-mvp/commit/e2cc30f)，手表修正模式补丁见 [`5c12ddd`](https://github.com/tomqiang/ai-chatbot-mvp/commit/5c12ddd)。保留 Tom 已选的球数大字、单次保存和三个手机入口。
+
+1. **手机返回**　[网页跳转](../apple/Phone/SportsBrowser.swift)原来由标签页根部持有，会替换已打开的单场页。现在根页面、[单场页](../apple/Phone/PhoneApp.swift)和[对比页](../apple/Phone/LatestCard.swift)各自持有网页目标，都挂在列表行外。保留登录复用、系统侧滑和网页关闭后的刷新。以后若在新详情页使用 `SportsLink`，在该页面也挂 `.sportsDestination()`。
+2. **小表滚动**　[手表测试](../apple/UITests/WatchUITests.swift)在「再来练习场」出现后改用短距离拖动，抬手前停一下。每次都检查「高尔夫」是否完整可点。运动顺序没有变。
+3. **练习场首屏**　[练习场](../apple/Watch/RangeView.swift)将「结束并保存」留在首屏，下滑后才出现「修正球数」。初版截图里仍有按钮边缘露在翻页圆点下，补足底部留白后，原来的大幅滑动又会跳过修正入口。测试也改用短拖动找它。展开或收起修正时回到顶部，检查加 10、减 1、保存 9 球及历史。
+4. **手机大字号**　[三个入口](../apple/Phone/ReportView.swift)共用随字号缩放的图标高度，横排以最高项为准，辅助字号仍竖排。[手机测试](../apple/PhoneUITests/HomeUITests.swift)在 XXXL 检查高度和顶部相差不超过 0.5 点。逐杆录像、挥杆分析、球场日记分别打开后返回单场页。新增测试从「看差在哪」经「去网站修改」返回，再进单场打开「打开网站记录」，左边缘右滑回单场，继续逐层返回。
+
+**截图复查**　第一轮全过后发现 46 毫米的「收起修正」仍贴着翻页圆点。`5c12ddd` 只在展开修正时复用紧凑字号，同时检查按钮底边与屏幕底部至少留 8 点，正常练习的字号不变。
+
+| 最终复跑，源码 `5c12ddd` | 结果 |
+|---|---|
+| BubuSports，通用 iOS 模拟器 | 编译成功 |
+| macOS `swift test` | 115 项全过 |
+| iPhone SportsTests | 113 项全过 |
+| iPhone PhoneUITests | 11 项全过，含新增的对比页及嵌套单场返回 |
+| 42 毫米 WatchUITests | 12 项全过，含 testGolfRange、testRangeReadings |
+| 46 毫米 WatchUITests | 12 项全过，含修正模式底边检查 |
+
+**验证范围**　Xcode 27.3，iPhone 18 Pro 与 Apple Watch Series 12 模拟器，系统均为 27.3。手机界面用模拟账号和离线占位页检查原生导航，手表用模拟动作检查布局。没有重装真机，没有验证正式网页登录、传感器精度或生产回执。没有修改存储、同步协议、网站、备份或用户数据。
+
 ## 2026 年 12 月 29 日 · R7 手机部分和 R8 界面合进 `main`，带着 3 项没过的界面测试
 
 Tom 决定先合，剩下的由 ChatGPT 接着修。合的是 `claude/r8-watch-phone` 的 `7e03af0`。**两台设备没有重装，还是旧版。**
@@ -393,15 +416,13 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 
 **写代码的人能做**
 
-1. **下一个接手的是 ChatGPT，先修没过的 3 项界面测试**，见最上面一条日志。先修第 3 项，返回会跳回首页，是真的功能问题。修好后跑全部五样：`swift test` 115、SportsTests 113、PhoneUITests 10、42 和 46 毫米 WatchUITests 各 12，再编译 BubuSports。
-2. 收紧练习场首屏，让「修正球数」要么完整露出，要么整个在下一屏。Tom 选的图里首屏到「结束并保存」为止。
-3. R3 和 R7 用隔离服务器走一遍端到端：真的手机应用连本机网站和临时 Redis，删明细后重传、历史只问变了的。现在两边各自有测试，没有连起来跑过。
-4. 有了真实样本以后，再改识别阈值。没有样本不要改。
-5. 之后再评估：把手表逐场明细加进[个人导出](data-export.md)、未上传记录的提示、球洞距离、自动力量计次、表盘组件。球场中心坐标不能用来算到果岭的距离。
+1. 用本机网站和临时 Redis 联调 R3、R7，验证手机删明细后重传的回执与历史增量刷新。两侧各自有测试，尚未一起跑过。
+2. 有了真实样本以后，再改识别阈值。没有样本不要改。
+3. 之后再评估把手表逐场明细加进[个人导出](data-export.md)、未上传记录的提示、球洞距离、自动力量计次、表盘组件。球场中心坐标不能用来算到果岭的距离。
 
 **要 Tom 本人做，写代码的人不能代劳**
 
-1. 装新版到 iPhone 和手表。他说等界面好了两台一起装，现在还有 3 项没过。装之前先告诉他，两台都要在手边，只覆盖安装。
+1. [界面测试已全过](#r8-navigation)，待安排 iPhone 和手表一起更新。装之前先告诉 Tom，两台都要在手边，只覆盖安装。
 2. [装好新版后的真机验收](apple-watch-testing.md)，约半小时。会往他的真实账号写几场，开始前先得到他同意。
 3. [拿真备份练一次恢复](backup.md)，要用他自己保管的私钥。
 4. 去雪场、岩馆和练习场实测。先滑 5 趟、爬 10 次、打一筐，记下漏掉和多算的。目标和表格在[测试手册](apple-watch-testing.md)。
@@ -435,7 +456,7 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 
 - 界面测试只在模拟器的测试目录里跑，靠环境变量造假数据，正式包里没有这段代码。变量列在[测试手册](apple-watch-testing.md#hooks)。
 - 模拟器没有动作传感器。练习场的手速、试挥只能用 `BUBU_TEST_SWING` 造。
-- 手表列表只加载屏幕附近的行。42 毫米上，「再来练习场」会把「高尔夫」挤到屏幕外，测试要先滚再找。
+- 手表列表只加载屏幕附近的行。42 毫米上，「再来练习场」会把「高尔夫」挤到屏幕外。用 `reveal(_:line:)` 短拖动，整屏滑动可能直接跳过「高尔夫」或「修正球数」。
 - 改了高尔夫的球数、手速、标题说法，要同时改 [Swift](../apple/Shared/Report.swift) 和[网站](../features/watch/report.ts)两份，再用 `BUBU_WRITE_FIXTURE=1 swift test --package-path apple --filter GolfFixture` 重写共用样本，看差别对不对。
 - 恰好落在一半的小数，Swift 和网页的进位不同，可能差 0.1。样本里避开了，不是要修的错。
 - `testWebKitSessionCookie` 在 Linux 上不过，在 macOS 上过。
