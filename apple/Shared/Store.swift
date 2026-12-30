@@ -51,8 +51,11 @@ struct Store {
     return (items.sorted { $0.started > $1.started }, damaged)
   }
   func all() throws -> [Workout] { try scan().items }
-  func recover() throws -> Workout? {
-    guard var w = try all().first(where: { $0.phase != .completed }) else { return nil }
+  // Newest first, whoever made them.
+  func unfinished() throws -> [Workout] { try all().filter { $0.phase != .completed } }
+  // Only a record this account may see. Anyone else's stays on disk as it is.
+  func recover(for account: String) throws -> Workout? {
+    guard var w = try unfinished().first(where: { $0.belongs(to: account) }) else { return nil }
     if w.phase == .recording {
       w.transition(.interrupted, at: w.checkpoint)
       if let pending = w.openRun {
@@ -61,6 +64,12 @@ struct Store {
       }
     }
     return w
+  }
+  // The system keeps one health workout and does not say whose it is. It begins just after its own
+  // record and before any later one.
+  func holder(ofHealthFrom began: Double?) throws -> Workout? {
+    let open = try unfinished().filter { $0.options.health && $0.healthID == nil }
+    return open.first { $0.started <= (began ?? .infinity) + 1 } ?? open.first
   }
   func curve(_ id: UUID) -> URL { file(id.uuidString + ".curve") }
   func remove(_ id: UUID) throws {

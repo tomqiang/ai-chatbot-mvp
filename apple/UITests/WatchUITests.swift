@@ -138,6 +138,52 @@ final class WatchUITests: XCTestCase {
         .waitForExistence(timeout: 4))
     save(3)
   }
+  // The account names are made up. The app takes them only in a simulator test run.
+  func relaunch(as account: String, next: String? = nil, after seconds: Int = 0) {
+    app.terminate()
+    app.launchEnvironment["BUBU_TEST_ACCOUNT"] = account
+    app.launchEnvironment["BUBU_TEST_NEXT_ACCOUNT"] = next
+    app.launchEnvironment["BUBU_TEST_SWITCH_AFTER"] = next == nil ? nil : String(seconds)
+    app.launch()
+  }
+  var home: XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "滑雪")).firstMatch
+  }
+  func testInterruptedTrainingStaysWithItsAccount() {
+    relaunch(as: "A")
+    start("健身")
+    tap("完成这组")
+    XCTAssertTrue(text("第 2 组").waitForExistence(timeout: 5))
+    // Killed while recording, then opened by someone else.
+    relaunch(as: "B")
+    XCTAssertTrue(home.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons["继续运动"].exists)
+    shot("other-account")
+    // B's own training is saved without touching A's.
+    start("滑雪")
+    tap("记一趟")
+    save(3)
+    XCTAssertFalse(app.buttons["继续运动"].exists)
+    relaunch(as: "")
+    XCTAssertTrue(home.waitForExistence(timeout: 10))
+    relaunch(as: "A")
+    tap("继续运动")
+    XCTAssertTrue(text("第 2 组").waitForExistence(timeout: 5))
+    save()
+  }
+  func testAccountChangesDuringTraining() {
+    relaunch(as: "A", next: "B", after: 25)
+    start("健身")
+    tap("完成这组")
+    XCTAssertTrue(home.waitForExistence(timeout: 45))
+    XCTAssertTrue(text("账号已切换").exists)
+    XCTAssertFalse(text("第 2 组").exists)
+    shot("switched")
+    relaunch(as: "A")
+    tap("继续运动")
+    XCTAssertTrue(text("第 2 组").waitForExistence(timeout: 5))
+    save()
+  }
   func testSensorLab() {
     tap("传感器实验室")
     tap("配置并录制")

@@ -53,16 +53,18 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
     b.dataSource = HKLiveWorkoutDataSource(
       healthStore: store, workoutConfiguration: s.workoutConfiguration)
   }
-  @MainActor func recover(routeEnabled: Bool) async -> Bool {
+  // Takes over the workout that outlived the app. The caller finds out whose it is from `began`.
+  @MainActor func recover() async -> Bool {
     guard HKHealthStore.isHealthDataAvailable(), !attached,
       let s = try? await store.recoverActiveWorkoutSession(), s.state != .ended
     else { return false }
     attach(s)
-    if routeEnabled {
-      route = builder?.seriesBuilder(for: HKSeriesType.workoutRoute()) as? HKWorkoutRouteBuilder
-    }
     if running { s.pause() }
     return true
+  }
+  var began: Double? { session?.startDate?.seconds }
+  func reopenRoute() {
+    route = builder?.seriesBuilder(for: HKSeriesType.workoutRoute()) as? HKWorkoutRouteBuilder
   }
   @MainActor func start(_ w: Workout) async throws {
     guard HKHealthStore.isHealthDataAvailable(), !attached else {
@@ -123,6 +125,13 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
     interrupted = nil
     s?.end()
     b?.discardWorkout()
+  }
+  // Removes the one workout this app stored for a record that is being thrown away.
+  func erase(_ id: UUID) {
+    Task {
+      _ = try? await store.deleteObjects(
+        of: HKObjectType.workoutType(), predicate: HKQuery.predicateForObject(with: id))
+    }
   }
   @MainActor func finish(_ end: Double) async throws -> UUID? {
     guard let b = builder, let s = session else { return nil }

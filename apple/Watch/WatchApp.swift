@@ -8,7 +8,7 @@ struct WatchApp: App {
   var body: some Scene {
     WindowGroup {
       Group {
-        if let w = recorder.current {
+        if let w = recorder.shown {
           if recorder.busy {
             ProgressView("正在准备或保存")
           } else if w.phase == .reviewing {
@@ -16,7 +16,7 @@ struct WatchApp: App {
           } else {
             Live(w: w)
           }
-        } else if let done = recorder.finished {
+        } else if let done = recorder.finished, done.belongs(to: link.catalog.owner) {
           NavigationStack { ZoneScreen(zones: done.zones ?? []) { recorder.finished = nil } }
         } else {
           Home()
@@ -76,7 +76,7 @@ struct Setup: View {
       Button(o.lab ? "开始实验" : sport == .golf ? (o.round ? "开始运动 · 下场" : "开始运动 · 练习场") : "开始运动") {
         r.start(sport, o)
       }
-      .buttonStyle(.borderedProminent).tint(sport.tint).foregroundStyle(.black)
+      .buttonStyle(.borderedProminent).tint(sport.tint).foregroundStyle(.black).disabled(r.busy)
       if sport == .golf && !o.round && !o.lab {
         Text(link.catalog.owner.isEmpty ? "未绑定账号 · 仅存本机" : "已连接账号 · 保存后传到手机")
           .font(.caption2).foregroundStyle(link.catalog.owner.isEmpty ? Color.yellow : Color.secondary)

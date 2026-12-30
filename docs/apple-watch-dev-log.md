@@ -4,6 +4,25 @@
 
 [待办与验收](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+## 2026 年 12 月 29 日 · R1 中断的训练只还给原账号（分支，待 Mac 验证）
+
+分支 `claude/r1-account-recovery`，从 [`b4608c9`](https://github.com/tomqiang/ai-chatbot-mvp/commit/b4608c9) 开始。**只在 Linux 上测过，没有用 Xcode 编译，没有合进 `main`，两台设备没有重装。** 已有记录、同步契约、网站和备份都没有改。
+
+- **恢复按账号** `Store.recover(for:)` 只返回当前账号或访客的未完成训练，别人的原件一个字节都不动。旧的无账号版本已删，避免再被误用。首页历史和恢复共用 `Workout.belongs(to:)`。
+- **运行中换账号或登出** 手机推来新账号时，`Recorder.follow()` 立刻隐藏原训练，停采样、落盘、结束实时活动，再找新账号自己的未完成训练。正在开始或保存时先等它做完。落盘失败则留在内存里每秒重试，界面仍不显示。
+- **健康训练** 手表同时只能有一场。换账号时原训练的健康部分先存好并记下编号，新账号可以正常开始。冷启动时系统留下的会话按开始时间认主。以前会接到最近一条记录上，跨账号时会接错。放弃一条已有健康部分的记录时，只删本应用为它写入的那一场。
+- **顺手修好** 练习场闪退恢复后，「结束并保存」点了没反应，因为 `saveRange()` 不接受中断状态。现在可以保存。打分流程和大数字没有改。
+
+| 环境 | 结果 |
+|---|---|
+| Swift 6.4.2，Linux | 核心 103 项，新增 5 项 R1 用例通过。唯一未过的 `testWebKitSessionCookie` 在改动前的 `b4608c9` 上同样不过，因为 Linux 的 Foundation 不认 HttpOnly 标记，需以 Mac 结果为准。CryptoKit 用等价实现代替 |
+| 真实 `Recorder.swift` 与 `Link.swift` 加假的健康、传感器和系统接口，Linux | 31 项检查通过。覆盖运行中切换、登出、A 和 B 都中断、冷启动、闪退、访客后登录、开始和保存途中切换、落盘失败重试、回顾页切换。替身只能证明流程，不能证明 HealthKit 的实际行为 |
+| 语法 | 手表、桥接、UI 测试文件解析通过，**没有做 Apple 框架的类型检查** |
+
+**跳过**　Xcode 编译、模拟器、真表、真实账号切换。网站没有改动，没有跑网站测试。
+
+**下一步**　在 Mac 上切到该分支：`swift test --package-path apple`，42 和 46 毫米跑全部 WatchUITests（新增 `testInterruptedTrainingStaysWithItsAccount`、`testAccountChangesDuringTraining`，用编造的账号 A、B，仅模拟器调试包可用），再编译 `BubuSports`。全过后合进 `main`。真表上另看：手机重启后首次解锁前钥匙串读不到，应用可能把账号当成登出推给手表，那时正在进行的训练会暂停，记录不会丢。
+
 ## 2026 年 12 月 29 日 · 三端评审与复现记录
 
 被测基线 [`ebb243f`](https://github.com/tomqiang/ai-chatbot-mvp/commit/ebb243f)。该版本已确认 Vercel 成功，正式站匿名读取手表明细和 bootstrap 均为 401，球场日记 307，登录页 200。本次只提交文档，应用版本和安装状态沿用上一条。没有更改正式源码或向生产账号写入数据。

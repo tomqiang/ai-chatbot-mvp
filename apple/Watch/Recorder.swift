@@ -5,6 +5,9 @@ import WatchKit
 @MainActor final class Recorder: ObservableObject {
   let health = Health(), sensors = Sensors(), link = LinkManager.shared, reminder = Reminder()
   @Published var current: Workout?
+  // The account can change on the iPhone at any time. A record of another account stays off the
+  // screen even while it is still being saved.
+  var shown: Workout? { current.flatMap { $0.belongs(to: link.catalog.owner) ? $0 : nil } }
   @Published var live = Analysis()
   @Published var notice = ""
   @Published var busy = false
@@ -53,27 +56,94 @@ import WatchKit
       if state == .paused && self.current?.phase == .recording { self.pause() }
       if state == .running && self.current?.phase == .paused { self.resume() }
     }
-    do {
-      current = try link.store.recover()
-      if let w = current {
-        // Totals saved so far are the base for anything measured later.
-        segment = w
-        notice = "已恢复上次记录，请确认后继续"
-        if w.options.health {
-          busy = true
-          Task {
-            if !(await health.recover(routeEnabled: w.wantsRoute)) { notice = "健康训练未恢复，仍可手动记录" }
-            busy = false
-          }
-        }
+    link.onAccount = { [weak self] in self?.follow() }
+    restore()
+    recoverHealth()
+    timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+      Task { @MainActor in
+        guard let self else { return }
+        // Saving it failed the last time.
+        if self.current != nil && self.shown == nil { self.follow() }
+        self.refresh()
       }
+    }
+  }
+  private func restore() {
+    do {
+      guard let w = try link.store.recover(for: link.catalog.owner) else { return }
+      current = w
+      // Totals saved so far are the base for anything measured later.
+      segment = w
+      notice = "已恢复上次记录，请确认后继续"
     } catch {
       blocked = true
       notice = "历史文件读取失败，无法安全开始新训练"
     }
-    timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-      Task { @MainActor in self?.refresh() }
+  }
+  // After a crash the system may still hold a health workout. It goes back only to its own record,
+  // and is closed there when that belongs to another account.
+  private func recoverHealth() {
+    guard let open = try? link.store.unfinished(), open.contains(where: { $0.options.health }) else {
+      return
     }
+    busy = true
+    Task {
+      let found = await health.recover()
+      let holder = found ? try? link.store.holder(ofHealthFrom: health.began) : nil
+      if let holder, holder.id == current?.id {
+        if holder.wantsRoute { health.reopenRoute() }
+      } else {
+        if current?.options.health == true { notice = "健康训练未恢复，仍可手动记录" }
+        if let holder { await closeHealth(of: holder) }
+      }
+      busy = false
+      follow()
+    }
+  }
+  // Brings the screen in line with the signed-in account. It waits while something is being saved,
+  // and everything that sets `busy` calls it again at the end.
+  private func follow() {
+    guard !busy else { return }
+    if current == nil { return restore() }
+    guard shown == nil else { return }
+    let counting = current?.phase == .recording
+    if counting {
+      pause()
+      // Counting has stopped, so say it.
+      WKInterfaceDevice.current().play(.failure)
+    }
+    guard let w = current else { return }
+    do { try link.store.save(w) } catch {
+      notice = "上一场还没存好，请检查存储空间"
+      return
+    }
+    link.broadcast(w, closing: true)
+    current = nil
+    latest = nil
+    messy = nil
+    live = Analysis()
+    watchOver()
+    link.reload()
+    notice = "账号已切换，刚才的训练已存在手表，切回原账号后可以继续"
+    guard health.attached else { return restore() }
+    busy = true
+    Task {
+      await closeHealth(of: w)
+      busy = false
+      follow()
+    }
+  }
+  // The next account needs the one health session the watch allows. What was collected so far is
+  // stored and stays linked to its record, which its own account can still continue.
+  private func closeHealth(of record: Workout) async {
+    var w = record
+    if w.options.lab { return health.discard() }
+    do {
+      w.healthID = try await health.finish(w.ended ?? w.checkpoint)
+      w.healthNote = w.healthID == nil ? "未确认健康写入" : "健康只保存到中断前，完整记录在本机"
+      w = await health.details(for: w)
+    } catch { w.healthNote = "健康写入未确认，请在健康中核对" }
+    do { try link.store.save(w) } catch { notice = "保存失败，请检查存储空间" }
   }
   func options(_ sport: Sport) -> Options {
     let catalog = link.catalog
@@ -124,6 +194,7 @@ import WatchKit
       WKInterfaceDevice.current().play(.start)
       if !o.lab && (sport == .ski || sport == .climb) { await reminder.ask() }
       watchOver(lock: true)
+      follow()
     }
   }
   private func beginSensors() {
@@ -289,7 +360,7 @@ import WatchKit
   }
   func saveRange() {
     guard let w = current, !busy, w.sport == .golf, !w.options.round, !w.options.lab,
-      w.phase == .recording || w.phase == .paused else { return }
+      [.recording, .paused, .interrupted].contains(w.phase) else { return }
     // Drain the last pending sensor event and use the normal durable save and transfer path.
     review()
     finish()
@@ -327,6 +398,7 @@ import WatchKit
         WKInterfaceDevice.current().play(.success)
       } catch { notice = "保存失败，请重试" }
       busy = false
+      follow()
     }
   }
   func discard() {
@@ -338,11 +410,13 @@ import WatchKit
         try? FileManager.default.removeItem(at: link.store.file(w.id.uuidString + ".bqs"))
       }
       health.discard()
+      if let id = w.healthID { health.erase(id) }
       link.broadcast(w, closing: true)
       current = nil
       reminder.clear()
       notice = ""
       link.reload()
+      follow()
     } catch { notice = "未能删除，请重试" }
   }
   func countRun() {

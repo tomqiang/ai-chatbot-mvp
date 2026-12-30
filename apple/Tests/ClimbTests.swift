@@ -230,7 +230,7 @@ final class ClimbTests: XCTestCase {
     w.startAttempt(at: 10)
     w.tick(20)
     try disk.save(w)
-    var back = try XCTUnwrap(disk.recover())
+    var back = try XCTUnwrap(disk.recover(for: w.owner))
     XCTAssertEqual(back.waiting.count, 1)
     XCTAssertEqual(back.attemptStart, 10)
     back.transition(.recording, at: 300)

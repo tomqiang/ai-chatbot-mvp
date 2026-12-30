@@ -154,6 +154,8 @@ struct Workout: Identifiable, Codable {
   var acknowledgedRevision: Int?
   // Set only by explicit confirmation on this phone. Old guest copies can arrive after linking.
   var linkedFromGuest: Bool?
+  // Records made without an account belong to this device and show beside anyone's own.
+  func belongs(to account: String) -> Bool { owner.isEmpty || owner == account }
   mutating func linkGuest(to account: String) -> Bool {
     guard !account.isEmpty, owner.isEmpty, phase == .completed, !options.lab,
       linkedFromGuest != true, revision < Int.max else { return false }

@@ -19,16 +19,20 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
     }
   #endif
   var onReceive: (() -> Void)?
+  var onAccount: (() -> Void)?
   private var wc: WCSession? { WCSession.isSupported() ? .default : nil }
   // Records made without an account belong to this watch and iPhone. They show beside those of
   // whoever is signed in, and are never uploaded.
   var visible: [Workout] {
-    history.filter { ($0.owner == catalog.owner || $0.owner.isEmpty) && $0.phase == .completed }
+    history.filter { $0.belongs(to: catalog.owner) && $0.phase == .completed }
   }
   override init() {
     super.init()
     #if os(watchOS)
       catalog = (try? store.read(Catalog.self, "catalog")) ?? Catalog()
+      #if DEBUG && targetEnvironment(simulator)
+        pretend()
+      #endif
     #endif
     reload()
     wc?.delegate = self
@@ -57,11 +61,18 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
   func use(_ data: Catalog) {
     do {
       try store.write(data, "catalog")
+      let changed = catalog.owner != data.owner
       #if os(iOS)
-        if catalog.owner != data.owner { Task { @MainActor in TrainingDisplay.shared.clear() } }
+        if changed { Task { @MainActor in TrainingDisplay.shared.clear() } }
       #endif
       catalog = data
       reload()
+      #if os(watchOS)
+        if changed {
+          onAccount?()
+          retry()
+        }
+      #endif
       #if os(iOS)
         if ready, let wc, wc.isPaired && wc.isWatchAppInstalled {
           try wc.updateApplicationContext(["catalog": try JSONEncoder().encode(data)])
@@ -95,6 +106,24 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
     } catch { message = "无法删除实验文件" }
   }
   #if os(watchOS)
+    #if DEBUG && targetEnvironment(simulator)
+      // UI tests name an account, and one that takes over later, instead of pairing an iPhone.
+      private var pretending = false
+      private func pretend() {
+        let env = ProcessInfo.processInfo.environment
+        guard env["BUBU_TEST_RUN"] != nil, let first = env["BUBU_TEST_ACCOUNT"] else { return }
+        pretending = true
+        catalog.owner = first
+        guard let next = env["BUBU_TEST_NEXT_ACCOUNT"],
+          let delay = env["BUBU_TEST_SWITCH_AFTER"].flatMap(Double.init)
+        else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+          var data = Catalog()
+          data.owner = next
+          self.use(data)
+        }
+      }
+    #endif
     private var sent: TrainingSignal?
     func broadcast(_ w: Workout, closing: Bool = false) {
       guard let wc, ready, let value = TrainingSignal(w, at: Date().seconds, closing: closing) else { return }
@@ -193,6 +222,9 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
   }
   func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
     #if os(watchOS)
+      #if DEBUG && targetEnvironment(simulator)
+        if pretending { return }
+      #endif
       guard let bytes = context["catalog"] as? Data,
         let data = try? JSONDecoder().decode(Catalog.self, from: bytes)
       else { return }

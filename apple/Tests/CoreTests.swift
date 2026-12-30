@@ -42,12 +42,101 @@ final class CoreTests: XCTestCase {
     var w = Workout(.climb, at: t)
     w.tick(t + 10)
     try disk.save(w)
-    var recovered = try XCTUnwrap(disk.recover())
+    var recovered = try XCTUnwrap(disk.recover(for: ""))
     XCTAssertEqual(recovered.phase, .interrupted)
     recovered.transition(.recording, at: t + 7200)
     recovered.tick(t + 7210)
     XCTAssertEqual(recovered.active, 20)
     XCTAssertEqual(try disk.all().count, 3)
+  }
+  func open(_ owner: String, at: Double, health: Bool = false) -> Workout {
+    var o = Options()
+    o.health = health
+    var w = Workout(.golf, owner: owner, options: o, at: at)
+    w.tick(at + 50)
+    return w
+  }
+  func testRecoveryDoesNotOfferAnotherOwnersTraining() throws {
+    let disk = try temporary()
+    let a = open("A", at: t)
+    try disk.save(a)
+    var catalog = Catalog()
+    catalog.owner = "B"
+    try disk.write(catalog, "catalog")
+    let current = try disk.read(Catalog.self, "catalog")
+    XCTAssertNil(try disk.recover(for: current.owner)?.id, "B 不应恢复 A 的训练")
+    XCTAssertNil(try disk.recover(for: "")?.id, "登出后也不应出现")
+    XCTAssertEqual(try disk.all().map(\.id), [a.id])
+    XCTAssertEqual(try disk.all().first?.phase, .recording, "原件不改")
+  }
+  func testEachAccountRecoversItsOwnInAnyOrder() throws {
+    for (first, second) in [("A", "B"), ("B", "A")] {
+      let disk = try temporary()
+      let older = open(first, at: t)
+      let newer = open(second, at: t + 1000)
+      try disk.save(older)
+      try disk.save(newer)
+      XCTAssertEqual(try disk.recover(for: first)?.id, older.id)
+      XCTAssertEqual(try disk.recover(for: second)?.id, newer.id)
+      XCTAssertNil(try disk.recover(for: ""))
+      XCTAssertNil(try disk.recover(for: "C"))
+      // Finishing one must not bring the other account's record up.
+      var done = try XCTUnwrap(disk.recover(for: second))
+      XCTAssertTrue(done.transition(.reviewing, at: t + 1100))
+      XCTAssertTrue(done.transition(.completed, at: t + 1101))
+      try disk.save(done)
+      XCTAssertNil(try disk.recover(for: second))
+      XCTAssertEqual(try disk.unfinished().map(\.id), [older.id])
+    }
+  }
+  func testGuestTrainingStaysGuestAfterSignIn() throws {
+    let disk = try temporary()
+    let guest = open("", at: t)
+    try disk.save(guest)
+    for account in ["", "A", "B"] {
+      let found = try XCTUnwrap(disk.recover(for: account))
+      XCTAssertEqual(found.id, guest.id)
+      XCTAssertEqual(found.owner, "")
+      XCTAssertNil(found.linkedFromGuest)
+    }
+    let own = open("A", at: t + 10)
+    try disk.save(own)
+    XCTAssertEqual(try disk.recover(for: "A")?.id, own.id)
+    XCTAssertEqual(try disk.recover(for: "B")?.id, guest.id)
+    XCTAssertEqual(try disk.all().filter(\.owner.isEmpty).count, 1)
+  }
+  func testSetAsideTrainingKeepsActiveTimeWhenItsAccountReturns() throws {
+    let disk = try temporary()
+    var a = open("A", at: t)
+    a.transition(.paused, at: t + 60)
+    try disk.save(a)
+    XCTAssertNil(try disk.recover(for: "B"))
+    var back = try XCTUnwrap(disk.recover(for: "A"))
+    XCTAssertEqual(back.phase, .paused)
+    XCTAssertEqual(back.active, 60)
+    XCTAssertTrue(back.transition(.recording, at: t + 5000))
+    XCTAssertTrue(back.transition(.reviewing, at: t + 5030))
+    XCTAssertEqual(back.active, 90)
+    try disk.save(back)
+    // Stopped on the review page: that is where it comes back.
+    XCTAssertNil(try disk.recover(for: "B"))
+    XCTAssertEqual(try disk.recover(for: "A")?.phase, .reviewing)
+  }
+  func testHealthWorkoutGoesBackToTheRecordItBeganWith() throws {
+    let disk = try temporary()
+    let a = open("A", at: t, health: true)
+    let b = open("B", at: t + 1000, health: true)
+    try disk.save(a)
+    try disk.save(b)
+    try disk.save(open("B", at: t + 2000))
+    XCTAssertEqual(try disk.holder(ofHealthFrom: t + 4)?.id, a.id)
+    XCTAssertEqual(try disk.holder(ofHealthFrom: t + 1004)?.id, b.id)
+    XCTAssertEqual(try disk.holder(ofHealthFrom: t + 2500)?.id, b.id)
+    XCTAssertEqual(try disk.holder(ofHealthFrom: nil)?.id, b.id)
+    var closed = b
+    closed.healthID = UUID()
+    try disk.save(closed)
+    XCTAssertEqual(try disk.holder(ofHealthFrom: t + 2500)?.id, a.id)
   }
   func testUnreadableFileNeverHidesOtherRecords() throws {
     let disk = try temporary()
@@ -59,7 +148,7 @@ final class CoreTests: XCTestCase {
     try Data("{".utf8).write(to: broken)
     XCTAssertEqual(try disk.all().count, 2)
     XCTAssertEqual(try disk.scan().damaged, [broken.lastPathComponent])
-    XCTAssertEqual(try disk.recover()?.id, open.id)
+    XCTAssertEqual(try disk.recover(for: "")?.id, open.id)
     XCTAssertTrue(FileManager.default.fileExists(atPath: broken.path))
   }
   func testRevisionAndIsolation() throws {
