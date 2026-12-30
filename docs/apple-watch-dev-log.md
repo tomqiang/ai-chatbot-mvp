@@ -4,6 +4,15 @@
 
 [接手先看这里](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+<a id="build-5"></a>
+## 2026 年 12 月 30 日 · 手表图标刷新排查
+
+[源码 `b85fa03`](https://github.com/tomqiang/ai-chatbot-mvp/commit/b85fa03) 对应 **版本 0.1 · 构建 5**。构建 4 更新后，用户在手表 App 网格和表盘上都仍看到旧图。两处需要分开验收。
+
+- **资源**　检查构建 3 和 4 手表签名包，资源数据不同，但都沿用 AppIcon 和 Peak.png。构建 5 将手表资源改名为 KnightIcon 和 BubuKnight.png，手机仍为 AppIcon 和 Peak.png。[导入脚本](../apple/Icon.swift)同步的两张小熊图逐字节一致。全新编译后检查手表 Info.plist、Assets.car 及 SportsFace 扩展，均指向新资源。
+- **表盘**　保留现有 SportsFace 标识和静态时间线。[手表 App](../apple/Watch/WatchApp.swift) 每次更新后第一次进入前台请求刷新一次，避免每次抬腕发请求。42 和 46 毫米模拟器的刷新标记都读到 5，只表示调用已执行。两种手表和手机模拟器的版本测试均通过，未重跑运动全套。
+- **真机**　两端从构建 4 覆盖到 5，原有运动文件名、大小和训练文件修改时间一致。手表验证新版进程正常，系统仅列出一份同名应用。手机安装成功，锁屏阻止自动启动。用户在构建 5 启动后反馈两处还是旧图标，原因未定。保留应用数据和备份，不能用卸载来排障。
+
 <a id="build-4"></a>
 ## 2026 年 12 月 30 日 · 吐舌头的布布骑士图标
 
@@ -465,7 +474,7 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 
 **要 Tom 本人做，写代码的人不能代劳**
 
-1. 先在两端[核对构建号和小熊图标](#build-4)并查看已有记录，再试手机单场页返回和手表练习场首屏。
+1. 先在两端[核对构建号和小熊图标](#build-5)并查看已有记录，再试手机单场页返回和手表练习场首屏。
 2. [装好新版后的真机验收](apple-watch-testing.md)，约半小时。会往他的真实账号写几场，开始前先得到他同意。
 3. [拿真备份练一次恢复](backup.md)，要用他自己保管的私钥。
 4. 去雪场、岩馆和练习场实测。先滑 5 趟、爬 10 次、打一筐，记下漏掉和多算的。目标和表格在[测试手册](apple-watch-testing.md)。
