@@ -114,6 +114,105 @@ TARGETED_DEVICE_FAMILY = "1";
 };
 name = "Release";
 };
+0000000000000000000000EB = {
+path = "SportsFace.appex";
+isa = "PBXFileReference";
+includeInIndex = "0";
+explicitFileType = "wrapper.app-extension";
+sourceTree = "BUILT_PRODUCTS_DIR";
+};
+0000000000000000000000EC = {
+dependencies = ();
+buildConfigurationList = "0000000000000000000000F1";
+productReference = "0000000000000000000000EB";
+productType = "com.apple.product-type.app-extension";
+productName = "SportsFace";
+isa = "PBXNativeTarget";
+fileSystemSynchronizedGroups = ("0000000000000000000000CA",);
+buildPhases = ("0000000000000000000000F2","0000000000000000000000F3","0000000000000000000000F4",);
+name = "SportsFace";
+buildRules = ();
+};
+0000000000000000000000ED = {
+isa = "PBXTargetDependency";
+target = "0000000000000000000000EC";
+targetProxy = "0000000000000000000000EF";
+};
+0000000000000000000000EE = {
+buildActionMask = "2147483647";
+dstSubfolderSpec = "13";
+isa = "PBXCopyFilesBuildPhase";
+runOnlyForDeploymentPostprocessing = "0";
+dstPath = "";
+files = ("0000000000000000000000F0",);
+name = "Embed App Extensions";
+};
+0000000000000000000000EF = {
+isa = "PBXContainerItemProxy";
+containerPortal = "000000000000000000000001";
+remoteGlobalIDString = "0000000000000000000000EC";
+remoteInfo = "SportsFace";
+proxyType = "1";
+};
+0000000000000000000000F0 = {
+isa = "PBXBuildFile";
+fileRef = "0000000000000000000000EB";
+settings = {
+ATTRIBUTES = ("RemoveHeadersOnCopy",);
+};
+};
+0000000000000000000000F1 = {
+isa = "XCConfigurationList";
+defaultConfigurationIsVisible = "0";
+defaultConfigurationName = "Release";
+buildConfigurations = ("0000000000000000000000F5","0000000000000000000000F6",);
+};
+0000000000000000000000F2 = {
+isa = "PBXSourcesBuildPhase";
+buildActionMask = "2147483647";
+files = ();
+runOnlyForDeploymentPostprocessing = "0";
+};
+0000000000000000000000F3 = {
+isa = "PBXFrameworksBuildPhase";
+buildActionMask = "2147483647";
+files = ();
+runOnlyForDeploymentPostprocessing = "0";
+};
+0000000000000000000000F4 = {
+isa = "PBXResourcesBuildPhase";
+buildActionMask = "2147483647";
+files = ();
+runOnlyForDeploymentPostprocessing = "0";
+};
+0000000000000000000000F5 = {
+isa = "XCBuildConfiguration";
+buildSettings = {
+GENERATE_INFOPLIST_FILE = "NO";
+WATCHOS_DEPLOYMENT_TARGET = "10.0";
+INFOPLIST_FILE = "Resources/Live.plist";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports.watchkitapp.face";
+SKIP_INSTALL = "YES";
+APPLICATION_EXTENSION_API_ONLY = "YES";
+SDKROOT = "watchos";
+TARGETED_DEVICE_FAMILY = "4";
+};
+name = "Debug";
+};
+0000000000000000000000F6 = {
+isa = "XCBuildConfiguration";
+buildSettings = {
+GENERATE_INFOPLIST_FILE = "NO";
+WATCHOS_DEPLOYMENT_TARGET = "10.0";
+INFOPLIST_FILE = "Resources/Live.plist";
+PRODUCT_BUNDLE_IDENTIFIER = "com.bubuqishi.sports.watchkitapp.face";
+SKIP_INSTALL = "YES";
+APPLICATION_EXTENSION_API_ONLY = "YES";
+SDKROOT = "watchos";
+TARGETED_DEVICE_FAMILY = "4";
+};
+name = "Release";
+};
 000000000000000000000014 = {
 isa = "PBXFileSystemSynchronizedRootGroup";
 path = "Shared";
@@ -307,9 +406,9 @@ defaultConfigurationName = "Release";
 000000000000000000000078 = {
 isa = "PBXNativeTarget";
 buildConfigurationList = "00000000000000000000007F";
-buildPhases = ("00000000000000000000007A","00000000000000000000007B","00000000000000000000007C",);
+buildPhases = ("00000000000000000000007A","00000000000000000000007B","00000000000000000000007C","0000000000000000000000EE",);
 buildRules = ();
-dependencies = ();
+dependencies = ("0000000000000000000000ED",);
 fileSystemSynchronizedGroups = ("000000000000000000000014","000000000000000000000015","000000000000000000000017",);
 name = "BubuSportsWatch";
 productName = "BubuSportsWatch";
@@ -546,7 +645,7 @@ sourceTree = "<group>";
 };
 000000000000000000000003 = {
 isa = "PBXGroup";
-children = ("0000000000000000000000CB","000000000000000000000065","000000000000000000000079","00000000000000000000008D","0000000000000000000000A1","0000000000000000000000B1",);
+children = ("0000000000000000000000EB","0000000000000000000000CB","000000000000000000000065","000000000000000000000079","00000000000000000000008D","0000000000000000000000A1","0000000000000000000000B1",);
 name = "Products";
 sourceTree = "<group>";
 };
@@ -581,7 +680,7 @@ SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG";
 CLANG_ENABLE_MODULES = "YES";
 ENABLE_TESTABILITY = "YES";
 DEBUG_INFORMATION_FORMAT = "dwarf";
-CURRENT_PROJECT_VERSION = "2";
+CURRENT_PROJECT_VERSION = "3";
 MARKETING_VERSION = "0.1";
 DEVELOPMENT_LANGUAGE = "zh-Hans";
 PRODUCT_NAME = "$(TARGET_NAME)";
@@ -598,7 +697,7 @@ SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
 CLANG_ENABLE_MODULES = "YES";
 ENABLE_TESTABILITY = "NO";
 DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-CURRENT_PROJECT_VERSION = "2";
+CURRENT_PROJECT_VERSION = "3";
 MARKETING_VERSION = "0.1";
 DEVELOPMENT_LANGUAGE = "zh-Hans";
 PRODUCT_NAME = "$(TARGET_NAME)";
@@ -623,7 +722,7 @@ productRefGroup = "000000000000000000000003";
 projectDirPath = "";
 projectRoot = "";
 preferredProjectObjectVersion = 77;
-targets = ("0000000000000000000000CC","000000000000000000000064","000000000000000000000078","00000000000000000000008C","0000000000000000000000A0","0000000000000000000000B0",);
+targets = ("0000000000000000000000EC","0000000000000000000000CC","000000000000000000000064","000000000000000000000078","00000000000000000000008C","0000000000000000000000A0","0000000000000000000000B0",);
 };
 };
 rootObject = "000000000000000000000001";
