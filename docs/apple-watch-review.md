@@ -6,9 +6,9 @@
 
 | 优先级 | 工作项 | 当前证据及状态 |
 |---|---|---|
-| P0 | [R1 中断恢复按账号隔离](#r1) | 已修，在分支 `claude/r1-account-recovery`，未合 `main`。Linux 上核心测试与切换账号模拟通过。待 Mac 编译、42 和 46 毫米 UI 测试、真表 |
+| P0 | [R1 中断恢复按账号隔离](#r1) | 已修，在分支 `claude/r1-account-recovery`，未合 `main`。`a21d026` 在 Mac 上编译通过，核心 107 项、42 和 46 毫米手表 UI 各 10 项全过。待真表 |
 | P0 | [R2 首页区分开关与每场状态](#r2) | Tom 选了「最近一场大卡片」，已写好，在分支 `claude/r2-home-latest`（含 R1、R3），未合 `main`。Linux 核心测试通过，待 Mac 编译和真机 |
-| P0 | [R3 删除后的回执](#r3) | 网站和 iPhone 都已改，在分支 `claude/r1-account-recovery`（网站部分另在 `claude/r3-receipt-site`，可单独上线），未合 `main`。隔离 Redis 与 Linux 核心测试通过。待 Mac 编译和真机 |
+| P0 | [R3 删除后的回执](#r3) | 网站和 iPhone 都已改，在分支 `claude/r1-account-recovery`（网站部分另在 `claude/r3-receipt-site`，可单独上线），未合 `main`。隔离 Redis 测试通过，`a21d026` 在 Mac 和 iPhone 模拟器上各 107 项全过。待隔离服务器端到端验证和真机 |
 | P1 | [R4 明细读取失败](#r4) | 代码审查发现，待实现失败提示和重试 |
 | P1 | [R5 正式登录和真实接力](#r5) | 测试账号和模拟器部分通过，真机闭环待验收 |
 | P1 | [R6 生产备份与恢复](#r6) | 已有实现和隔离恢复测试，生产状态未知 |

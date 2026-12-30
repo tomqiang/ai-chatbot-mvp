@@ -4,6 +4,22 @@
 
 [待办与验收](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+## 2026 年 12 月 29 日 · R1 和 R3 在 Mac 上编译和测试通过
+
+被测提交 `a21d026`（`claude/r1-account-recovery`）。环境为 Xcode 27.3、Swift 6.4.4、iOS 和 watchOS 27.3 模拟器。**只测试，没有安装到真机，没有合进 `main`。** 下方两条日志里「待 Mac 验证」的编译和模拟器部分到此完成。
+
+| 项目 | 结果 |
+|---|---|
+| macOS `swift test` | 107 项全过，含 `testWebKitSessionCookie`。它只在 Linux 上不过 |
+| WatchUITests | 42 和 46 毫米各 10 项全过，含新增的两项换账号用例。换账号的提示在截图里显示完整 |
+| SportsTests，iPhone 18 Pro 模拟器 | 107 项全过 |
+| BubuSports 通用模拟器构建 | 成功，手表应用和实时活动扩展都已嵌入 |
+| 网站 | 网站代码与已测的 `2f21ca2` 相同，结果见 R3 网站回执那条，没有重跑 |
+
+手表和 iPhone 测试先编译、再在三台模拟器上同时运行，用例没有减少。
+
+**跳过**　真机、HealthKit、传感器、真实账号切换、手机重启后首次解锁前的情况。网站删明细后手机显示已删除，还没有用隔离服务器走通全程。首页改版 `claude/r2-home-latest` 另测。
+
 ## 2026 年 12 月 29 日 · R1 中断的训练只还给原账号（分支，待 Mac 验证）
 
 分支 `claude/r1-account-recovery`，从 [`b4608c9`](https://github.com/tomqiang/ai-chatbot-mvp/commit/b4608c9) 开始。**只在 Linux 上测过，没有用 Xcode 编译，没有合进 `main`，两台设备没有重装。** 已有记录、同步契约、网站和备份都没有改。
