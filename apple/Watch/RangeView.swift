@@ -4,6 +4,7 @@ import SwiftUI
 // manual corrections never create speed readings.
 struct RangeView: View {
   let w: Workout
+  let showTop: () -> Void
   @EnvironmentObject var r: Recorder
   @State private var correcting = false
   var body: some View {
@@ -18,16 +19,29 @@ struct RangeView: View {
         Button("＋1") { r.addBalls(1) }
         Button("＋10") { r.addBalls(10) }
       }
-      Button("收起修正") { correcting = false }
-    } else {
-      BigNumber(value: "\(w.balls)", unit: " 球").state(club, .mint)
-      if let last {
-        speed(last, club)
-        Subline(last.note ?? numbers(last) ?? "挥杆已记录")
-      } else {
-        Subline(w.options.detect ? "挥杆自动记 · 无需点按" : "手动计球 · 识别已关")
+      Button("收起修正") {
+        correcting = false
+        showTop()
       }
-      Button("结束并保存") { r.saveRange() }.tint(.mint)
+    } else {
+      // Keep secondary controls below the page dots until the user scrolls.
+      // Let the content grow beyond one viewport for larger text.
+      ZStack(alignment: .top) {
+        // watchOS scrolls underneath the bottom safe area (including the page indicator).
+        Color.clear.containerRelativeFrame(.vertical).padding(.bottom, 36)
+          .allowsHitTesting(false)
+        VStack(spacing: 5) {
+          BigNumber(value: "\(w.balls)", unit: " 球")
+          if let last {
+            speed(last, club)
+            Subline(last.note ?? numbers(last) ?? "挥杆已记录")
+          } else {
+            Subline(w.options.detect ? "挥杆自动记 · 无需点按" : "手动计球 · 识别已关")
+          }
+          Button("结束并保存") { r.saveRange() }.tint(.mint)
+        }
+      }
+      .state(club, .mint)
       if let trend = r.messy {
         messy(trend)
       } else if fresh, let last, last.status == .real, let note = last.note {
@@ -35,7 +49,10 @@ struct RangeView: View {
       } else if fresh, let last, last.status == .practice {
         Button("其实是球") { r.set(last.id, .real) }
       }
-      Button("修正球数") { correcting = true }
+      Button("修正球数") {
+        correcting = true
+        showTop()
+      }
     }
     choices("球杆", r.binding(\.options.club, fallback: club), clubs)
     NavigationLink("挥杆详情与目标") {

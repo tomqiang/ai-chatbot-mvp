@@ -9,21 +9,32 @@ import WebKit
 // owns the interactive pop gesture, including cancellation halfway through.
 struct SportsStack<Content: View>: View {
   @ViewBuilder let content: () -> Content
+  var body: some View {
+    NavigationStack { content().sportsDestination() }
+  }
+}
+
+extension View {
+  // Present from the screen containing the links, outside its lazy rows.
+  // A destination owned by the tab root would replace the current detail.
+  func sportsDestination() -> some View { modifier(SportsDestination()) }
+}
+
+private struct SportsDestination: ViewModifier {
   @StateObject private var router = SportsRouter()
   @EnvironmentObject var account: Account
 
-  var body: some View {
-    NavigationStack {
-      content().navigationDestination(item: $router.page) { page in
+  func body(content: Content) -> some View {
+    content
+      .environmentObject(router)
+      .navigationDestination(item: $router.page) { page in
         SportsScreen(page: page)
       }
-    }
-    .environmentObject(router)
-    .onChange(of: router.page) { previous, next in
-      if previous != nil && next == nil && !account.owner.isEmpty {
-        account.sync(refresh: true)
+      .onChange(of: router.page) { previous, next in
+        if previous != nil && next == nil && !account.owner.isEmpty {
+          account.sync(refresh: true)
+        }
       }
-    }
   }
 }
 

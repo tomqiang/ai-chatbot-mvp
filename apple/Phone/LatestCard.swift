@@ -244,5 +244,6 @@ struct SiteCompare: View {
         Text("网站那份不会被覆盖。以哪份为准由你决定。")
       }
     }.scrollContentBackground(.hidden).background(SportsBackground()).navigationTitle("看差在哪")
+      .sportsDestination()
   }
 }

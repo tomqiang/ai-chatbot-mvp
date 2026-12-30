@@ -97,6 +97,7 @@ struct Detail: View {
         }
       }.navigationTitle(w.sport.title + " · " + w.localDate)
         .navigationBarTitleDisplayMode(.inline)
+        .sportsDestination()
         .navigationDestination(isPresented: $films) { GolfFilms(workout: w) }
         .toolbar {
           Menu {

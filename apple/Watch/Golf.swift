@@ -2,9 +2,10 @@ import SwiftUI
 
 struct Golf: View {
   let w: Workout
+  let showTop: () -> Void
   @EnvironmentObject var r: Recorder
   var body: some View {
-    if w.options.round { round } else { RangeView(w: w) }
+    if w.options.round { round } else { RangeView(w: w, showTop: showTop) }
   }
   @ViewBuilder var round: some View {
     Scorecard(w: w)

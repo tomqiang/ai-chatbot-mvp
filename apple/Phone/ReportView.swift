@@ -98,6 +98,7 @@ struct GolfNext: View {
   @Binding var films: Bool
   @EnvironmentObject var link: LinkManager
   @Environment(\.dynamicTypeSize) private var textSize
+  @ScaledMetric(relativeTo: .title3) private var iconHeight: CGFloat = 26
   @State private var count = 0
   var body: some View {
     let layout =
@@ -112,6 +113,7 @@ struct GolfNext: View {
       SportsLink(page: .swing) { tile("挥杆分析", "去分析", "figure.golf", .orange) }
       SportsLink(page: .golf) { tile("球场日记", diary, "flag", .yellow) }
     }
+    .fixedSize(horizontal: false, vertical: true)
     .buttonStyle(.plain)
     .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
     .onAppear { count = (try? GolfFilms.films(link, for: w).count) ?? 0 }
@@ -123,12 +125,12 @@ struct GolfNext: View {
   }
   private func tile(_ title: String, _ note: String, _ icon: String, _ tint: Color) -> some View {
     VStack(spacing: 4) {
-      Image(systemName: icon).font(.title3).foregroundStyle(tint).frame(minHeight: 26)
+      Image(systemName: icon).font(.title3).foregroundStyle(tint).frame(height: iconHeight)
         .accessibilityHidden(true)
       Text(title).font(.subheadline.bold())
       Text(note).font(.caption).foregroundStyle(.secondary)
     }.lineLimit(1).minimumScaleFactor(0.7).padding(.vertical, 10)
-      .frame(maxWidth: .infinity, minHeight: 76)
+      .frame(maxWidth: .infinity, minHeight: 76, maxHeight: textSize.isAccessibilitySize ? nil : .infinity)
       .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
       .contentShape(Rectangle()).accessibilityElement(children: .combine)
   }

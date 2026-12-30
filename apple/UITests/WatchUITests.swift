@@ -37,11 +37,25 @@ final class WatchUITests: XCTestCase {
   func text(_ part: String) -> XCUIElement {
     app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
   }
+  // A full swipe skips the golf row on 42 mm or the correction button below the range.
+  // Hold before lifting so the list stops after each short drag.
+  func reveal(_ label: String, line: UInt = #line) -> XCUIElement {
+    let button = app.buttons[label]
+    let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.72))
+    let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.50))
+    for _ in 0..<6 {
+      if button.exists && button.isHittable && app.frame.contains(button.frame) { return button }
+      from.press(forDuration: 0.08, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.2)
+    }
+    XCTAssertTrue(button.exists && button.isHittable && app.frame.contains(button.frame),
+      "短拖动后仍找不到完整的 " + label, line: line)
+    return button
+  }
   func start(_ sport: String) {
     XCTAssertTrue(
       app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "滑雪")).firstMatch
         .waitForExistence(timeout: 10))
-    tap(sport)
+    if sport == "高尔夫" { reveal(sport).tap() } else { tap(sport) }
     tap("开始运动")
   }
   func save(_ pages: Int = 2) {
@@ -90,9 +104,23 @@ final class WatchUITests: XCTestCase {
     XCTAssertTrue(app.buttons["更新杆数"].waitForExistence(timeout: 4))
     save()
   }
+  func checkRangeFirstScreen() {
+    let end = app.buttons["结束并保存"]
+    XCTAssertTrue(end.isHittable && app.frame.contains(end.frame), "结束并保存 超出屏幕")
+    let correction = app.buttons["修正球数"]
+    if correction.exists {
+      XCTAssertGreaterThanOrEqual(correction.frame.minY, app.frame.maxY, "修正球数不应露在翻页圆点下")
+    }
+  }
   func testGolfRange() {
     start("高尔夫")
-    tap("修正球数")
+    XCTAssertTrue(app.buttons["结束并保存"].waitForExistence(timeout: 5))
+    checkRangeFirstScreen()
+    shot("range-initial")
+    let correction = reveal("修正球数")
+    shot("range-correction")
+    correction.tap()
+    shot("range-count-controls")
     tap("＋10")
     XCTAssertTrue(text("10 球").waitForExistence(timeout: 3))
     for _ in 0..<4 { app.swipeDown() }
@@ -110,9 +138,8 @@ final class WatchUITests: XCTestCase {
     XCTAssertTrue(text("未绑定账号").exists)
     shot("home-repeat")
     // On a small watch the row on top pushes golf below the edge.
-    let golf = app.buttons["高尔夫"]
-    for _ in 0..<4 where !(golf.exists && golf.isHittable) { app.swipeUp(velocity: .slow) }
-    XCTAssertTrue(golf.isHittable, "首页滚下去也找不到高尔夫")
+    _ = reveal("高尔夫")
+    shot("home-golf-visible")
     tap("本机记录")
     XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "9 球"))
       .firstMatch.waitForExistence(timeout: 5))
@@ -127,8 +154,7 @@ final class WatchUITests: XCTestCase {
       XCTAssertTrue(text("36 球").exists)
       shot("range-" + kind)
       XCTAssertTrue(app.frame.contains(line.frame), words + " 超出屏幕")
-      let end = app.buttons["结束并保存"]
-      XCTAssertTrue(app.frame.contains(end.frame), "结束并保存 超出屏幕")
+      checkRangeFirstScreen()
       tap("结束并保存")
       XCTAssertTrue(text("手表 ✓").waitForExistence(timeout: 8))
       let done = app.buttons["好"]
@@ -147,7 +173,7 @@ final class WatchUITests: XCTestCase {
     tap("结束并保存")
     tap("好")
     tap("再来练习场")
-    tap("修正球数")
+    reveal("修正球数").tap()
     tap("＋1")
     XCTAssertTrue(text("1 球").waitForExistence(timeout: 3))
     // Stopped by the system: saving straight from the interrupted page still works.

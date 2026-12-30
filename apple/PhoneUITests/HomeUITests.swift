@@ -112,6 +112,26 @@ final class HomeUITests: XCTestCase {
       XCTAssertTrue(button("逐杆录像").waitForExistence(timeout: 5))
     }
   }
+  func testWebsiteReturnsToComparisonAndNestedSession() {
+    open("conflict")
+    tap("看差在哪")
+    tap("去网站修改")
+    XCTAssertTrue(app.navigationBars["滑雪"].waitForExistence(timeout: 5))
+    see("暂时无法打开网页")
+    back()
+    XCTAssertTrue(app.navigationBars["看差在哪"].waitForExistence(timeout: 5))
+    tap("修改手机上的这一场")
+    tap("打开网站记录")
+    XCTAssertTrue(app.navigationBars["滑雪"].waitForExistence(timeout: 5))
+    see("暂时无法打开网页")
+    let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0.005, dy: 0.45))
+    edge.press(forDuration: 0.08, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.45)))
+    XCTAssertTrue(button("打开网站记录").waitForExistence(timeout: 5))
+    back()
+    XCTAssertTrue(app.navigationBars["看差在哪"].waitForExistence(timeout: 5))
+    back()
+    pill("1 场待处理")
+  }
   func testGolfSessionWithLargeText() {
     for size in ["XXXL", "AccessibilityXXXL"] {
       app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
@@ -120,6 +140,15 @@ final class HomeUITests: XCTestCase {
       let last = button("球场日记")
       XCTAssertTrue(button("逐杆录像").waitForExistence(timeout: 5))
       shot("golf-session-" + size)
+      if size == "XXXL" {
+        let frames = ["逐杆录像", "挥杆分析", "球场日记"].map { button($0).frame }
+        for frame in frames {
+          XCTAssertGreaterThanOrEqual(frame.height, 44)
+          XCTAssertEqual(frame.height, frames[0].height, accuracy: 0.5)
+          XCTAssertEqual(frame.minY, frames[0].minY, accuracy: 0.5)
+          XCTAssertTrue(app.frame.contains(frame))
+        }
+      }
       for _ in 0..<6 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .slow) }
       XCTAssertTrue(last.isHittable)
       shot("golf-session-" + size + "-tiles")

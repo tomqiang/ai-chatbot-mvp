@@ -30,7 +30,7 @@ struct Live: View {
                 switch w.sport {
                 case .ski: Ski(w: w)
                 case .climb: Climbing(w: w)
-                case .golf: Golf(w: w)
+                case .golf: Golf(w: w) { proxy.scrollTo("top", anchor: .top) }
                 case .strength: Strength(w: w)
                 }
               } else {
