@@ -21,11 +21,11 @@ Tom 决定先合，剩下的由 ChatGPT 接着修。合的是 `claude/r8-watch-p
 
 GitHub 上网站、隔离 Redis、Swift 核心和应用编译四样都过了。
 
-**没过的 3 项，原因都没查明**
+**没过的 3 项**　第 3 项是真的功能问题，前两项原因没查明。
 
 1. `testGolfRange`，42 毫米，`WatchUITests.swift:115`，「首页滚下去也找不到高尔夫」。测试已经先滚过了。
 2. `testRangeReadings`，42 毫米，`WatchUITests.swift:35`，「找不到按钮 高尔夫」。推测和第 1 项是同一件事：顶上有「再来练习场」时，「高尔夫」不在屏幕里。要先用手在 42 毫米模拟器上确认它滚得出来、点得到，分清是测试还是界面的问题。
-3. `testGolfSessionLeadsToFilmsAnalysisAndDiary`，`HomeUITests.swift:112`。从单场页打开「挥杆分析」再返回，5 秒内没看到「逐杆录像」，重跑 3 次都一样。**先手动确认是不是返回错了页。** 推测是真问题：网页的跳转挂在 [SportsStack](../apple/Phone/SportsBrowser.swift) 的最外层，从里面的单场页打开时，返回可能直接回到首页。没有验证过。
+3. `testGolfSessionLeadsToFilmsAnalysisAndDiary`，`HomeUITests.swift:112`。从单场页打开「挥杆分析」再返回，5 秒内没看到「逐杆录像」，重跑 3 次都一样。**Mac 的录像已确认是功能问题，不是测试写法：** 从高尔夫单场页点「挥杆分析」，按返回直接回到首页，没有回单场页。原因是推测：网页的跳转挂在 [SportsStack](../apple/Phone/SportsBrowser.swift) 的最外层。「球场日记」用同一个跳转，很可能一样，还没测到。
 
 另外，练习场首屏的「修正球数」贴着屏幕底边、被翻页圆点压住，还没有改。
 
@@ -393,7 +393,7 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 
 **写代码的人能做**
 
-1. **下一个接手的是 ChatGPT，先修没过的 3 项界面测试**，见最上面一条日志。第 3 项先手动确认返回是不是回错了页。修好后跑全部五样：`swift test` 115、SportsTests 113、PhoneUITests 10、42 和 46 毫米 WatchUITests 各 12，再编译 BubuSports。
+1. **下一个接手的是 ChatGPT，先修没过的 3 项界面测试**，见最上面一条日志。先修第 3 项，返回会跳回首页，是真的功能问题。修好后跑全部五样：`swift test` 115、SportsTests 113、PhoneUITests 10、42 和 46 毫米 WatchUITests 各 12，再编译 BubuSports。
 2. 收紧练习场首屏，让「修正球数」要么完整露出，要么整个在下一屏。Tom 选的图里首屏到「结束并保存」为止。
 3. R3 和 R7 用隔离服务器走一遍端到端：真的手机应用连本机网站和临时 Redis，删明细后重传、历史只问变了的。现在两边各自有测试，没有连起来跑过。
 4. 有了真实样本以后，再改识别阈值。没有样本不要改。
