@@ -1,4 +1,5 @@
 import SwiftUI
+import WidgetKit
 
 @main
 struct WatchApp: App {
@@ -25,6 +26,15 @@ struct WatchApp: App {
         }
       }
       .environmentObject(recorder).environmentObject(link)
+      .onChange(of: scene, initial: true) { _, value in
+        // The static complication has no scheduled refresh. Keep existing face slots.
+        if value == .active,
+          let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+          UserDefaults.standard.string(forKey: "sportsFaceRefreshBuild") != build {
+          WidgetCenter.shared.reloadTimelines(ofKind: "SportsFace")
+          UserDefaults.standard.set(build, forKey: "sportsFaceRefreshBuild")
+        }
+      }
       .onChange(of: scene) { _, value in
         if value == .active { link.retry() } else { recorder.persist() }
       }

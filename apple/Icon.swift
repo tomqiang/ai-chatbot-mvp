@@ -2,11 +2,10 @@
 // The checked-in phone icon is the master if no input is supplied.
 import AppKit
 
-func icon(_ target: String) -> URL {
-  URL(fileURLWithPath: "apple/\(target)/Assets.xcassets/AppIcon.appiconset/Peak.png")
-}
+let phone = URL(fileURLWithPath: "apple/Phone/Assets.xcassets/AppIcon.appiconset/Peak.png")
+let watch = URL(fileURLWithPath: "apple/Watch/Assets.xcassets/KnightIcon.appiconset/BubuKnight.png")
 
-let source = CommandLine.arguments.dropFirst().first.map { URL(fileURLWithPath: $0) } ?? icon("Phone")
+let source = CommandLine.arguments.dropFirst().first.map { URL(fileURLWithPath: $0) } ?? phone
 let original = try Data(contentsOf: source)
 guard let bitmap = NSBitmapImageRep(data: original), let image = bitmap.cgImage,
   image.width == image.height, image.width >= 1024, !bitmap.hasAlpha
@@ -23,6 +22,6 @@ if image.width == 1024 {
   canvas.draw(image, in: CGRect(x: 0, y: 0, width: 1024, height: 1024))
   data = NSBitmapImageRep(cgImage: canvas.makeImage()!).representation(using: .png, properties: [:])!
 }
-for target in ["Phone", "Watch"] {
-  try data.write(to: icon(target), options: .atomic)
+for target in [phone, watch] {
+  try data.write(to: target, options: .atomic)
 }

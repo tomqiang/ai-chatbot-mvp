@@ -7,7 +7,7 @@ import ImageIO
 // Share the Watch app artwork. Decode a small bitmap once per extension process.
 private enum KnightIcon {
   static let color: CGImage? = {
-    guard let url = Bundle.main.url(forResource: "Peak", withExtension: "png"),
+    guard let url = Bundle.main.url(forResource: "BubuKnight", withExtension: "png"),
       let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
     return CGImageSourceCreateThumbnailAtIndex(source, 0, [
       kCGImageSourceCreateThumbnailFromImageAlways: true,
