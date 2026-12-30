@@ -1,0 +1,76 @@
+# Only checks. No secrets, no deploys and no real data. The hourly diary and backup stay in adventure.yml.
+name: Checks
+on:
+  push:
+    paths-ignore: ['**/*.md']
+  pull_request:
+    paths-ignore: ['**/*.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: 网站
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Before the build: both write .next/types.
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  redis:
+    name: 隔离 Redis：手表同步、备份和恢复
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      # A throwaway database that exists only for this job.
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 3s --health-retries 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 手表同步
+        env:
+          WATCH_TEST_REDIS: local
+          REDIS_URL: redis://127.0.0.1:6379/15
+        run: npx tsx --test --test-concurrency=1 tests/watch*.test.ts
+      - name: 备份和恢复
+        env:
+          BACKUP_TEST_REDIS: local
+          REDIS_URL: redis://127.0.0.1:6379/14
+        run: npx tsx --test tests/backup.test.ts
+
+  swift:
+    name: Swift 核心
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      # The apps, the simulators and real devices are still checked on a Mac by hand.
+      - run: swift test --package-path apple
