@@ -19,6 +19,12 @@
 
 **Mac 上要跑**　`swift test`、SportsTests、PhoneUITests（9 项，新增 `testGolfSessionLeadsToFilmsAnalysisAndDiary`）、42 和 46 毫米 WatchUITests（11 项，新增 `testRepeatRangeAndRateAfterSaving`），编译 BubuSports。看 `golf`、`range-saved`、`range-rated`、`home-repeat`、`golf-session` 截图有没有放不下。
 
+## 2026 年 12 月 29 日 · 每次推送自动检查，真机和恢复备份的步骤
+
+- **R9**　新增 [Checks](../.github/workflows/checks.yml)，四项各自独立：网站类型、规范、测试和构建；两个一次性 Redis 上的手表同步 19 项与备份恢复 9 项；Swift 核心在 macOS 上 111 项；iPhone 和手表应用不签名编译。只读权限，没有密钥，不部署。原来的定时日记和备份补跑没有动。GitHub 上先在分支跑通才合。
+- **R5、R6**　把[真机验收](apple-watch-testing.md)和[拿真备份练恢复](backup.md)写成逐步清单。都没有做，要本人的设备、账号和私钥。
+- **跳过**　没有改应用和网站代码。模拟器界面测试没有放进自动检查。
+
 ## 2026 年 12 月 29 日 · R4 读取失败提示、同杆手速走势、明细按页读
 
 只改网站，手机和手表应用不用更新。Tom 的决定：P0 到 P2 都做，测过就直接合；五处界面都用 A。
