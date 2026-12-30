@@ -53,6 +53,48 @@ REDIS_URL='…' npx tsx scripts/restore-backup.ts bubuqishi-backup.age --key key
 
 不用这个脚本也能打开：`age -d -i key.txt bubuqishi-backup.age | gunzip`，是一行一行的 JSON，格式写在 `features/backup/dump.ts` 开头。
 
+### 拿真备份练一次恢复
+
+要本人来做，因为私钥只在自己手里。全程在自己的电脑上，线上数据库只被备份读过，不会被写。大约需要一个装了 Redis 的电脑和这份仓库。**下面每一条命令都写着本机地址，不要换成线上的 `REDIS_URL`。**
+
+1. 在「应用总览 → 我的数据」看上次成功是什么时候。到 Backblaze 的存储桶里看 `bubuqishi-backup.age` 有没有同一天的版本，顺手确认 Object Lock 默认保留和只留旧版本两处都是 30 天。
+2. 下载最新的一份，和私钥文本一起放进仓库外面的一个新文件夹，比如 `~/restore-test`。
+3. 先只看不写。应列出备份时间和各个应用的条数：
+
+   ```bash
+   npx tsx scripts/restore-backup.ts ~/restore-test/bubuqishi-backup.age --key ~/restore-test/key.txt
+   ```
+
+4. 另开一个终端，启动一个空的、只在本机、不落盘的数据库：
+
+   ```bash
+   redis-server --bind 127.0.0.1 --port 16490 --save "" --appendonly no
+   ```
+
+5. 写进去，再数一遍。`dbsize` 应该和第 3 步各项加起来差不多，手表记录还会补回一些对应关系，所以可以多，不该少：
+
+   ```bash
+   REDIS_URL=redis://127.0.0.1:16490 npx tsx scripts/restore-backup.ts ~/restore-test/bubuqishi-backup.age --key ~/restore-test/key.txt --write
+   redis-cli -p 16490 dbsize
+   ```
+
+6. 确认登录凭证没有跟着回来，应该什么都不打印：
+
+   ```bash
+   for p in access refresh code web; do redis-cli -p 16490 --scan --pattern "watch:$p:*"; done
+   ```
+
+7. 挑一场记得清楚的，和网站上对一下场次、日期和球数。列出手表的每一场，再看其中一场：
+
+   ```bash
+   redis-cli -p 16490 --scan --pattern 'watch:*:session:*'
+   redis-cli -p 16490 --raw get '<上面列出的一条>'
+   ```
+
+8. 在数据库那个终端按 Ctrl+C，数据就没了。删掉下载的备份和私钥文本，私钥只留在密码管理器里。
+
+记下日期、备份时间、总条数和对过的那一场是否一致，不要记内容。私钥打不开、第 5 步变少或第 6 步有输出，都算没通过。
+
 ## 用量
 
 每晚把数据库读一遍，算进 Upstash 的流量和命令数。数据库 20 MB 时一个月大约 0.6 GB；快到 250 MB 时大约 7.5 GB，免费版一个月是 10 GB，到那时该升级了。Backblaze 免费 10 GB，30 份加起来不超过就行。
