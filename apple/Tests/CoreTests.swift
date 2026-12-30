@@ -194,6 +194,94 @@ final class CoreTests: XCTestCase {
     lab.options.lab = true
     XCTAssertFalse(lab.linkGuest(to: "a"))
   }
+  func testReceiptTellsSavedFromDeletedDetail() throws {
+    var w = done()
+    func receipt(_ extra: String, revision: Int = 1) throws -> UploadReceipt {
+      try JSONDecoder().decode(
+        UploadReceipt.self,
+        from: Data("{\"id\":\"\(w.id)\",\"revision\":\(revision)\(extra)}".utf8))
+    }
+    // An older site sends no word, a newer one may send words this version does not know.
+    for extra in ["", ",\"result\":\"saved\"", ",\"result\":\"repeated\"", ",\"result\":\"new\""] {
+      XCTAssertTrue(try receipt(extra).matches(w))
+      XCTAssertFalse(try receipt(extra).detailDeleted)
+    }
+    let gone = try receipt(",\"result\":\"detail-deleted\"")
+    XCTAssertTrue(gone.matches(w) && gone.detailDeleted)
+    XCTAssertFalse(try receipt("", revision: 2).matches(w))
+    XCTAssertTrue(UploadRefusal.detailDeleted(Data("{\"error\":\"x\",\"result\":\"detail-deleted\"}".utf8)))
+    for body in ["{\"error\":\"x\"}", "", "<html>"] {
+      XCTAssertFalse(UploadRefusal.detailDeleted(Data(body.utf8)))
+    }
+    w.delivery = .synced
+    XCTAssertEqual(w.syncDescription(enabled: true), "已同步到网站")
+    for state in [Delivery.synced, .conflict, .received] {
+      w.delivery = state
+      w.siteDeleted = true
+      XCTAssertTrue(w.syncDescription(enabled: true).hasPrefix("网站明细已删除"))
+      XCTAssertTrue(w.syncDescription(enabled: false).hasPrefix("网站明细已删除"))
+      XCTAssertEqual(w.deliveryText, "网站明细已删除")
+      XCTAssertFalse(w.awaitsSite, "不再算待同步")
+      w.siteDeleted = nil
+      XCTAssertEqual(w.awaitsSite, state != .synced)
+    }
+    w.siteDeleted = true
+    let sent = try JSONEncoder().encode(Upload(w, owner: "a"))
+    XCTAssertFalse(String(decoding: sent, as: UTF8.self).contains("siteDeleted"))
+  }
+  func testRecordsFromBeforeTheDeletedMarkStillOpen() throws {
+    var w = done()
+    w.delivery = .synced
+    var old = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(w)) as? [String: Any])
+    XCTAssertNil(old["siteDeleted"])
+    var back = try JSONDecoder().decode(
+      Workout.self, from: JSONSerialization.data(withJSONObject: old))
+    XCTAssertNil(back.siteDeleted)
+    // An older app must still open a record that has the mark: the state itself is one it knows.
+    back.siteDeleted = true
+    old = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: JSONEncoder().encode(back)) as? [String: Any])
+    XCTAssertEqual(old["delivery"] as? String, "已同步")
+  }
+  func testDeletedMarkReachesTheWatchAndSurvivesARepeatedCopy() throws {
+    var watch = done()
+    let phone = try temporary()
+    var copy = try phone.receive(watch)
+    copy.delivery = .synced
+    copy.siteDeleted = true
+    try phone.save(copy)
+    XCTAssertEqual(try phone.receive(watch).siteDeleted, true)
+    XCTAssertTrue(
+      watch.acceptReceipt(.synced, revision: 1, owner: "a", linked: false, currentAccount: "a"))
+    XCTAssertNil(watch.siteDeleted)
+    XCTAssertFalse(
+      watch.acceptReceipt(
+        .synced, revision: 1, owner: "b", linked: false, currentAccount: "b", deleted: true))
+    XCTAssertNil(watch.siteDeleted)
+    XCTAssertTrue(
+      watch.acceptReceipt(
+        .synced, revision: 1, owner: "a", linked: false, currentAccount: "a", deleted: true))
+    XCTAssertEqual(watch.siteDeleted, true)
+  }
+  func testDeletionIsAskedOnlyForTheAccountsOwnSyncedSessions() {
+    func made(_ owner: String, _ state: Delivery, deleted: Bool? = nil) -> Workout {
+      var w = done()
+      w.owner = owner
+      w.delivery = state
+      w.siteDeleted = deleted
+      return w
+    }
+    let mine = (0..<150).map { _ in made("a", .synced) } + [made("a", .conflict)]
+    let rest = [
+      made("a", .received), made("a", .synced, deleted: true), made("b", .synced), made("", .synced),
+    ]
+    let batches = DetailCheck.batches(mine + rest, owner: "a")
+    XCTAssertEqual(batches.map(\.check.count), [100, 51])
+    XCTAssertEqual(batches.flatMap(\.check), mine.map(\.id))
+    XCTAssertTrue(DetailCheck.batches(mine + rest, owner: "").isEmpty)
+    XCTAssertTrue(DetailCheck.batches(rest, owner: "a").isEmpty)
+  }
   func testSingleSwingSpeedAndMissingSamples() {
     var w = Workout(.golf, at: t)
     let sample = Swing(time: t, club: "7号铁", status: .practice, rotation: 25, hand: 7)

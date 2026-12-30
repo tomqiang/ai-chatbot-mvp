@@ -8,7 +8,7 @@
 |---|---|---|
 | P0 | [R1 中断恢复按账号隔离](#r1) | 已修，在分支 `claude/r1-account-recovery`，未合 `main`。Linux 上核心测试与切换账号模拟通过。待 Mac 编译、42 和 46 毫米 UI 测试、真表 |
 | P0 | [R2 首页区分开关与每场状态](#r2) | 真机首页和源码已核对，待改交互 |
-| P0 | [R3 删除后的回执](#r3) | 网站接口已改并通过隔离 Redis 测试，在分支 `claude/r3-receipt-site`，未合 `main`。手机展示待做 |
+| P0 | [R3 删除后的回执](#r3) | 网站和 iPhone 都已改，在分支 `claude/r1-account-recovery`（网站部分另在 `claude/r3-receipt-site`，可单独上线），未合 `main`。隔离 Redis 与 Linux 核心测试通过。待 Mac 编译和真机 |
 | P1 | [R4 明细读取失败](#r4) | 代码审查发现，待实现失败提示和重试 |
 | P1 | [R5 正式登录和真实接力](#r5) | 测试账号和模拟器部分通过，真机闭环待验收 |
 | P1 | [R6 生产备份与恢复](#r6) | 已有实现和隔离恢复测试，生产状态未知 |
@@ -79,6 +79,8 @@ func testRecoveryDoesNotOfferAnotherOwnersTraining() throws {
 [服务端去重](../features/watch/save.ts#L39) 遇到相同删除版本仍返回原成功响应。[手机回执](../apple/Phone/Account.swift#L390) 核对编号和版本后标记为已同步。保留删除决定是正确行为，手机还需要知道明细已删除。
 
 **网站部分已改**　上传回执多一项 `result`：`saved`、`repeated`、`detail-deleted`。编号、版本和状态码不变，旧版应用照常工作。明细删除后再传新修订仍是 409，另带 `detail-deleted`，和网站改过造成的冲突分开。手机可用历史接口的 `check` 查询早已同步的场次是否被删。字段见[同步契约](apple-watch-sync.md)。
+
+**手机部分已改**　[Account](../apple/Phone/Account.swift) 按 `result` 判断，已删除的场次记下 `siteDeleted`，显示「网站明细已删除 · 原件在手机」，不再上传、不算待同步、不给打开网站明细的入口。刷新历史时顺带问一次早已同步的场次。标记随回执传到手表。
 
 **验收**　设计兼容旧客户端的响应，区分已保存、重复、明细已删除和冲突。已删版本不复活、不无限重试，不显示可用的明细链接。覆盖删除前后手机离线、重试、历史刷新和新修订。保留当前删除权限与日记。扩展[已有删除重传测试](../tests/watch.test.ts#L141)检查回执含义，并在 Swift 侧验证展示。
 

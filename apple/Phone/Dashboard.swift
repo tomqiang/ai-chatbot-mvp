@@ -79,7 +79,7 @@ struct Today: View {
   @ObservedObject private var display = TrainingDisplay.shared
   @Environment(\.dynamicTypeSize) private var textSize
   private var pending: Int {
-    link.visible.filter { !$0.owner.isEmpty && $0.delivery != .synced }.count
+    link.visible.filter(\.awaitsSite).count
   }
   private var status: String {
     if account.owner.isEmpty { return "登录网站" }

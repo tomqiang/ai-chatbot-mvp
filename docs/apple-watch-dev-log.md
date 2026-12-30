@@ -23,6 +23,18 @@
 
 **下一步**　在 Mac 上切到该分支：`swift test --package-path apple`，42 和 46 毫米跑全部 WatchUITests（新增 `testInterruptedTrainingStaysWithItsAccount`、`testAccountChangesDuringTraining`，用编造的账号 A、B，仅模拟器调试包可用），再编译 `BubuSports`。全过后合进 `main`。真表上另看：手机重启后首次解锁前钥匙串读不到，应用可能把账号当成登出推给手表，那时正在进行的训练会暂停，记录不会丢。
 
+## 2026 年 12 月 29 日 · R3 手机认得已删除的明细（分支，待 Mac 验证）
+
+在 `claude/r1-account-recovery` 上合入 `claude/r3-receipt-site` 后继续。**没有用 Xcode 编译，没有合进 `main`，设备没有重装。**
+
+- 上传回执和刷新历史都能认出已删除的明细。记录详情、列表、首页待同步数、手表历史改用同一处文字和判断，见 [Workout](../apple/Shared/Workout.swift) 的 `syncDescription`、`awaitsSite`、`deliveryText`。
+- 手机和网站谁先更新都可以。旧网站的回执没有 `result`，按原来处理，也不认识 `check`，手机会忽略这次失败。
+- 界面只改了错误的状态文字，布局没动。首页改版属于 R2，先出图给 Tom 选。
+
+**实测**　Linux 核心测试 107 项，新增 4 项通过，仍只有前文说明的 `testWebKitSessionCookie` 在 Linux 上不过。替身流程 31 项复跑通过。`Account.swift` 等手机文件只做了语法检查。**跳过**　Xcode 编译、iPhone 模拟器、真实账号。
+
+**下一步**　Mac 上跑测试手册的 Swift、iPhone 模拟器和手表 UI 测试。再用隔离测试服务器验证：上传，网站删明细，手机重试和下拉刷新都显示已删除，修改后也不再上传。
+
 ## 2026 年 12 月 29 日 · R3 网站回执说清明细已删除（分支）
 
 分支 `claude/r3-receipt-site`，从 [`b4608c9`](https://github.com/tomqiang/ai-chatbot-mvp/commit/b4608c9) 开始，只含网站改动，**没有合进 `main`，没有上线**。

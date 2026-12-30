@@ -89,3 +89,34 @@ extension String {
     return s
   }
 }
+
+// What the website says about an upload. `result` is missing in answers from before it existed, and
+// a word this version does not know counts as an ordinary answer.
+struct UploadReceipt: Decodable {
+  var id: UUID, revision: Int, result: String?
+  var detailDeleted: Bool { result == Self.deleted }
+  static let deleted = "detail-deleted"
+  func matches(_ w: Workout) -> Bool { id == w.id && revision == w.revision }
+}
+// The same word also explains a refusal, when the record was changed after its detail was deleted.
+struct UploadRefusal: Decodable {
+  var result: String?
+  static func detailDeleted(_ body: Data) -> Bool {
+    (try? JSONDecoder().decode(Self.self, from: body))?.result == UploadReceipt.deleted
+  }
+}
+// Asks which sessions that were synced earlier have lost their detail since.
+struct DetailCheck: Codable {
+  var owner: String, check: [UUID]
+  static let most = 100
+  struct Answer: Decodable { var owner: String, deleted: [UUID] }
+  static func batches(_ all: [Workout], owner: String) -> [DetailCheck] {
+    let ids = all.filter {
+      !owner.isEmpty && $0.owner == owner && !$0.options.lab && $0.siteDeleted != true
+        && ($0.delivery == .synced || $0.delivery == .conflict)
+    }.map(\.id)
+    return stride(from: 0, to: ids.count, by: most).map {
+      DetailCheck(owner: owner, check: Array(ids[$0..<min($0 + most, ids.count)]))
+    }
+  }
+}

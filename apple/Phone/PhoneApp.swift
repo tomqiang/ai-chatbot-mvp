@@ -39,7 +39,7 @@ struct Row: View {
             Text("最近有效手速约 " + speed).font(.subheadline).monospacedDigit()
           }
           Text(w.localDate + " · " + w.syncDescription(enabled: account.enabled))
-            .font(.caption).foregroundStyle(w.owner.isEmpty || w.delivery == .failed || w.delivery == .conflict ? Color.orange : Color.secondary)
+            .font(.caption).foregroundStyle(w.owner.isEmpty || w.delivery == .failed || w.delivery == .conflict && w.siteDeleted != true ? Color.orange : Color.secondary)
         }
       } icon: {
         Image(systemName: w.sport.icon).foregroundStyle(w.sport.tint)
@@ -126,11 +126,14 @@ struct SyncStatus: View {
   var body: some View {
     Section {
       Label(w.syncDescription(enabled: account.enabled),
-        systemImage: w.delivery == .synced ? "checkmark.icloud" : "iphone")
+        systemImage: w.delivery == .synced && w.siteDeleted != true ? "checkmark.icloud" : "iphone")
         .font(.subheadline.bold())
       if w.owner.isEmpty && account.enabled && !account.owner.isEmpty {
         Button("仅同步这条记录到网站") { target = account.owner }
           .disabled(account.busy)
+      } else if w.siteDeleted == true {
+        Text("你在网站删掉了这一场的明细，所以不会重新上传。手机和手表里的原件还在。")
+          .font(.footnote).foregroundStyle(.secondary)
       } else if w.delivery == .conflict {
         Text("网站已有修改或记录不完整。请先核对原日记，应用不会覆盖它。")
       } else if w.delivery != .synced && !account.enabled {
@@ -140,7 +143,7 @@ struct SyncStatus: View {
       } else if w.delivery == .failed && account.enabled {
         Button("重试上传") { account.sync() }.disabled(account.busy)
       }
-      if w.delivery == .synced || w.delivery == .conflict {
+      if w.siteDeleted != true && (w.delivery == .synced || w.delivery == .conflict) {
         SportsLink(page: SportsPage(rawValue: w.sport.path) ?? .workout) { Text("打开网站记录") }
       }
       if !link.message.isEmpty { Text(link.message).font(.footnote) }
@@ -240,7 +243,7 @@ struct WatchStatus: View {
         Text(link.pairing)
         Label(link.reachable ? "手表在线" : "手表当前不可达", systemImage: "applewatch")
         Text(
-          "待同步 \(link.visible.filter { !$0.owner.isEmpty && $0.delivery != .synced }.count) · 失败 \(link.visible.filter { $0.delivery == .failed || $0.delivery == .conflict }.count)"
+          "待同步 \(link.visible.filter(\.awaitsSite).count) · 失败 \(link.visible.filter { $0.awaitsSite && ($0.delivery == .failed || $0.delivery == .conflict) }.count)"
         )
         if let date = account.last { Text("上次成功 " + date.formatted()) }
         if !link.message.isEmpty { Text(link.message) }

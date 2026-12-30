@@ -182,6 +182,7 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
       wc?.transferUserInfo([
         "id": w.id.uuidString, "owner": w.owner, "revision": w.revision,
         "state": w.delivery.rawValue, "linkedGuest": w.linkedFromGuest == true,
+        "siteDeleted": w.siteDeleted == true,
       ])
     }
     func sessionWatchStateDidChange(_ session: WCSession) {
@@ -250,7 +251,7 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
           var w = self.history.first(where: { $0.id.uuidString == id }),
           let owner = info["owner"] as? String, let rev = info["revision"] as? Int,
           w.acceptReceipt(state, revision: rev, owner: owner, linked: info["linkedGuest"] as? Bool == true,
-            currentAccount: self.catalog.owner)
+            currentAccount: self.catalog.owner, deleted: info["siteDeleted"] as? Bool == true)
         else { return }
         self.update(w)
       }

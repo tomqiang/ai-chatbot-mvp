@@ -128,7 +128,7 @@ struct History: View {
           List {
             Summary(w: w)
             if !w.options.lab {
-              Text(w.delivery.rawValue)
+              Text(w.deliveryText)
               Button("重新传到手机") { link.retry(w.id) }
               if w.owner.isEmpty { Text("只留在手表和你的 iPhone，不会上传网站。").font(.caption2) }
             }

@@ -32,7 +32,7 @@ struct Credentials: Codable {
     guard status == errSecSuccess else { throw CocoaError(.fileWriteNoPermission) }
   }
 }
-enum NetworkIssue: Error { case expired, conflict, retry }
+enum NetworkIssue: Error { case expired, conflict, detailDeleted, retry }
 @MainActor
 final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentationContextProviding {
   static let site = SportsPage.site
@@ -211,6 +211,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     switch (response as? HTTPURLResponse)?.statusCode {
     case 200: return data
     case 401: throw NetworkIssue.expired
+    case 409 where UploadRefusal.detailDeleted(data): throw NetworkIssue.detailDeleted
     case 409, 422, 413: throw NetworkIssue.conflict
     default: throw NetworkIssue.retry
     }
@@ -306,6 +307,22 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     copy.conflicts.remove(id)
     do { try keep(copy) } catch { historyNotice = "本机修改尚未清除" }
   }
+  static let deletedNote = "这场的明细已在网站删除，不会重新上传。原件仍在手机"
+  // Sessions synced earlier are never sent again, so their deletion shows only when asked about.
+  private func checkDeleted() async throws {
+    let expected = owner
+    for batch in DetailCheck.batches(link.visible, owner: expected) {
+      guard enabled, owner == expected else { return }
+      let data = try await authorized("history", JSONEncoder().encode(batch))
+      let answer = try JSONDecoder().decode(DetailCheck.Answer.self, from: data)
+      guard answer.owner == expected, enabled, owner == expected else { return }
+      for id in answer.deleted {
+        guard var w = link.history.first(where: { $0.id == id }), w.owner == expected else { continue }
+        w.siteDeleted = true
+        if link.update(w) { link.acknowledge(w) }
+      }
+    }
+  }
   private func exchangeHistory() async throws {
     let expected = owner
     guard enabled, !expected.isEmpty, book.owner == expected else { return }
@@ -379,19 +396,29 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
       }
       guard enabled else { return }
       let mine = link.visible.filter { !$0.owner.isEmpty && $0.owner == owner }
-      for var w in mine where [.received, .failed, .uploading].contains(w.delivery) {
+      for var w in mine
+      where w.siteDeleted != true && [.received, .failed, .uploading].contains(w.delivery) {
         guard enabled, w.owner == owner else { break }
         w.delivery = .uploading
         link.update(w)
         do {
           let data = try JSONEncoder().encode(Upload(w, owner: owner))
           let response = try await authorized("sessions", data)
-          struct Ack: Decodable { var id: UUID, revision: Int }
-          let ack = try JSONDecoder().decode(Ack.self, from: response)
-          guard ack.id == w.id, ack.revision == w.revision else { throw NetworkIssue.conflict }
+          let ack = try JSONDecoder().decode(UploadReceipt.self, from: response)
+          guard ack.matches(w) else { throw NetworkIssue.conflict }
           w.delivery = .synced
-          UserDefaults.standard.set(Date(), forKey: "last." + owner)
-          message = "已收到网站回执"
+          if ack.detailDeleted {
+            w.siteDeleted = true
+            message = Self.deletedNote
+          } else {
+            UserDefaults.standard.set(Date(), forKey: "last." + owner)
+            message = "已收到网站回执"
+          }
+        } catch NetworkIssue.detailDeleted {
+          // Settled: the correction stays on this phone and is not sent again.
+          w.delivery = .conflict
+          w.siteDeleted = true
+          message = Self.deletedNote
         } catch NetworkIssue.conflict {
           w.delivery = .conflict
           message = "网站已有修改或数据不完整，请核对记录"
@@ -407,6 +434,8 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
         else { continue }
         if link.update(w) { link.acknowledge(w) }
       }
+      // A failure here changes nothing that is shown. The next refresh asks again.
+      try? await checkDeleted()
       do { try await exchangeHistory() }
       catch NetworkIssue.expired { historyNotice = "登录已过期，请重新登录。" }
       catch { historyNotice = "网站记录暂未更新，已保留本机数据。下拉可重试。" }

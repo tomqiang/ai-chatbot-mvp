@@ -154,6 +154,9 @@ struct Workout: Identifiable, Codable {
   var acknowledgedRevision: Int?
   // Set only by explicit confirmation on this phone. Old guest copies can arrive after linking.
   var linkedFromGuest: Bool?
+  // The person deleted this session's detail on the website. It is never sent back there. A field
+  // beside `delivery`, because an older app could not read a record with an unknown state.
+  var siteDeleted: Bool?
   // Records made without an account belong to this device and show beside anyone's own.
   func belongs(to account: String) -> Bool { owner.isEmpty || owner == account }
   mutating func linkGuest(to account: String) -> Bool {
@@ -167,7 +170,7 @@ struct Workout: Identifiable, Codable {
   }
   // Only an explicit newer receipt from the paired phone can bind the matching watch original.
   mutating func acceptReceipt(_ state: Delivery, revision rev: Int, owner account: String,
-    linked: Bool, currentAccount: String) -> Bool {
+    linked: Bool, currentAccount: String, deleted: Bool = false) -> Bool {
     guard phase == .completed, !options.lab, rev >= revision,
       rev >= (acknowledgedRevision ?? revision) else { return false }
     if owner != account {
@@ -177,16 +180,21 @@ struct Workout: Identifiable, Codable {
       linkedFromGuest = true
     }
     acknowledge(state, revision: rev)
+    if deleted { siteDeleted = true }
     return true
   }
   func syncDescription(enabled: Bool) -> String {
     if owner.isEmpty { return "仅本机 · 运动时未绑定账号" }
+    if siteDeleted == true { return "网站明细已删除 · 原件在手机" }
     if delivery == .synced { return "已同步到网站" }
     if delivery == .conflict { return "需核对网站记录" }
     if !enabled { return "已存手机 · 网站同步已关闭" }
     if delivery == .received { return "已存手机 · 待上传" }
     return delivery.rawValue
   }
+  // Still has to reach the website, or needs the person to look at it.
+  var awaitsSite: Bool { !owner.isEmpty && delivery != .synced && siteDeleted != true }
+  var deliveryText: String { siteDeleted == true ? "网站明细已删除" : delivery.rawValue }
   // Optional so that records saved before this existed can still be read.
   var unsorted: [Unsorted]?
   // From Apple Health or the person's own rating (1 to 10).
