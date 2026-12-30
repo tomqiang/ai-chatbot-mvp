@@ -6,6 +6,7 @@ struct ReportView: View {
   let w: Workout
   let previous: Workout?
   let curve: [Curve.Dot]
+  @Binding var films: Bool
   var body: some View {
     let report = Report(w, previous: previous)
     VStack(alignment: .leading, spacing: 2) {
@@ -14,7 +15,10 @@ struct ReportView: View {
       )
       if !report.line.isEmpty { Text(report.line).foregroundStyle(.secondary) }
     }.accessibilityElement(children: .combine)
-    if w.sport == .golf { SwingSpeeds(w: w) }
+    if w.sport == .golf {
+      GolfNext(w: w, films: $films)
+      SwingSpeeds(w: w)
+    }
     chart
     if !report.best.isEmpty {
       Card(report.bestTitle) {
@@ -85,6 +89,48 @@ struct ReportView: View {
         }.font(.subheadline).accessibilityElement(children: .combine)
       }
     }
+  }
+}
+
+// What people do after a golf session, one tap away: watch it, have it analyzed, write it down.
+struct GolfNext: View {
+  let w: Workout
+  @Binding var films: Bool
+  @EnvironmentObject var link: LinkManager
+  @Environment(\.dynamicTypeSize) private var textSize
+  @State private var count = 0
+  var body: some View {
+    let layout =
+      textSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+    layout {
+      Button {
+        films = true
+      } label: {
+        tile("逐杆录像", count > 0 ? "\(count) 段" : "还没有", "video", .mint)
+      }
+      SportsLink(page: .swing) { tile("挥杆分析", "去分析", "figure.golf", .orange) }
+      SportsLink(page: .golf) { tile("球场日记", diary, "flag", .yellow) }
+    }
+    .buttonStyle(.plain)
+    .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+    .onAppear { count = (try? GolfFilms.films(link, for: w).count) ?? 0 }
+  }
+  private var diary: String {
+    if w.delivery == .synced && w.siteDeleted != true { return "看记录" }
+    let today = Calendar.current.isDateInToday(Date(timeIntervalSince1970: w.started))
+    return today ? "写今天的" : "去补记"
+  }
+  private func tile(_ title: String, _ note: String, _ icon: String, _ tint: Color) -> some View {
+    VStack(spacing: 4) {
+      Image(systemName: icon).font(.title3).foregroundStyle(tint).frame(minHeight: 26)
+        .accessibilityHidden(true)
+      Text(title).font(.subheadline.bold())
+      Text(note).font(.caption).foregroundStyle(.secondary)
+    }.lineLimit(1).minimumScaleFactor(0.7).padding(.vertical, 10)
+      .frame(maxWidth: .infinity, minHeight: 76)
+      .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
+      .contentShape(Rectangle()).accessibilityElement(children: .combine)
   }
 }
 

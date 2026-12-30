@@ -334,6 +334,38 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
       }
     }
   }
+  // One question when nothing changed, however long the history is.
+  private func changes(_ expected: String) async throws -> [SiteRow]? {
+    var rows = book.rows
+    // More than enough rounds for a full first download, so a wrong answer cannot loop forever.
+    for _ in 0..<200 {
+      guard enabled, owner == expected else { return nil }
+      let data = try await authorized("history", SiteChanges.ask(rows, owner: expected))
+      let answer = try JSONDecoder().decode(SiteChanges.self, from: data)
+      guard answer.owner == expected else { throw NetworkIssue.conflict }
+      rows = answer.applied(to: rows)
+      if !answer.more { return rows }
+    }
+    throw NetworkIssue.conflict
+  }
+  private func everyPage(_ expected: String) async throws -> [SiteRow]? {
+    var rows = [SiteRow](), offset = 0
+    var snapshot: String?
+    repeat {
+      guard enabled, owner == expected else { return nil }
+      var query: [String: Any] = ["owner": expected, "offset": offset]
+      query["snapshot"] = snapshot
+      let data = try await authorized("history", JSONSerialization.data(withJSONObject: query))
+      let page = try JSONDecoder().decode(SitePage.self, from: data)
+      guard page.owner == expected, snapshot == nil || page.snapshot == snapshot else { throw NetworkIssue.conflict }
+      rows += page.rows
+      snapshot = page.snapshot
+      guard let next = page.next else { break }
+      guard next > offset else { throw NetworkIssue.conflict }
+      offset = next
+    } while true
+    return rows
+  }
   private func exchangeHistory() async throws {
     let expected = owner
     guard enabled, !expected.isEmpty, book.owner == expected else { return }
@@ -354,21 +386,8 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
         try keep(copy)
       }
     }
-    var rows = [SiteRow](), offset = 0
-    var snapshot: String?
-    repeat {
-      guard enabled, owner == expected else { return }
-      var query: [String: Any] = ["owner": expected, "offset": offset]
-      query["snapshot"] = snapshot
-      let data = try await authorized("history", JSONSerialization.data(withJSONObject: query))
-      let page = try JSONDecoder().decode(SitePage.self, from: data)
-      guard page.owner == expected, snapshot == nil || page.snapshot == snapshot else { throw NetworkIssue.conflict }
-      rows += page.rows
-      snapshot = page.snapshot
-      guard let next = page.next else { break }
-      guard next > offset else { throw NetworkIssue.conflict }
-      offset = next
-    } while true
+    guard let rows = try await book.rows.count > SiteChanges.most ? everyPage(expected) : changes(expected)
+    else { return }
     guard enabled, owner == expected else { return }
     var copy = book
     try copy.merge(rows, owner: expected)

@@ -42,6 +42,7 @@ struct Summary: View {
               + " × \(s.reps)")
         }
       }
+      if let n = w.effort { Text("你打的分 \(n) " + Workout.effortWord(n)) }
       Text("平均心率 " + number(w.average))
       Text("最高心率 " + number(w.maximum))
       Text("活动能量 " + number(w.kcal, " 千卡"))

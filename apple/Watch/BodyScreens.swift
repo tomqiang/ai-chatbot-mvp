@@ -114,6 +114,44 @@ struct EffortScreen: View {
   }
 }
 
+// Right after a range session was stored: what, where it got to, and how hard it was if they like.
+struct SavedScreen: View {
+  let w: Workout
+  @EnvironmentObject var r: Recorder
+  @State private var value = 5.0
+  @State private var turned = false
+  @FocusState private var focused: Bool
+  var body: some View {
+    let n = Int(value.rounded())
+    ScrollView {
+      VStack(spacing: 4) {
+        BigNumber(value: "\(w.balls)", unit: " 球")
+        Subline(w.reach)
+        VStack(spacing: 0) {
+          Text(turned ? "多累？\(n) \(Workout.effortWord(n))" : "多累？").font(.headline)
+            .foregroundStyle(.orange)
+          Subline(turned ? "点「好」记下" : "转表冠打分，不转不记")
+        }
+        .focusable().focused($focused)
+        .digitalCrownRotation(
+          $value, from: 1, through: 10, by: 1, sensitivity: .low, isContinuous: false,
+          isHapticFeedbackEnabled: true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("多累")
+        .accessibilityValue(turned ? "\(n)，\(Workout.effortWord(n))" : "还没打分")
+        .accessibilityAdjustableAction { direction in
+          value = min(10, max(1, value + (direction == .increment ? 1 : -1)))
+          turned = true
+        }
+        Button("好") { r.rated(turned ? n : nil) }.tint(.orange)
+      }
+    }.monospacedDigit()
+      .onChange(of: value) { _, _ in turned = true }
+      .onAppear { focused = true }
+      .state("已存好", .mint)
+  }
+}
+
 struct ZoneScreen: View {
   let zones: [Zone]
   let done: () -> Void

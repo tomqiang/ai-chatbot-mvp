@@ -90,6 +90,20 @@ final class HomeUITests: XCTestCase {
     see("需要核对")
     pill("1 场待处理")
   }
+  func testGolfSessionLeadsToFilmsAnalysisAndDiary() {
+    open("guest")
+    tap("高尔夫 · ")
+    XCTAssertTrue(app.navigationBars.matching(NSPredicate(format: "identifier CONTAINS '高尔夫'")).firstMatch.waitForExistence(timeout: 5))
+    for name in ["逐杆录像", "挥杆分析", "球场日记"] {
+      XCTAssertTrue(button(name).waitForExistence(timeout: 5), "没有入口 " + name)
+    }
+    shot("golf-session")
+    // Each tile is its own button, not one row that opens the first of them.
+    tap("逐杆录像")
+    XCTAssertTrue(app.navigationBars["挥杆录像"].waitForExistence(timeout: 5))
+    back()
+    XCTAssertTrue(button("挥杆分析").waitForExistence(timeout: 5))
+  }
   func testReviewAsksAndCancelUploadsNothing() {
     open("guest")
     tap("核对这一场")

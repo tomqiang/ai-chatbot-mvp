@@ -12,8 +12,8 @@
 | P1 | [R4 明细读取失败](#r4) | 已合 `main`。加载、确实没有、暂时失败、登录失效分开显示，可重试。本机浏览器逐项试过，待真机上的内嵌网页 |
 | P1 | [R5 正式登录和真实接力](#r5) | 测试账号和模拟器部分通过，真机闭环待验收 |
 | P1 | [R6 生产备份与恢复](#r6) | 已有实现和隔离恢复测试，生产状态未知 |
-| P2 | [R7 历史刷新与旧记录](#r7) | 网站部分已合 `main`：明细按页读，旧记录查得到，历史可以只问变了的。手机改用新问法待写 |
-| P2 | [R8 原生交互与运动实测](#r8) | Tom 在 2026-12-29 选定五处样子：手表首页一键再来练习场、练习场大球数、先存好再打分、手机单场页三个入口、网站同杆手速走势。网站走势已合 `main`，手表和手机四处待写。现场验证待做 |
+| P2 | [R7 历史刷新与旧记录](#r7) | 网站部分已合 `main`。手机改为只问变了的，在分支 `claude/r8-watch-phone`，待 Mac 编译和测试 |
+| P2 | [R8 原生交互与运动实测](#r8) | Tom 选定五处样子。网站走势已合 `main`。手表首页一键再来练习场、练习场大球数、先存好再打分、手机单场页三个入口在分支 `claude/r8-watch-phone`，待 Mac 编译和测试。现场验证待做 |
 | P2 | [R9 自动化与交付](#r9) | 手表和 iPhone 首页的 UI 测试已在 Mac 上跑通。持续集成待补 |
 
 ## 已经具备的能力
@@ -114,7 +114,9 @@ func testRecoveryDoesNotOfferAnotherOwnersTraining() throws {
 
 [原生逐杆截图](apple-watch-images/phone-sim-swings.png)和[网页图表截图](apple-watch-images/phone-sim-golf-synced.png)来自上一轮两套独立模拟样本。上轮手工构造的网页请求包含忽略项，共 5 个事件。上表使用真实编码路径。两次结果都不能证明传感器精度。
 
-把样本固化为跨端回归用例，比较 [Swift 报告](../apple/Shared/Report.swift) 与 [TypeScript 报告](../features/watch/report.ts)。补测最后一次为试挥、最后一次缺读数、手工补球、单位换算、旧版缺字段和迟到回执。
+**2026-12-29 已固化**　[GolfFixtureTests](../apple/Tests/GolfFixtureTests.swift) 用真实上传代码写出 7 场[样本](../tests/fixtures/watch-golf.json)，[网站测试](../tests/watch-golf-fixture.test.ts)读同一份，两边的球数、试挥、平均、逐杆手速和标题必须一样。含最后一次是试挥、缺读数、手工补球、旧版缺字段和超出范围的读数。单位换算和迟到回执在 Swift 侧测。
+
+原来的建议：把样本固化为跨端回归用例，比较 [Swift 报告](../apple/Shared/Report.swift) 与 [TypeScript 报告](../features/watch/report.ts)。补测最后一次为试挥、最后一次缺读数、手工补球、单位换算、旧版缺字段和迟到回执。
 
 <a id="r6"></a>
 ## R6 · 确认生产备份可恢复

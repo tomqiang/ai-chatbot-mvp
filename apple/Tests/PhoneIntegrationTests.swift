@@ -36,6 +36,34 @@ final class PhoneIntegrationTests: XCTestCase {
     XCTAssertEqual(timeline.map(\.id), ["site-entry", "watch-" + w.id.uuidString])
     XCTAssertEqual(TimelineEntry.combine([], [linked]).map(\.id), ["site-linked"])
   }
+  func testOnlyChangedHistoryIsAskedForAndKeptRowsStay() throws {
+    var second = row
+    second.id = "second"
+    second.version = "0123456789abcdef"
+    let asked = try XCTUnwrap(
+      JSONSerialization.jsonObject(with: SiteChanges.ask([row, second], owner: "me"))
+        as? [String: Any])
+    XCTAssertEqual(asked["owner"] as? String, "me")
+    XCTAssertEqual(asked["have"] as? [String], ["entry:v1", "second:0123456789ab"])
+    let same = #"{"owner":"me","rows":[],"gone":[],"more":false}"#
+    var answer = try JSONDecoder().decode(SiteChanges.self, from: Data(same.utf8))
+    XCTAssertEqual(answer.applied(to: [row, second]), [row, second])
+    var edited = row
+    edited.version = "v2"
+    edited.note = "网页改过"
+    answer = SiteChanges(owner: "me", rows: [edited], gone: ["second", "never seen"], more: true)
+    let rows = answer.applied(to: [row, second])
+    XCTAssertEqual(rows, [edited])
+    // What the phone changed meanwhile is still compared with the website's new version.
+    var book = SiteHistory(owner: "me")
+    try book.merge([row, second], owner: "me")
+    var draft = row
+    draft.note = "手机改过"
+    try book.edit(draft)
+    try book.merge(rows, owner: "me")
+    XCTAssertTrue(book.conflicts.contains("entry"))
+    XCTAssertEqual(book.visible.map(\.note), ["手机改过"])
+  }
   func testHistoryRequiresCorrectAccountAndNoDuplicates() throws {
     var book = SiteHistory(owner: "me")
     try book.merge([row], owner: "me")

@@ -4,6 +4,21 @@
 
 [待办与验收](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+## 2026 年 12 月 29 日 · 手表和手机按选定的样子改，历史只问变了的（分支，待 Mac 验证）
+
+分支 `claude/r8-watch-phone`，从 `38da2d6` 开始。样子由 Tom 从图里选定，五处都是 A。**没有用 Xcode 编译，没有合进 `main`，两台设备没有重装。**
+
+- **手表首页**　练过一次后，顶上多「再来练习场」，按上次的球杆和设置直接开始，写明传到手机还是未绑定账号。
+- **练习场首屏**　大字是球数，下面一行是最近一杆的手速，试挥写「试挥不计球」。换了球杆，标题立刻跟着换，上一杆用的是别的杆会写出来。
+- **结束并保存**　先存好再出现「已存好」页，写着存到哪了。转表冠才算打分，不转就不记。打分是同一场的第 2 版，见[同步契约](apple-watch-sync.md)。中断后的练习也能直接保存，这一点 R1 时已修，这次加了界面测试。
+- **手机单场页**　高尔夫的大数字下面是逐杆录像、挥杆分析、球场日记三个入口，原来的录像入口并进去。
+- **R7 手机部分**　刷新网站记录时带上已有的编号和版本，没变就只有一次请求。未同步的手机修改和冲突照原规则处理。
+- **R5 样本**　两端共用一份编造的高尔夫样本，说法必须一样。
+
+**实测**　Linux 核心 115 项，仍只有 `testWebKitSessionCookie` 在 Linux 上不过。真实 `Recorder.swift` 和 `Link.swift` 加替身 43 项检查通过，新增 12 项覆盖先存后打分、传输途中改版本、关掉页面、换账号和再来一场。新界面用替身查过类型。网站样本测试 8 项通过。**跳过**　Xcode 编译、模拟器、真机。
+
+**Mac 上要跑**　`swift test`、SportsTests、PhoneUITests（9 项，新增 `testGolfSessionLeadsToFilmsAnalysisAndDiary`）、42 和 46 毫米 WatchUITests（11 项，新增 `testRepeatRangeAndRateAfterSaving`），编译 BubuSports。看 `golf`、`range-saved`、`range-rated`、`home-repeat`、`golf-session` 截图有没有放不下。
+
 ## 2026 年 12 月 29 日 · R4 读取失败提示、同杆手速走势、明细按页读
 
 只改网站，手机和手表应用不用更新。Tom 的决定：P0 到 P2 都做，测过就直接合；五处界面都用 A。

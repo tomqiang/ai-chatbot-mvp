@@ -18,6 +18,8 @@ import WatchKit
   @Published var messy: Trend?
   // A record saved a moment ago whose heart rate zones are still on the screen.
   @Published var finished: Workout?
+  // A range session that was just stored. Rating it is optional and never holds up the saving.
+  @Published var saved: Workout?
   private var messyAt = 0
   private var segment = Workout(.ski)
   private var timer: Timer?
@@ -174,6 +176,7 @@ import WatchKit
     messy = nil
     messyAt = 0
     finished = nil
+    saved = nil
     Task {
       if o.health {
         do {
@@ -363,9 +366,27 @@ import WatchKit
       [.recording, .paused, .interrupted].contains(w.phase) else { return }
     // Drain the last pending sensor event and use the normal durable save and transfer path.
     review()
-    finish()
+    finish(quick: true)
   }
-  func finish() {
+  // Closes the page after a quick save. Without a score the record stays exactly as it was stored.
+  func rated(_ effort: Int?) {
+    guard let done = saved else { return }
+    saved = nil
+    if done.zones?.contains(where: { $0.seconds > 0 }) == true { finished = done }
+    guard let effort, var w = link.history.first(where: { $0.id == done.id }), w.rate(effort),
+      link.update(w) else { return }
+    link.retry(w.id)
+    if w.healthID != nil { Task { _ = await health.rate(effort) } }
+  }
+  // The range as it was last set up, for starting it again with one tap.
+  var lastRange: Options? {
+    guard var o = try? link.store.read(
+      Options.self, link.catalog.owner + Sport.golf.rawValue + ".prefs") else { return nil }
+    o.round = false
+    o.lab = false
+    return o
+  }
+  func finish(quick: Bool = false) {
     guard var w = current, !busy, w.phase == .reviewing else { return }
     busy = true
     Task {
@@ -392,7 +413,11 @@ import WatchKit
         try link.store.save(w)
         current = nil
         notice = ""
-        if !w.options.lab, w.zones?.contains(where: { $0.seconds > 0 }) == true { finished = w }
+        if quick {
+          saved = w
+        } else if !w.options.lab, w.zones?.contains(where: { $0.seconds > 0 }) == true {
+          finished = w
+        }
         link.reload()
         link.retry()
         WKInterfaceDevice.current().play(.success)

@@ -43,6 +43,20 @@ struct SiteRow: Identifiable, Codable, Equatable {
 struct SitePage: Decodable {
   var owner: String, rows: [SiteRow], snapshot: String, next: Int?
 }
+// Only what differs from the rows this phone already has.
+struct SiteChanges: Decodable {
+  var owner: String, rows: [SiteRow], gone: [String], more: Bool
+  static let most = 5000
+  static func ask(_ rows: [SiteRow], owner: String) throws -> Data {
+    struct Question: Encodable { let owner: String, have: [String] }
+    return try JSONEncoder().encode(
+      Question(owner: owner, have: rows.map { $0.id + ":" + $0.version.prefix(12) }))
+  }
+  func applied(to old: [SiteRow]) -> [SiteRow] {
+    let out = Set(gone + rows.map(\.id))
+    return old.filter { !out.contains($0.id) } + rows
+  }
+}
 struct SiteHistory: Codable {
   let owner: String
   var rows: [SiteRow] = []

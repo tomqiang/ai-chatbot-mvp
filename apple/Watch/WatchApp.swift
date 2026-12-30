@@ -16,6 +16,8 @@ struct WatchApp: App {
           } else {
             Live(w: w)
           }
+        } else if let done = recorder.saved, done.belongs(to: link.catalog.owner) {
+          NavigationStack { SavedScreen(w: link.history.first { $0.id == done.id } ?? done) }
         } else if let done = recorder.finished, done.belongs(to: link.catalog.owner) {
           NavigationStack { ZoneScreen(zones: done.zones ?? []) { recorder.finished = nil } }
         } else {
@@ -37,6 +39,19 @@ struct Home: View {
     NavigationStack {
       List {
         if !recorder.notice.isEmpty { Text(recorder.notice) }
+        if let range = recorder.lastRange {
+          Button {
+            recorder.start(.golf, range)
+          } label: {
+            VStack(alignment: .leading, spacing: 2) {
+              Label("再来练习场", systemImage: "play.fill").font(.headline).foregroundStyle(.mint)
+              Text(range.club + (link.catalog.owner.isEmpty ? " · 未绑定账号" : " · 传到手机"))
+                .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+            }.padding(.vertical, 5)
+          }
+          .listRowBackground(RoundedRectangle(cornerRadius: 12).fill(.mint.opacity(0.22)))
+          .disabled(recorder.blocked)
+        }
         ForEach(Sport.allCases, id: \.self) { sport in
           NavigationLink {
             Setup(sport: sport, o: recorder.options(sport))

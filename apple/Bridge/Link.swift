@@ -165,7 +165,7 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
           try store.save(w)
           let out = store.file(id + ".out")
           try store.write(w, id + ".out")
-          wc.transferFile(out, metadata: ["workout": id])
+          wc.transferFile(out, metadata: ["workout": id, "revision": w.revision])
           let curve = store.curve(w.id)
           if FileManager.default.fileExists(atPath: curve.path),
             !wc.outstandingFileTransfers.contains(where: {
@@ -264,7 +264,17 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
       if fileTransfer.file.fileURL.pathExtension == "out" {
         try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
       }
-      if error != nil { DispatchQueue.main.async { self.message = "传输中断，可从记录重试" } }
+      let sent = fileTransfer.file.metadata
+      DispatchQueue.main.async {
+        if error != nil { self.message = "传输中断，可从记录重试" }
+        // Corrected while the older copy was still on its way.
+        if let id = sent?["workout"] as? String, let revision = sent?["revision"] as? Int,
+          let w = self.history.first(where: { $0.id.uuidString == id }), w.revision > revision,
+          [.local, .queued].contains(w.delivery)
+        {
+          self.retry(w.id)
+        }
+      }
     #endif
   }
   func session(_ session: WCSession, didReceive file: WCSessionFile) {

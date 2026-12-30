@@ -71,6 +71,7 @@ struct Detail: View {
   @Environment(\.dismiss) var dismiss
   @State var deleting = false
   @State var curve = [Curve.Dot]()
+  @State private var films = false
   func previous(_ w: Workout) -> Workout? {
     link.visible.first {
       $0.started < w.started && $0.previousKey == w.previousKey
@@ -81,12 +82,7 @@ struct Detail: View {
     if let w = link.visible.first(where: { $0.id == id }) {
       List {
         SyncStatus(w: w)
-        if w.sport == .golf && !w.measuredSwings.isEmpty {
-          NavigationLink { GolfFilms(workout: w) } label: {
-            Label("逐杆视频回放", systemImage: "film")
-          }
-        }
-        ReportView(w: w, previous: previous(w), curve: curve)
+        ReportView(w: w, previous: previous(w), curve: curve, films: $films)
         ForEach(account.book.rows(of: w.id)) { row in
           NavigationLink("网站记录 · " + row.title) { SiteDetails(id: row.id) }
         }
@@ -101,6 +97,7 @@ struct Detail: View {
         }
       }.navigationTitle(w.sport.title + " · " + w.localDate)
         .navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(isPresented: $films) { GolfFilms(workout: w) }
         .toolbar {
           Menu {
             Button("删除手机副本", role: .destructive) { deleting = true }.disabled(account.busy)

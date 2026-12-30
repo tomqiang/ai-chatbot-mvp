@@ -14,20 +14,23 @@ struct GolfFilms: View {
     return link.visible.filter { $0.sport == .golf && !$0.options.lab }
   }
   private func url(_ movie: SwingFilm) -> URL { link.store.file(movie.id.uuidString + ".mov") }
+  // Films of this account on this phone, or only those that show a swing of one session.
+  static func films(_ link: LinkManager, for workout: Workout?) throws -> [SwingFilm] {
+    try link.store.prepare()
+    let names = try FileManager.default.contentsOfDirectory(atPath: link.store.root.path)
+    return names.filter { $0.hasSuffix(".film") }.compactMap { name in
+      guard let film = try? link.store.read(SwingFilm.self, name),
+        name == film.id.uuidString + ".film",
+        film.owner == link.catalog.owner || film.owner.isEmpty,
+        FileManager.default.fileExists(
+          atPath: link.store.file(film.id.uuidString + ".mov").path)
+      else { return nil }
+      if let workout, film.clips(for: workout).isEmpty { return nil }
+      return film
+    }.sorted { $0.started > $1.started }
+  }
   private func reload() {
-    do {
-      try link.store.prepare()
-      let names = try FileManager.default.contentsOfDirectory(atPath: link.store.root.path)
-      movies = names.filter { $0.hasSuffix(".film") }.compactMap { name in
-        guard let film = try? link.store.read(SwingFilm.self, name),
-          name == film.id.uuidString + ".film",
-          film.owner == link.catalog.owner || film.owner.isEmpty,
-          FileManager.default.fileExists(atPath: url(film).path)
-        else { return nil }
-        if let workout, film.clips(for: workout).isEmpty { return nil }
-        return film
-      }.sorted { $0.started > $1.started }
-    } catch { self.error = "无法读取本机录像。" }
+    do { movies = try Self.films(link, for: workout) } catch { self.error = "无法读取本机录像。" }
   }
   var body: some View {
     List {

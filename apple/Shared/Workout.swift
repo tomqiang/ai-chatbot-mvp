@@ -194,6 +194,25 @@ struct Workout: Identifiable, Codable {
   // From Apple Health or the person's own rating (1 to 10).
   var segments: [Segment]?, zones: [Zone]?, pulses: [String: Pulse]?, recovery: Recovery?
   var effort: Int?
+  // How hard it was, said after the record was stored. A new revision, so that the iPhone and the
+  // website take it as a correction of the one they may already have.
+  mutating func rate(_ n: Int) -> Bool {
+    guard phase == .completed, !options.lab, (1...10).contains(n), n != effort, siteDeleted != true,
+      revision < Int.max else { return false }
+    effort = n
+    revision += 1
+    delivery = .local
+    return true
+  }
+  // Where a finished record is, as the watch knows it.
+  var reach: String {
+    switch delivery {
+    case .local: "手表 ✓ · 等手机连上"
+    case .queued: "手表 ✓ · 手机传送中"
+    case .synced: "手表 ✓ · 手机 ✓ · 网站 ✓"
+    default: "手表 ✓ · 手机 ✓"
+    }
+  }
   mutating func acknowledge(_ state: Delivery, revision accepted: Int) {
     let floor = acknowledgedRevision ?? revision
     guard accepted >= floor else { return }

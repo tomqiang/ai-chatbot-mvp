@@ -101,10 +101,44 @@ final class WatchUITests: XCTestCase {
     tap("收起修正")
     shot("golf")
     tap("结束并保存")
+    // Already stored. Leaving without turning the crown records no score.
+    XCTAssertTrue(text("手表 ✓").waitForExistence(timeout: 8))
+    XCTAssertTrue(text("9 球").exists)
+    shot("range-saved")
+    tap("好")
     XCTAssertTrue(app.buttons["高尔夫"].waitForExistence(timeout: 8))
+    shot("home-repeat")
     tap("本机记录")
     XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "9 球"))
       .firstMatch.waitForExistence(timeout: 5))
+  }
+  func testRepeatRangeAndRateAfterSaving() {
+    XCTAssertTrue(home.waitForExistence(timeout: 10))
+    XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS '再来练习场'")).firstMatch.exists)
+    start("高尔夫")
+    tap("结束并保存")
+    tap("好")
+    tap("再来练习场")
+    tap("修正球数")
+    tap("＋1")
+    XCTAssertTrue(text("1 球").waitForExistence(timeout: 3))
+    // Stopped by the system: saving straight from the interrupted page still works.
+    app.terminate()
+    app.launch()
+    tap("结束并保存")
+    XCTAssertTrue(text("手表 ✓").waitForExistence(timeout: 8))
+    XCUIDevice.shared.rotateDigitalCrown(delta: 0.4)
+    let rated = app.descendants(matching: .any).matching(
+      NSPredicate(format: "label == '多累' AND value != '还没打分'")).firstMatch
+    XCTAssertTrue(rated.waitForExistence(timeout: 5), "转表冠没有打上分")
+    shot("range-rated")
+    tap("好")
+    XCTAssertTrue(home.waitForExistence(timeout: 8))
+    tap("本机记录")
+    tap("1 球")
+    let effort = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS '你打的分'")).firstMatch
+    for _ in 0..<6 where !effort.exists { app.swipeUp(velocity: .slow) }
+    XCTAssertTrue(effort.exists, "记录里没有分数")
   }
   func testOfflineSkiReview() {
     start("滑雪")

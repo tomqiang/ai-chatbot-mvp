@@ -19,6 +19,36 @@ final class CoreTests: XCTestCase {
     w.transition(.completed, at: t + 120)
     return w
   }
+  func testRatingAfterSavingIsACorrectionAndNeverLosesTheRecord() throws {
+    let watch = try temporary(), phone = try temporary()
+    var w = Workout(.golf, owner: "a", at: t)
+    w.swings = [Swing(time: t + 1, club: "7号铁", status: .real)]
+    XCTAssertFalse(w.rate(6), "还没存好不能打分")
+    w.transition(.reviewing, at: t + 100)
+    w.transition(.completed, at: t + 101)
+    try watch.save(w)
+    let first = try phone.receive(w)
+    XCTAssertFalse(w.rate(0))
+    XCTAssertFalse(w.rate(11))
+    XCTAssertTrue(w.rate(6))
+    XCTAssertFalse(w.rate(6), "同一个分数不再改版本")
+    XCTAssertEqual([w.revision, w.effort, w.swings.count], [2, 6, 1])
+    XCTAssertEqual(w.delivery, .local)
+    try watch.save(w)
+    // The receipt of the unrated copy comes late and must not mark the rating as delivered.
+    XCTAssertFalse(w.acceptReceipt(.synced, revision: first.revision, owner: "a", linked: false, currentAccount: "a"))
+    XCTAssertEqual(w.reach, "手表 ✓ · 等手机连上")
+    let second = try phone.receive(w)
+    XCTAssertEqual([second.revision, second.effort], [2, 6])
+    XCTAssertEqual(try phone.receive(first).effort, 6, "旧版本晚到也不盖掉分数")
+    XCTAssertTrue(w.acceptReceipt(.received, revision: 2, owner: "a", linked: false, currentAccount: "a"))
+    XCTAssertEqual(w.reach, "手表 ✓ · 手机 ✓")
+    XCTAssertEqual(try watch.all().count, 1)
+    XCTAssertEqual(try phone.all().count, 1)
+    XCTAssertEqual(try Upload(second, owner: "a").effort, 6)
+    w.siteDeleted = true
+    XCTAssertFalse(w.rate(7), "网站删过的不再改")
+  }
   func testStateAndPause() {
     var w = Workout(.strength, at: t)
     XCTAssertFalse(w.transition(.recording, at: t))

@@ -1,6 +1,7 @@
 import SwiftUI
 
-// Keep the most recent swing legible at a glance. Manual corrections never create speed readings.
+// The ball count is what a raised wrist shows. The latest swing is in the small lines below it, and
+// manual corrections never create speed readings.
 struct RangeView: View {
   let w: Workout
   @EnvironmentObject var r: Recorder
@@ -19,27 +20,11 @@ struct RangeView: View {
       }
       Button("收起修正") { correcting = false }
     } else {
+      BigNumber(value: "\(w.balls)", unit: " 球").state(club, .mint)
       if let last {
-        HStack(alignment: .firstTextBaseline) {
-          Text("\(w.balls) 球").font(.title3.bold())
-          Spacer()
-          Text(last.status == .practice ? "试挥 · 未计球" : last.status.rawValue)
-            .font(.caption.bold()).foregroundStyle(last.status == .practice ? Color.yellow : Color.mint)
-        }.lineLimit(1).minimumScaleFactor(0.75).state(last.club, .mint)
-        if let speed = w.handSpeedValue(last) {
-          HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text("手速约").font(.caption)
-            Text(speed)
-              .font(.system(size: 34, weight: .bold, design: .rounded)).foregroundStyle(.mint)
-            Text(w.paceUnit).font(.caption2)
-          }.lineLimit(1).minimumScaleFactor(0.7)
-            .accessibilityElement(children: .ignore).accessibilityLabel("手速约 " + speed + " " + w.paceUnit)
-        } else {
-          Text("这杆手速未测到").font(.headline).foregroundStyle(.secondary)
-        }
+        speed(last, club)
         Subline(last.note ?? numbers(last) ?? "挥杆已记录")
       } else {
-        BigNumber(value: "\(w.balls)", unit: " 球").state(club, .mint)
         Subline(w.options.detect ? "挥杆自动记 · 无需点按" : "手动计球 · 识别已关")
       }
       Button("结束并保存") { r.saveRange() }.tint(.mint)
@@ -61,6 +46,16 @@ struct RangeView: View {
         Text("手速按手腕动作估算。球速需要外部测速设备。").font(.caption2).foregroundStyle(.secondary)
       }
     }
+  }
+  // The latest swing in one line. Says when it was only a practice swing or made with another club.
+  func speed(_ s: Swing, _ club: String) -> some View {
+    let practice = s.status == .practice
+    let what = (s.club == club ? "" : s.club + " · ") + (practice ? "试挥不计球 · " : "")
+    let value = w.handSpeed(s)
+    return Text(what + (value.map { (practice ? "" : "手速约 ") + $0 } ?? "手速未测到"))
+      .font(.footnote.bold()).lineLimit(1).minimumScaleFactor(0.65)
+      .foregroundStyle(value == nil ? Color.secondary : practice ? .yellow : .mint)
+      .accessibilityLabel(what + (value.map { "手速约 " + $0 } ?? "手速未测到"))
   }
   func numbers(_ s: Swing) -> String? {
     let parts = [
