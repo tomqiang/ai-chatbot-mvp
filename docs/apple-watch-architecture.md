@@ -9,6 +9,12 @@
 - [手表状态](../apple/Shared/TrainingSignal.swift)在记录保存检查点时发送，内容未变时最多每 30 秒一次。即时消息与最新应用上下文共用时间戳。手机拒绝乱序、账号不一致、已完成和过期的信号。[实时活动](../apple/Phone/LiveTraining.swift)由本人在前台开启，[扩展](../apple/Widget/SportsWidget.swift)与手机共用 Activity 目录。断开时长超过 90 秒，卡片不继续声称数据实时有效。
 - [相机](../apple/Phone/GolfCamera.swift)记录开始时间和实际时长。[逐杆匹配](../apple/Shared/SwingFilm.swift)基于手表挥杆的 Unix 时间，取前 2.5 秒和后 1.5 秒，裁到原片范围。手动补球和忽略项不生成片段。[本地回放](../apple/Phone/SwingReplay.swift)使用 AVPlayer 和 Vision，在上杆顶点、手腕速度峰值、随挥时刻展示单人高置信关键点。没有把手腕速度当成球速或实际击球时刻。
 
+## 练习场的保存和历史刷新
+
+- **先存后打分**　[Recorder](../apple/Watch/Recorder.swift) 的 `saveRange()` 走平常的回顾和保存，存好才出现「已存好」页。打分由 `rated()` 写成同一场的下一个版本，旧文件还在传时等它传完再补发，见[同步约定](apple-watch-sync.md)。应用在这一页被关掉，记录已经在了，只是没有分数。
+- **再来练习场**　读上一次的练习场设置，按账号分开存。没练过就不显示。
+- **历史**　手机把已有的编号和版本发给网站，网站只回变了的和删掉的。手表明细在网站上按运动分页，每场另存一份摘要，摘要不进备份，缺了从明细重算。
+
 ## 实施顺序
 
 1. 建立 iOS 17 和 watchOS 10 以上的 SwiftUI 双目标。共享 Foundation 模型和纯算法，在 macOS 用 Swift Package 单测。开发环境为 Xcode 27.3、Swift 6.4.4、iOS/watchOS SDK 27.3。

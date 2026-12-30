@@ -27,6 +27,20 @@ WATCH_TEST_REDIS=local REDIS_URL=redis://127.0.0.1:16481/15 node_modules/.bin/ts
 
 每次推送，[Checks](../.github/workflows/checks.yml) 会自动跑网站的类型、规范、测试和构建，两个临时 Redis 上的手表同步与备份恢复，Swift 核心测试，再把 iPhone 和手表应用编译一遍。它不碰线上数据，也没有任何密钥。只改文档时不跑。模拟器界面测试和真机仍要人来跑。
 
+<a id="hooks"></a>
+### 界面测试用的假数据
+
+只在 Debug 模拟器里有效，要先有 `BUBU_TEST_RUN`，数据写在那一次测试自己的目录里。手机见 [Phone/Rehearsal.swift](../apple/Phone/Rehearsal.swift)，手表见 [Watch/Rehearsal.swift](../apple/Watch/Rehearsal.swift) 和 [Link.swift](../apple/Bridge/Link.swift)。
+
+| 变量 | 用在 | 作用 |
+|---|---|---|
+| `BUBU_TEST_RUN` | 两端 | 一个 UUID，每次测试一个独立目录。同一个值再开一次，数据还在 |
+| `BUBU_TEST_ACCOUNT` | 两端 | 假账号名。手表上不设就是未绑定 |
+| `BUBU_TEST_NEXT_ACCOUNT`、`BUBU_TEST_SWITCH_AFTER` | 手表 | 过几秒换成另一个账号 |
+| `BUBU_TEST_SWING` | 手表 | 练习场开始时先有 36 球带手速。`real` 最近一杆是击球，`practice` 是试挥，`other` 是用别的杆试挥，那一行字最长 |
+| `BUBU_TEST_SEED` | 手机 | 逗号分开的几场：`guest`、`queued`、`saved`、`conflict`、`deleted`，第一个最新。有它时不联网，网站页面停在「暂时无法打开」 |
+| `BUBU_TEST_OFFLINE` | 手机 | 当作没有网络 |
+
 ## 装好新版后的真机验收
 
 一次做完大约半小时，手机和手表都要在身边。**只覆盖安装，不要先删应用**，没上传的记录只存在设备上。第 5 步以后会写进真实账号，做之前先由本人点头。每一步记「过」或「没过」和时间，不记内容。
