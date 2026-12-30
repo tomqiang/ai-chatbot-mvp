@@ -136,7 +136,7 @@ struct SyncStatus: View {
         Text(place.note(for: w)).font(.footnote).foregroundStyle(.secondary)
       } else if w.delivery == .conflict {
         Text(place.note(for: w))
-        NavigationLink("看差在哪") { SiteCompare(w: w) }
+        NavigationLink("看差在哪") { SiteCompare(id: w.id) }
       } else if w.delivery != .synced && !account.enabled {
         Text(account.owner.isEmpty ? "请先在设置里登录并开启网站同步。" :
           w.owner.isEmpty ? "开启网站同步后，仍需单独确认这条记录。" : "在设置里打开网站同步后会自动上传。")

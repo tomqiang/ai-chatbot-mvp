@@ -33,6 +33,8 @@ final class LinkManager: NSObject, ObservableObject, WCSessionDelegate {
       #if DEBUG && targetEnvironment(simulator)
         pretend()
       #endif
+    #else
+      Rehearsal.seed(store)
     #endif
     reload()
     wc?.delegate = self

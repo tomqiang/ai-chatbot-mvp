@@ -11,6 +11,7 @@ struct Credentials: Codable {
     kSecAttrService as String: "com.bubuqishi.sports", kSecAttrAccount as String: "website",
   ]
   static func read() -> Self? {
+    if Rehearsal.on { return Rehearsal.credentials }
     var q = query
     var result: CFTypeRef?
     q[kSecReturnData as String] = true
@@ -43,7 +44,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
   @Published private(set) var credentials = Credentials.read()
   @Published var message = ""
   @Published var busy = false
-  @Published private(set) var online = true
+  @Published private(set) var online = !Rehearsal.offline
   @Published var enabled = false {
     didSet {
       if let owner = credentials?.owner {
@@ -61,7 +62,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
     restore()
     link.onReceive = { [weak self] in self?.sync() }
     network.pathUpdateHandler = { [weak self] path in
-      let up = path.status == .satisfied
+      let up = path.status == .satisfied && !Rehearsal.offline
       Task { @MainActor in
         self?.online = up
         if up { self?.sync() }
@@ -97,7 +98,7 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
   }
 
   func login(then show: (() -> Void)? = nil) {
-    guard session == nil else { return }
+    guard session == nil, !Rehearsal.on else { return }
     guard !busy else {
       signInIssue = "正在同步，请稍后再试。"
       return
@@ -209,6 +210,8 @@ final class Account: NSObject, ObservableObject, ASWebAuthenticationPresentation
   private func request(_ path: String, body: Data? = nil, bearer: String? = nil) async throws
     -> Data
   {
+    // UI tests never reach a real site. It looks like a site that does not answer.
+    if Rehearsal.on { throw NetworkIssue.retry }
     var req = URLRequest(
       url: Self.site.appendingPathComponent("api/watch/" + path), timeoutInterval: 18)
     req.httpMethod = body == nil ? "GET" : "POST"

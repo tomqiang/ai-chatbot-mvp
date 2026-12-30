@@ -78,6 +78,9 @@ struct Today: View {
   @EnvironmentObject var link: LinkManager
   @ObservedObject private var display = TrainingDisplay.shared
   @Environment(\.dynamicTypeSize) private var textSize
+  // Kept here and not in links, so that a page stays open when what led to it is settled.
+  @State private var waiting = false
+  @State private var settings = false
   private var pending: Int { link.visible.filter { account.place($0).needsPerson }.count }
   var body: some View {
     ScrollView {
@@ -150,6 +153,8 @@ struct Today: View {
     }
     .background(SportsBackground())
     .toolbar(.hidden, for: .navigationBar)
+    .navigationDestination(isPresented: $waiting) { Waiting() }
+    .navigationDestination(isPresented: $settings) { Settings() }
     .refreshable {
       account.sync(refresh: true)
       while account.busy && !Task.isCancelled { try? await Task.sleep(for: .milliseconds(150)) }
@@ -157,49 +162,53 @@ struct Today: View {
   }
 
   private var header: some View {
-    HStack(spacing: 10) {
-      TimelineView(.everyMinute) { tick in
-        let hour = Calendar.current.component(.hour, from: tick.date)
-        VStack(alignment: .leading, spacing: 3) {
-          Text(hour < 5 ? "夜深了" : hour < 11 ? "早上好" : hour < 13 ? "中午好" : hour < 18 ? "下午好" : "晚上好")
-            .font(.title.bold())
-          Text(
-            tick.date.formatted(
-              .dateTime.month(.wide).day().weekday(.wide).locale(Locale(identifier: "zh_CN")))
-          )
-          .font(.subheadline).foregroundStyle(.secondary)
-        }
-      }
-      Spacer()
-      NavigationLink {
-        WatchStatus()
-      } label: {
-        Image(systemName: "applewatch").roundControl()
-          .overlay(alignment: .bottomTrailing) {
-            Circle().fill(link.reachable ? .mint : .gray).frame(width: 9, height: 9).padding(3)
-          }
-      }.accessibilityLabel(link.reachable ? "手表在线" : "检查手表连接")
-      if account.owner.isEmpty {
-        Button {
-          account.login()
-        } label: {
-          pill("登录网站", .mint)
-        }.disabled(account.busy)
-      } else if pending > 0 {
-        NavigationLink {
-          Waiting()
-        } label: {
-          pill("\(pending) 场待处理", .orange)
-        }
-      } else {
-        // The switch lives in the settings. Nothing waiting does not mean everything was synced.
-        NavigationLink {
-          Settings()
-        } label: {
-          pill("设置", .mint)
-        }
-      }
+    // Large text needs the whole width for the greeting.
+    let layout =
+      textSize.isAccessibilitySize
+      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(spacing: 10))
+    return layout {
+      greeting
+      if !textSize.isAccessibilitySize { Spacer() }
+      HStack(spacing: 10) { controls }
     }.buttonStyle(.plain)
+  }
+  private var greeting: some View {
+    TimelineView(.everyMinute) { tick in
+      let hour = Calendar.current.component(.hour, from: tick.date)
+      VStack(alignment: .leading, spacing: 3) {
+        Text(hour < 5 ? "夜深了" : hour < 11 ? "早上好" : hour < 13 ? "中午好" : hour < 18 ? "下午好" : "晚上好")
+          .font(.title.bold())
+        Text(
+          tick.date.formatted(
+            .dateTime.month(.wide).day().weekday(.wide).locale(Locale(identifier: "zh_CN")))
+        )
+        .font(.subheadline).foregroundStyle(.secondary)
+      }
+    }
+  }
+  @ViewBuilder private var controls: some View {
+    NavigationLink {
+      WatchStatus()
+    } label: {
+      Image(systemName: "applewatch").roundControl()
+        .overlay(alignment: .bottomTrailing) {
+          Circle().fill(link.reachable ? .mint : .gray).frame(width: 9, height: 9).padding(3)
+        }
+    }.accessibilityLabel(link.reachable ? "手表在线" : "检查手表连接")
+    // The switch lives in the settings. Nothing waiting does not mean everything was synced.
+    Button {
+      if account.owner.isEmpty { account.login() } else if pending > 0 { waiting = true } else { settings = true }
+    } label: {
+      if account.owner.isEmpty {
+        pill("登录网站", .mint)
+      } else if pending > 0 {
+        pill("\(pending) 场待处理", .orange)
+      } else {
+        pill("设置", .mint)
+      }
+    }
+    .disabled(account.owner.isEmpty && account.busy)
+    .accessibilityIdentifier("home-status")
   }
   private func pill(_ text: String, _ tint: Color) -> some View {
     Text(text).font(.footnote.bold()).foregroundStyle(tint)

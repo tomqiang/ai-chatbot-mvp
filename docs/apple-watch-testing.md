@@ -8,6 +8,7 @@
 swift test --package-path apple
 xcodebuild -project apple/BubuSports.xcodeproj -scheme SportsTests -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.3' test
 xcodebuild -project apple/BubuSports.xcodeproj -scheme WatchUITests -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (42mm)' -destination 'platform=watchOS Simulator,name=Apple Watch Series 12 (46mm)' test
+xcodebuild -project apple/BubuSports.xcodeproj -scheme PhoneUITests -destination 'platform=iOS Simulator,name=iPhone 18 Pro,OS=27.3' test
 xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports -destination 'generic/platform=iOS Simulator' build
 npm ci
 npm test

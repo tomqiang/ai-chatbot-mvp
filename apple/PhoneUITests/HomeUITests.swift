@@ -1,0 +1,148 @@
+import XCTest
+
+// The home page with made-up records, see Rehearsal.swift. Nothing here reaches a website.
+final class HomeUITests: XCTestCase {
+  let app = XCUIApplication()
+  override func setUpWithError() throws {
+    continueAfterFailure = false
+    app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
+  }
+  func open(
+    _ seed: String, account: String? = "demo", sync: Bool = true, offline: Bool = false,
+    text: String? = nil
+  ) {
+    app.terminate()
+    app.launchEnvironment["BUBU_TEST_SEED"] = seed
+    app.launchEnvironment["BUBU_TEST_ACCOUNT"] = account
+    app.launchEnvironment["BUBU_TEST_OFFLINE"] = offline ? "1" : nil
+    app.launchArguments = ["-AppleLanguages", "(zh-Hans)", "-AppleLocale", "zh_CN"]
+    app.launchArguments += ["-sync.demo", sync ? "YES" : "NO"]
+    if let text { app.launchArguments += ["-UIPreferredContentSizeCategoryName", text] }
+    app.launch()
+    // A page that stays blank after launch fails here.
+    XCTAssertTrue(status.waitForExistence(timeout: 20), "首页没有出现")
+  }
+  var status: XCUIElement {
+    app.descendants(matching: .any).matching(identifier: "home-status").firstMatch
+  }
+  func item(_ part: String) -> XCUIElement {
+    app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
+  }
+  func see(_ part: String, _ line: UInt = #line) {
+    XCTAssertTrue(item(part).waitForExistence(timeout: 8), "没看到 " + part, line: line)
+  }
+  func button(_ label: String) -> XCUIElement {
+    app.buttons.matching(NSPredicate(format: "label CONTAINS %@", label)).firstMatch
+  }
+  func tap(_ label: String, _ line: UInt = #line) {
+    let found = button(label)
+    XCTAssertTrue(found.waitForExistence(timeout: 8), "找不到按钮 " + label, line: line)
+    for _ in 0..<5 where !found.isHittable { app.swipeUp(velocity: .slow) }
+    found.tap()
+  }
+  func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+  func shot(_ name: String) {
+    let picture = XCTAttachment(screenshot: app.screenshot())
+    picture.name = name
+    picture.lifetime = .keepAlways
+    add(picture)
+  }
+  func pill(_ words: String, _ line: UInt = #line) {
+    let ready = XCTNSPredicateExpectation(
+      predicate: NSPredicate(format: "label CONTAINS %@", words), object: status)
+    XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed, "右上角不是 " + words, line: line)
+  }
+
+  func testKeepLocalAndWaitingList() {
+    open("guest,conflict,saved")
+    see("已存手机，未上传")
+    pill("2 场待处理")
+    shot("two-waiting")
+    status.tap()
+    XCTAssertTrue(app.navigationBars["待处理"].waitForExistence(timeout: 5))
+    see("高尔夫")
+    see("滑雪")
+    XCTAssertFalse(item("抱石").exists, "已收到的不该在待处理里")
+    shot("waiting-list")
+    back()
+    tap("只留本机")
+    see("只留在本机")
+    pill("1 场待处理")
+    XCTAssertFalse(button("核对这一场").exists)
+    // The decision is still there after a restart.
+    open("guest,conflict,saved")
+    see("只留在本机")
+    pill("1 场待处理")
+    shot("kept")
+  }
+  func testCompareChangesNothing() {
+    open("conflict")
+    see("需要核对")
+    tap("看差在哪")
+    XCTAssertTrue(app.navigationBars["看差在哪"].waitForExistence(timeout: 5))
+    see("手机上的这一场")
+    see("8 趟")
+    see("11 趟")
+    see("网站上改过")
+    see("合计了 2 场")
+    shot("compare")
+    back()
+    see("需要核对")
+    pill("1 场待处理")
+  }
+  func testReviewAsksAndCancelUploadsNothing() {
+    open("guest")
+    tap("核对这一场")
+    tap("仅同步这条记录到网站")
+    let alert = app.alerts["确认这是你的运动？"]
+    XCTAssertTrue(alert.waitForExistence(timeout: 5))
+    shot("confirm")
+    alert.buttons["取消"].tap()
+    back()
+    see("已存手机，未上传")
+    pill("1 场待处理")
+  }
+  func testOfflineSyncOffAndSignedOut() {
+    open("queued", offline: true)
+    see("等联网后上传")
+    pill("设置")
+    app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
+    open("queued", sync: false)
+    see("已存手机，网站同步已关闭")
+    tap("打开同步设置")
+    XCTAssertTrue(app.navigationBars["设置"].waitForExistence(timeout: 5))
+    app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
+    open("guest", account: nil)
+    see("已存手机，未登录网站")
+    pill("登录网站")
+  }
+  func testFailedUploadIsKeptAndCanBeRetried() {
+    open("queued")
+    see("上传没成功")
+    pill("1 场待处理")
+    tap("重试")
+    see("上传没成功")
+    see("56 球")
+  }
+  func testReceivedAndDeletedAreSettled() {
+    open("saved")
+    see("网站已收到")
+    pill("设置")
+    app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
+    open("deleted")
+    see("网站明细已删除")
+    pill("设置")
+    XCTAssertFalse(button("打开网站").exists)
+  }
+  func testLargestText() {
+    open("guest,conflict", text: "UICTContentSizeCategoryAccessibilityXXXL")
+    pill("2 场待处理")
+    XCTAssertTrue(status.isHittable)
+    shot("largest-top")
+    app.swipeUp(velocity: .slow)
+    shot("largest-middle")
+    tap("只留本机")
+    see("只留在本机")
+    shot("largest-kept")
+  }
+}
