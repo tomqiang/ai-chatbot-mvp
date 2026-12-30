@@ -4,6 +4,15 @@
 
 [接手先看这里](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+<a id="r8-devices"></a>
+## 2026 年 12 月 29 日晚 · iPhone 和 Apple Watch 真机更新
+
+从 [`8fe1837`](https://github.com/tomqiang/ai-chatbot-mvp/commit/8fe1837) 编译，应用代码与 `5c12ddd` 相同。用 Xcode 27.3 沿用原签名团队和应用标识，保留手表 HealthKit 权限。当前开发描述文件预计 2027 年 1 月 5 日到期（UTC），续签时仍需覆盖安装，不要卸载。
+
+- iPhone 17（iOS 27.3.1，有线）和 Series 10（watchOS 27.3.1，无线）均覆盖安装成功。启动后核对了两端的进程路径和应用标识，确认运行的是新安装包。
+- 安装前、安装后和启动后比对两端本机 Sports 目录，原有文件名、大小均一致，训练文件修改时间也未变化。只核对文件信息，未读取内容，未改动备份功能。
+- 这次未在真机界面逐条核对历史，也未新建训练测试传感器、健康写入或网站同步。下一步按[真机测试表](apple-watch-testing.md)验收。
+
 <a id="r8-navigation"></a>
 ## 2026 年 12 月 29 日 · R8 单场页返回、练习场首屏和大字号
 
@@ -422,7 +431,7 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 
 **要 Tom 本人做，写代码的人不能代劳**
 
-1. [界面测试已全过](#r8-navigation)，待安排 iPhone 和手表一起更新。装之前先告诉 Tom，两台都要在手边，只覆盖安装。
+1. [两台真机已更新](#r8-devices)。先在两端查看已有记录，再试手机单场页返回和手表练习场首屏。
 2. [装好新版后的真机验收](apple-watch-testing.md)，约半小时。会往他的真实账号写几场，开始前先得到他同意。
 3. [拿真备份练一次恢复](backup.md)，要用他自己保管的私钥。
 4. 去雪场、岩馆和练习场实测。先滑 5 趟、爬 10 次、打一筐，记下漏掉和多算的。目标和表格在[测试手册](apple-watch-testing.md)。
@@ -466,7 +475,7 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 
 ### 没有验证过的
 
-- 真手表、真手机上的新界面、覆盖安装后数据还在、表冠手感。
+- 真手表、真手机上的新界面、旧记录在界面中的显示和表冠手感。
 - 苹果健康的写入和异常中断、后台计时、耗电。
 - 正式登录、真实账号的上传和回执、内嵌网页里的失败提示。
 - 真备份能不能恢复。定时备份是否成功看网站「应用总览 → 我的数据」。
