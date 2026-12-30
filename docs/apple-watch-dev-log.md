@@ -4,6 +4,18 @@
 
 [待办与验收](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+## 2026 年 12 月 29 日 · R3 网站回执说清明细已删除（分支）
+
+分支 `claude/r3-receipt-site`，从 [`b4608c9`](https://github.com/tomqiang/ai-chatbot-mvp/commit/b4608c9) 开始，只含网站改动，**没有合进 `main`，没有上线**。
+
+- [save](../features/watch/save.ts) 的成功回执多带 `result`，区分新存、重复和明细已删除。删除后再传新修订仍返回 409，另带 `detail-deleted`。不复活已删明细，日记和删除权限没有动。
+- [history](../features/watch/history.ts) 接受 `check`，回答哪些场次的明细已被删除。先查现有的时间索引，只读可能已删的回执。没有新的 Redis 键，备份不受影响。
+- 旧版 iPhone 应用只解码编号和版本，状态码也没变。
+
+**实测**　隔离 Redis 的同步测试 12 项全过，扩展了原有的删除重传用例，另测未登录、别人的场次、没传过的场次和超量请求。网站全套 575 项，573 项通过，跳过的 2 项（同步、备份恢复）已用独立 Redis 单独跑过，备份套件 9 项全过。类型检查、lint、生产构建通过。没有用真实账号写入，没有触发线上备份。
+
+**下一步**　手机读取 `result` 并展示，在 Mac 上验证后再决定上线。网站部分可以先单独上线，手机后更新。
+
 ## 2026 年 12 月 29 日 · 三端评审与复现记录
 
 被测基线 [`ebb243f`](https://github.com/tomqiang/ai-chatbot-mvp/commit/ebb243f)。该版本已确认 Vercel 成功，正式站匿名读取手表明细和 bootstrap 均为 401，球场日记 307，登录页 200。本次只提交文档，应用版本和安装状态沿用上一条。没有更改正式源码或向生产账号写入数据。

@@ -12,7 +12,7 @@ import { findCourse } from '@/features/golf/lib/courses'
 import { Line, Try, MAX_TRIES } from '@/features/climb/lib/schema'
 import { tryProblem } from '@/features/climb/lib/plan'
 import { trackerBody } from '@/features/climb/lib/tracker'
-import { Conflict, minutes, ordinary, Session, skiDelta } from './model'
+import { Conflict, DetailDeleted, minutes, ordinary, Session, skiDelta, type Outcome } from './model'
 import { digest } from './auth'
 import { indexKey, receiptKey, rowKey, type Receipt } from './details'
 
@@ -27,7 +27,7 @@ export async function save(user:string,s:Session) {
   const client = await redis()
   const receipt = receiptKey(owner,s.id)
   const day = s.localDate, now = new Date().toISOString()
-  const answer = { id:s.id,revision:s.revision }
+  const answer = (result:Outcome) => ({ id:s.id,revision:s.revision,result })
   for (let attempt = 0;attempt<5;attempt++) {
     try {
       return await client.executeIsolated(async db => {
@@ -36,11 +36,11 @@ export async function save(user:string,s:Session) {
           const text = await db.get(receipt)
           const kept: Receipt | null = text ? JSON.parse(text) : null
           // 本人在网站上删过这一场：不让重传把它带回来。
-          if (kept?.gone) { if (kept.gone === s.revision) return answer; throw new Conflict() }
+          if (kept?.gone) { if (kept.gone === s.revision) return answer('detail-deleted'); throw new DetailDeleted() }
           const old = kept?.session ? kept : null
           const prev = old?.session
           if (prev) {
-            if (prev.revision === s.revision && hash(prev) === hash(s)) return answer
+            if (prev.revision === s.revision && hash(prev) === hash(s)) return answer('repeated')
             if (prev.revision >= s.revision || prev.sport !== s.sport || prev.localDate !== day ||
                 prev.started !== s.started || prev.round !== s.round) throw new Conflict()
           }
@@ -179,7 +179,7 @@ export async function save(user:string,s:Session) {
           }
           for (const row of next.rows) tx.sAdd(rowKey(owner,row),s.id)
           await tx.set(receipt,JSON.stringify(next)).zAdd(indexKey(owner),{score:s.started,value:s.id}).exec()
-          return answer
+          return answer('saved')
         } finally { await db.unwatch().catch(()=>{}) }
       })
     } catch (e) { if (!(e instanceof WatchError) || attempt===4) throw e }
