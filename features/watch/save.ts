@@ -14,7 +14,7 @@ import { tryProblem } from '@/features/climb/lib/plan'
 import { trackerBody } from '@/features/climb/lib/tracker'
 import { Conflict, DetailDeleted, minutes, ordinary, Session, skiDelta, type Outcome } from './model'
 import { digest } from './auth'
-import { indexKey, receiptKey, rowKey, type Receipt } from './details'
+import { briefKey, briefOf, indexKey, receiptKey, rowKey, type Receipt } from './details'
 
 const hash = (value:unknown) => digest(JSON.stringify(value))
 const skiMetrics = (day: SkiLog['days'][number]) => hash([day.runs,day.minutes,day.levelRuns?.green,day.levelRuns?.blue,day.levelRuns?.black,day.levelRuns?.double,day.vertical,day.workoutId])
@@ -178,7 +178,8 @@ export async function save(user:string,s:Session) {
             put(body,before)
           }
           for (const row of next.rows) tx.sAdd(rowKey(owner,row),s.id)
-          await tx.set(receipt,JSON.stringify(next)).zAdd(indexKey(owner),{score:s.started,value:s.id}).exec()
+          await tx.set(receipt,JSON.stringify(next)).zAdd(indexKey(owner),{score:s.started,value:s.id})
+            .hSet(briefKey(owner),s.id,JSON.stringify(briefOf(s))).exec()
           return answer('saved')
         } finally { await db.unwatch().catch(()=>{}) }
       })

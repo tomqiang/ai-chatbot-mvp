@@ -10,12 +10,19 @@ export function accountKey(key: string): string {
   return key + ':' + pageOwner()
 }
 
-export async function accountFetch(path: string, init?: RequestInit) {
+/** 登录失效时不跳走，由调用的地方自己说。只给附带的一小块用，别的都用 accountFetch。 */
+export async function quietFetch(path: string, init?: RequestInit) {
   const headers = new Headers(init?.headers)
   headers.set('x-page-owner', pageOwner())
-  const result = await fetch(path, { ...init, headers, cache: 'no-store' })
+  return fetch(path, { ...init, headers, cache: 'no-store' })
+}
+
+export const loginPath = () => '/login?callbackUrl=' + encodeURIComponent(location.pathname + location.search)
+
+export async function accountFetch(path: string, init?: RequestInit) {
+  const result = await quietFetch(path, init)
   if (result.status === 401) {
-    window.location.replace('/login?callbackUrl=' + encodeURIComponent(location.pathname + location.search))
+    window.location.replace(loginPath())
     throw new Error('账号已切换，请重新登录。')
   }
   return result

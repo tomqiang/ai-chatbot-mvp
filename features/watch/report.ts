@@ -47,6 +47,11 @@ export function rhythm(balls: Swing[]) {
   const hands = have(balls, 'hand'), lost = have(balls, 'lost')
   return { turn: mean(have(balls, 'turn')), tempo: mean(tempos), hand: hands.length >= ENOUGH ? mean(hands) : null, lost: lost.length >= ENOUGH ? mean(lost) : null }
 }
+/** 有效手速的平均，满 10 球才给。范围和逐杆手速一样。 */
+export function meanHand(balls: { hand?: number }[]) {
+  const hands = have(balls, 'hand').filter((v) => v >= 1 && v <= 15)
+  return hands.length >= ENOUGH ? { hand: Math.round((hands.reduce((a, b) => a + b, 0) / hands.length) * 1000) / 1000, count: hands.length } : null
+}
 const ballsOf = (s: Detail) => s.swings.filter((x) => x.status === '已击球')
 function byClub(balls: Swing[]) {
   const groups = new Map<string, Swing[]>()

@@ -24,6 +24,7 @@ export type Line = [Kind, string, string | string[]]
 const SKIP: RegExp[] = [
   /^watch:(access|refresh|code|web):/, // 登录凭证，不该进备份
   /^watch:[a-f0-9]{32}:row:/, // 能从手表那一场的记录算回来，见 rowLinks
+  /^watch:[a-f0-9]{32}:brief:/, // 每场的摘要，缺了会从明细重算
   /^online:/, // 双人游戏的临时房间
   /^cottage:invite:/, // 10 分钟的邀请码
   /^ai:calls:/, // 两天就过期的计数

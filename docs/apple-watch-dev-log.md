@@ -4,6 +4,17 @@
 
 [待办与验收](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+## 2026 年 12 月 29 日 · R4 读取失败提示、同杆手速走势、明细按页读
+
+只改网站，手机和手表应用不用更新。Tom 的决定：P0 到 P2 都做，测过就直接合；五处界面都用 A。
+
+- **R4**　[WatchReports](../features/watch/components/WatchReports.tsx) 分清读得慢、确实没有、没连上网、没回应、网站出错和登录失效。能当场重试，网络恢复会自己再读。30 秒内回到页面不重复读。
+- **R8 的 5A**　球场日记的手表记录顶上是[同一支杆的走势](../features/watch/components/ClubSpeeds.tsx)。每场一个点，只算 1 到 15 米/秒的击球读数，满 10 球才画，试挥不算。
+- **R7 网站部分**　明细按页返回，查旧场次先看每场的摘要。历史接口多一种只问变化的问法。先量后改，数字在[评审文档](apple-watch-review.md#r7)。
+- **备份**　新增一个键 `watch:{owner}:brief:1`，能从明细重算，已加进备份的跳过清单，备份测试里有这一条。原有键和格式不变，旧场次第一次读到时补摘要，不改原件。
+
+**实测**　全套 583 项：580 项通过，跳过的 3 项用隔离 Redis 单独跑过。备份 9 项、类型检查、lint 和生产构建通过。新增 [watch-reading](../tests/watch-reading.test.ts) 6 项和 [watch-pages](../tests/watch-pages.test.ts) 1 项（243 场混合运动，翻到底一场不漏）。本机开发站加隔离 Redis，在 390 宽的浏览器里逐项试过断网、500、401、15 秒无回应、恢复、换杆和翻页，没有脚本报错。**跳过**　真实账号、线上数据、iPhone 内嵌网页。
+
 ## 2026 年 12 月 29 日 · R1、R2、R3 合进 `main`
 
 `claude/r2-home-latest` 的 `b5774e6` 在 Mac 上全部通过后合入。Tom 的决定是「先修，再测，通过就合」。

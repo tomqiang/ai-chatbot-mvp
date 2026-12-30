@@ -44,9 +44,13 @@ Workout 包含 id、schemaVersion、revision、owner、sport、options、started
 
 POST /api/watch/sessions 仅接收 Upload 的白名单字段。服务端从访问凭证获取身份，owner 只能用于拒绝不匹配的上传。Redis 的 watch:{owner}:session:{UUID} 是修订回执和该次摘要，内含业务条目 ID 与版本指纹。独立连接 WATCH 所有相关记录，再用 MULTI/EXEC 一次提交。重复请求返回同一 id 和 revision，旧版本和同版本不同正文拒绝。未另建体育数据库或教练事件表。
 
-新数据只存在这份回执里，日记、健身记录和教练的数据里没有心率。watch:{owner}:sessions 按开始时间索引，watch:{owner}:row:{条目} 记下条目来自哪几场。GET /api/watch/details 接受本人网页登录或有效的运动网页票据，原生 Bearer 不能用，响应不缓存。DELETE 同一地址只接受完整网页登录，只删一场的明细，日记不动。在网站删掉一场带来的最后一条健身记录时，明细一起删。删过的只留版本号，重传不会带回来。
+新数据只存在这份回执里，日记、健身记录和教练的数据里没有心率。watch:{owner}:sessions 按开始时间索引，watch:{owner}:row:{条目} 记下条目来自哪几场。GET /api/watch/details 接受本人网页登录或有效的运动网页票据，原生 Bearer 不能用，响应不缓存。可选 `sport`、`day`、`limit`（最多 60，默认 10）和 `before`，返回 `{sessions, older, total, next}`。`older` 是页外最近的同类一场，只用来和上次比。一页的内容超过约 1.5 MB 会提前截断，用 `next` 接着读。高尔夫的第一页另带 `clubs`，是每支杆逐场的平均手速。DELETE 同一地址只接受完整网页登录，只删一场的明细，日记不动。在网站删掉一场带来的最后一条健身记录时，明细一起删。删过的只留版本号，重传不会带回来。
 
-上传成功的回执是 `{id, revision, result}`。`saved` 是新存下或更新，`repeated` 是同一版已经在，`detail-deleted` 是本人在网站删过这一场的明细，这次没有存。旧版应用只核对编号和版本，会忽略 `result`。删除后手机又改了记录再传，返回 409 和 `result: detail-deleted`。其他 409 没有这一项，表示需要核对。POST /api/watch/history 另接受 `{owner, check:[编号]}`，每次 1 到 100 场，返回 `{owner, deleted:[编号]}`，只列留有删除标记的场次。没有新增 Redis 键，备份规则不用改。
+上传成功的回执是 `{id, revision, result}`。`saved` 是新存下或更新，`repeated` 是同一版已经在，`detail-deleted` 是本人在网站删过这一场的明细，这次没有存。旧版应用只核对编号和版本，会忽略 `result`。删除后手机又改了记录再传，返回 409 和 `result: detail-deleted`。其他 409 没有这一项，表示需要核对。POST /api/watch/history 另接受 `{owner, check:[编号]}`，每次 1 到 100 场，返回 `{owner, deleted:[编号]}`，只列留有删除标记的场次。
+
+POST /api/watch/history 还接受 `{owner, have:["编号:版本前 12 位"]}`，最多 5,000 条，返回 `{owner, rows, gone, more}`：只有变了的和新的条目、已经没了的编号。`more` 为真时更新手上的清单再问一次。原来的逐页读法保留给旧版应用。
+
+watch:{owner}:brief:1 是每场的摘要（运动、日期、每支杆的平均手速），和明细在同一次事务里写，删明细时一起删。它能从明细算回来，缺了会当场补，所以不进备份。改内容时换键名末尾的号。
 
 手机把已删除记在本机记录的 `siteDeleted`，不新增同步状态，旧版应用仍能读这份文件。它随回执传到手表，不会上传。有标记的场次不再上传，手机改过也只留在本机。
 

@@ -1,64 +1,122 @@
 'use client'
 
-import { useContext, useEffect, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { SportsShell } from '@/shared/ui/SportsShell'
-import { accountFetch } from '@/shared/lib/accountClient'
+import { accountFetch, loginPath, quietFetch } from '@/shared/lib/accountClient'
 import { ask } from '@/shared/ui/ask'
-import type { Detail } from '../details'
+import type { Detail, Page } from '../details'
+import { comparable, dropped, extended, failed, failedWords, loaded, nothing, problemOf, started, waited, type Reading } from '../reading'
 import { clock, previousOf, reportOf, type Bar, type Report, type Row } from '../report'
+import { ClubSpeeds } from './ClubSpeeds'
 import s from './watch.module.css'
 
 type Sport = Detail['sport']
 const NAMES: Record<Sport, string> = { ski: '滑雪', climb: '抱石', golf: '高尔夫', strength: '健身' }
 const label = (d: string) => `${Number(d.slice(5, 7))} 月 ${Number(d.slice(8))} 日`
 
-/** 手表记的几场，点开看详情。没有就什么都不显示。date 只看那一天，不给就看最近的。 */
+const PATIENCE = 15_000 // 等多久算没回应
+const FRESH = 30_000 // 刚读过就回来，不用再读
+const time = (at?: number) => (at ? new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false }) : '')
+
+/** 手表记的几场，点开看详情。确实没有就什么都不显示，读不出来会说。date 只看那一天，不给就看最近的。 */
 export function WatchReports({ sport, date, version }: { sport?: Sport; date?: string; version?: unknown }) {
   const sportsShell = useContext(SportsShell)
-  const [all, setAll] = useState<Detail[]>([])
+  const [reading, setReading] = useState<Reading>(nothing)
   const [error, setError] = useState('')
   const golf = sport === 'golf'
   const [shown, setShown] = useState(golf ? 1 : 5)
+  const state = useRef(reading)
+  const turn = useRef(0)
+  const asking = useRef<AbortController | null>(null)
+  const change = useCallback((next: (r: Reading) => Reading) => {
+    state.current = next(state.current)
+    setReading(state.current)
+  }, [])
+  const read = useCallback(
+    async (before?: string) => {
+      const mine = ++turn.current
+      asking.current?.abort()
+      const control = (asking.current = new AbortController())
+      let late = false
+      change(started)
+      const slow = setTimeout(() => mine === turn.current && change(waited), 1000)
+      const stop = setTimeout(() => { late = true; control.abort() }, PATIENCE)
+      try {
+        const query = new URLSearchParams({ ...(sport && { sport }), ...(date && { day: date }), ...(before && { before }) })
+        const res = await quietFetch('/api/watch/details?' + query, { signal: control.signal })
+        if (res.status === 401) {
+          if (mine === turn.current) change((r) => failed(r, 'login'))
+          return
+        }
+        if (!res.ok) throw new Error(String(res.status))
+        const page = (await res.json()) as Page
+        if (mine === turn.current) change((r) => (before ? extended(r, page) : loaded(r, page, Date.now())))
+      } catch (e) {
+        // 自己换了下一次请求，不算失败。
+        if (mine === turn.current && (late || !control.signal.aborted)) change((r) => failed(r, late ? 'timeout' : problemOf(e, navigator.onLine)))
+      } finally {
+        clearTimeout(slow)
+        clearTimeout(stop)
+      }
+    },
+    [sport, date, change],
+  )
   useEffect(() => {
-    let live = true
-    let request = 0
-    const refresh = () => {
-      const latest = ++request
-      void accountFetch('/api/watch/details' + (sport ? `?sport=${sport}` : ''))
-        .then(async (res) => {
-          const data = await res.json().catch(() => ({}))
-          if (!res.ok) throw new Error(data.error || String(res.status))
-          if (live && latest === request) setAll(data.sessions)
-        })
-        // 这一块只是补充，读不出来不打扰。
-        .catch(() => {})
-    }
-    refresh()
-    window.addEventListener('focus', refresh)
+    change(() => nothing)
+    setShown(golf ? 1 : 5)
+    // 离开页面时，还没回来的那次作废。
     return () => {
-      window.removeEventListener('focus', refresh)
-      live = false
+      turn.current++
+      asking.current?.abort()
     }
-  }, [sport, version])
-  const list = date ? all.filter((x) => x.localDate === date) : all
-  if (!list.length) return null
+  }, [sport, date, golf, change])
+  useEffect(() => {
+    void read()
+    const back = () => {
+      const { busy, at, problem } = state.current
+      // 登录失效要本人点，不自己反复试。
+      if (busy || problem === 'login' || (!problem && at && Date.now() - at < FRESH)) return
+      void read()
+    }
+    window.addEventListener('focus', back)
+    window.addEventListener('online', back)
+    return () => {
+      window.removeEventListener('focus', back)
+      window.removeEventListener('online', back)
+    }
+  }, [read, version])
+  const { page, problem, busy } = reading
+  const list = page?.sessions ?? []
+  if (!list.length && !problem && !(busy && reading.slow)) return null
   async function drop(id: string) {
     if (!(await ask('删掉这场的手表明细和心率？日记和健身记录不变，删了找不回来。', { yes: '删掉', danger: true }))) return
     setError('')
     try {
       const res = await accountFetch('/api/watch/details?id=' + id, { method: 'DELETE' })
       if (!res.ok) throw new Error()
-      setAll((old) => old.filter((x) => x.id !== id))
+      change((r) => dropped(r, id))
     } catch {
       setError('没删掉，请再试一次。')
     }
   }
+  const more = page ? page.total - Math.min(shown, list.length) : 0
   return (
-    <section className={s.box} data-journal={golf || undefined} aria-label="手表记录">
+    <section className={s.box} data-journal={golf || undefined} aria-label="手表记录" aria-busy={busy}>
       <h2>手表记录</h2>
+      {problem ? (
+        <div className={s.trouble} role="status">
+          <p>{failedWords(reading, time(reading.at))}</p>
+          {problem === 'login'
+            ? <a href={loginPath()}>重新登录</a>
+            : <button type="button" disabled={busy} onClick={() => void read()}>{busy ? '正在读…' : '再试一次'}</button>}
+        </div>
+      ) : (
+        !list.length && <p className={s.read} role="status">正在读手表记录…</p>
+      )}
       {error && <p role="alert">{error}</p>}
+      {golf && !date && page?.clubs && <ClubSpeeds clubs={page.clubs} />}
       {list.slice(0, shown).map((x) => {
-        const report = reportOf(x, previousOf(x, all))
+        const report = reportOf(x, previousOf(x, comparable(page!)))
         return (
           <details key={x.id} className={s.session} open={!!date && list.length === 1}>
             <summary>
@@ -81,9 +139,12 @@ export function WatchReports({ sport, date, version }: { sport?: Sport; date?: s
           </details>
         )
       })}
-      {list.length > shown && (
-        <button type="button" className={s.more} onClick={() => setShown(shown + 10)}>
-          {golf ? '查看更早的记录（还有 ' + (list.length - shown) + ' 场）' : '更早的'}
+      {more > 0 && (
+        <button type="button" className={s.more} disabled={busy} onClick={() => {
+          if (shown + 10 > list.length && page?.next) void read(page.next)
+          setShown(shown + 10)
+        }}>
+          {golf ? '查看更早的记录（还有 ' + more + ' 场）' : '更早的'}
         </button>
       )}
     </section>

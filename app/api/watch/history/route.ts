@@ -8,7 +8,7 @@ import { ownerKey } from '@/features/workout/lib/auth'
 export async function POST(request: Request) {
   const user = await identity(request)
   if (!user) return reply({ error: '请重新登录' }, 401)
-  if (Number(request.headers.get('content-length')) > 8192) return reply({ error: '请求过大' }, 413)
+  if (Number(request.headers.get('content-length')) > 300_000) return reply({ error: '请求过大' }, 413)
   const body = HistoryRequest.safeParse(await request.json().catch(() => null))
   if (!body.success || body.data.owner !== ownerKey(user)) return reply({ error: '请核对账号和记录' }, 422)
   try {

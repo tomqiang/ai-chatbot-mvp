@@ -108,7 +108,7 @@ test('加密：各种长度都能原样打开，换一把钥匙、少一截、�
 })
 
 test('备份范围：登录凭证、临时房间和计数不带走，其余默认都带', () => {
-  for (const key of ['watch:access:a', 'watch:refresh:a', 'watch:code:a', 'watch:web:a', `watch:${OWNER}:row:r`, 'online:x', 'cottage:invite:1', 'ai:calls:u:1', 'overview:open:u:1', `climb:${OWNER}:lock`, 'backup:status']) assert.equal(skipped(key), true, key)
+  for (const key of ['watch:access:a', 'watch:refresh:a', 'watch:code:a', 'watch:web:a', `watch:${OWNER}:row:r`, `watch:${OWNER}:brief:1`, 'online:x', 'cottage:invite:1', 'ai:calls:u:1', 'overview:open:u:1', `climb:${OWNER}:lock`, 'backup:status']) assert.equal(skipped(key), true, key)
   for (const key of ['wk:tom:entry:1', `watch:${OWNER}:session:s`, `golf:${OWNER}:photos`, 'stories:index', 'cottage:room:1', '以后的新app:tom']) assert.equal(skipped(key), false, key)
   assert.deepEqual(rowLinks(`watch:${OWNER}:session:s`, '坏的'), [])
 })

@@ -15,7 +15,10 @@ export const HistoryRequest = z.union([
     minutes: z.number().min(0).max(1440).nullable().optional() }).strict(),
   // 手机问：这几场的明细还在不在。只答已删除的编号。
   z.object({ ...base, check: z.array(z.string().uuid()).min(1).max(100) }).strict(),
+  // 手机报上已有的「编号:版本前 12 位」，只答变了的和没了的，不用每次一页页全读。
+  z.object({ ...base, have: z.array(z.string().regex(/^[^:]{1,80}:[0-9a-f]{12}$/)).max(5000) }).strict(),
 ])
+const CHANGED = 100 // 一次最多带几条变了的，剩下的手机接着问
 
 // Account-scoped training log. Never return the raw input, photos, prompts or HR data.
 function project(entry: Entry, sessions: string[]) {
@@ -54,6 +57,21 @@ export async function syncHistory(user: string, body: z.infer<typeof HistoryRequ
   const db = await redis()
   if ('check' in body) return { owner, deleted: await deletedDetails(db, owner, body.check) }
   const key = (id: string) => 'wk:' + user + ':entry:' + id
+  async function changes(owner: string, have: string[], ids: string[]) {
+    const old = new Map(have.map(x => [x.slice(0, -13), x.slice(-12)]))
+    const changed: Entry[] = [], found = new Set<string>()
+    for (let i = 0; i < ids.length; i += 200) {
+      for (const raw of await db.mGet(ids.slice(i, i + 200).map(key))) {
+        if (!raw) continue
+        const entry = JSON.parse(raw) as Entry
+        found.add(entry.id)
+        if (old.get(entry.id) !== digest(JSON.stringify(entry)).slice(0, 12)) changed.push(entry)
+      }
+    }
+    const part = changed.slice(0, CHANGED)
+    const links = await Promise.all(part.map(e => db.sMembers(rowKey(owner, e.id))))
+    return { owner, rows: part.map((e, i) => project(e, links[i])), gone: [...old.keys()].filter(id => !found.has(id)), more: changed.length > part.length }
+  }
   if ('id' in body) {
     // Never recreate a deleted entry or overwrite a concurrent web edit. Watch-generated rows
     // follow the existing workout revision protocol, including multi-session ski days.
@@ -97,6 +115,7 @@ export async function syncHistory(user: string, body: z.infer<typeof HistoryRequ
   }
   // Detect insertions, reordering or removals across pages, including multiple entries per day.
   const ids = await db.zRange('wk:' + user + ':entries', 0, -1, { REV: true })
+  if ('have' in body) return changes(owner, body.have, ids)
   const snapshot = digest(JSON.stringify(ids))
   if (body.offset > 0 && snapshot !== body.snapshot) throw new Conflict()
   const page = ids.slice(body.offset, body.offset + 32)

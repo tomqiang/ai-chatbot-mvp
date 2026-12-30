@@ -5,7 +5,7 @@ import { Session, skiDelta, ordinary, Conflict } from '../features/watch/model'
 import { ownerKey } from '../features/workout/lib/auth'
 import { redis, listEntries, deleteEntry } from '../features/workout/lib/storage'
 import { save } from '../features/watch/save'
-import { deletedDetails, dropDetail, listDetails, receiptKey } from '../features/watch/details'
+import { deletedDetails, dropDetail, pageDetails, receiptKey, type Ask } from '../features/watch/details'
 import { getRounds } from '../features/golf/lib/storage'
 import { changeLine, getLines } from '../features/climb/lib/storage'
 import { grant, identity, digest, key, secret } from '../features/watch/auth'
@@ -15,6 +15,7 @@ import { POST as history } from '../app/api/watch/history/route'
 import { POST as upload } from '../app/api/watch/sessions/route'
 
 const user = randomUUID()+'@example.invalid'
+const listDetails = async (db: Parameters<typeof pageDetails>[0], owner: string, ask: Ask = {}) => (await pageDetails(db,owner,{limit:60,...ask})).sessions
 const start = Date.parse('2025-12-18T22:00:00Z')/1000
 const day = '2025-12-18'
 function ski(n:number) {
@@ -140,7 +141,7 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     const mine = (await listDetails(db,owner)).filter(s=>s.id===w.id)
     assert.equal(mine.length,1)
     assert.equal(mine[0].effort,7); assert.equal(mine[0].runs[0].slope,22); assert.ok(!('owner' in mine[0]))
-    assert.equal((await listDetails(db,owner,start+1)).length,0)
+    assert.equal((await listDetails(db,owner,{day:'2025-12-19'})).length,0)
     assert.equal((await listDetails(db,ownerKey('another@example.invalid'))).length,0)
     assert.doesNotMatch((await db.get(logKey))!+JSON.stringify(await listEntries(user,day,day)),/hrv|zones|pulse|163/)
     // 只删明细：日记不变，重传不会带回来。
@@ -247,6 +248,26 @@ test('本机隔离 Redis 事务、登录、回执、冲突与四项运动', { sk
     assert.equal((await (await mobile(golfEdit)).json()).row.balls, 8)
     await deleteEntry(user, row.id)
     assert.equal((await mobile(edit)).status, 409)
+    // 只要变了的：没变时一次问完，改了、删了各自能看到，照片和原文照样不给。
+    const rowsNow: { id: string; version: string }[] = []
+    for (let next: number | null = 0, snapshot: string | undefined; next !== null;) {
+      const p: { rows: typeof rowsNow; next: number | null; snapshot: string } = await (await mobile({ owner, offset: next, ...(snapshot && { snapshot }) })).json()
+      rowsNow.push(...p.rows); next = p.next; snapshot = p.snapshot
+    }
+    const have = rowsNow.map(x => x.id + ':' + x.version.slice(0, 12))
+    assert.deepEqual(await (await mobile({ owner, have })).json(), { owner, rows: [], gone: [], more: false })
+    const [lost, moved] = rowsNow.filter(x => ids.slice(5).some(id => id === x.id))
+    await deleteEntry(user, lost.id)
+    assert.equal((await mobile({ owner, id: moved.id, version: moved.version, note: '换了备注' })).status, 200)
+    const delta = await (await mobile({ owner, have })).json()
+    assert.deepEqual(delta.gone, [lost.id])
+    assert.deepEqual(delta.rows.map((x: { id: string; note: string }) => [x.id, x.note]), [[moved.id, '换了备注']])
+    const fresh = await (await mobile({ owner, have: [] })).json()
+    assert.equal(fresh.rows.length, rowsNow.length - 1); assert.equal(fresh.more, false)
+    assert.ok(fresh.rows.some((x: {sessions: string[]}) => x.sessions.includes(round.id)))
+    assert.doesNotMatch(JSON.stringify(fresh), /private input|private image/)
+    assert.equal((await mobile({ owner, have: ['x'] })).status, 422)
+    assert.equal((await mobile({ owner: ownerKey('other'), have: [] })).status, 422)
     const refreshed = await (await exchange(post({refresh:credentials.refresh,sports:true}))).json()
     assert.equal(refreshed.web, undefined)
     assert.equal(await identity(post({},credentials.access)),null)

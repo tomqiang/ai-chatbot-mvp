@@ -1,24 +1,25 @@
 import { NextResponse } from 'next/server'
 import { z } from 'zod'
-import { dropDetail, listDetails } from '@/features/watch/details'
+import { dropDetail, pageDetails } from '@/features/watch/details'
 import { badRequest, withUser } from '@/features/workout/lib/api'
+import { DateString } from '@/features/workout/lib/schema'
 import { ownerKey } from '@/features/workout/lib/auth'
 import { redis } from '@/features/workout/lib/storage'
 
 export const dynamic = 'force-dynamic'
 const headers = { 'Cache-Control': 'private, no-store' }
 const Query = z.object({
-  from: z.coerce.number().min(0).optional(),
-  to: z.coerce.number().min(0).optional(),
   sport: z.enum(['ski', 'golf', 'climb', 'strength']).optional(),
+  day: DateString.optional(),
+  before: z.string().regex(/^\d{1,10}(\.\d{1,9})?\|[0-9a-fA-F-]{36}$/).optional(),
+  limit: z.coerce.number().int().min(1).max(60).optional(),
 })
 
 // 本人网页会话（包括 App 内运动网页）可读。原生 Bearer 不能用，运动网页票据无权删除。
 export async function GET(request: Request) {
   return withUser(async (user) => {
     const q = Query.parse(Object.fromEntries(new URL(request.url).searchParams))
-    const all = await listDetails(await redis(), ownerKey(user), q.from, q.to)
-    return NextResponse.json({ sessions: q.sport ? all.filter((s) => s.sport === q.sport) : all }, { headers })
+    return NextResponse.json(await pageDetails(await redis(), ownerKey(user), q), { headers })
   })
 }
 
