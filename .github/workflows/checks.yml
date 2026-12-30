@@ -80,12 +80,20 @@ jobs:
 
   apps:
     name: iPhone 和手表能编译
-    runs-on: macos-latest
+    runs-on: macos-26
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      # The apps use the watchOS 27 SDK. The image's default Xcode is older.
+      - name: 选 Xcode 27
+        run: |
+          ls -d /Applications/Xcode*.app
+          app=$(ls -d /Applications/Xcode_27*.app | sort -V | tail -1)
+          sudo xcode-select -s "$app"
+          xcodebuild -version
+          xcodebuild -showsdks
       # Unsigned simulator build. UI tests and real devices are still checked on a Mac by hand.
       - run: >-
           xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports
