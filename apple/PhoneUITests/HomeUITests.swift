@@ -134,6 +134,29 @@ final class HomeUITests: XCTestCase {
     pill("设置")
     XCTAssertFalse(button("打开网站").exists)
   }
+  // From the default size up to the largest one below the accessibility sizes.
+  func testHeaderStaysOnOneLine() {
+    for size in ["L", "XL", "XXL", "XXXL"] {
+      app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
+      open("guest,conflict", text: "UICTContentSizeCategory" + size)
+      pill("2 场待处理")
+      shot("header-" + size)
+      // One line leaves the button at its smallest height, a second line makes it taller.
+      XCTAssertLessThan(status.frame.height, 46, size + " 的待处理按钮折行了")
+      let date = app.staticTexts.matching(NSPredicate(format: "label CONTAINS '星期'")).firstMatch
+      XCTAssertTrue(date.exists)
+      XCTAssertLessThan(date.frame.height, 45, size + " 的日期折行了")
+      XCTAssertTrue(app.frame.contains(status.frame), size + " 的按钮超出屏幕")
+    }
+    // The page behind the watch button still opens and closes.
+    let watch = app.buttons.matching(
+      NSPredicate(format: "label IN {'手表在线', '检查手表连接'}")
+    ).firstMatch
+    watch.tap()
+    see("待同步")
+    back()
+    pill("2 场待处理")
+  }
   func testLargestText() {
     open("guest,conflict", text: "UICTContentSizeCategoryAccessibilityXXXL")
     pill("2 场待处理")

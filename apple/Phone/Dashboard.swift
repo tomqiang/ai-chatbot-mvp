@@ -79,6 +79,7 @@ struct Today: View {
   @ObservedObject private var display = TrainingDisplay.shared
   @Environment(\.dynamicTypeSize) private var textSize
   // Kept here and not in links, so that a page stays open when what led to it is settled.
+  @State private var watch = false
   @State private var waiting = false
   @State private var settings = false
   private var pending: Int { link.visible.filter { account.place($0).needsPerson }.count }
@@ -153,6 +154,7 @@ struct Today: View {
     }
     .background(SportsBackground())
     .toolbar(.hidden, for: .navigationBar)
+    .navigationDestination(isPresented: $watch) { WatchStatus() }
     .navigationDestination(isPresented: $waiting) { Waiting() }
     .navigationDestination(isPresented: $settings) { Settings() }
     .refreshable {
@@ -162,35 +164,48 @@ struct Today: View {
   }
 
   private var header: some View {
-    // Large text needs the whole width for the greeting.
-    let layout =
-      textSize.isAccessibilitySize
-      ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14)) : AnyLayout(HStackLayout(spacing: 10))
-    return layout {
-      greeting
-      if !textSize.isAccessibilitySize { Spacer() }
-      HStack(spacing: 10) { controls }
-    }.buttonStyle(.plain)
-  }
-  private var greeting: some View {
     TimelineView(.everyMinute) { tick in
-      let hour = Calendar.current.component(.hour, from: tick.date)
-      VStack(alignment: .leading, spacing: 3) {
-        Text(hour < 5 ? "夜深了" : hour < 11 ? "早上好" : hour < 13 ? "中午好" : hour < 18 ? "下午好" : "晚上好")
-          .font(.title.bold())
-        Text(
-          tick.date.formatted(
-            .dateTime.month(.wide).day().weekday(.wide).locale(Locale(identifier: "zh_CN")))
-        )
-        .font(.subheadline).foregroundStyle(.secondary)
-      }
+      Group {
+        if textSize.isAccessibilitySize {
+          tallHeader(tick.date)
+        } else {
+          // One row where every word fits on one line, otherwise the buttons go below the greeting.
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+              greeting(tick.date)
+              Spacer()
+              controls
+            }
+            tallHeader(tick.date)
+          }
+        }
+      }.buttonStyle(.plain)
+    }
+  }
+  private func tallHeader(_ now: Date) -> some View {
+    VStack(alignment: .leading, spacing: 14) {
+      greeting(now)
+      HStack(spacing: 10) { controls }
+    }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+  private func greeting(_ now: Date) -> some View {
+    let hour = Calendar.current.component(.hour, from: now)
+    return VStack(alignment: .leading, spacing: 3) {
+      Text(hour < 5 ? "夜深了" : hour < 11 ? "早上好" : hour < 13 ? "中午好" : hour < 18 ? "下午好" : "晚上好")
+        .font(.title.bold())
+      Text(
+        now.formatted(
+          .dateTime.month(.wide).day().weekday(.wide).locale(Locale(identifier: "zh_CN")))
+      )
+      .font(.subheadline).foregroundStyle(.secondary)
     }
   }
   @ViewBuilder private var controls: some View {
-    NavigationLink {
-      WatchStatus()
+    Button {
+      watch = true
     } label: {
-      Image(systemName: "applewatch").roundControl()
+      // The circle keeps its size, so the drawing in it stops growing before it sticks out.
+      Image(systemName: "applewatch").dynamicTypeSize(...DynamicTypeSize.xxxLarge).roundControl()
         .overlay(alignment: .bottomTrailing) {
           Circle().fill(link.reachable ? .mint : .gray).frame(width: 9, height: 9).padding(3)
         }

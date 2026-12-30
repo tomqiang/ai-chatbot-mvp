@@ -78,11 +78,11 @@ struct LatestCard: View {
         }
       } else {
         HStack(spacing: 6) {
-          VStack(spacing: 4) { step("手表", "checkmark", true) }
+          VStack(spacing: 4) { step("手表", "checkmark", true) }.frame(minWidth: 52)
           line(true)
-          VStack(spacing: 4) { step("手机", "checkmark", true) }
+          VStack(spacing: 4) { step("手机", "checkmark", true) }.frame(minWidth: 52)
           line(place == .saved)
-          VStack(spacing: 4) { step("网站", site, place == .saved) }
+          VStack(spacing: 4) { step("网站", site, place == .saved) }.frame(minWidth: 52)
         }
       }
     }
