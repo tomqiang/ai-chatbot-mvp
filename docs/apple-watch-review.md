@@ -1,6 +1,6 @@
 # 布布骑士运动 · 产品评审与开发待办
 
-**R8 的三项失败已修复，五组 Mac 测试全部通过。** 下一项是 R3 和 R7 的隔离服务器联调。iPhone 17 和 Series 10 已[覆盖安装并启动](apple-watch-dev-log.md#r8-devices)，真机交互和训练同步待验收。明细和顺序见[交接日志](apple-watch-dev-log.md#next)。先同步 `origin/main`，查看[交接日志](apple-watch-dev-log.md)顶部和最近提交。本文集中维护任务状态，日志按时间记录实际结果。每次完成一项，在下表写明状态、修复提交和测试证据，尚未验证的真机部分单列。多人同时工作时用任务编号标明正在处理的范围。
+**R8 的三项失败已修复，五组 Mac 测试全部通过。** 下一项是 R3 和 R7 的隔离服务器联调。iPhone 已安装 [0.1 构建 2](apple-watch-dev-log.md#build-2)，Series 10 待重连核对。真机交互和训练同步待验收。明细和顺序见[交接日志](apple-watch-dev-log.md#next)。先同步 `origin/main`，查看[交接日志](apple-watch-dev-log.md)顶部和最近提交。本文集中维护任务状态，日志按时间记录实际结果。每次完成一项，在下表写明状态、修复提交和测试证据，尚未验证的真机部分单列。多人同时工作时用任务编号标明正在处理的范围。
 
 评审基线为 [`ebb243f`](https://github.com/tomqiang/ai-chatbot-mvp/commit/ebb243f)，2026 年 12 月 29 日。产品适合个人试用。下一版要让用户打完一场后能立刻判断记录在哪、是否需要处理，断网或切换账号也能保留原件。
 
@@ -13,7 +13,7 @@
 | P1 | [R5 正式登录和真实接力](#r5) | 测试账号、模拟器和两端共用样本通过。[真机步骤](apple-watch-testing.md)已写好，待本人在真机上做 |
 | P1 | [R6 生产备份与恢复](#r6) | 已有实现和隔离恢复测试。[拿真备份练恢复的步骤](backup.md)已写好，要用本人的私钥做 |
 | P2 | [R7 历史刷新与旧记录](#r7) | 网站（`38da2d6`）和手机（`7e03af0`）都已合 `main`。手机只问变了的，网站上旧记录查得到。单元测试通过，没有连服务器走过端到端，待真机 |
-| P2 | [R8 原生交互与运动实测](#r8) | 网站走势 `38da2d6`，手机和手表四处设计 `7e03af0`。返回、短拖动、首屏与等高修复 `e2cc30f`、`5c12ddd`。最终 Swift 115、SportsTests 113、PhoneUITests 11、42 和 46 毫米 WatchUITests 各 12 全过，见[实测记录](apple-watch-dev-log.md#r8-navigation)。两台真机已启动新版，现场待测 |
+| P2 | [R8 原生交互与运动实测](#r8) | 网站走势 `38da2d6`，手机和手表四处设计 `7e03af0`。返回、短拖动、首屏与等高修复 `e2cc30f`、`5c12ddd`。[构建 2](apple-watch-dev-log.md#build-2)（`e09af79`）增加版本显示。Swift 115、SportsTests 113、PhoneUITests 12、42 和 46 毫米 WatchUITests 各 13 全过。手机已更新，真表待核对 |
 | P2 | [R9 自动化与交付](#r9) | 已合 `main`（`619ceaa`）。[每次推送自动检查](../.github/workflows/checks.yml)网站、隔离 Redis、备份恢复、Swift 核心和应用编译。模拟器界面测试仍在 Mac 上手动跑，发布与安装照旧分开 |
 
 ## 已经具备的能力
@@ -96,7 +96,7 @@ func testRecoveryDoesNotOfferAnotherOwnersTraining() throws {
 <a id="r5"></a>
 ## R5 · 从一次真实训练验收三端
 
-1. iPhone 17 和 Series 10 均已启动 `8fe1837`，覆盖安装前后的训练文件大小和修改时间一致。先在两端核对旧记录能否正常显示，保留应用和本机资料。
+1. iPhone 17 和 Series 10 均已启动过构建 1（`8fe1837`）。按[当前安装状态](apple-watch-dev-log.md#build-2)核对两端版本和旧记录。保留应用和本机资料。
 2. 用同一账号登录一次，依次检查球场日记、健身记录、滑雪、磕线、训练计划、进步趋势、运动教练和挥杆分析。等待实际内容加载，逐页从左边缘右滑。再测冷启动、网络中断、过期续期与撤销。上轮模拟器使用本机代理和虚构账号，正式域名 Cookie 与真实 Google 登录仍待验证。
 3. 先用不上传的短训练查本机与健康。获得本人同意后才向真实账号写入。确认手表收到账号、手机已开启同步，断网保存新练习，重连后核对三端同一场、版本、手速与试挥。网站只有一场，重试不重复，手机与手表收到对应回执。另测访客取消后网站无新增。
 4. 按[真机测试手册](apple-watch-testing.md)记录观察结果。勿把真实训练、账号、设备标识、凭据或私人截图放进仓库。
@@ -146,6 +146,8 @@ func testRecoveryDoesNotOfferAnotherOwnersTraining() throws {
 
 <a id="r8"></a>
 ## R8 · 让手表少点按，手机先展示最近一场
+
+**版本核对**　[构建 2](apple-watch-dev-log.md#build-2)（`e09af79`）起，iPhone 在 App「设置」底部、手表在运动列表底部显示各自的版本和构建号。两端都显示本次交付的构建号才能确认都已更新。核对版本无需登录、联网或开始训练。
 
 **2026 年 12 月 29 日 · 界面修复**　[源码 `e2cc30f`](https://github.com/tomqiang/ai-chatbot-mvp/commit/e2cc30f) 保留已选的五处设计，修复返回路径、表端翻页圆点遮挡和 XXXL 入口高度。[本轮日志](apple-watch-dev-log.md#r8-navigation)记录测试范围。后续改动保留以下验收条件。
 

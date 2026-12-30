@@ -4,6 +4,20 @@
 
 [接手先看这里](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+<a id="build-2"></a>
+## 2026 年 12 月 29 日晚 · 在手机和手表上核对版本
+
+[应用源码 `e09af79`](https://github.com/tomqiang/ai-chatbot-mvp/commit/e09af79) 对应 **版本 0.1 · 构建 2**。在 iPhone 的布布骑士「设置」底部、Apple Watch 的布布骑士运动列表底部查看。上一个构建 1 没有这一行。
+
+- [共用视图](../apple/Bridge/Summary.swift)从各自应用包读取 `CFBundleShortVersionString` 和 `CFBundleVersion`。显示的是已安装版本，不依赖手机传值或网站同步。未改动运动数据、同步和备份逻辑。
+- **以后发新版**　每次向设备交付不同的应用代码时，手动递增 [Xcode 工程](../apple/BubuSports.xcodeproj/project.pbxproj) 中 Debug、Release 的 `CURRENT_PROJECT_VERSION`，保持手机、手表和实时活动扩展一致。仅改文档、网站或给相同代码续签时可沿用原号。日志记录对应源码和两端实测版本。
+- **测试**　两端新增 `testAppVersion`。最初 42 毫米全套测试发现增加页尾后，整页滑动会越过「健身」。运动入口统一用短拖动找到完整按钮，重新跑两种尺寸。最终 Swift 115 项、SportsTests 113 项、PhoneUITests 12 项、42 和 46 毫米 WatchUITests 各 13 项全过。模拟器截图中版本行完整可见。
+
+**真机状态**
+
+- iPhone 17 用原签名覆盖安装，系统报告由 0.1 构建 1 升为 0.1 构建 2。安装前后本机 Sports 文件名、大小和训练文件修改时间一致。锁屏阻止从 Mac 启动，真机界面待核对。
+- Series 10 的手表应用已随手机包编译并通过签名检查，保留 HealthKit 权限。Mac 无线连接超时，未能直接更新或确认手表当前版本。上次实测为构建 1。重新连接后先查询手表实际版本，若已随手机更新到构建 2 则直接验证，否则保留原数据覆盖安装，再核对启动和文件。
+
 <a id="r8-devices"></a>
 ## 2026 年 12 月 29 日晚 · iPhone 和 Apple Watch 真机更新
 
@@ -431,7 +445,7 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 
 **要 Tom 本人做，写代码的人不能代劳**
 
-1. [两台真机已更新](#r8-devices)。先在两端查看已有记录，再试手机单场页返回和手表练习场首屏。
+1. 先在两端[核对构建号](#build-2)并查看已有记录，再试手机单场页返回和手表练习场首屏。
 2. [装好新版后的真机验收](apple-watch-testing.md)，约半小时。会往他的真实账号写几场，开始前先得到他同意。
 3. [拿真备份练一次恢复](backup.md)，要用他自己保管的私钥。
 4. 去雪场、岩馆和练习场实测。先滑 5 趟、爬 10 次、打一筐，记下漏掉和多算的。目标和表格在[测试手册](apple-watch-testing.md)。
