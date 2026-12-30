@@ -68,6 +68,7 @@ struct Home: View {
           NavigationLink("传感器实验室") { Laboratory() }
         #endif
         if !link.message.isEmpty { Text(link.message) }
+        AppVersion().listRowBackground(Color.clear)
       }.navigationTitle("布布骑士")
     }
   }

@@ -348,6 +348,9 @@ struct Settings: View {
         Text("网站同步默认关闭。开启后下载网站健身记录，并同步手机对网站备注、时长、训练组和练习球数的修改。开启后把每场的汇总和明细存到你自己的网站账号，包括心率、心率区间、静息心率、心率变异和主观强度。不上传逐秒心率、活动能量、高度曲线、完整轨迹、原始动作或视频。")
         Text("在手表开始运动前可单独选择苹果健康、定位或省电模式。离线记录保留在原账号下。")
       }
+      Section {
+        AppVersion().listRowBackground(Color.clear)
+      }
     }.scrollContentBackground(.hidden).background(SportsBackground()).navigationTitle("设置")
   }
 }

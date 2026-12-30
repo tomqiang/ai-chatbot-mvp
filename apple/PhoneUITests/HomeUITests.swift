@@ -53,6 +53,16 @@ final class HomeUITests: XCTestCase {
     XCTAssertEqual(XCTWaiter.wait(for: [ready], timeout: 8), .completed, "右上角不是 " + words, line: line)
   }
 
+  func testAppVersion() {
+    open("saved")
+    app.tabBars.buttons["设置"].tap()
+    let version = app.staticTexts["app-version"]
+    for _ in 0..<3 where !version.isHittable { app.swipeUp() }
+    XCTAssertTrue(version.isHittable)
+    XCTAssertTrue(NSPredicate(format: "SELF MATCHES %@", "版本 [0-9.]+ · 构建 [0-9]+").evaluate(with: version.label), version.label)
+    shot("phone-version")
+  }
+
   func testKeepLocalAndWaitingList() {
     open("guest,conflict,saved")
     see("已存手机，未上传")

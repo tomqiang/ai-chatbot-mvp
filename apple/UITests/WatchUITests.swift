@@ -7,6 +7,13 @@ final class WatchUITests: XCTestCase {
     app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
     app.launch()
   }
+  func testAppVersion() {
+    let version = app.staticTexts["app-version"]
+    for _ in 0..<6 where !version.isHittable { app.swipeUp(velocity: .slow) }
+    XCTAssertTrue(version.isHittable)
+    XCTAssertTrue(NSPredicate(format: "SELF MATCHES %@", "版本 [0-9.]+ · 构建 [0-9]+").evaluate(with: version.label), version.label)
+    shot("watch-version")
+  }
   func shot(_ name: String) {
     let screenshot = XCTAttachment(screenshot: app.screenshot())
     screenshot.name = name
@@ -37,7 +44,7 @@ final class WatchUITests: XCTestCase {
   func text(_ part: String) -> XCUIElement {
     app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", part)).firstMatch
   }
-  // A full swipe skips the golf row on 42 mm or the correction button below the range.
+  // A full swipe can skip the middle sports on 42 mm or the correction button below the range.
   // Hold before lifting so the list stops after each short drag.
   func reveal(_ label: String, line: UInt = #line) -> XCUIElement {
     let button = app.buttons[label]
@@ -55,7 +62,7 @@ final class WatchUITests: XCTestCase {
     XCTAssertTrue(
       app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "滑雪")).firstMatch
         .waitForExistence(timeout: 10))
-    if sport == "高尔夫" { reveal(sport).tap() } else { tap(sport) }
+    reveal(sport).tap()
     tap("开始运动")
   }
   func save(_ pages: Int = 2) {
@@ -94,7 +101,7 @@ final class WatchUITests: XCTestCase {
     save()
   }
   func testScorecard() {
-    tap("高尔夫")
+    reveal("高尔夫").tap()
     tap("切换到下场记分")
     tap("开始运动 · 下场")
     let confirm = app.buttons["确认杆数"]

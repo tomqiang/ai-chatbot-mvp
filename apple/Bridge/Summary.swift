@@ -1,5 +1,19 @@
 import SwiftUI
 
+struct AppVersion: View {
+  var body: some View {
+    let info = Bundle.main.infoDictionary
+    let version = info?["CFBundleShortVersionString"] as? String ?? "—"
+    let build = info?["CFBundleVersion"] as? String ?? "—"
+    Text("版本 \(version) · 构建 \(build)")
+      .font(.footnote)
+      .foregroundStyle(.secondary)
+      .multilineTextAlignment(.center)
+      .frame(maxWidth: .infinity)
+      .accessibilityIdentifier("app-version")
+  }
+}
+
 extension Sport {
   var icon: String {
     switch self {
