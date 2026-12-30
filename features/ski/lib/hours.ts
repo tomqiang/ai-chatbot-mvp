@@ -2,7 +2,7 @@
 // 官网的日历是网页脚本加载的，服务器读不到，所以存成表；雪场改了时间要再抄一次。
 // 读取日期见 HOURS_READ_ON。官网上明显的笔误（比如「9 AM - 9 AM」配夜场图标）按夜场 21:00 记。
 
-export const HOURS_READ_ON = '2026-12-26'
+export const HOURS_READ_ON = '2026-12-29'
 
 export type AreaId = 'west' | 'central' | 'silverfir' | 'east' | 'alpental'
 export type Window = [string, string] // ['09:00', '21:00']
@@ -27,7 +27,7 @@ const RULES: Record<AreaId, Rule> = {
       if (d === 20 || d === 22 || d === 23) return W9_16
       if (d >= 25 && d <= 27) return W9_21
       if (d === 28 || d === 29) return W9_17
-      if (d === 30 || d === 31) return W13_21
+      if (d === 30 || d === 31) return W9_21 // 12-28 官网改成全天开（原来 13-21）
       return null
     }
     if (m === 1 || m === 2) {

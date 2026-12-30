@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2026-12-29',
+    title: '滑雪：营业时间照官网重新核对',
+    kind: '修复',
+    apps: ['ski'],
+    items: [
+      '把五个区从现在到 5 月的官网日历重新读了一遍，逐天和 App 里的表对比。',
+      '只有 Summit West 12 月 30、31 日变了：从下午 1 点开改成早上 9 点开到晚上 9 点。其他日子和原来一样。',
+    ],
+  },
+  {
+    date: '2026-12-29',
     title: 'iPhone 运动首页和网站用同一套运动页面',
     kind: '设计',
     apps: ['workout', 'climb', 'ski', 'golf', 'swing'],
