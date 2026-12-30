@@ -60,7 +60,8 @@ private struct SportsScreen: View {
   @Environment(\.dismiss) var dismiss
   @State private var films = false
   @State private var rejected: String?
-  @State private var failed = false
+  // A rehearsal never opens a website, it starts on the page for no connection.
+  @State private var failed = Rehearsal.on
   @State private var loading = true
   @State private var attempt = 0
 

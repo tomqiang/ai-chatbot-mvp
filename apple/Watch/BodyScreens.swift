@@ -125,7 +125,7 @@ struct SavedScreen: View {
     let n = Int(value.rounded())
     ScrollView {
       VStack(spacing: 4) {
-        BigNumber(value: "\(w.balls)", unit: " 球")
+        BigNumber(value: "\(w.balls)", unit: " 球", compact: true)
         Subline(w.reach)
         VStack(spacing: 0) {
           Text(turned ? "多累？\(n) \(Workout.effortWord(n))" : "多累？").font(.headline)

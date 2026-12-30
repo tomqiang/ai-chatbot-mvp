@@ -10,7 +10,8 @@ enum Rehearsal {
     static let offline = on && env["BUBU_TEST_OFFLINE"] != nil
     static let credentials: Credentials? =
       on
-      ? env["BUBU_TEST_ACCOUNT"].map { Credentials(access: "test", refresh: "test", owner: $0) } : nil
+      ? env["BUBU_TEST_ACCOUNT"].map { Credentials(access: "test", refresh: "test", owner: $0, web: "test") }
+      : nil
 
     static func seed(_ store: Store) {
       // A second launch of the same run keeps what the test did in the first.

@@ -106,11 +106,39 @@ final class WatchUITests: XCTestCase {
     XCTAssertTrue(text("9 球").exists)
     shot("range-saved")
     tap("好")
-    XCTAssertTrue(app.buttons["高尔夫"].waitForExistence(timeout: 8))
+    XCTAssertTrue(home.waitForExistence(timeout: 8))
+    XCTAssertTrue(text("未绑定账号").exists)
     shot("home-repeat")
+    // On a small watch the row on top pushes golf below the edge.
+    let golf = app.buttons["高尔夫"]
+    for _ in 0..<4 where !(golf.exists && golf.isHittable) { app.swipeUp(velocity: .slow) }
+    XCTAssertTrue(golf.isHittable, "首页滚下去也找不到高尔夫")
     tap("本机记录")
     XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "9 球"))
       .firstMatch.waitForExistence(timeout: 5))
+  }
+  // Readings are made up, see Rehearsal.swift. Each picture shows the whole first screen.
+  func testRangeReadings() {
+    for (kind, words) in [("real", "手速约 "), ("practice", "试挥不计球"), ("other", "混合杆 · 试挥不计球")] {
+      relaunch(as: "A", swing: kind)
+      start("高尔夫")
+      let line = text(words)
+      XCTAssertTrue(line.waitForExistence(timeout: 8), "没看到 " + words)
+      XCTAssertTrue(text("36 球").exists)
+      shot("range-" + kind)
+      XCTAssertTrue(app.frame.contains(line.frame), words + " 超出屏幕")
+      let end = app.buttons["结束并保存"]
+      XCTAssertTrue(app.frame.contains(end.frame), "结束并保存 超出屏幕")
+      tap("结束并保存")
+      XCTAssertTrue(text("手表 ✓").waitForExistence(timeout: 8))
+      let done = app.buttons["好"]
+      XCTAssertTrue(app.frame.contains(done.frame), "「好」超出屏幕")
+      if kind == "real" { shot("range-saved-account") }
+      tap("好")
+      XCTAssertTrue(home.waitForExistence(timeout: 8))
+      XCTAssertTrue(text("传到手机").exists)
+      if kind == "real" { shot("home-repeat-account") }
+    }
   }
   func testRepeatRangeAndRateAfterSaving() {
     XCTAssertTrue(home.waitForExistence(timeout: 10))
@@ -173,10 +201,11 @@ final class WatchUITests: XCTestCase {
     save(3)
   }
   // The account names are made up. The app takes them only in a simulator test run.
-  func relaunch(as account: String, next: String? = nil, after seconds: Int = 0) {
+  func relaunch(as account: String, next: String? = nil, after seconds: Int = 0, swing: String? = nil) {
     app.terminate()
     app.launchEnvironment["BUBU_TEST_ACCOUNT"] = account
     app.launchEnvironment["BUBU_TEST_NEXT_ACCOUNT"] = next
+    app.launchEnvironment["BUBU_TEST_SWING"] = swing
     app.launchEnvironment["BUBU_TEST_SWITCH_AFTER"] = next == nil ? nil : String(seconds)
     app.launch()
   }

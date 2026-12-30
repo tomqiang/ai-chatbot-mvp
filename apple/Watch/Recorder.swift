@@ -163,6 +163,7 @@ import WatchKit
     notice = ""
     var w = Workout(sport, owner: link.catalog.owner, options: o)
     w.batteryStart = sensors.battery
+    w.rehearse()
     do {
       try link.store.save(w)
       if !o.lab { try? link.store.write(o, w.owner + sport.rawValue + ".prefs") }

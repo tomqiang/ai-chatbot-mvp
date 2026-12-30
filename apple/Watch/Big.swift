@@ -6,11 +6,13 @@ struct BigNumber: View {
   let value: String
   var unit = ""
   var unitTint = Color.white
+  // For a page with more than one line and a button below the number.
+  var compact = false
   // 40 to 44 mm screens are under 230 points high. A smaller number leaves room for the buttons.
   private static let size: CGFloat =
     WKInterfaceDevice.current().screenBounds.height < 230 ? 60 : 78
   var body: some View {
-    let number = Text(value).font(.system(size: Self.size, weight: .heavy, design: .rounded))
+    let number = Text(value).font(.system(size: compact ? 60 : Self.size, weight: .heavy, design: .rounded))
     let small = Text(unit).font(.title3.bold()).foregroundStyle(unitTint)
     // One text, so that VoiceOver and the UI tests read "5 趟".
     Text("\(number)\(small)").lineLimit(1).minimumScaleFactor(0.5).padding(.vertical, -10)

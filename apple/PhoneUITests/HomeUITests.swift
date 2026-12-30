@@ -102,7 +102,30 @@ final class HomeUITests: XCTestCase {
     tap("逐杆录像")
     XCTAssertTrue(app.navigationBars["挥杆录像"].waitForExistence(timeout: 5))
     back()
-    XCTAssertTrue(button("挥杆分析").waitForExistence(timeout: 5))
+    // The other two lead to their own page of the website, which a test never loads.
+    for (name, title) in [("挥杆分析", "挥杆分析"), ("球场日记", "球场日记")] {
+      tap(name)
+      XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), name + " 没有打开")
+      see("暂时无法打开网页")
+      shot("golf-" + (name == "挥杆分析" ? "analysis" : "diary"))
+      back()
+      XCTAssertTrue(button("逐杆录像").waitForExistence(timeout: 5))
+    }
+  }
+  func testGolfSessionWithLargeText() {
+    for size in ["XXXL", "AccessibilityXXXL"] {
+      app.launchEnvironment["BUBU_TEST_RUN"] = UUID().uuidString
+      open("guest", text: "UICTContentSizeCategory" + size)
+      tap("高尔夫 · ")
+      let last = button("球场日记")
+      XCTAssertTrue(button("逐杆录像").waitForExistence(timeout: 5))
+      shot("golf-session-" + size)
+      for _ in 0..<6 where !(last.exists && last.isHittable) { app.swipeUp(velocity: .slow) }
+      XCTAssertTrue(last.isHittable)
+      shot("golf-session-" + size + "-tiles")
+      tap("球场日记")
+      XCTAssertTrue(app.navigationBars["球场日记"].waitForExistence(timeout: 5))
+    }
   }
   func testReviewAsksAndCancelUploadsNothing() {
     open("guest")
