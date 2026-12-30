@@ -8,6 +8,9 @@ final class WatchUITests: XCTestCase {
     app.launch()
   }
   func shot(_ name: String) {
+    print("FRAME", name, "screen", app.frame)
+    for e in app.buttons.allElementsBoundByIndex + app.staticTexts.allElementsBoundByIndex + app.pageIndicators.allElementsBoundByIndex
+    where e.exists && e.frame.height > 0 { print("FRAME", name, e.label, e.frame) }
     let screenshot = XCTAttachment(screenshot: app.screenshot())
     screenshot.name = name
     screenshot.lifetime = .keepAlways
