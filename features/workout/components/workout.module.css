@@ -435,11 +435,13 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .sportPick {
   display: flex;
+  flex-wrap: wrap;
   gap: 6px;
 }
 
@@ -2616,4 +2618,137 @@
     position: absolute;
     inset: -10px;
   }
+}
+
+/* 滑雪：每种雪道一行，点加减号；存好后一条彩条看比例 */
+.skiEdit {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.lvRow {
+  display: flex;
+  align-items: center;
+}
+
+.lvName {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 15px;
+}
+
+.lvRow button {
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.09);
+  font-size: 22px !important;
+  line-height: 1;
+  touch-action: manipulation;
+}
+
+.lvRow b {
+  width: 48px;
+  text-align: center;
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lvRow .lvZero {
+  font-weight: 400;
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.lvTotal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  font-size: 13px;
+}
+
+.skiEdit .sportOn {
+  --c: #7fb8ff;
+}
+
+.lv {
+  display: inline-block;
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  margin: 0 3px;
+}
+
+.lv_green {
+  background: #46c46f;
+}
+
+.lv_blue {
+  background: #4f97f7;
+}
+
+.lv_black {
+  background: #d5d9e0;
+}
+
+.lv_double {
+  background: #9aa1ad;
+}
+
+.lv.lv_green {
+  border-radius: 50%;
+}
+
+.lv.lv_blue {
+  border-radius: 2px;
+}
+
+.lv.lv_black {
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+}
+
+.lv.lv_double {
+  width: 18px;
+  margin: 0;
+  background: #d5d9e0;
+  clip-path: polygon(25% 0, 50% 50%, 75% 0, 100% 50%, 75% 100%, 50% 50%, 25% 100%, 0 50%);
+}
+
+.lvBar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  margin-top: 12px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.lvBar span {
+  flex: 0 1 0;
+}
+
+.lvKey {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin-top: 8px;
+  font-size: 13px;
+}
+
+.lvKey > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.askResult {
+  margin: 8px 0 0;
 }

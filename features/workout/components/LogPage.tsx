@@ -16,6 +16,8 @@ import { saveWorkout } from './Offline'
 import { readLiveSession } from './LivePage'
 import { GoalHits } from './GoalsCard'
 import { useSettings } from './SettingsContext'
+import { skiOfDay } from '../lib/ski'
+import { SkiClash } from './SkiEditor'
 import { ThisWeekMuscles } from './ThisWeekMuscles'
 import { saveTypedMeasures } from './Body'
 import { readMeasureText } from '../lib/measureText'
@@ -174,6 +176,23 @@ export function LogPage({ top }: { top?: ReactNode }) {
     )
   }
 
+  // 这天已经记过的滑雪。有的话先问是改掉还是加上去；读不到（没网）就按「改掉」存，不会加两遍。
+  const skiDate = pending?.drafts.some((d) => d.sport === 'ski') ? pending.date : null
+  const [otherDay, setOtherDay] = useState<{ date: string; ski: Entry | null } | null>(null)
+  useEffect(() => {
+    if (!skiDate || skiDate === today) return
+    let stopped = false
+    api
+      .list(skiDate, skiDate)
+      .then((res) => !stopped && setOtherDay({ date: skiDate, ski: skiOfDay(res.entries) }))
+      .catch(() => {})
+    return () => {
+      stopped = true
+    }
+  }, [skiDate, today, revision])
+  const had = !skiDate ? null : skiDate === today ? skiOfDay(entries ?? []) : otherDay?.date === skiDate ? otherDay.ski : null
+  const haveSki = had?.sport === 'ski' ? had : null
+
   // A changed card is a new save: a new id, so it is never taken for an earlier copy.
   const edit = (change: Partial<Pending>) => {
     if (pending) setPending({ ...pending, ...change, id: crypto.randomUUID(), touched: true })
@@ -211,6 +230,7 @@ export function LogPage({ top }: { top?: ReactNode }) {
         newExercises,
         aliases,
         photos,
+        ski: pending.drafts.find((d) => d.sport === 'ski')?.skiMode ?? 'update',
       },owner,pending.id)
       setPending(null)
       setNotice(null)
@@ -224,7 +244,8 @@ export function LogPage({ top }: { top?: ReactNode }) {
       if (photoError) setError({ message: photoError, manual: false })
       setGoalHits(reached ?? [])
       if (pending.date === today) {
-        setEntries((old) => [...(old ?? []), ...saved])
+        // 滑雪一天一条：改的是已经列着的那条
+        setEntries((old) => [...(old ?? []).filter((x) => !saved.some((y) => y.id === x.id)), ...saved])
         setRecords((old) => ({ ...old, ...(hits ?? {}) }))
       } else if (saved.length) {
         setSavedDay(saved[0].date)
@@ -237,6 +258,7 @@ export function LogPage({ top }: { top?: ReactNode }) {
   }
 
   const problems = pending ? pending.drafts.flatMap(draftProblems) : []
+  if (pending && haveSki && pending.drafts.some((d) => d.sport === 'ski' && !d.skiMode)) problems.push('选一下滑雪是改掉还是加上去')
   const empties = pending ? pending.drafts.reduce((n, d) => n + countEmpty(d), 0) : 0
 
   return (
@@ -283,7 +305,7 @@ export function LogPage({ top }: { top?: ReactNode }) {
           <div className={s.empty}>
             <p>今天还没有记录。</p>
             <p className={s.muted}>
-              在下面直接打字，比如“深蹲 3 组 185 磅 每组 8 个”“7 铁打了 20 球”“抱石 V4 完成 两条 V5 没上去”，或者传一张测距仪截图、抱石路线照片。
+              在下面直接打字，比如“深蹲 3 组 185 磅 每组 8 个”“7 铁打了 20 球”“抱石 V4 完成 两条 V5 没上去”“滑雪 3 小时，6 次绿道，2 次蓝道”，或者传一张测距仪截图、抱石路线照片。
             </p>
           </div>
         )}
@@ -313,7 +335,7 @@ export function LogPage({ top }: { top?: ReactNode }) {
                 className={s.date}
                 value={pending.date}
                 max={localDay()}
-                onChange={(e) => e.target.value && edit({ date: e.target.value })}
+                onChange={(e) => e.target.value && edit({ date: e.target.value, drafts: pending.drafts.map((d) => ({ ...d, skiMode: null })) })}
               />
               <span className={s.muted}>{relativeDayName(pending.date, today)}</span>
             </label>
@@ -323,6 +345,7 @@ export function LogPage({ top }: { top?: ReactNode }) {
               key={draft.key}
               draft={draft}
               settings={settings}
+              footer={draft.sport === 'ski' && haveSki ? <SkiClash have={haveSki} draft={draft} onPick={(skiMode) => edit({ drafts: pending.drafts.map((d, j) => (j === i ? { ...d, skiMode } : d)) })} /> : undefined}
               onChange={(next) => edit({ drafts: pending.drafts.map((d, j) => (j === i ? next : d)) })}
               header={
                 <button

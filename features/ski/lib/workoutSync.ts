@@ -2,20 +2,10 @@
 // 健身记录的统计和日历会把这天算作运动日；删掉滑雪记录时也一起删掉。
 import { ownerKey } from '@/features/workout/lib/auth'
 import { addEntries, deleteEntry, updateEntry } from '@/features/workout/lib/storage'
-import type { EntryBody } from '@/features/workout/lib/schema'
-import { AREAS, type AreaId } from './pass'
+import { skiWorkoutBody } from '@/features/workout/lib/ski'
 import { updateLog, type SkiDay, type SkiLog } from './storage'
 
-export function skiWorkoutBody(area: AreaId | null, minutes: number | null, note: string): EntryBody {
-  const areaName = area ? AREAS.find((a) => a.id === area)?.name ?? '' : ''
-  const text = [areaName, note.trim()].filter(Boolean).join(' · ')
-  return {
-    sport: 'gym',
-    gym: { exercise: '滑雪', sets: [], weightUnit: 'lb', session: true },
-    minutes: minutes ?? null,
-    note: (text ? `The Summit · ${text}` : 'The Summit').slice(0, 300),
-  }
-}
+export { skiWorkoutBody }
 
 const same = (a: SkiDay, b: SkiDay | undefined) => !!b && a.note === b.note && a.area === b.area && a.minutes === b.minutes && a.syncId === b.syncId
 

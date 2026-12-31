@@ -3,30 +3,22 @@
 import { useState, type CSSProperties } from 'react'
 import { ANGLE_NAMES, sportColor, sportName, type Sport } from '../lib/constants'
 import { bestLevel, findGym, holdColor, problemLabel, problemLevel } from '../lib/climb'
-import { SKI_COLOR, SKI_NAME, isSki } from '../lib/kind'
+import { areaName } from '../lib/ski'
 import type { Entry, GolfShot, Settings } from '../lib/schema'
 import { SMALL_LABEL, convertDistance, convertWeight, round, toSmallUnit } from '../lib/units'
+import { formatMinutes } from './format'
+import { LevelBar, skiTitle } from './SkiEditor'
 import s from './workout.module.css'
 
-export function SportChip({ sport, entry }: { sport: Sport; entry?: Entry }) {
-  const ski = !!entry && isSki(entry)
+export function SportChip({ sport }: { sport: Sport }) {
   return (
-    <span className={s.chip} style={{ '--c': ski ? SKI_COLOR : sportColor(sport) } as CSSProperties}>
-      {ski ? SKI_NAME : sportName(sport)}
+    <span className={s.chip} style={{ '--c': sportColor(sport) } as CSSProperties}>
+      {sportName(sport)}
     </span>
   )
 }
 
 const fmt = (v: number | null | undefined) => (v === null || v === undefined ? '?' : String(round(v)))
-
-// "1 小时 30 分钟" style length, or null when not recorded.
-export function formatMinutes(m: number | null | undefined): string | null {
-  if (!m) return null
-  const h = Math.floor(m / 60)
-  const rest = Math.round(m % 60)
-  if (h === 0) return `${rest} 分钟`
-  return rest === 0 ? `${h} 小时` : `${h} 小时 ${rest} 分钟`
-}
 
 function mean(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
@@ -102,6 +94,17 @@ export function EntryView({ entry, settings }: { entry: Entry; settings: Setting
       time,
     ].filter(Boolean)
     return <RangeView club={golf.club} shots={golf.shots} parts={parts as string[]} toDistance={d} fromUnit={golf.distanceUnit} settings={settings} />
+  }
+  if (entry.sport === 'ski') {
+    const { ski } = entry
+    const sub = [areaName(ski.area), ski.vertical !== null && `落差 ${ski.vertical.toLocaleString('en-US')} 英尺`, ski.runs === null && '没记趟数'].filter(Boolean).join(' · ')
+    return (
+      <>
+        <div className={s.entryTitle}>{skiTitle(ski, entry.minutes)}</div>
+        {sub && <div className={s.entrySub}>{sub}</div>}
+        <LevelBar ski={ski} />
+      </>
+    )
   }
   const { problems } = entry.climb
   const gym = findGym(settings, entry.climb.gym)

@@ -4,7 +4,7 @@ import Link from 'next/link'
 import { useEffect, useState, type CSSProperties } from 'react'
 import { ANGLES, ANGLE_NAMES, SPORTS, sportColor, type Angle, type Sport } from '../lib/constants'
 import { addDays, formatDay, localDay, parseDay } from '../lib/dates'
-import type { ClimbStats, GolfStats, GymStats, Stats } from '../lib/stats'
+import type { ClimbStats, GolfStats, GymStats, SkiStats, Stats } from '../lib/stats'
 import type { NextPlan } from '../lib/next'
 import { api, cached } from './client'
 import { WeightCard } from './Body'
@@ -12,6 +12,8 @@ import { Dispersion, LineChart } from './LineChart'
 import { NextBox } from './LivePage'
 import { SportDetails } from './SportDetails'
 import { GoalsCard } from './GoalsCard'
+import { formatMinutes } from './format'
+import { LevelBar, skiTitle } from './SkiEditor'
 import s from './workout.module.css'
 
 // Taller charts on a computer screen.
@@ -91,7 +93,7 @@ export function ProgressPage() {
       <div className={s.pageHead}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
           <h1 className={s.h1}>进度</h1>
-          <SportDetails key={sport} sport={sport} initial={current && current.sport!=='climb' ? current.item??'' : ''}/>
+          <SportDetails key={sport} sport={sport} initial={current && 'item' in current ? current.item??'' : ''}/>
         </div>
       </div>
       <GoalsCard />
@@ -113,7 +115,7 @@ export function ProgressPage() {
       </div>
 
       <div className={s.progressBar}>
-        {current && current.sport !== 'climb' && current.items.length > 0 ? (
+        {current && 'items' in current && current.items.length > 0 ? (
           <select
             className={`${s.select} ${s.itemSelect}`}
             aria-label={sport === 'gym' ? '动作' : '球杆'}
@@ -127,7 +129,7 @@ export function ProgressPage() {
             ))}
           </select>
         ) : (
-          <span className={s.itemTitle}>{sport === 'climb' ? '抱石' : ''}</span>
+          <span className={s.itemTitle}>{sport === 'climb' ? '抱石' : sport === 'ski' ? '滑雪' : ''}</span>
         )}
         <div className={s.ranges}>
           {RANGES.map((r) => (
@@ -145,6 +147,7 @@ export function ProgressPage() {
           {current.sport === 'gym' && <GymView stats={current} />}
           {current.sport === 'golf' && <GolfView stats={current} />}
           {current.sport === 'climb' && <ClimbView stats={current} />}
+          {current.sport === 'ski' && <SkiView stats={current} />}
         </div>
       )}
     </div>
@@ -378,6 +381,45 @@ function ClimbView({ stats }: { stats: ClimbStats }) {
         </div>
       </div>
       {stats.grades.length > 0 && <GradeTable stats={stats} />}
+    </>
+  )
+}
+
+function SkiView({ stats }: { stats: SkiStats }) {
+  const height = useChartHeight()
+  if (stats.days.length === 0) return <Empty text="这段时间还没有滑雪记录。" />
+  const { total } = stats
+  const counted = stats.days.filter((d) => d.runs !== null)
+  const time = formatMinutes(total.minutes)
+  return (
+    <>
+      <div className={s.chartCard}>
+        <div className={s.hero}>
+          <small>每个滑雪日几趟</small>
+        </div>
+        <LineChart points={counted.map((d) => ({ x: d.date, y: d.runs! }))} color={sportColor('ski')} height={height} format={(v) => num(v)} />
+        <LevelBar ski={total} />
+      </div>
+      <div className={s.side}>
+        <div className={s.tiles}>
+          <Tile label="滑了" value={num(total.days)} unit="天" sub={stats.week.days ? `本周 ${stats.week.days} 天` : undefined} />
+          <Tile label="一共" value={num(total.runs)} unit="趟" sub={counted.length ? `平均 ${num((total.runs ?? 0) / counted.length, 1)} 趟` : undefined} />
+          <Tile label="落差" value={num(total.vertical)} unit="英尺" />
+        </div>
+        <h3 className={s.listTitle}>最近{time ? ` · 一共 ${time}` : ''}</h3>
+        <div className={s.recent}>
+          {[...stats.days]
+            .reverse()
+            .slice(0, 8)
+            .map((d) => (
+              <div key={d.date} className={s.recentRow}>
+                <span className={s.muted}>{formatDay(d.date, false)}</span>
+                <span>{[skiTitle({ area: null, vertical: null, levels: d.levels, runs: d.runs }, d.minutes), d.area].filter(Boolean).join(' · ')}</span>
+              </div>
+            ))}
+        </div>
+        <p className={s.hint}>一天算一次。滑雪 app、手表和这里记的是同一份，趟数不会重复加。</p>
+      </div>
     </>
   )
 }

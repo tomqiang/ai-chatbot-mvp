@@ -19,7 +19,7 @@ export function describeStored(raw: string): string {
     const what =
       String(data.raw ?? '').trim() ||
       (Array.isArray(data.entries) ? data.entries : [])
-        .map((e) => (e.sport === 'gym' ? e.gym?.exercise : e.sport === 'golf' ? '高尔夫' : e.sport === 'climb' ? '抱石' : ''))
+        .map((e) => (e.sport === 'gym' ? e.gym?.exercise : e.sport === 'golf' ? '高尔夫' : e.sport === 'climb' ? '抱石' : e.sport === 'ski' ? '滑雪' : ''))
         .filter(Boolean)
         .join('、')
     return [data.date, what].filter(Boolean).join(' ') || '内容读不出来'

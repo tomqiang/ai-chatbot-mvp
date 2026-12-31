@@ -32,7 +32,8 @@ export function unpackPending(raw: string | null, now = Date.now()): { pending: 
     const p = box.pending as Pending
     const ok = (d: Draft) =>
       typeof d.key === 'string' &&
-      ((d.sport === 'gym' && Array.isArray(d.gym?.sets)) || (d.sport === 'golf' && typeof d.golf?.mode === 'string') || (d.sport === 'climb' && Array.isArray(d.climb?.problems)))
+      ((d.sport === 'gym' && Array.isArray(d.gym?.sets)) || (d.sport === 'golf' && typeof d.golf?.mode === 'string') || (d.sport === 'climb' && Array.isArray(d.climb?.problems)) ||
+        (d.sport === 'ski' && typeof d.ski?.levels === 'object'))
     if (typeof p.id !== 'string' || !p.id || typeof p.date !== 'string' || !Array.isArray(p.drafts) || !p.drafts.length || !p.drafts.every(ok)) return null
     return { pending: p, lostImages: Boolean(box.hadImages) && p.drafts.some((d) => d.sport === 'climb' && d.imageIndex != null) }
   } catch {

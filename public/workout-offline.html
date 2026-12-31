@@ -53,6 +53,7 @@
       <option value="gym">健身</option>
       <option value="golf">高尔夫</option>
       <option value="climb">抱石</option>
+      <option value="ski">滑雪</option>
     </select>
     <section id="gym">
       <input id="move" placeholder="动作" maxlength="60" /><select aria-label="重量单位" id="unit">
@@ -67,6 +68,21 @@
       /><input type="number" min="1" max="50" id="sets" value="1" aria-label="组数" placeholder="组数" />
     </section>
     <input hidden id="balls" type="number" min="1" placeholder="球数" />
+    <section id="ski" hidden>
+      <input id="green" type="number" min="0" max="200" placeholder="绿道几趟" /><input
+        id="blue"
+        type="number"
+        min="0"
+        max="200"
+        placeholder="蓝道几趟"
+      /><input id="black" type="number" min="0" max="200" placeholder="黑道几趟" /><input
+        id="double"
+        type="number"
+        min="0"
+        max="200"
+        placeholder="双黑几趟"
+      />
+    </section>
     <input id="time" type="number" min="1" max="1440" placeholder="时长（分钟）" />
     <button>保存到本机</button>
   </form>
@@ -76,6 +92,8 @@
     const el = (id) => document.getElementById(id),
       v = (id) => el(id).value.trim(),
       num = (id) => Number(v(id)) || null
+    const LEVELS = ['green', 'blue', 'black', 'double']
+    const FIELDS = ['time', 'balls', 'reps', 'move', 'weight', ...LEVELS]
     const d = new Date()
     el('day').value = el('day').max = new Date(+d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10)
     let profile
@@ -99,6 +117,7 @@
     el('sport').onchange = () => {
       el('gym').hidden = v('sport') !== 'gym'
       el('balls').hidden = v('sport') !== 'golf'
+      el('ski').hidden = v('sport') !== 'ski'
     }
     let count = 0
     el('form').onsubmit = (e) => {
@@ -117,6 +136,13 @@
       } else if (sport === 'golf') {
         if (!num('balls') && !minutes) return (msg.textContent = '请填写球数或时长。')
         entry.golf = { mode: 'session', clubs: [], place: null, balls: num('balls') }
+      } else if (sport === 'ski') {
+        const levels = {}
+        let runs = 0
+        for (const k of LEVELS) if (num(k)) runs += levels[k] = num(k)
+        if (!runs && !minutes) return (msg.textContent = '请填写趟数或时长。')
+        if (runs > 200) return (msg.textContent = '一天最多 200 趟。')
+        entry.ski = { area: null, runs: runs || null, levels, vertical: null }
       } else {
         if (!minutes) return (msg.textContent = '请填写抱石时长。')
         entry.climb = { problems: [] }
@@ -128,13 +154,13 @@
           JSON.stringify({ delivery, source: 'manual', entries: [entry], raw: '离线记录', date: v('day') })
         )
         msg.textContent = '本次已暂存 ' + ++count + ' 条。'
-        for (const k of ['time', 'balls', 'reps', 'move', 'weight']) el(k).value = ''
+        for (const k of FIELDS) el(k).value = ''
       } catch {
         msg.textContent = '无法暂存，请保留页面。'
       }
     }
     window.addEventListener('online', () => {
-      if (!['time', 'balls', 'reps', 'move', 'weight'].some(v)) location.replace('/apps/workout')
+      if (!FIELDS.some(v)) location.replace('/apps/workout')
       else el('msg').textContent = '已联网，请先保存输入，再点下方链接同步。'
     })
   </script>

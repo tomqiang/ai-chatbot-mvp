@@ -4,6 +4,14 @@
 
 [接手先看这里](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+## 2026 年 12 月 31 日凌晨 · 网站的健身记录多了「滑雪」一项，手表接口没变
+
+- 健身记录可以直接记滑雪，旧的滑雪记录也归成单独一项。**数据库里那条仍是 `sport: gym`、`exercise: 滑雪`、`session: true`**，`apple/` 没动，`/api/watch/*` 收的和回的都和以前一样。`features/watch` 只改了 `history.ts` 的一个类型。
+- 趟数、难度、落差仍只存在滑雪日记里，一天一份。读写规则见[滑雪写进健身记录](sports-coach.md#滑雪写进健身记录)。
+- `listEntries` 现在把滑雪读成 `sport: ski`。`features/watch` 里要按原样比对的，继续直接读 Redis，或者用 `listStored`。
+- 手记过再传手表，趟数仍会相加，见 [R16](apple-watch-review.md#r16)，没有改，还是等 Tom 说。
+- 测试：`tests/workout-ski.test.ts`，三处来源的部分要隔离 Redis，已加进 `checks.yml`。
+
 <a id="lost-ski-day"></a>
 ## 2026 年 12 月 30 日夜 · 第一次真滑，手表一场都没记下来
 

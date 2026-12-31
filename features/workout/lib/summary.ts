@@ -1,12 +1,12 @@
-import { ballsHit } from './sessions'
+import { ballsHit, totalMinutes } from './sessions'
 import { getOpenAI } from '@/features/story/llm/client'
 import { ANGLE_NAMES } from './constants'
 import { bestLevel, findGym, problemLevel, type Level } from './climb'
 import { addDays, daysBetween, formatDay } from './dates'
-import { isSki } from './kind'
 import { MUSCLE_AREAS, muscleName, muscleWeek } from './muscles'
 import { findRecords } from './records'
 import type { Entry, Settings } from './schema'
+import { skiFacts, skiOfDay } from './ski'
 import { estimate1rm } from './stats'
 import { convertDistance, convertWeight, round } from './units'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
@@ -81,8 +81,7 @@ function simpleLines(entries: Entry[]): string[] {
   for (const e of entries) {
     const time = e.minutes ? `${e.minutes} 分钟` : null
     if (e.sport === 'gym' && e.gym.session) {
-      if (isSki(e)) out.push(`滑雪（不算力量训练）：${formatDay(e.date, false)}${time ? `，${time}` : ''}。`)
-      else out.push(`健身（只记了练了什么，没有每组数据）：${formatDay(e.date, false)} 练了${e.gym.exercise}${time ? `，${time}` : ''}。`)
+      out.push(`健身（只记了练了什么，没有每组数据）：${formatDay(e.date, false)} 练了${e.gym.exercise}${time ? `，${time}` : ''}。`)
     } else if (e.sport === 'golf' && e.golf.mode === 'session') {
       const g = e.golf
       const parts = [g.place, g.balls !== null ? `${g.balls} 球` : null, g.clubs.length ? `用了 ${g.clubs.join('、')}` : null, time].filter(Boolean)
@@ -90,6 +89,10 @@ function simpleLines(entries: Entry[]): string[] {
     } else if (e.sport === 'climb' && e.climb.problems.length === 0) {
       out.push(`抱石（没记具体的线）：${formatDay(e.date, false)}${time ? ` 练了 ${time}` : ' 去了一次'}。`)
     }
+  }
+  for (const date of [...new Set(entries.flatMap((e) => (e.sport === 'ski' ? [e.date] : [])))]) {
+    const e = skiOfDay(entries.filter((x) => x.date === date))!
+    out.push(`滑雪（不算力量训练）：${[formatDay(date, false), e.minutes ? `${e.minutes} 分钟` : null, skiFacts(e.ski)].filter(Boolean).join('，')}。`)
   }
   return out
 }
@@ -257,7 +260,7 @@ export function buildFacts(all: Entry[], settings: Settings, week: string): { fa
   const balls = ballsHit(thisWeek)
   if (balls > 0) lines.push(`这周练习场一共打了大约 ${balls} 球；之前四周平均每周 ${round(ballsHit(earlier) / 4, 0)} 球。`)
   lines.push(...simpleLines(thisWeek))
-  const minutes = thisWeek.reduce((a, e) => a + (e.minutes ?? 0), 0)
+  const minutes = totalMinutes(thisWeek)
   if (minutes > 0) lines.push(`记了时长的训练这周一共 ${minutes} 分钟。`)
   for (const e of thisWeek) {
     if (e.sport === 'golf' && e.golf.mode === 'round' && e.golf.score !== null) {
@@ -293,7 +296,7 @@ export function buildFacts(all: Entry[], settings: Settings, week: string): { fa
 }
 
 const SYSTEM = [
-  '你帮一个人回顾上周的训练（健身、高尔夫练习场、抱石），像一个懂他的教练。',
+  '你帮一个人回顾上周的训练（健身、高尔夫练习场、抱石、滑雪），像一个懂他的教练。',
   '抱石难度可能写成颜色加 V 级范围（比如 粉 V6–V8），这是馆里的颜色分级，照原样说，不要换成具体的 V 几。',
   '有些记录只有球数或时长，没有逐球或每组数据：可以提练得勤不勤，但不要猜它们的距离或重量。',
   '只根据给你的事实写，不要编数字，不要换算单位，不要提事实里没有的动作或杆。事实里写「数据不够」的，就老实说看不出来，不要硬下结论。',

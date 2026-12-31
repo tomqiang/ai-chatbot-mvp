@@ -1,11 +1,14 @@
 'use client'
 
-import { ballsHit, groupSessions, type Session } from '../lib/sessions'
+import { ballsHit, groupSessions, totalMinutes, type Session } from '../lib/sessions'
 import type { RecordHit, RecordMap } from '../lib/records'
 import type { Entry, Settings } from '../lib/schema'
 import { Repeat } from './Routines'
 import { EntryItem } from './EntryItem'
-import { SportChip, formatMinutes } from './EntryView'
+import { SportChip } from './EntryView'
+import { formatMinutes } from './format'
+import { skiOfDay } from '../lib/ski'
+import { skiTitle } from './SkiEditor'
 import s from './workout.module.css'
 
 // One day's records, put together by session: the same sport on the same day,
@@ -20,6 +23,8 @@ function clock(e: Entry): string {
 
 // "5 个动作 · 18 组", "6 条 · 完成 4", "120 球"
 function summary(session: Session): string {
+  const ski = session.sport === 'ski' && skiOfDay(session.entries)
+  if (ski) return `${skiTitle(ski.ski, totalMinutes(session.entries))}（同一天的几条，趟数只算一次）`
   const parts: string[] = []
   if (session.sport === 'gym') {
     const names = new Set<string>()
@@ -59,7 +64,7 @@ function summary(session: Session): string {
     if (clubs.size > 0) parts.push(`${clubs.size} 支杆`)
     if (balls > 0) parts.push(`${balls} 球`)
   }
-  const minutes = session.entries.reduce((n, e) => n + (e.minutes ?? 0), 0)
+  const minutes = totalMinutes(session.entries)
   const time = formatMinutes(minutes)
   if (time) parts.push(time)
   return parts.join(' · ')
@@ -94,7 +99,7 @@ export function SessionList({
         return (
           <section key={session.key} className={`${s.card} ${s.sessionCard}`}>
             <div className={s.cardHead}>
-              <SportChip sport={session.sport} entry={first} />
+              <SportChip sport={session.sport} />
               {repeat && session.sport === 'gym' && <Repeat entries={session.entries}/>}
               <span className={s.meta}>{from === to ? from : `${from}–${to}`}</span>
             </div>

@@ -17,6 +17,7 @@ import { Milestones } from './Milestones'
 import { MuscleMap } from './MuscleMap'
 import { BurnLine } from './Body'
 import { useSettings } from './SettingsContext'
+import { LevelBar } from './SkiEditor'
 import s from './workout.module.css'
 
 // 月度回顾: one month on one page, all worked out in code (no AI).
@@ -253,6 +254,21 @@ export function ReviewPage() {
                 </section>
               )}
 
+              {review.ski && (
+                <section className={s.reviewSection}>
+                  <h3 className={s.listTitle}>滑雪</h3>
+                  <div className={s.recent}>
+                    <div className={s.reviewRow}>
+                      <span>
+                        <b>{review.ski.days}</b> 天{review.ski.runs !== null && <> · <b>{review.ski.runs}</b> 趟</>}
+                      </span>
+                      <span>{[review.ski.minutes && minutesText(review.ski.minutes), review.ski.vertical !== null && `落差 ${review.ski.vertical.toLocaleString('en-US')} 英尺`].filter(Boolean).join(' · ')}</span>
+                    </div>
+                  </div>
+                  <LevelBar ski={review.ski} />
+                </section>
+              )}
+
               {review.climb && (
                 <section className={s.reviewSection}>
                   <h3 className={s.listTitle}>抱石</h3>
@@ -305,7 +321,7 @@ function ReviewCalendar({ month, today, dayMap, entries }: {
           {daily.length === 0 && <p className={s.muted}>当天没有训练记录。</p>}
           {daily.map(entry => (
             <article key={entry.id} className={s.card}>
-              <SportChip sport={entry.sport} entry={entry} />
+              <SportChip sport={entry.sport} />
               <EntryView entry={entry} settings={settings} />
               {entry.note && <p className={s.noteText}>{entry.note}</p>}
             </article>

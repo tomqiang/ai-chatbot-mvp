@@ -433,7 +433,7 @@ export function LivePage() {
       const raw = (
         '训练中模式：' + done.map((e) => `${e.name} ${e.sets.map((x) => setText(x, live.unit)).join('，')}`).join('；')
       ).slice(0, 4000)
-      const res = await saveWorkout({ date: live.date, raw, source: 'manual', entries, newExercises, aliases: [], photos: [] }, owner)
+      const res = await saveWorkout({ date: live.date, raw, source: 'manual', entries, newExercises, aliases: [], photos: [], ski: 'update' }, owner)
       setQueued(!res)
       writeLiveSession(owner, null)
       setLive(null)

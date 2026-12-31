@@ -1,11 +1,14 @@
 'use client'
 
 import { ask } from '@/shared/ui/ask'
-import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import { ANGLE_NAMES, ANGLES, CLUBS, GRADES, SPORTS, sportColor, type Sport } from '../lib/constants'
 import type { ClimbProblem, Draft, GolfShot, GymSet, Settings } from '../lib/schema'
 import { SMALL_LABEL } from '../lib/units'
 import { circuitLabel, findCircuit, findGym } from '../lib/climb'
+import { EMPTY_SKI } from '../lib/ski'
+import { NumField } from './NumField'
+import { SkiEditor } from './SkiEditor'
 import s from './workout.module.css'
 import { useView } from './Tools'
 import type { projects } from '../lib/training'
@@ -18,6 +21,7 @@ export function emptyDraft(sport: Sport, settings: Settings): Draft {
   if (sport === 'gym') return { key, sport, gym: { exercise: '', sets: [{ reps: null, weight: null }], weightUnit: settings.weightUnit } }
   if (sport === 'golf')
     return { key, sport, clubMissing: true, golf: { mode: 'range', club: '7号铁', shots: [emptyShot()], distanceUnit: settings.distanceUnit } }
+  if (sport === 'ski') return { key, sport, ski: EMPTY_SKI }
   return { key, sport, climb: { problems: [emptyProblem()] } }
 }
 
@@ -46,46 +50,8 @@ export function countEmpty(draft: Draft): number {
     if (draft.golf.mode === 'session') return draft.golf.balls === null && !draft.minutes ? 1 : 0
     return draft.golf.shots.filter((x) => x.carry === null).length
   }
+  if (draft.sport === 'ski') return draft.ski.runs === null && !draft.minutes ? 1 : 0
   return draft.climb.problems.filter((p) => (p.grade === null && !p.color) || p.sent === null).length
-}
-
-function NumField({
-  value,
-  onChange,
-  placeholder,
-  wide,
-  allowNegative,
-  label,
-}: {
-  value: number | null
-  onChange: (v: number | null) => void
-  placeholder?: string
-  wide?: boolean
-  allowNegative?: boolean
-  label: string
-}) {
-  const [text, setText] = useState(value === null ? '' : String(value))
-  useEffect(() => {
-    const parsed = text.trim() === '' ? null : Number(text)
-    if (parsed !== value) setText(value === null ? '' : String(value))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [value])
-  return (
-    <input
-      className={`${s.num} ${wide ? s.numWide : ''} ${value === null ? s.miss : ''}`}
-      inputMode={allowNegative ? 'text' : 'decimal'}
-      aria-label={label}
-      placeholder={placeholder ?? '?'}
-      value={text}
-      onChange={(e) => {
-        const t = e.target.value.replace(',', '.')
-        setText(t)
-        if (t.trim() === '') return onChange(null)
-        const n = Number(t)
-        if (Number.isFinite(n)) onChange(n)
-      }}
-    />
-  )
 }
 
 function Remove({ onClick, label }: { onClick: () => void; label: string }) {
@@ -101,6 +67,7 @@ function Remove({ onClick, label }: { onClick: () => void; label: string }) {
 function hasNumbers(d: Draft): boolean {
   if (d.sport === 'gym') return d.gym.exercise.trim() !== '' || d.gym.sets.some((x) => x.weight !== null || x.reps !== null)
   if (d.sport === 'climb') return d.climb.problems.some((p) => p.grade || p.color || p.attempts !== null || p.sent !== null || p.project)
+  if (d.sport === 'ski') return d.ski.runs !== null || d.ski.vertical !== null || d.ski.area !== null
   const g = d.golf
   if (g.mode === 'range') return g.shots.some((shot) => Object.values(shot).some((v) => v !== null && v !== undefined))
   if (g.mode === 'session') return g.balls !== null || !!g.place || g.clubs.length > 0
@@ -154,6 +121,8 @@ export function DraftEditor({
       {draft.sport === 'gym' && (
         <GymEditor draft={draft} settings={settings} names={exerciseNames} onChange={onChange} />
       )}
+
+      {draft.sport === 'ski' && <SkiEditor draft={draft} onChange={onChange} />}
 
       {draft.sport === 'golf' && (
         <div>
@@ -384,7 +353,7 @@ export function DraftEditor({
         className={`${s.text} ${s.note}`}
         placeholder="备注（可不填）"
         value={draft.note ?? ''}
-        maxLength={300}
+        maxLength={draft.sport === 'ski' ? 200 : 300}
         onChange={(e) => onChange({ ...draft, note: e.target.value || null })}
       />
 

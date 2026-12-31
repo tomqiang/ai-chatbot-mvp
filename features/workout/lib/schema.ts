@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { DateString } from '@/shared/lib/dateString'
+import { AREAS, type AreaId } from '@/features/ski/lib/pass'
 import { ANGLES, CLUBS, DEFAULT_GYMS, GRADES, MAX_IMAGES, MAX_PHOTO_CHARS, MUSCLE_IDS } from './constants'
 
 // The saved shapes. Every number may be empty: the AI leaves out what you
@@ -84,6 +85,17 @@ export const ClimbData = z.object({
 })
 export type ClimbData = z.infer<typeof ClimbData>
 
+// 滑雪：趟数、难度、落差和区域只存在滑雪日记里，一天一份（features/ski/lib/storage.ts）。
+// 这个样子只在页面和接口之间用，不会原样写进数据库。
+const runs200 = z.number().int().min(0).max(200)
+export const SkiData = z.object({
+  area: z.enum(AREAS.map((a) => a.id) as [AreaId, ...AreaId[]]).nullable(),
+  runs: runs200.nullable(), // 一共几趟，包括没分难度的
+  levels: z.object({ green: runs200, blue: runs200, black: runs200, double: runs200 }).partial(),
+  vertical: z.number().int().min(0).max(100000).nullable(), // 英尺，和滑雪日记一样
+})
+export type SkiData = z.infer<typeof SkiData>
+
 const base = {
   note: z.string().trim().max(300).nullable().optional(),
   minutes: z.number().finite().min(0).max(1440).nullable().optional(), // how long, when said
@@ -93,12 +105,16 @@ export const EntryBody = z.discriminatedUnion('sport', [
   z.object({ sport: z.literal('gym'), gym: GymData, ...base }),
   z.object({ sport: z.literal('golf'), golf: GolfData, ...base }),
   z.object({ sport: z.literal('climb'), climb: ClimbData, ...base }),
+  z.object({ sport: z.literal('ski'), ski: SkiData, ...base }),
 ])
 export type EntryBody = z.infer<typeof EntryBody>
+export type SkiBody = Extract<EntryBody, { sport: 'ski' }>
+/** 数据库里真的会有的样子：滑雪存成健身条目，见 kind.ts。 */
+export type StoredBody = Exclude<EntryBody, { sport: 'ski' }>
 
 export { DateString }
 
-export type Entry = EntryBody & {
+interface EntryMeta {
   id: string
   date: string // YYYY-MM-DD, the user's local day
   sequence?: number
@@ -109,6 +125,9 @@ export type Entry = EntryBody & {
   // a bouldering route photo, kept in the private Blob store
   photo?: { url: string; pathname: string } | null
 }
+export type StoredEntry = StoredBody & EntryMeta
+// diary: 这条滑雪连着滑雪日记里的那天
+export type Entry = EntryBody & EntryMeta & { diary?: boolean }
 
 export const SaveRequest = z.object({
   delivery: z.object({ id: z.string().uuid(), owner: z.string().length(32), at: z.string().datetime() }).optional(),
@@ -116,6 +135,8 @@ export const SaveRequest = z.object({
   raw: z.string().max(4000),
   source: z.enum(['text', 'image', 'manual']),
   entries: z.array(EntryBody).min(1).max(20),
+  // 这天已经记过滑雪时：update 按这次的改，add 是又滑了一场，加上去
+  ski: z.enum(['update', 'add']).default('update'),
   // Names the user confirmed while saving: a new exercise, or a name that
   // should count as an existing one from now on.
   newExercises: z.array(z.string().trim().min(1).max(60)).max(20).default([]),
@@ -165,6 +186,8 @@ export type Draft = EntryBody & {
   clubMissing?: boolean
   // How the user answered the unknown-name question.
   resolution?: 'new' | { aliasOf: string }
+  // 滑雪：这天已经记过时，用户选的是改掉还是加上去
+  skiMode?: 'update' | 'add' | null
   // Which of the uploaded pictures (0-based) this card was read from.
   imageIndex?: number | null
 }

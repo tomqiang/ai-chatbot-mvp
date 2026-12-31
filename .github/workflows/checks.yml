@@ -57,11 +57,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: 手表同步
+      - name: 手表同步和滑雪记录
         env:
           WATCH_TEST_REDIS: local
           REDIS_URL: redis://127.0.0.1:16481/15
-        run: npx tsx --test --test-concurrency=1 tests/watch*.test.ts
+        run: npx tsx --test --test-concurrency=1 tests/watch*.test.ts tests/workout-ski.test.ts
       - name: 备份和恢复
         env:
           BACKUP_TEST_REDIS: local

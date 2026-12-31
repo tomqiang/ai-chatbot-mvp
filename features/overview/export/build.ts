@@ -1,3 +1,4 @@
+import { areaName } from '@/features/workout/lib/ski'
 import { getWorldById } from '@/features/story/lib/worlds'
 import { WORDS, wordText } from '@/features/japanese/lib/vocab'
 import type { ExportData } from './collect'
@@ -34,6 +35,7 @@ function workoutRows(data: NonNullable<ExportData['apps']['workout']>): Cell[][]
       return g.sets.map((set, i) => [e.date, '健身', g.exercise, i + 1, set.reps, set.weight, g.weightUnit, ...tail])
     }
     if (e.sport === 'climb') return e.climb.problems.map((p, i) => [e.date, '抱石', p.grade ?? p.color ?? '', i + 1, p.attempts, p.sent === null ? '' : p.sent ? '完成' : '没完成', '', ...tail])
+    if (e.sport === 'ski') return [[e.date, '滑雪', areaName(e.ski.area), '', e.ski.runs, e.ski.vertical, '英尺', ...tail]]
     const g = e.golf
     if (g.mode === 'round') return [[e.date, '高尔夫下场', g.course, '', g.score, g.holes, '洞', ...tail]]
     if (g.mode === 'session') return [[e.date, '高尔夫练习', g.place, '', g.balls, '', '球', ...tail]]
@@ -48,7 +50,7 @@ export function buildFiles(data: ExportData): ZipFile[] {
     { name: '全部数据.json', data: JSON.stringify(data, null, 2) },
   ]
   if (apps.workout?.entries.length)
-    files.push({ name: '表格/健身记录.csv', data: csv(['日期', '种类', '项目', '第几组', '次数或杆数或球数', '重量或距离或结果', '单位', '分钟', '备注'], workoutRows(apps.workout)) })
+    files.push({ name: '表格/健身记录.csv', data: csv(['日期', '种类', '项目', '第几组', '次数或杆数或球数或趟数', '重量或距离或结果', '单位', '分钟', '备注'], workoutRows(apps.workout)) })
   if (apps.golf?.rounds.length)
     files.push({
       name: '表格/球场日记.csv',

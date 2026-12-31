@@ -1,4 +1,4 @@
-import type { Entry, EntryBody } from '@/features/workout/lib/schema'
+import type { Entry, StoredBody } from '@/features/workout/lib/schema'
 import { sameCourse } from '@/public/golf/format.mjs'
 import type { Round, Wrote } from './schema'
 
@@ -10,7 +10,7 @@ export const facts = (r: Round): Wrote => ({ date: r.date, score: r.score, holes
 type OldRound = Extract<Entry, { sport: 'golf' }> & { golf: { mode: 'round' } }
 export const isRound = (e: Entry | null | undefined): e is OldRound => e?.sport === 'golf' && e.golf.mode === 'round'
 
-export function workoutEntry(r: Round, old: Entry | null, was: Wrote | null): { date: string; body: EntryBody } {
+export function workoutEntry(r: Round, old: Entry | null, was: Wrote | null): { date: string; body: StoredBody } {
   const now = facts(r)
   const said = r.note || r.good || r.next
   const own = said ? (MARK + said).slice(0, 300) : null

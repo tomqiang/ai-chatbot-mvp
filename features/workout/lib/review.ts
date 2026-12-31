@@ -1,4 +1,6 @@
-import { ballsHit } from './sessions'
+import { ballsHit, totalMinutes } from './sessions'
+import { sportOf } from './kind'
+import { skiStats, type SkiStats } from './stats'
 import { bestLevel, findGym, problemLevel, type Level } from './climb'
 import { CLUBS, type Sport } from './constants'
 import type { Entry, Settings } from './schema'
@@ -42,6 +44,7 @@ export interface MonthReview {
   golf: ClubLine[]
   rounds: { date: string; score: number | null; holes: 9 | 18 | null; course: string | null }[]
   climb: { sends: number; problems: number; best: Level | null; prevBest: Level | null; levels: LevelLine[] } | null
+  ski: SkiStats['total'] | null
 }
 
 export function monthStart(month: string): string {
@@ -114,10 +117,10 @@ export function monthReview(all: Entry[], settings: Settings, month: string): Mo
   const dayMap: Record<string, Sport[]> = {}
   for (const e of cur) {
     const list = dayMap[e.date] ?? []
-    if (!list.includes(e.sport)) list.push(e.sport)
+    if (!list.includes(sportOf(e))) list.push(sportOf(e))
     dayMap[e.date] = list
   }
-  const sportDays: Record<Sport, number> = { gym: 0, golf: 0, climb: 0 }
+  const sportDays: Record<Sport, number> = { gym: 0, golf: 0, climb: 0, ski: 0 }
   for (const sports of Object.values(dayMap)) for (const sp of sports) sportDays[sp]++
 
   const balls = ballsHit(cur)
@@ -188,12 +191,13 @@ export function monthReview(all: Entry[], settings: Settings, month: string): Mo
     prevDays: distinctDays(prev),
     entries: cur.length,
     sportDays,
-    minutes: cur.reduce((n, e) => n + (e.minutes ?? 0), 0),
+    minutes: totalMinutes(cur),
     balls,
     dayMap,
     gym,
     golf,
     rounds,
     climb,
+    ski: sportDays.ski ? skiStats(cur, monthStart(month)).total : null,
   }
 }

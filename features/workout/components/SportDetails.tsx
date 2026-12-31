@@ -1,6 +1,8 @@
 'use client'
 
+import Link from 'next/link'
 import { useState } from 'react'
+import type { Sport } from '../lib/constants'
 import { localDay } from '../lib/dates'
 import type { Entry, Settings } from '../lib/schema'
 import { gymStats } from '../lib/stats'
@@ -251,13 +253,13 @@ function AllTime({ gym, initial }: { gym: boolean; initial: string }) {
   )
 }
 
-export function SportDetails({ sport, initial }: { sport: 'gym' | 'golf' | 'climb'; initial: string }) {
+export function SportDetails({ sport, initial }: { sport: Sport; initial: string }) {
   const [open, setOpen] = useState(false)
   const [coach, setCoach] = useState(false)
-  const title = { gym: '动作档案', golf: '场次对比', climb: '抱石项目' }[sport]
+  const title = { gym: '动作档案', golf: '场次对比', climb: '抱石项目', ski: '雪季总结' }[sport]
   return (
     <div className={s.tools}>
-      <button onClick={() => setOpen(true)}>{title}</button>
+      {sport === 'ski' ? <Link href="/apps/ski/season">{title}</Link> : <button onClick={() => setOpen(true)}>{title}</button>}
       <button onClick={() => setCoach(true)}>AI 教练</button>
       {coach && <Coach close={() => setCoach(false)} />}
       {open && (

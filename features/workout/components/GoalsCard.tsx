@@ -213,7 +213,7 @@ export function GoalsCard() {
           <p className={s.hint}>
             {kind === 'carry' && '按最近 30 天这支杆的平均 carry 算，至少 5 球才算达成。'}
             {kind === 'climb' && '完成一条这个难度或更难的就算；按颜色记的，按它那段 V 级的中间值算。'}
-            {kind === 'days' && '健身、高尔夫、抱石哪天练了都算，每周一重新计。'}
+            {kind === 'days' && '健身、高尔夫、抱石、滑雪哪天练了都算，每周一重新计。'}
             {kind === 'gym' && '这个重量或更重做到这么多个就算。'}
           </p>
           <div className={s.actions}>

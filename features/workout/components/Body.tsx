@@ -64,10 +64,11 @@ export function BurnLine({ entries, day, label }: { entries: Entry[]; day: strin
       ['健身', b.bySport.gym],
       ['抱石', b.bySport.climb],
       ['高尔夫', b.bySport.golf],
+      ['滑雪', b.bySport.ski],
     ] as const
   ).filter(([, n]) => n > 0)
   return (
-    <p className={s.burnLine} title={`估算：MET × 体重 × 小时。健身 ${MET.gym}，抱石 ${MET.climb}，高尔夫下场 ${MET.golfCourse}、练习场 ${MET.golfRange}。没写时长的抱石和高尔夫按 1 小时，健身按每组 3 分钟。`}>
+    <p className={s.burnLine} title={`估算：MET × 体重 × 小时。健身 ${MET.gym}，抱石 ${MET.climb}，高尔夫下场 ${MET.golfCourse}、练习场 ${MET.golfRange}，滑雪 ${MET.ski}（含坐缆车）。没写时长的抱石、高尔夫和滑雪按 1 小时，健身按每组 3 分钟。`}>
       {label}消耗约 <b>{fmt(b.total)}</b> 千卡
       {parts.length > 1 && <span className={s.muted}> · {parts.map(([n, v]) => `${n} ${fmt(v)}`).join(' · ')}</span>}
       <span className={s.muted}>（估算）</span>

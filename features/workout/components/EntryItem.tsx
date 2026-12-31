@@ -85,13 +85,13 @@ export function EntryItem({
     <Sheet key="delete" plain title="删除这条记录？" close={() => setConfirmDelete(false)}>
       <div className={s.card}>
         <div className={s.cardHead}>
-          <SportChip sport={entry.sport} entry={entry} />
+          <SportChip sport={entry.sport} />
           <span className={s.meta}>{entry.date} · {timeOf(entry)}</span>
         </div>
         <EntryView entry={entry} settings={settings} />
         {entry.note && <p className={s.noteText}>{entry.note}</p>}
       </div>
-      <p>删除后无法恢复。</p>
+      <p>删除后无法恢复。{entry.sport === 'ski' && entry.diary && '手表也记过的，或者在滑雪日记里另外写过东西的，那边会留着。'}</p>
       {error && <p role="alert" className={s.err}>{error}</p>}
       <div className={s.actions}>
         <button type="button" className={s.ghost} disabled={busy} onClick={() => setConfirmDelete(false)}>
@@ -176,6 +176,7 @@ export function EntryItem({
       },
     },
     ...(entry.raw ? [{ label: showRaw ? '收起原文' : '看原文', run: () => setShowRaw(!showRaw) }] : []),
+    ...(entry.sport === 'ski' && entry.diary ? [{ label: '打开滑雪日记', run: () => window.location.assign(`/apps/ski?day=${entry.date}`) }] : []),
     {
       label: 'AI 分析',
       run: () => {
@@ -226,7 +227,7 @@ export function EntryItem({
         <div className={s.sessionItemMenu}>{menuEl}</div>
       ) : (
         <div className={s.cardHead}>
-          <SportChip sport={entry.sport} entry={entry} />
+          <SportChip sport={entry.sport} />
           <div className={s.meta}>
             {timeOf(entry)}
             {entry.source === 'image' ? ' · 图片' : ''}

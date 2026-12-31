@@ -1,10 +1,16 @@
 import { addDays, weekStart } from '@/features/workout/lib/dates'
 import { CARRY_DAYS, goalProgress } from '@/features/workout/lib/goals'
 import { findGym, problemLabel } from '@/features/workout/lib/climb'
+import { sportOf } from '@/features/workout/lib/kind'
 import type { Entry, Goal, Settings } from '@/features/workout/lib/schema'
 
 export const attributes = { gym: '力量', climb: '敏捷', golf: '专注' }
 export const sports = { gym: '健身', climb: '抱石', golf: '高尔夫' }
+// 滑雪在这里一直算「力量」，健身记录把它单列以后也不变，写过的故事和经验值不受影响。
+const heroSport = (e: Entry): keyof typeof attributes => {
+  const s = sportOf(e)
+  return s === 'ski' ? 'gym' : s
+}
 export const xpPerSport = 20
 export const nightHour = 22
 
@@ -53,6 +59,7 @@ function describe(entry: Entry, settings: Settings): string {
       duration
     )
   }
+  if (entry.sport === 'ski') return '滑雪' + duration
   const golf = entry.golf
   if (golf.mode === 'round') return `下场 ${golf.holes ?? '?'} 洞 · ${golf.score ?? '?'} 杆` + duration
   if (golf.mode === 'session') return `练球 ${golf.balls ?? '?'} 球 ${golf.clubs.join('、')}` + duration
@@ -142,7 +149,7 @@ export function journey(
   const days = [...groups]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([date, entries]) => {
-      const kinds = [...new Set(entries.map((e) => e.sport))]
+      const kinds = [...new Set(entries.map(heroSport))]
       for (const k of kinds) stats[k]++
       const wins = bosses.filter((b) => b.created <= date && b.wins.has(date)).map((b) => b.name + ' · ' + b.title)
       return {

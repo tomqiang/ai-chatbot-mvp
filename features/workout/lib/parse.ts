@@ -5,7 +5,10 @@ import { circuitLabel, findGym } from './climb'
 import { parseDay } from './dates'
 import { convertDistance, convertWeight, round, toSmallUnit } from './units'
 import { matchExercise } from './storage'
-import type { Draft, Settings } from './schema'
+import { isSki } from './kind'
+import { AREAS } from '@/features/ski/lib/pass'
+import { EMPTY_SKI, LEVEL_IDS, mergeSki, tidy } from './ski'
+import type { Draft, Settings, SkiBody, SkiData } from './schema'
 import { recordAiUsage } from '@/shared/lib/aiUsage'
 import { modelFromEnv } from '@/shared/lib/aiModel'
 
@@ -28,6 +31,8 @@ export function workoutAnalysisModel(): string {
 const n = { type: ['number', 'null'] }
 const s = { type: ['string', 'null'] }
 
+const AREA_IDS = AREAS.map((a) => a.id)
+
 // Flat shape for Structured Outputs (strict mode needs every field listed).
 const JSON_SCHEMA = {
   type: 'object',
@@ -41,9 +46,9 @@ const JSON_SCHEMA = {
       items: {
         type: 'object',
         additionalProperties: false,
-        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'focus', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'heightUnit', 'score', 'holes', 'course', 'balls', 'place', 'clubs', 'gym', 'problems', 'minutes', 'note'],
+        required: ['sport', 'image', 'exercise', 'exerciseKnown', 'focus', 'sets', 'weightUnit', 'golfMode', 'club', 'shots', 'distanceUnit', 'speedUnit', 'heightUnit', 'score', 'holes', 'course', 'balls', 'place', 'clubs', 'gym', 'problems', 'ski', 'minutes', 'note'],
         properties: {
-          sport: { type: 'string', enum: ['gym', 'golf', 'climb'] },
+          sport: { type: 'string', enum: ['gym', 'golf', 'climb', 'ski'] },
           image: { type: ['integer', 'null'], description: 'number of the picture (1 = first) this entry was read from, null if it comes only from the text' },
           exercise: { ...s, description: 'gym only: the matching name from the exercise list, or the name as the user wrote it if none matches' },
           exerciseKnown: { type: 'boolean', description: 'gym only: true if exercise is taken from the list' },
@@ -106,6 +111,22 @@ const JSON_SCHEMA = {
               },
             },
           },
+          ski: {
+            type: ['object', 'null'],
+            description: 'ski (skiing or snowboarding) only, else null',
+            additionalProperties: false,
+            required: ['area', 'runs', 'green', 'blue', 'black', 'double', 'vertical', 'verticalUnit'],
+            properties: {
+              area: { type: ['string', 'null'], enum: [...AREA_IDS, null], description: 'base area at The Summit at Snoqualmie, only if said or shown' },
+              runs: { ...n, description: 'total number of runs, only if a total is said or shown' },
+              green: { ...n, description: 'green / 绿道 / 初级道 runs' },
+              blue: { ...n, description: 'blue / 蓝道 / 中级道 runs' },
+              black: { ...n, description: 'black / 黑道 / 高级道 runs' },
+              double: { ...n, description: 'double black / 双黑 runs' },
+              vertical: { ...n, description: 'total vertical descent of the day (VERTICAL, 落差), not the tallest run, not the distance' },
+              verticalUnit: { type: ['string', 'null'], enum: ['ft', 'm', null] },
+            },
+          },
           minutes: { ...n, description: 'how long the session lasted, in minutes, only if said (1 hour = 60), else null' },
           note: { ...s, description: 'short note the user added (feeling, pain, technique), else null' },
         },
@@ -126,7 +147,7 @@ const AiShot = z.object({
   curve: z.number().nullable(),
 })
 const AiEntry = z.object({
-  sport: z.enum(['gym', 'golf', 'climb']),
+  sport: z.enum(['gym', 'golf', 'climb', 'ski']),
   image: z.number().int().nullable(),
   exercise: z.string().nullable(),
   exerciseKnown: z.boolean(),
@@ -155,10 +176,24 @@ const AiEntry = z.object({
       angle: z.enum(ANGLES).nullable(),
     })
   ),
+  ski: z
+    .object({
+      area: z.string().nullable(),
+      runs: z.number().nullable(),
+      green: z.number().nullable(),
+      blue: z.number().nullable(),
+      black: z.number().nullable(),
+      double: z.number().nullable(),
+      vertical: z.number().nullable(),
+      verticalUnit: z.enum(['ft', 'm']).nullable(),
+    })
+    .nullable()
+    .default(null),
   minutes: z.number().nullable(),
   note: z.string().nullable(),
 })
-const AiResult = z.object({ entries: z.array(AiEntry).max(20), dayOffset: z.number().int(), unparsed: z.string().nullable() })
+export const AiResult = z.object({ entries: z.array(AiEntry).max(20), dayOffset: z.number().int(), unparsed: z.string().nullable() })
+type AiAnswer = z.infer<typeof AiResult>
 
 function systemPrompt(settings: Settings): string {
   const list = settings.exercises.map((ex) => (ex.aliases.length ? `${ex.name} (${ex.aliases.join(', ')})` : ex.name)).join('; ')
@@ -166,10 +201,10 @@ function systemPrompt(settings: Settings): string {
     .map((g, i) => `${g.name}${i === 0 ? ' (home gym)' : ''}: ${g.circuits.length ? g.circuits.map(circuitLabel).join(', ') : 'uses V grades'}`)
     .join('; ')
   return [
-    'You turn a person\'s workout log (Chinese or English text, a screenshot from a golf launch monitor, or a photo of a bouldering route) into structured data.',
+    'You turn a person\'s workout log (Chinese or English text, a screenshot from a golf launch monitor or a ski tracking app, or a photo of a bouldering route) into structured data.',
     'Rules:',
     '1. Only record what is written or shown. Never guess or fill in a number that is missing: use null. Do not do any unit conversion; copy numbers as given and report the unit in the unit fields.',
-    '2. Sports: gym (strength training), golf (range practice with one club per entry, or a played round), climb (bouldering).',
+    '2. Sports: gym (strength training), golf (range practice with one club per entry, or a played round), climb (bouldering), ski (skiing or snowboarding: 滑雪, 单板, 双板; never record it as gym).',
     '3. Gym: one entry per exercise. Expand "3组 8个 185磅" into three sets of {reps 8, weight 185}. If sets have different numbers, list each. If weight is not given (or it is bodyweight), weight = null. If the number of sets is not given, make one set.',
     `4. Gym exercise names must come from this list when they mean the same movement (match names and aliases, Chinese or English): ${list}. Then exerciseKnown = true. If nothing matches, write the name as the user did and exerciseKnown = false.`,
     `5. Golf clubs must be one of: ${CLUBS.join(', ')}. Hints: ${CLUB_HINTS}. A screenshot with a table of shots, or a Toptracer/Topgolf screen showing one shot (CARRY, BALL SPEED, HANG TIME, HEIGHT, CURVE), = golfMode "range", one item in shots per row/shot. Skip average/summary rows. Leave a field null when the screen does not show it. If the screenshot shows several clubs, make one entry per club.`,
@@ -181,6 +216,7 @@ function systemPrompt(settings: Settings): string {
     '10. There may be several pictures, numbered in the order given (1, 2, 3...). Set image on each entry to the number of the picture it was read from. Several photos of climbing routes = one climb entry per photo, each with its own image number; the text may refer to them in order ("第一条 3 次完成，第二条没上去"), or say one thing for all. Several launch monitor screenshots or photos of a range screen: read each one and put shots hit with the same club into one entry (one item in shots per picture/shot); if no club is shown or said for any of them, treat them as the same club. Set image to the first picture of that entry.',
     '11. Practice with no numbers for each shot or set is still a workout. Golf with only a ball count, a place, clubs or a time ("在 Topgolf 打了 100 球") = golfMode "session" with balls, place, clubs and minutes; never make empty shots. Gym with no named exercise ("练了一小时腿") = exercise null, focus = what was trained, sets empty. Climbing with no single problems ("抱石两小时") = problems empty. Put the time in minutes for any entry when it is said.',
     '12. Mixed golf input ("打了 100 球，7号铁这 6 球 carry 150 ...") = range entries for the shots that have numbers, plus one golf session entry for the whole practice with the total ball count as given (do not subtract the detailed shots). Add that session entry only when a total ball count or a time for the whole practice is said; shots with numbers alone are just range entries.',
+    '13. Skiing: one entry for the day with everything in ski. "3 个小时，6 次绿道，2 次蓝道" = minutes 180, green 6, blue 2, runs null (no total was said). "滑了 8 趟" = runs 8 with the levels null. 次, 趟, 圈 and "runs" all count runs. Never guess a difficulty that is not said. area: West / Summit West = west, Central = central, Silver Fir = silverfir, East = east, Alpental = alpental; another resort: area null and the place in note. A screenshot of a ski app (Slopes and the like): runs, vertical with its unit, area if the place shows it, and the total time in minutes ("2h 6m" = 126); ignore distance, top speed, tallest run and lift counts.',
   ].join('\n')
 }
 
@@ -234,8 +270,15 @@ function speedToMph(value: number | null, unit: 'mph' | 'kmh' | 'ms' | null): nu
   return value
 }
 
-function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCount: number): Draft[] {
+export function toDrafts(result: AiAnswer, settings: Settings, imageCount: number): Draft[] {
   const drafts: Draft[] = []
+  // 滑雪一天一份：说成几段的（上午 3 趟、下午 5 趟）加在一张卡上
+  const addSki = (key: string, body: SkiBody, imageIndex: number | null) => {
+    const at = drafts.findIndex((d) => d.sport === 'ski')
+    const old = drafts[at]
+    if (old?.sport !== 'ski') drafts.push({ key, ...body, imageIndex })
+    else drafts[at] = { ...old, ...mergeSki(old, body, 'add') }
+  }
   result.entries.forEach((e, i) => {
     const key = `d${Date.now()}-${i}`
     const note = e.note?.trim().slice(0, 300) || null
@@ -244,7 +287,11 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
     const minutes = e.minutes !== null && e.minutes > 0 ? Math.min(1440, round(e.minutes, 0)) : null
     const gymRaw = e.sport === 'gym' ? e.exercise?.trim() || '' : ''
     const gymKnown = gymRaw ? matchExercise(settings.exercises, gymRaw) : null
-    if (e.sport === 'gym' && e.sets.length === 0 && (!gymKnown || e.focus?.trim())) {
+    // AI 偶尔还是会把滑雪说成健身，按名字认回来
+    const called = e.focus?.trim() || gymRaw || '-'
+    if (e.sport === 'ski' || (e.sport === 'gym' && e.sets.length === 0 && isSki({ sport: 'gym', gym: { exercise: called, sets: [], weightUnit: 'lb', session: true } }))) {
+      addSki(key, { sport: 'ski', note, minutes, ski: skiData(e.ski) }, imageIndex)
+    } else if (e.sport === 'gym' && e.sets.length === 0 && (!gymKnown || e.focus?.trim())) {
       // Only what was trained, no sets ("练了一小时腿").
       drafts.push({
         key,
@@ -332,6 +379,18 @@ function toDrafts(result: z.infer<typeof AiResult>, settings: Settings, imageCou
     }
   })
   return mergeRange(drafts)
+}
+
+const FEET_PER_M = 1 / 0.3048
+function skiData(s: z.infer<typeof AiEntry>['ski']): SkiData {
+  if (!s) return EMPTY_SKI
+  const whole = (v: number | null, max: number) => (v === null || v < 0 ? null : Math.min(max, Math.round(v)))
+  return tidy({
+    area: AREA_IDS.find((a) => a === s.area) ?? null,
+    runs: whole(s.runs, 200),
+    levels: Object.fromEntries(LEVEL_IDS.map((l) => [l, whole(s[l], 200) ?? 0])) as SkiData['levels'],
+    vertical: whole(s.vertical === null ? null : s.verticalUnit === 'm' ? s.vertical * FEET_PER_M : s.vertical, 100000),
+  })
 }
 
 // Range shots with the same club (or all with no club given) go on one card,

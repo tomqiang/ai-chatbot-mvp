@@ -150,12 +150,12 @@ export const api = {
 
 // Strip the editor-only fields from a draft before saving it.
 export function draftBody(draft: Draft): EntryBody {
-  const { key: _key, unknownExercise: _u, clubMissing: _c, resolution: _r, imageIndex: _i, ...body } = draft
+  const { key: _key, unknownExercise: _u, clubMissing: _c, resolution: _r, imageIndex: _i, skiMode: _m, ...body } = draft
   return body as EntryBody
 }
 
 export function entryToDraft(entry: Entry): Draft {
-  const { id, date: _d, createdAt: _c, updatedAt: _u, raw: _r, source: _s, ...body } = entry
+  const { id, date: _d, createdAt: _c, updatedAt: _u, raw: _r, source: _s, diary: _x, ...body } = entry
   return { ...(body as EntryBody), key: id }
 }
 

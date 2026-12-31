@@ -15,7 +15,7 @@ type Client = ReturnType<typeof createClient>
 let client: Client | null = null
 let connecting: Promise<Client> | null = null
 
-async function redis(): Promise<Client> {
+export async function redis(): Promise<Client> {
   if (client?.isOpen) return client
   if (!connecting) {
     connecting = (async () => {
@@ -87,6 +87,7 @@ export const SkiDay = z.object({
   syncId: z.string().uuid().optional(), // 写进健身记录时用的送达编号：重试多少次都只有一条
   owed: z.boolean().optional(), // 健身记录那边还没写成，要再试
   gone: z.boolean().optional(), // 健身记录里那条被用户删了，不自动补回来
+  made: z.literal('workout').optional(), // 这天是在健身记录里记的，日记里没单独写过
   photos: z.array(z.object({ id: z.string().uuid(), photo: z.object({ url: z.string(), pathname: z.string() }) })).optional(),
 }).merge(DayMore)
 export type SkiDay = z.infer<typeof SkiDay>
@@ -115,6 +116,7 @@ export const SkiLog = z.object({
   settings: Settings.default({}),
   skills: z.record(SkillId, SkillRecord).default({}),
   drops: z.array(z.string().max(64)).optional(), // 滑雪这边删了、健身记录那边还没删掉的
+  seen: z.array(z.string().uuid()).optional(), // 从健身记录收过的送达编号：离线重发不会再加一遍
 })
 export type SkiLog = z.infer<typeof SkiLog>
 

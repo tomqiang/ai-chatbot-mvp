@@ -1,15 +1,16 @@
 import type { Sport } from './constants'
 import { addDays, daysBetween, localDay, parseDay, weekStart } from './dates'
+import { sportOf } from './kind'
 import type { Entry } from './schema'
 
 // One square of the practice calendar.
 export interface CalendarDay {
   date: string
-  sports: Sport[] // in the order 健身, 高尔夫, 抱石
+  sports: Sport[] // in the order 健身, 高尔夫, 抱石, 滑雪
   count: number
 }
 
-const ORDER: Sport[] = ['gym', 'golf', 'climb']
+const ORDER: Sport[] = ['gym', 'golf', 'climb', 'ski']
 
 // Use the first day even when paging from a 31-day month into February.
 export function monthStart(day: string, offset = 0): string {
@@ -44,7 +45,7 @@ export function calendarDays(entries: Entry[]): CalendarDay[] {
   const days = new Map<string, { sports: Set<Sport>; count: number }>()
   for (const e of entries) {
     const d = days.get(e.date) ?? { sports: new Set<Sport>(), count: 0 }
-    d.sports.add(e.sport)
+    d.sports.add(sportOf(e))
     d.count += 1
     days.set(e.date, d)
   }

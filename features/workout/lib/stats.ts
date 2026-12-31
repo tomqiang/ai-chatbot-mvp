@@ -1,6 +1,8 @@
 import { CLUBS, type Angle } from './constants'
 import { bestLevel, findGym, problemLevel, type Level } from './climb'
+import type { Level as SkiLevel } from '@/features/ski/lib/words'
 import { weekStart } from './dates'
+import { areaName, LEVEL_IDS, skiOfDay } from './ski'
 import type { Entry, Settings } from './schema'
 import { convertDistance, convertWeight, round, smallToDistance } from './units'
 
@@ -90,7 +92,23 @@ export interface ClimbStats {
   tiles: { topSent: string | null; weekSends: number; avgAttempts: number | null }
 }
 
-export type Stats = GymStats | GolfStats | ClimbStats
+export interface SkiDayLine {
+  date: string
+  runs: number | null
+  minutes: number | null
+  vertical: number | null
+  levels: Partial<Record<SkiLevel, number>>
+  area: string
+}
+export interface SkiStats {
+  sport: 'ski'
+  days: SkiDayLine[] // oldest first
+  // 这段时间加起来；null = 一天都没记过这一样
+  total: { days: number; runs: number | null; minutes: number | null; vertical: number | null; levels: Partial<Record<SkiLevel, number>> }
+  week: { days: number; runs: number | null }
+}
+
+export type Stats = GymStats | GolfStats | ClimbStats | SkiStats
 
 function mean(values: number[]): number | null {
   return values.length ? values.reduce((a, b) => a + b, 0) / values.length : null
@@ -343,5 +361,30 @@ export function climbStats(entries: Entry[], settings: Settings, today: string):
       weekSends: [...byDay.entries()].filter(([date]) => weekStart(date) === weekStart(today)).reduce((n, [, d]) => n + d.sendCount, 0),
       avgAttempts: avg === null ? null : round(avg),
     },
+  }
+}
+
+// 一天算一次：滑雪日记那份已经是全天的，同一天另外手打的不再加。
+export function skiStats(entries: Entry[], today: string): SkiStats {
+  const byDate = new Map<string, Entry[]>()
+  for (const e of entries) if (e.sport === 'ski') byDate.set(e.date, [...(byDate.get(e.date) ?? []), e])
+  const days = [...byDate]
+    .sort((a, b) => a[0].localeCompare(b[0]))
+    .flatMap(([date, list]): SkiDayLine[] => {
+      const e = skiOfDay(list)
+      return e ? [{ date, runs: e.ski.runs, minutes: e.minutes || null, vertical: e.ski.vertical, levels: e.ski.levels, area: areaName(e.ski.area) }] : []
+    })
+  const add = (values: (number | null)[]) => {
+    const said = values.filter((v): v is number => v !== null)
+    return said.length ? said.reduce((a, b) => a + b, 0) : null
+  }
+  const levels: SkiStats['total']['levels'] = {}
+  for (const d of days) for (const l of LEVEL_IDS) if (d.levels[l]) levels[l] = (levels[l] ?? 0) + d.levels[l]!
+  const week = days.filter((d) => weekStart(d.date) === weekStart(today))
+  return {
+    sport: 'ski',
+    days,
+    total: { days: days.length, runs: add(days.map((d) => d.runs)), minutes: add(days.map((d) => d.minutes)), vertical: add(days.map((d) => d.vertical)), levels },
+    week: { days: week.length, runs: add(week.map((d) => d.runs)) },
   }
 }

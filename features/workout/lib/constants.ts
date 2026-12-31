@@ -1,12 +1,13 @@
 // Fixed lists the AI must pick from, so the same thing is always saved under
 // the same name and the charts can group it.
 
-export type Sport = 'gym' | 'golf' | 'climb'
+export type Sport = 'gym' | 'golf' | 'climb' | 'ski'
 
 export const SPORTS: { id: Sport; name: string; color: string }[] = [
   { id: 'gym', name: '健身', color: '#ff9f5a' },
   { id: 'golf', name: '高尔夫', color: '#5ad69a' },
   { id: 'climb', name: '抱石', color: '#a78bfa' },
+  { id: 'ski', name: '滑雪', color: '#7fb8ff' },
 ]
 
 export function sportName(sport: Sport): string {

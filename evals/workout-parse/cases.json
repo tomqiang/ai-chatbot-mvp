@@ -181,6 +181,16 @@
       ] }
     },
     {
+      "id": "ski-levels-cn",
+      "input": "滑雪 3 个小时，6 次绿道，2 次蓝道",
+      "expect": { "dayOffset": 0, "entries": [{ "sport": "ski", "area": null, "runs": 8, "levels": { "green": 6, "blue": 2 }, "vertical": null, "minutes": 180 }] }
+    },
+    {
+      "id": "ski-total-only",
+      "input": "昨天在 Summit West 滑了 7 趟，落差 742 米，2 小时 6 分",
+      "expect": { "dayOffset": -1, "entries": [{ "sport": "ski", "area": "west", "runs": 7, "vertical": 2434, "minutes": 126 }] }
+    },
+    {
       "id": "climb-other-gym-v-grade",
       "input": "在 Movement 抱石，蓝色那条 V4 三次完成",
       "expect": { "entries": [

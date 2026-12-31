@@ -1,4 +1,4 @@
-import type { ClimbProblem, Entry, EntryBody } from '@/features/workout/lib/schema'
+import type { ClimbProblem, Entry, StoredBody } from '@/features/workout/lib/schema'
 import { goes, isSend, stepName, summary } from './plan'
 import { whyName } from './plan'
 import type { Line } from './schema'
@@ -6,7 +6,7 @@ import type { Line } from './schema'
 // 一条线一天在健身记录里是一条抱石记录，次数和完成都从这里来，不用再记一遍。
 const MARK = '磕线：'
 
-export function trackerBody(line: Line, day: string, old?: Entry | null, oldName = line.name): EntryBody | null {
+export function trackerBody(line: Line, day: string, old?: Entry | null, oldName = line.name): StoredBody | null {
   const today = { holds: line.holds, tries: line.tries.filter((t) => t.day === day) }
   if (today.tries.length === 0) return null
   const s = summary(today)

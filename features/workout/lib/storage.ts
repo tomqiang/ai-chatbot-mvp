@@ -4,7 +4,9 @@ import { describeRedisError, redisSocketOptions, toRedisFailure } from '@/shared
 import { DEFAULT_EXERCISES, DEFAULT_GYMS, type Exercise } from './constants'
 import { dayScore } from './dates'
 import { Measurement, Routine } from './training'
-import { Goal, Settings, type SaveRequest, type Entry, type EntryBody } from './schema'
+import { Goal, Settings, type SaveRequest, type Entry, type StoredBody, type StoredEntry } from './schema'
+import { asShown } from './ski'
+import { isSki } from './kind'
 import { forgetRow } from '@/features/watch/details'
 import { ownerKey } from './auth'
 import { goalProgress, markReached, type GoalProgress } from './goals'
@@ -97,14 +99,14 @@ export async function addEntries(
   date: string,
   raw: string,
   source: Entry['source'],
-  bodies: EntryBody[],
+  bodies: StoredBody[],
   // photos by position in bodies
   photos: Map<number, NonNullable<Entry['photo']>> = new Map(),
   delivery?: SaveRequest['delivery']
-): Promise<Entry[]> {
+): Promise<StoredEntry[]> {
   const c = await redis()
   const now = delivery?.at ?? new Date().toISOString()
-  const entries: Entry[] = bodies.map((body, i) => ({
+  const entries: StoredEntry[] = bodies.map((body, i) => ({
     ...body,
     id: randomUUID(),
     sequence: i,
@@ -136,7 +138,7 @@ export async function addEntries(
           const existing = await db.get(receipt)
           if (existing) {
             const values = await db.mGet((JSON.parse(existing) as string[]).map((id) => k.entry(user, id)))
-            return values.flatMap((v) => (v ? [JSON.parse(v) as Entry] : []))
+            return values.flatMap((v) => (v ? [JSON.parse(v) as StoredEntry] : []))
           }
           return await write(db as Client, receipt)
         } finally {
@@ -150,12 +152,30 @@ export async function addEntries(
   throw new Error('保存冲突，请重试。')
 }
 
-export async function getEntry(user: string, id: string): Promise<Entry | null> {
+/** 数据库里原来的样子，滑雪是健身条目。 */
+export async function getStored(user: string, id: string): Promise<StoredEntry | null> {
   const raw = await (await redis()).get(k.entry(user, id))
-  return raw ? (JSON.parse(raw) as Entry) : null
+  return raw ? (JSON.parse(raw) as StoredEntry) : null
 }
 
-export async function updateEntry(user: string, id: string, date: string, body: EntryBody): Promise<Entry | null> {
+export async function getEntry(user: string, id: string): Promise<Entry | null> {
+  const entry = await getStored(user, id)
+  return entry && (await showSki(user, [entry]))[0]
+}
+
+// 滑雪条目归成单独一项，趟数、难度这些从滑雪日记里取。日记读不出来时照样列出，只是没有明细。
+async function showSki(user: string, entries: StoredEntry[]): Promise<Entry[]> {
+  if (!entries.some(isSki)) return entries
+  const raw = await (await redis()).get(`ski:${user}:log`)
+  try {
+    return asShown(entries, raw ? JSON.parse(raw).days : [])
+  } catch (error) {
+    console.error('Ski log unreadable:', error)
+    return asShown(entries, [])
+  }
+}
+
+export async function updateEntry(user: string, id: string, date: string, body: StoredBody): Promise<StoredEntry | null> {
   const c = await redis()
   // WATCH 这条记录：并发删除后不能把已删的记录写回来复活。
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -165,8 +185,8 @@ export async function updateEntry(user: string, id: string, date: string, body: 
         try {
           const raw = await db.get(k.entry(user, id))
           if (!raw) return null
-          const old = JSON.parse(raw) as Entry
-          const entry: Entry = {
+          const old = JSON.parse(raw) as StoredEntry
+          const entry: StoredEntry = {
             ...body,
             id,
             date,
@@ -201,17 +221,21 @@ export async function deleteEntry(user: string, id: string): Promise<boolean> {
 // Entries between two days (both included), oldest day first, and within a
 // day in the order they were logged.
 export async function listEntries(user: string, from: string, to: string): Promise<Entry[]> {
+  return showSki(user, await listStored(user, from, to))
+}
+
+export async function listStored(user: string, from: string, to: string): Promise<StoredEntry[]> {
   const c = await redis()
   const ids = await c.zRangeByScore(k.index(user), dayScore(from), dayScore(to))
   if (ids.length === 0) return []
-  const entries: Entry[] = []
+  const entries: StoredEntry[] = []
   for (let i = 0; i < ids.length; i += 200) {
     const chunk = ids.slice(i, i + 200)
     const raws = await c.mGet(chunk.map((id) => k.entry(user, id)))
     for (const raw of raws) {
       if (!raw) continue
       try {
-        entries.push(JSON.parse(raw) as Entry)
+        entries.push(JSON.parse(raw) as StoredEntry)
       } catch {
         // skip a broken record rather than failing the whole page
       }

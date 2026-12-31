@@ -1,7 +1,7 @@
 import { WatchError } from 'redis'
 import { z } from 'zod'
 import { ownerKey } from '@/features/workout/lib/auth'
-import { GymSet, type Entry } from '@/features/workout/lib/schema'
+import { GymSet, type StoredEntry as Entry } from '@/features/workout/lib/schema'
 import { redis } from '@/features/workout/lib/storage'
 import { digest } from './auth'
 import { deletedDetails, rowKey } from './details'

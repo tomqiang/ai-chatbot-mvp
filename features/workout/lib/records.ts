@@ -79,7 +79,7 @@ export function findRecords(all: Entry[], settings: Settings): RecordMap {
         if (prev !== undefined && golf.score < prev) add(e.id, { label: `${key}最好成绩`, value: `${golf.score} 杆`, previous: `${prev} 杆` })
         if (prev === undefined || golf.score < prev) bestRound.set(key, golf.score)
       }
-    } else {
+    } else if (e.sport === 'climb') {
       const gym = findGym(settings, e.climb.gym)
       const top = bestLevel(e.climb.problems.map((p) => (p.sent === true ? problemLevel(p, gym) : null)))
       if (top === null) continue
