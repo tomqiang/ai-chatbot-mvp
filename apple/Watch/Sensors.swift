@@ -80,6 +80,9 @@ final class Sensors: NSObject, CLLocationManagerDelegate {
     CMAltimeter.authorizationStatus() != .notDetermined
       && (!requestedGPS || location.authorizationStatus != .notDetermined)
   }
+  var refused: Bool {
+    CMAltimeter.authorizationStatus() == .denied || CMAltimeter.authorizationStatus() == .restricted
+  }
   var locating: Bool { location.allowsBackgroundLocationUpdates }
   func changeClub(_ value: String) { serial.sync { club = value } }
   func snapshot(finishRun: Bool = false) -> Analysis {

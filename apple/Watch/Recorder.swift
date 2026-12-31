@@ -20,6 +20,12 @@ import WatchKit
   @Published var finished: Workout?
   // A range session that was just stored. Rating it is optional and never holds up the saving.
   @Published var saved: Workout?
+  // Something may be missed from now on, or was. Shown until it is read.
+  @Published var gap: Gap?
+  // When the app last looked, and since when the health workout should have been running.
+  private var looked = 0.0, expected = 0.0, saidMotion = false, saidAsleep = false
+  // Already told since the last start that nothing keeps the app awake.
+  private var told = false
   private var messyAt = 0
   private var segment = Workout(.ski)
   private var timer: Timer?
@@ -34,7 +40,7 @@ import WatchKit
       self.current?.kcal = kcal
       if let now { self.sensors.heart(now) }
     }
-    health.failed = { [weak self] in self?.interrupt() }
+    health.failed = { [weak self] taken in self?.interrupt(taken: taken) }
     health.found = { [weak self] segments in
       guard let self, self.current?.sport == .ski else { return }
       self.refresh()
@@ -55,7 +61,12 @@ import WatchKit
     health.changed = { [weak self] state in
       guard let self, !self.busy else { return }
       if state == .ended { self.interrupt() }
-      if state == .paused && self.current?.phase == .recording { self.pause() }
+      // Both side buttons pressed together pause the system's workout, also by a glove or a cuff.
+      if state == .paused && self.current?.phase == .recording {
+        self.pause()
+        WKInterfaceDevice.current().play(.failure)
+        self.reminder.gap("记录暂停了，现在没在数。要继续就打开点一下。")
+      }
       if state == .running && self.current?.phase == .paused { self.resume() }
     }
     link.onAccount = { [weak self] in self?.follow() }
@@ -77,6 +88,11 @@ import WatchKit
       // Totals saved so far are the base for anything measured later.
       segment = w
       notice = "已恢复上次记录，请确认后继续"
+      guard w.phase == .interrupted else { return }
+      // The app was closed while it counted. The system may have opened it again with the wrist down.
+      WKInterfaceDevice.current().play(.failure)
+      reminder.gap("应用被关掉过，现在没在数。打开点「继续运动」。")
+      reminder.set(Quiet(at: Date().seconds).alarms(w))
     } catch {
       blocked = true
       notice = "历史文件读取失败，无法安全开始新训练"
@@ -95,7 +111,7 @@ import WatchKit
       if let holder, holder.id == current?.id {
         if holder.wantsRoute { health.reopenRoute() }
       } else {
-        if current?.options.health == true { notice = "健康训练未恢复，仍可手动记录" }
+        if current?.options.health == true { notice = "健康训练未恢复，点继续时会重新打开" }
         if let holder { await closeHealth(of: holder) }
       }
       busy = false
@@ -123,6 +139,7 @@ import WatchKit
     current = nil
     latest = nil
     messy = nil
+    gap = nil
     live = Analysis()
     watchOver()
     link.reload()
@@ -155,6 +172,7 @@ import WatchKit
       o.project = Options().project
     }
     if let fresh = catalog.projects.first(where: { $0.id == o.project.id }) { o.project = fresh }
+    o.backgroundByDefault()
     return o
   }
   func start(_ sport: Sport, _ o: Options) {
@@ -175,6 +193,10 @@ import WatchKit
     }
     current = w
     messy = nil
+    gap = nil
+    told = false
+    saidMotion = false
+    saidAsleep = false
     messyAt = 0
     finished = nil
     saved = nil
@@ -189,7 +211,7 @@ import WatchKit
               current?.recovery = recovery
             }
           }
-        } catch { notice = "健康不可用，已切换手动记录，后台计时可能中断" }
+        } catch { warn(Self.gap(error)) }
       }
       current?.checkpoint = Date().seconds
       beginSensors()
@@ -201,8 +223,29 @@ import WatchKit
       follow()
     }
   }
+  private static func gap(_ error: Error) -> Gap {
+    (error as? CocoaError)?.code == .fileWriteNoPermission ? .denied : .failed
+  }
+  // Buzzes and says in full what will be missing. A line in small print was not enough: a whole ski
+  // day was lost with the wrist down.
+  private func warn(_ g: Gap) {
+    guard let w = current, !w.options.lab else { return }
+    gap = g
+    if g != .motion { current?.lapse = g.note }
+    if [.denied, .failed, .cut, .taken].contains(g) { told = true }
+    WKInterfaceDevice.current().play(.failure)
+    reminder.gap(g.reason + "，" + g.loss(w.sport))
+  }
+  private func alarms(_ w: Workout) -> [Quiet.Alarm] { quiet.alarms(w, watched: !unwatched) }
+  // Nothing keeps the app awake, although this record counts by itself.
+  var unwatched: Bool {
+    guard let w = current, w.phase == .recording, w.options.countsItself(w.sport) else { return false }
+    return !health.running && !sensors.locating
+  }
   private func beginSensors() {
     guard let w = current else { return }
+    looked = Date().seconds
+    expected = looked
     segment = w
     live = Analysis()
     sensors.start(w, healthRunning: health.running)
@@ -222,14 +265,14 @@ import WatchKit
     } else {
       lockAt = nil
     }
-    reminder.set(quiet.alarms(w))
+    reminder.set(alarms(w))
   }
   private func watchOver(_ a: Analysis, _ now: Double) {
     guard let w = current else { return }
     let sporting =
       w.sport == .ski
       ? ["下滑中", "疑似缆车"].contains(a.ski.state) : a.climb.active || !a.climbs.isEmpty
-    if sporting && quiet.active(now) { reminder.set(quiet.alarms(w)) }
+    if sporting && quiet.active(now) { reminder.set(alarms(w)) }
     if quiet.driving(a.ski.driving) { reminder.now("像是在开车，滑雪还在记录。要结束吗？") }
     // The system locks only with the app in front during a workout or location session.
     guard let due = lockAt, now >= due, sensors.settled, health.running || sensors.locating,
@@ -287,8 +330,21 @@ import WatchKit
     if !tapped { announce(known) }
   }
   func refresh() {
-    guard !busy, current?.phase == .recording else { return }
     let now = Date().seconds
+    let away = now - looked
+    looked = now
+    guard !busy, current?.phase == .recording else { return }
+    if current?.slept(away) == true, !told, !saidAsleep {
+      saidAsleep = true
+      warn(.slept(away))
+    }
+    // The system can end the workout without a word, or while something was being saved.
+    if current?.options.health == true, !told, now - expected > 10, !health.running { warn(.cut) }
+    if !saidMotion, current?.options.detect == true, [.ski, .climb].contains(current?.sport),
+      sensors.refused {
+      saidMotion = true
+      warn(.motion)
+    }
     current?.tick(now)
     let found = sensors.snapshot()
     apply(found)
@@ -322,7 +378,7 @@ import WatchKit
     block(&w)
     current = w
     sensors.changeClub(w.options.club)
-    if w.phase == .recording && quiet.active(Date().seconds) { reminder.set(quiet.alarms(w)) }
+    if w.phase == .recording && quiet.active(Date().seconds) { reminder.set(alarms(w)) }
     persist()
   }
   func binding<T>(_ key: WritableKeyPath<Workout, T>, fallback: T) -> Binding<T> {
@@ -330,13 +386,12 @@ import WatchKit
       get: { self.current?[keyPath: key] ?? fallback },
       set: { value in self.edit { $0[keyPath: key] = value } })
   }
-  func interrupt() {
+  func interrupt(taken: Bool = false) {
     if current?.phase == .recording { pause() }
     // Keep what the system already collected. It is stored when this record is finished.
     health.interrupt()
-    notice = "健康训练已中断，可继续本地记录"
     // Another workout app took over or the session failed. Counting has stopped, so say it.
-    WKInterfaceDevice.current().play(.failure)
+    warn(taken ? .taken : .cut)
   }
   func pause() {
     guard !busy, current?.phase == .recording else { return }
@@ -349,9 +404,37 @@ import WatchKit
   func resume() {
     guard !busy, current?.transition(.recording, at: Date().seconds) == true else { return }
     health.resume()
-    beginSensors()
-    watchOver(lock: true)
-    persist()
+    gap = nil
+    guard let w = current, w.options.health, !w.options.lab, !health.running else {
+      told = false
+      beginSensors()
+      watchOver(lock: true)
+      return persist()
+    }
+    busy = true
+    Task {
+      await reopen(w)
+      beginSensors()
+      busy = false
+      watchOver(lock: true)
+      persist()
+      follow()
+    }
+  }
+  // The system's workout is gone: it was cut, the app or watch was restarted, or another account
+  // was signed in. Without a new one the rest would be counted only while the wrist is up.
+  private func reopen(_ w: Workout) async {
+    // Starting one would end the training of the other app, so the person decides that.
+    if w.lapse == Gap.taken.note { return warn(.taken) }
+    var parts = w.healthParts ?? []
+    if let id = w.healthID { parts.append(id) }
+    if health.attached {
+      do { if let id = try await health.finish(Date().seconds) { parts.append(id) } } catch {}
+    }
+    current?.healthID = nil
+    current?.healthParts = parts.isEmpty ? nil : parts
+    told = false
+    do { try await health.start(w) } catch { warn(Self.gap(error)) }
   }
   func review() {
     guard !busy else { return }
@@ -385,6 +468,7 @@ import WatchKit
       Options.self, link.catalog.owner + Sport.golf.rawValue + ".prefs") else { return nil }
     o.round = false
     o.lab = false
+    o.backgroundByDefault()
     return o
   }
   func finish(quick: Bool = false) {
@@ -400,7 +484,8 @@ import WatchKit
             w.healthID = try await health.finish(w.ended ?? Date().seconds)
             w.healthNote = w.healthID == nil ? "未确认健康写入" : "已存入苹果健康"
             if health.routeError { w.healthNote = "训练已保存，路线可能不完整" }
-            if partial { w.healthNote = "健康只保存到中断前，完整记录在本机" }
+            if partial { w.healthNote = "健康只保存到中断前" }
+            if w.healthParts != nil { w.healthNote = "已分段存入苹果健康" }
             w = await health.details(for: w)
             if let effort = w.effort { _ = await health.rate(effort) }
           } catch { w.healthNote = "健康写入未确认，请在健康中核对" }
@@ -408,11 +493,16 @@ import WatchKit
       } else if w.options.health && w.healthNote == nil {
         w.healthNote = "本次仅保存在本机"
       }
+      // Says why a count may be low, also later and on the iPhone.
+      let notes = [w.healthNote, w.lapse, w.missedText].compactMap { $0 }
+      w.healthNote = notes.isEmpty ? nil : notes.joined(separator: " · ")
       current = w
       w.transition(.completed, at: Date().seconds)
       do {
         try link.store.save(w)
         current = nil
+        gap = nil
+        reminder.clear()
         notice = ""
         if quick {
           saved = w
@@ -436,7 +526,8 @@ import WatchKit
         try? FileManager.default.removeItem(at: link.store.file(w.id.uuidString + ".bqs"))
       }
       health.discard()
-      if let id = w.healthID { health.erase(id) }
+      for id in (w.healthParts ?? []) + [w.healthID].compactMap({ $0 }) { health.erase(id) }
+      gap = nil
       link.broadcast(w, closing: true)
       current = nil
       reminder.clear()

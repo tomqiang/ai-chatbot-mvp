@@ -25,13 +25,24 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
   }
   var metrics: ((Double?, Double?, Double?, Double?) -> Void)?
   var changed: ((HKWorkoutSessionState) -> Void)?
-  var failed: (() -> Void)?
+  // True when another app started its own workout, which ends this one.
+  var failed: ((Bool) -> Void)?
   var found: (([Segment]) -> Void)?
   // The workout just saved. The effort rating can only be attached to a saved workout.
   private var saved: HKWorkout?
   private var eventsSeen = 0
   private(set) var interrupted: Date?
-  var running: Bool { session?.state == .running }
+  var running: Bool { pretending || session?.state == .running }
+  // UI tests must not meet the system's permission page, and a simulator keeps no real workout.
+  // They get one that runs, is refused, or ends after a few seconds.
+  private var pretending = false
+  private static let rehearsal: String? = {
+    #if DEBUG && targetEnvironment(simulator)
+      let env = ProcessInfo.processInfo.environment
+      if env["BUBU_TEST_RUN"] != nil { return env["BUBU_TEST_HEALTH"] ?? "runs" }
+    #endif
+    return nil
+  }()
   var attached: Bool { session != nil }
   var permission: String {
     guard HKHealthStore.isHealthDataAvailable() else { return "不可用" }
@@ -55,6 +66,7 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
   }
   // Takes over the workout that outlived the app. The caller finds out whose it is from `began`.
   @MainActor func recover() async -> Bool {
+    if Self.rehearsal != nil { return false }
     guard HKHealthStore.isHealthDataAvailable(), !attached,
       let s = try? await store.recoverActiveWorkoutSession(), s.state != .ended
     else { return false }
@@ -67,6 +79,17 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
     route = builder?.seriesBuilder(for: HKSeriesType.workoutRoute()) as? HKWorkoutRouteBuilder
   }
   @MainActor func start(_ w: Workout) async throws {
+    if let plan = Self.rehearsal {
+      pretending = plan != "refused"
+      if !pretending { throw CocoaError(.fileWriteNoPermission) }
+      if plan == "cut" || plan == "taken" {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+          self.pretending = false
+          self.failed?(plan == "taken")
+        }
+      }
+      return
+    }
     guard HKHealthStore.isHealthDataAvailable(), !attached else {
       throw CocoaError(.featureUnsupported)
     }
@@ -166,14 +189,15 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
           Beat(t: entry.dateInterval.start.seconds, bpm: entry.quantity.doubleValue(for: beat)))
       }
     } catch {}
-    if #available(watchOS 27, *) { w.zones = await zones(beats) }
+    // The system's zones cover only the last workout of a record that has several.
+    if #available(watchOS 27, *) { w.zones = await zones(beats, whole: w.healthParts == nil) }
     w.measure(beats)
     return w
   }
   // The person's own zones from Health. Older systems offer none, and none are made up here.
   @available(watchOS 27, *)
-  private func zones(_ beats: [Beat]) async -> [Zone]? {
-    if let group = saved?.zoneGroupsByType?[hr] {
+  private func zones(_ beats: [Beat], whole: Bool) async -> [Zone]? {
+    if whole, let group = saved?.zoneGroupsByType?[hr] {
       return group.zoneDurations.map {
         Zone(
           low: $0.zone.minimum?.doubleValue(for: beat), high: $0.zone.maximum?.doubleValue(for: beat),
@@ -221,7 +245,7 @@ final class Health: NSObject, HKWorkoutSessionDelegate, HKLiveWorkoutBuilderDele
   func workoutSession(_ workoutSession: HKWorkoutSession, didFailWithError error: Error) {
     DispatchQueue.main.async {
       guard workoutSession === self.session else { return }
-      self.failed?()
+      self.failed?((error as? HKError)?.code == .errorAnotherWorkoutSessionStarted)
     }
   }
   // Downhill sessions report each run as a segment event with its elevation change.

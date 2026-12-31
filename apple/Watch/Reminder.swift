@@ -26,14 +26,19 @@ import WatchKit
     guard !off else { return }
     send(text, id: "car", after: nil)
   }
+  // Reaches the wrist also when the app is no longer on the screen.
+  func gap(_ text: String) {
+    guard !off else { return }
+    send(text, id: "gap", after: nil, title: "会漏记")
+  }
   func clear() {
     guard !off else { return }
     center.removePendingNotificationRequests(withIdentifiers: ["quiet0", "quiet1"])
-    center.removeDeliveredNotifications(withIdentifiers: ["quiet0", "quiet1", "car"])
+    center.removeDeliveredNotifications(withIdentifiers: ["quiet0", "quiet1", "car", "gap"])
   }
-  private func send(_ text: String, id: String, after seconds: Double?) {
+  private func send(_ text: String, id: String, after seconds: Double?, title: String = "还在记录") {
     let content = UNMutableNotificationContent()
-    content.title = "还在记录"
+    content.title = title
     content.body = text
     content.sound = .default
     let trigger = seconds.map { UNTimeIntervalNotificationTrigger(timeInterval: $0, repeats: false) }

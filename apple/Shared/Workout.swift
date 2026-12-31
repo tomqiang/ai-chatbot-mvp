@@ -138,6 +138,8 @@ struct Options: Codable {
   // The person's best three swings, per club.
   var best: [String: Template]?
   var health = false, highRate = false, lab = false
+  // Set once `health` was switched on for settings saved before that was the default.
+  var background: Bool?
 }
 extension Date { var seconds: Double { timeIntervalSince1970 } }
 struct Workout: Identifiable, Codable {
@@ -194,6 +196,12 @@ struct Workout: Identifiable, Codable {
   // From Apple Health or the person's own rating (1 to 10).
   var segments: [Segment]?, zones: [Zone]?, pulses: [String: Pulse]?, recovery: Recovery?
   var effort: Int?
+  // Seconds in which nothing could be counted because the watch had put the app to sleep.
+  var missed: Double?
+  // What kept the watch from counting with the wrist down, in the words shown at the time.
+  var lapse: String?
+  // Health workouts stored earlier for this record, when it went on after an interruption.
+  var healthParts: [UUID]?
   // How hard it was, said after the record was stored. A new revision, so that the iPhone and the
   // website take it as a correction of the one they may already have.
   mutating func rate(_ n: Int) -> Bool {
