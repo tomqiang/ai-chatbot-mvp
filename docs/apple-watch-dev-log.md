@@ -4,6 +4,65 @@
 
 [接手先看这里](#next) · [代码入口](#code) · [测试与提交](#checks) · [安装指南](apple-watch-setup.md) · [真机测试表](apple-watch-testing.md)
 
+<a id="lost-ski-day"></a>
+## 2026 年 12 月 30 日夜 · 第一次真滑，手表一场都没记下来
+
+Tom 滑了一整场，手表没有记录。这一条只有排查和待办，**`main` 上的应用代码没有改，设备没有重装。** 读的是 `0d760b4` 的代码，没有在他的手表上确认过。
+
+- **推断的原因**　「保存到苹果健康」和「定位测速」默认都关，放下手腕后 watchOS 停下应用，见 [R10](apple-watch-review.md#r10)。另一种可能是那场没有按到「保存记录」，见 [R15](apple-watch-review.md#r15)。
+- **把其他坑过了一遍**　R10 到 R22 都写进了[评审待办表](apple-watch-review.md)，每条有文件、改法和验收。逐条对过代码。「系统分段会把同一趟算两次」不成立，但短坡会多算，见 [R19](apple-watch-review.md#r19)。R17、R18、R20 是核对时新发现的。
+- **没完成的代码**　分支 `claude/watch-health-default`，提交 `f5b63a0`，从 `0d760b4` 开始。**没编译，没测过，不能直接合。** 可以拿来改，也可以不用。
+  - 写了：四项默认打开和旧设置改开一次，失败、被拒、中断、被占用几种情况的说法，继续时重开会话，睡过去的时间累计，提醒的新规则，测试用的假健康训练。主要在新文件 `apple/Shared/Background.swift`，还有 `Recorder`、`Health`、`Quiet`、`Reminder`、`Sensors`、`Workout`。
+  - 没写：首屏的「会漏记」提示还没有接到任何界面，开始页的说明没改，`QuietTests` 里两项旧断言会不过，新测试一项都没有。R14 和 R19 没动。R15 的 5 分钟提醒已经写进这个分支，但 Tom 还没同意，要用这个分支得先问他或者去掉。
+
+<a id="watch-files"></a>
+### 先读手表上的文件，确认是哪种原因
+
+只读，不删，不改，不卸载应用。手表解锁戴着，和 Mac 在同一个 Wi-Fi。文件里有个人记录，只放在本机临时文件夹，看完删掉，不要提交到仓库，也不要把内容贴进日志。命令没有在真表上跑过，参数对不上时先看 `xcrun devicectl device copy from --help`。
+
+```sh
+PEEK="$(mktemp -d)"
+xcrun devicectl device copy from --device "${WATCH_UDID:?}" \
+  --domain-type appDataContainer --domain-identifier com.bubuqishi.sports.watchkitapp \
+  --source "Library/Application Support/Sports" --destination "$PEEK"
+```
+
+要看 12 月 30 日的 `.workout`、同名的 `.curve`，以及结尾是 `ski.prefs` 的设置文件。前两种用下面这段汇总，参数是放着这些文件的文件夹。它已用编造的文件跑通。
+
+```python
+import json,struct,sys,glob,os
+from datetime import datetime
+d=sys.argv[1]
+t=lambda s: datetime.fromtimestamp(s).strftime('%m-%d %H:%M:%S') if s else None
+for f in sorted(glob.glob(d+'/*.workout')):
+    try: w=json.load(open(f))
+    except Exception: print('读不出来',os.path.basename(f)); continue
+    o=w['options']
+    print(w['sport'],t(w['started']),w['phase'],'最后检查点',t(w['checkpoint']),'计时',round(w['active']/60),'分',
+          '| 健康',o['health'],'定位',o['gps'],'识别',o['detect'],
+          '| 健康写入',bool(w.get('healthID')),w.get('healthNote'),
+          '| 趟',len(w['runs']),'尝试',len(w['attempts']),'挥杆',len(w['swings']))
+    c=f[:-8]+'.curve'
+    if os.path.exists(c):
+        b=open(c,'rb').read(); start=struct.unpack_from('<d',b,4)[0]
+        p=[struct.unpack_from('<5f',b,12+i*20) for i in range((len(b)-12)//20)]
+        h=[x[0] for x in p if x[1]==0]
+        gaps=[(a,b2-a) for a,b2 in zip(h,h[1:]) if b2-a>30]
+        print('   高度点',len(h),'| 超过 30 秒的空档',len(gaps),'共',round(sum(g for _,g in gaps)/60),'分',
+              [(t(start+a)[6:],round(g/60,1)) for a,g in gaps[:12]])
+```
+
+| 看到的 | 说明 |
+|---|---|
+| 没有那天的 `.workout` | 那场没有开始成功，或开始后又放弃了 |
+| `recording`、`paused`、`interrupted` 或 `reviewing` | 没有走到「保存记录」，见 R15。原件还在，可以在手表上打开继续并保存 |
+| `completed`，健康和定位都是 `False`，曲线有很多长空档 | R10 成立，放下手腕后停了 |
+| `completed`，健康是 `True`，但没有健康写入 | 健康训练没开成或断了，看后面的说明文字，见 R11 |
+| 曲线里没有高度点 | 「动作与健身」没有允许，见 R18 |
+| 曲线连续，高度点很多，趟是 0 | 是识别的问题，保留这条曲线，用 `Curve.recount` 重算 |
+
+读的时候也记下最后检查点的时间，能看出应用停在什么时候。那天有没有收到「45 分钟没滑了」的通知，也值得问 Tom 一句，见 R13。
+
 <a id="build-5"></a>
 ## 2026 年 12 月 30 日 · 手表图标刷新排查
 
@@ -462,22 +521,27 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 <a id="next"></a>
 ## 接手先看这里
 
-更新于 2026 年 12 月 29 日。每项的状态、分支和提交只写在[评审待办表](apple-watch-review.md)，这里写顺序、已经定下的事和测试的坑。
+更新于 2026 年 12 月 30 日夜。每项的状态、分支和提交只写在[评审待办表](apple-watch-review.md)，这里写顺序、已经定下的事和测试的坑。
+
+**现在由 ChatGPT 写代码，Claude 停手，不再改 `apple/`。** Claude 留下一个没编译、没测过的分支 `claude/watch-health-default`（`f5b63a0`），做到哪里见[最上面一条日志](#lost-ski-day)。
 
 ### 还没做的，按顺序
 
 **写代码的人能做**
 
-1. 用本机网站和临时 Redis 联调 R3、R7，验证手机删明细后重传的回执与历史增量刷新。两侧各自有测试，尚未一起跑过。
-2. 有了真实样本以后，再改识别阈值。没有样本不要改。
-3. 之后再评估把手表逐场明细加进[个人导出](data-export.md)、未上传记录的提示、球洞距离、自动力量计次、表盘训练状态显示。球场中心坐标不能用来算到果岭的距离。
+1. **[R10](apple-watch-review.md#r10) 滑雪没记下来。** 先[读手表上的文件](#watch-files)确认原因，再改。同一批一起改 [R11](apple-watch-review.md#r11) 和 [R12](apple-watch-review.md#r12)，它们会造成同样的漏记。
+2. 接着 R13、R14、R17、R18、R20，然后 R19 的短坡下限。R15、R16、R21、R22 先不改，等 Tom 说。
+3. 用本机网站和临时 Redis 联调 R3、R7，验证手机删明细后重传的回执与历史增量刷新。两侧各自有测试，尚未一起跑过。
+4. 有了真实样本以后，再改识别阈值。没有样本不要改。
+5. 之后再评估把手表逐场明细加进[个人导出](data-export.md)、未上传记录的提示、球洞距离、自动力量计次、表盘训练状态显示。球场中心坐标不能用来算到果岭的距离。
 
 **要 Tom 本人做，写代码的人不能代劳**
 
 1. 先在两端[核对构建号和小熊图标](#build-5)并查看已有记录，再试手机单场页返回和手表练习场首屏。
 2. [装好新版后的真机验收](apple-watch-testing.md)，约半小时。会往他的真实账号写几场，开始前先得到他同意。
 3. [拿真备份练一次恢复](backup.md)，要用他自己保管的私钥。
-4. 去雪场、岩馆和练习场实测。先滑 5 趟、爬 10 次、打一筐，记下漏掉和多算的。目标和表格在[测试手册](apple-watch-testing.md)。
+4. R10 装上以后，先在家开一场滑雪，把弹出的权限点完，放下手腕 10 分钟再看曲线，然后才去雪场。
+5. 去雪场、岩馆和练习场实测。先滑 5 趟、爬 10 次、打一筐，记下漏掉和多算的。目标和表格在[测试手册](apple-watch-testing.md)。
 
 ### Tom 已经定下的，不要改回去
 
@@ -519,7 +583,7 @@ xcodebuild -project apple/BubuSports.xcodeproj -scheme BubuSports \
 ### 没有验证过的
 
 - 真手表、真手机上的新界面、旧记录在界面中的显示和表冠手感。
-- 苹果健康的写入和异常中断、后台计时、耗电。
+- 苹果健康的写入和异常中断、后台计时、耗电。12 月 30 日那次没记下来的原因也还是推断。
 - 正式登录、真实账号的上传和回执、内嵌网页里的失败提示。
 - 真备份能不能恢复。定时备份是否成功看网站「应用总览 → 我的数据」。
 - 滑雪、抱石、挥杆识别准不准。
