@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl' | 'toyshop' | 'golf' | 'earth'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl' | 'toyshop' | 'golf' | 'earth' | 'night-street'
 
 export interface AppInfo {
   id: AppId
@@ -17,6 +17,16 @@ export interface AppInfo {
 }
 
 export const APPS: AppInfo[] = [
+  {
+    id: 'night-street',
+    name: '夜里的日本小街',
+    shortName: '日本小街',
+    desc: '下着雨的晚上，在一条 3D 小街上闲逛。点招牌、菜单和贩卖机，先听日语，再看意思；也可以听声音，去街上把东西找出来。',
+    href: '/apps/night-street',
+    gradient: 'linear-gradient(135deg, #16213f 0%, #8c2f5e 58%, #ffb45e 100%)',
+    tint: '#ffbd72',
+    accent: 'rgba(255, 189, 114, 0.92)',
+  },
   {
     id: 'earth',
     name: '地球时间轴',
@@ -289,7 +299,7 @@ const GROUPS: { name: string; ids: AppId[] }[] = [
   { name: '运动', ids: ['workout', 'climb', 'golf', 'swing', 'ski'] },
   { name: '我们', ids: ['cottage', 'adventure', 'story', 'decider'] },
   { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'toyshop', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'desk-brawl', 'lianliankan', 'playground'] },
-  { name: '学习和工具', ids: ['earth', 'japanese', 'blender', 'website-lab', 'overview'] },
+  { name: '学习和工具', ids: ['night-street', 'earth', 'japanese', 'blender', 'website-lab', 'overview'] },
 ]
 
 export function appGroupName(id: AppId): string {

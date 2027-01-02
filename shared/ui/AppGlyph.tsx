@@ -3,6 +3,13 @@ import type { AppId } from '@/shared/apps'
 // Line icons drawn for each app, so they look the same on every device
 // (emoji differ between Windows, iPhone and Android).
 const PATHS: Record<AppId, JSX.Element> = {
+  'night-street': (
+    <>
+      <path d="M9 4.5h6M9 17.5h6M12 2v2.5M12 17.5V22" />
+      <path d="M9 4.5C5.6 7 5.6 15 9 17.5M15 4.5c3.4 2.5 3.4 10.5 0 13" />
+      <path d="M6.7 8.6h10.6M6.7 13.4h10.6" strokeOpacity="0.7" />
+    </>
+  ),
   earth: (
     <>
       <circle cx="12" cy="12" r="9.3" />
