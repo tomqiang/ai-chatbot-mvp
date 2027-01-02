@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Loading, Trouble } from '@/shared/ui/States'
+import Link from 'next/link'
 import { cities, eras, nearest, stops, yearText } from './history'
 import { asia, world, cameraAt, displayName, drawMap, type Atlas, type Camera } from './atlas'
 import shared from './earth.module.css'
@@ -144,6 +145,10 @@ export function Civilization() {
         <div className={s.kicker}>{yearText(year)} <span>{era.region ? '历史版图' : '城市记录'}</span></div>
         <h1>{era.name}</h1>
         <p>{era.story}</p>
+        {[-500,-300,-221,250].includes(year) &&
+          <Link className={s.deep} href={'/apps/earth?mode=history&chapter='+(year<0?'states':'three')+'&year='+year}>
+            查看{year<0?'春秋战国':'汉末三国'}版图动画 →
+          </Link>}
         <div className={s.detail}>
           {region ? <><strong>{region}</strong><small>底图标注 · {yearText(year)}</small></> :
             selected && record ? <>

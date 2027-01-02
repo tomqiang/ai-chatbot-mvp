@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2027-01-01',
+    title: '地球时间轴：春秋战国和汉末三国',
+    kind: '新功能',
+    apps: ['earth'],
+    items: [
+      '人类文明里增加两个动画专题，共 36 个事件。从三家分晋看到秦并六国，从官渡之战看到西晋灭吴。',
+      '可调速度、重看单段、叠加前期边界。点地图上的一处，能看到这片地区前后两期由谁控制。各方范围和进军方向为示意。',
+    ],
+  },
+  {
+    date: '2027-01-01',
     title: '地球时间轴：人类文明',
     kind: '新功能',
     apps: ['earth'],

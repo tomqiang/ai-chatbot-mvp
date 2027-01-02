@@ -1,6 +1,6 @@
 .stage {
   width: min(94%,1250px);
-  min-height: calc(100svh - var(--app-bar) - 60px);
+  min-height: calc(100svh - var(--app-bar) - 108px);
   margin: auto;
   padding: 12px 0 env(safe-area-inset-bottom);
   display: flex;
@@ -19,6 +19,7 @@
 .controls select { min-width:168px }
 .content { display:grid; grid-template-columns: 29% 1fr; gap:24px; align-items:center }
 .story { display:flex; flex-direction:column; gap:16px; min-width:0 }
+.deep { color:var(--app); text-decoration:none; display:flex; align-items:center; min-height:44px; font-size:14px }
 .kicker { font-size:18px; font-weight:600; color:var(--app); flex-wrap:wrap }
 .kicker span { color:#bdd4e8; font-size:12px; border:1px solid #adcee44d; padding:4px 9px; border-radius:16px; font-weight:400 }
 .story h1 { color:#fff; font-size:clamp(35px,4vw,60px); font-weight:550; line-height:1.2 }

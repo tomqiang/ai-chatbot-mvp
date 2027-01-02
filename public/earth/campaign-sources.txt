@@ -1,0 +1,45 @@
+地球时间轴 · 春秋战国、汉末三国
+
+读图范围
+这两组专题是根据史事与历史地图绘制的主要势力示意图，由本站概括绘制。未从历代总览的世界底图推算逐年国界。
+色块表示大致势力范围，空白处不表示无人居住。封邑、小国、边疆、郡县和短暂占领多有省略，诸侯和割据集团也用色块表示。个别城市以今址附近作参照。
+箭头为进军方向，扩散光效为两个事件之间的转场。时间轴按事件排列，各段实际相隔的年数不同。地图不能用于考证里程、考古位置、行政归属或精确到某一天的战线。
+
+春秋战国
+中国文化研究院 · 春秋朝代版图
+https://chiculture.org.hk/sc/node/1553
+春秋末期中原示意参考
+https://commons.wikimedia.org/wiki/File:Chinese_plain_5c._BC-en.svg
+战国分区示意参考（约前 350 年、前 250 年）
+https://commons.wikimedia.org/wiki/File:The_Contending_States--Boundaries_of_350_BC.jpg
+https://commons.wikimedia.org/wiki/File:Warring_States_c._250_BC.svg
+苏州工业园区地方志 · 越灭吴
+https://www.sipac.gov.cn/szdaglzx/yqfzwtzz/202102/5bb3f0ec840b467cbe7bbd1755cc7ee2.shtml
+河北省民族事务委员会 · 三家分晋
+https://mw.hebei.gov.cn/system/2023/12/26/030269999.shtml
+哈佛大学 ChinaX 课程资料 · 秦与巴蜀
+https://courses.edx.org/asset-v1:HarvardX+SW12.6x+2T2020+type@asset+block/ChinaX_CourseNote_DavePomerantz.pdf
+高平市人民政府 · 长平之战
+https://www.sxgp.gov.cn/zjgp/lsrw_426/202405/t20240510_1980763.shtml
+Bowers Museum · 秦兼并六国的顺序和年份
+https://www.bowers.org/images/pdf/Guide5_Terra_Cotta_Warriors_FINAL.pdf
+
+汉末三国
+河北省民族事务委员会 · 官渡之战、袁氏败亡与曹操北征
+https://mw.hebei.gov.cn/system/2023/12/26/030270017.shtml
+武汉经开区 · 赤壁之战与军山
+https://www.whkfq.gov.cn/xwzx/yw/kfqyw/qnxw/202206/t20220618_1989688.html
+中国文化研究院 · 诸葛亮与三国鼎立，第 14 页起，荆州和益州的得失
+https://chiculture.org.hk/sites/mainsite/files/2021-11/0104_zhugeliang_pdf_hk.pdf
+吉林省地方志 · 景初二年辽东战事
+https://dfz.jl.gov.cn/zsjl/202401/t20240119_8865132.html
+三国分区示意参考
+https://commons.wikimedia.org/wiki/File:The_Three_Kingdoms_220-265_280_AD.jpg
+https://commons.wikimedia.org/wiki/File:ThreeKingdoms262.png
+
+现代地理参照
+Natural Earth 公共领域数据，使用 1:50m 地形阴影和陆地轮廓、1:10m 河流。黄河河道、三角洲及海岸线古今变化很大，不可把现代河道当作古代战役路线。
+https://www.naturalearthdata.com/downloads/50m-raster-data/50m-shaded-relief/
+https://www.naturalearthdata.com/downloads/50m-physical-vectors/
+https://www.naturalearthdata.com/downloads/10m-physical-vectors/10m-rivers-lake-centerlines/
+数据预处理见 scripts/campaign-terrain.mjs。

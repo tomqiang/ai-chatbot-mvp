@@ -22,6 +22,9 @@
 }
 .modes a { text-decoration: none; color: #ccdeec; border-radius: 26px; padding: 0 25px; font-weight: 600; line-height: 40px; font-size: 15px }
 .modes a[aria-current] { background: var(--app); color: var(--on-app) }
+.chapters { display:flex; justify-content:center; gap:clamp(10px,4vw,44px); margin:4px auto 0 }
+.chapters a { text-decoration:none; padding:0 7px; line-height:42px; font-size:15px; color:#b7cee3; border-bottom:2px solid transparent }
+.chapters a[aria-current],.chapters a:hover { color:var(--app); border-color:currentColor }
 .explorer {
   position: relative;
   margin: auto;
