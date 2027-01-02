@@ -15,6 +15,16 @@ export interface ChangelogEntry {
 export const CHANGELOG: ChangelogEntry[] = [
   {
     date: '2027-01-01',
+    title: '地球时间轴：人类文明',
+    kind: '新功能',
+    apps: ['earth'],
+    items: [
+      '从晚商到 2010 年，按历史节点播放。可以把另一个年代的轮廓叠在地图上，看同一片土地的版图变化。',
+      '选一座城市，时间轴就只保留它的记录。看看辽朝的南京在哪里，再追踪它怎么变成今天的北京。',
+    ],
+  },
+  {
+    date: '2027-01-01',
     title: '地球时间轴：两亿年的大陆漂移',
     kind: '新功能',
     apps: ['earth'],

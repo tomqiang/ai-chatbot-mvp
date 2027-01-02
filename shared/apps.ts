@@ -21,7 +21,7 @@ export const APPS: AppInfo[] = [
     id: 'earth',
     name: '地球时间轴',
     shortName: '地球时间轴',
-    desc: '从两亿年前的盘古大陆一路看到今天。转动地球，选一座城市，跟着它脚下的大陆漂移。',
+    desc: '转动地球，看两亿年的大陆漂移。切换到人类文明，比较不同朝代的版图，追踪一座城的古今名称和地位。',
     href: '/apps/earth',
     gradient: 'linear-gradient(135deg, #0d2546, #15769c 58%, #48c9b4)',
     tint: '#80ebdc',

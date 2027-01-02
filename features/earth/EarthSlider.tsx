@@ -99,7 +99,7 @@ function Explorer({data}: {data: EarthData}) {
     rotate([d.center[0] - (e.clientX - d.x)*scale, d.center[1] + (e.clientY - d.y)*scale])
   }
 
-  return <main className={styles.sky}>
+  return <main>
     <div className={styles.explorer}>
       <div className={styles.panel}>
       <section className={styles.story}>
