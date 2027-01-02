@@ -1,6 +1,6 @@
 // The apps listed on the home page. One place for names, links and colors,
 // so the home page and each app's top bar stay in step.
-export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl' | 'toyshop' | 'golf'
+export type AppId = 'overview' | 'website-lab' | 'story' | 'decider' | 'playground' | 'workout' | 'adventure' | 'ashlight' | 'animal-bomb-party' | 'animal-gold-miners' | 'japanese' | 'cottage' | 'lianliankan' | 'interrogation' | 'zeroday' | 'maze' | 'ski' | 'swing' | 'blender' | 'climb' | 'eraser-flick' | 'desk-brawl' | 'toyshop' | 'golf' | 'earth'
 
 export interface AppInfo {
   id: AppId
@@ -17,6 +17,16 @@ export interface AppInfo {
 }
 
 export const APPS: AppInfo[] = [
+  {
+    id: 'earth',
+    name: '地球时间轴',
+    shortName: '地球时间轴',
+    desc: '从两亿年前的盘古大陆一路看到今天。转动地球，选一座城市，跟着它脚下的大陆漂移。',
+    href: '/apps/earth',
+    gradient: 'linear-gradient(135deg, #0d2546, #15769c 58%, #48c9b4)',
+    tint: '#80ebdc',
+    accent: 'rgba(128, 235, 220, 0.92)',
+  },
   {
     id: 'golf',
     name: '球场日记',
@@ -279,7 +289,7 @@ const GROUPS: { name: string; ids: AppId[] }[] = [
   { name: '运动', ids: ['workout', 'climb', 'golf', 'swing', 'ski'] },
   { name: '我们', ids: ['cottage', 'adventure', 'story', 'decider'] },
   { name: '游戏', ids: ['ashlight', 'animal-bomb-party', 'animal-gold-miners', 'toyshop', 'maze', 'zeroday', 'interrogation', 'eraser-flick', 'desk-brawl', 'lianliankan', 'playground'] },
-  { name: '学习和工具', ids: ['japanese', 'blender', 'website-lab', 'overview'] },
+  { name: '学习和工具', ids: ['earth', 'japanese', 'blender', 'website-lab', 'overview'] },
 ]
 
 export function appGroupName(id: AppId): string {

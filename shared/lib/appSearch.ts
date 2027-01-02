@@ -3,6 +3,7 @@ import { APPS, appGroupName, type AppId, type AppInfo } from '@/shared/apps'
 // 找 app 用的别名：平时怎么叫、英文名、拼音、拼音首字母、在里面干什么。
 // 只在本机比对，不联网也不用 AI。加新 app 时在这里补一行。
 export const ALIASES: Record<AppId, string> = {
+  earth: '地球时间轴 地质 大陆漂移 板块 恐龙 盘古大陆 地理 地图 earth slider globe diqiu shijianzhou dqsjz',
   golf: '球场日记 高尔夫 打球 下场 球场 golf course diary qiuchangriji qcrj gaoerfu',
   climb: '磕线 攀岩 抱石 爬墙 climb climbing boulder bouldering kexian kx panyan baoshi',
   blender: '素材库 材质 贴图 模型 blender asset library material texture sucaiku sck',

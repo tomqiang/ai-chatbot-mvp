@@ -1,0 +1,122 @@
+.sky {
+  background: radial-gradient(ellipse at 68% 40%, #103250 0, #08172a 36%, transparent 68%), #040a15;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.sky::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  opacity: .53;
+  background-image: radial-gradient(circle at 12% 20%, #daf5ff 0.6px, transparent 1px),
+    radial-gradient(circle at 78% 7%, #93bbff 0.5px, transparent 1.3px),
+    radial-gradient(circle at 59% 72%, #dbffff 0.8px, transparent 1.5px),
+    radial-gradient(circle at 22% 34%, #94e8ff 0.5px, transparent 1.2px);
+  background-size: 113px 149px, 177px 93px, 255px 209px, 149px 217px;
+}
+.explorer {
+  position: relative;
+  margin: auto;
+  width: min(90%, 1200px);
+  min-height: calc(100svh - var(--app-bar));
+  display: grid;
+  grid-template-columns: 42% 58%;
+  grid-template-rows: 1fr auto auto;
+  padding: 18px 0 env(safe-area-inset-bottom);
+  align-items: center;
+}
+.panel { padding-bottom: 24px }
+.era { display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 600; letter-spacing: .18em; color: var(--app) }
+.era span { width: 26px; height: 1px; background: currentColor }
+.story h1 { font-size: clamp(34px,4.35vw,64px); font-weight: 550; line-height: 1.3; margin: 15px 0 30px; font-variant-numeric: tabular-nums }
+.story h2 { font-weight: 500; font-size: clamp(20px,2vw,29px); letter-spacing: .035em }
+.story p { color: #b7cadf; font-size: 16px; line-height: 1.85; margin: 10px 0 0; max-width: 25em; min-height: 5.6em }
+.world { grid-column: 2; grid-row: 1; text-align: center; padding: 16px 0 20px }
+.globe {
+  position: relative;
+  width: min(93%, max(365px, 100svh - 342px), 684px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  margin: auto;
+  background: #0c2e4e;
+  box-shadow: -5px -6px 28px #46cde259, 0 0 90px #17a0f02e, 0 0 3px 1px #82e7ff;
+}
+.globe canvas { display: block; width: 100%; height: 100%; border-radius: 50%; cursor: grab; touch-action: none }
+.globe canvas:active { cursor: grabbing }
+.caption { color: #a5bdd3; font-size: 12px; margin-top: 20px; font-variant-numeric: tabular-nums }
+.marker {
+  position: absolute; top: 50%; left: 50%; pointer-events: none; transform: translate(-50%,-50%);
+  width: 16px; height: 16px; border: 3px solid #fff; border-radius: 50%; background: #ff7734;
+  box-shadow: 0 0 0 6px #ffb13f65, 0 0 15px #0008;
+}
+.marker span { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: #061022e8; border-radius: 9px; padding: 5px 12px; font-size: 14px }
+.actions, .bookmarks, .transport, .source { display: flex; align-items: center; gap: 8px }
+.actions { margin-top: 18px; flex-wrap: wrap }
+.sky button, .sky select { cursor: pointer; font: inherit; font-size: 14px; color: #e5effb; border: 1px solid #b8d1eb44; background: #102136c9; border-radius: 30px; padding: 0 17px; min-height: 44px }
+.sky select { color-scheme: dark; padding-right: 8px }
+.sky button:hover:not(:disabled), .sky select:hover { border-color: var(--app) }
+.sky button:disabled { opacity: .5; cursor: default }
+.sky :focus-visible { outline: 2px solid var(--app); outline-offset: 3px }
+.actions button[aria-pressed=true] { color: #ffcd68; border-color: currentColor; background: #322817 }
+.timeline, .source { grid-column: 1/-1 }
+.timeline { background: #0d1c2dd9; border-radius: 24px; border: 1px solid #bcdfff26; padding: 10px 32px 21px }
+.bookmarks { justify-content: center; gap: clamp(6px,3vw,50px) }
+.bookmarks button, .source button { background: transparent; border: none; padding: 0 6px; color: #bbccde }
+.bookmarks button[aria-pressed=true], .bookmarks button:hover, .source button:hover { color: var(--app); text-decoration: underline; text-underline-offset: 6px }
+.transport { gap: 26px; margin-top: 3px }
+.transport .play { background: var(--app); color: var(--on-app); border: 0; width: 54px; height: 54px; display: grid; place-content: center; flex-shrink: 0 }
+.transport .play:hover { filter: brightness(1.1) }
+.scale { flex: 1; min-width: 0; position: relative }
+.scale::before { content: ""; position: absolute; top: 4px; left: 10px; right: 10px; height: 9px; background: repeating-linear-gradient(to right, #8cb4c566 0 1px, transparent 1px 2.5%); pointer-events: none }
+.scale input {
+  appearance: none; display: block; width: 100%; height: 44px; margin: 0; cursor: ew-resize;
+  background: linear-gradient(var(--app),var(--app)) left center no-repeat;
+}
+.scale input::-webkit-slider-runnable-track { background: #d4f6ff45; height: 3px; border-radius: 3px }
+.scale input::-webkit-slider-thumb { appearance: none; width: 19px; height: 19px; background: #efffff; border-radius: 50%; margin-top: -8px; box-shadow: 0 0 0 5px #80ebdc42, 0 0 20px #80ebdc }
+.scale input::-moz-range-track { background: #d4f6ff45; height: 3px }
+.scale input::-moz-range-thumb { background: #efffff; height: 18px; width: 18px; border: none; border-radius: 50% }
+.scale div { display: flex; justify-content: space-between; font-size: 13px; color: #a6bed5 }
+.source { justify-content: space-between; min-height: 54px; color: #90a8bf; font-size: 12px }
+.source button { font-size: inherit; flex-shrink: 0 }
+.info { margin: auto; background: #101e30; color: #ebf4ff; padding: 26px; width: min(460px,92vw); border: 1px solid #ffffff30; border-radius: 22px }
+.info::backdrop { background: #000a }
+.info h2 { font-size: 21px }
+.info p { line-height: 1.8; font-size: 15px; margin: 15px 0; color: #c5d5e7 }
+.info a { color: var(--app) }
+@media(max-width: 780px) {
+  .panel { display: contents }
+  .story { order: -2 }
+  .world { order: -1 }
+  .explorer { width: min(93%, 570px); display: flex; flex-direction: column; justify-content: space-evenly; padding-top: 14px }
+  .story, .world, .actions, .timeline, .source { width: 100% }
+  .story { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; padding: 0 4px }
+  .era { font-size: 11px; letter-spacing: .08em; gap: 6px }
+  .era span { width: 10px }
+  .story h1 { font-size: clamp(21px,5.7vw,30px); margin: 0 }
+  .story h2 { width: 100%; font-size: 19px; margin-top: 5px }
+  .story p { font-size: 14px; line-height: 1.6; min-height: 3.2em; margin: 0; max-width: none }
+  .globe { width: min(86%, max(227px,100svh - 498px), 428px) }
+  .world { padding: 18px 0 12px }
+  .caption { font-size: 11px; margin-top: 13px }
+  .actions { justify-content: center; margin: 0 0 12px; gap: 6px }
+  .actions button, .actions select { padding: 0 11px; font-size: 13px }
+  .actions select { font-size: 16px; max-width: 38% }
+  .timeline { padding: 1px 14px 14px; border-radius: 18px }
+  .bookmarks { justify-content: space-between; gap: 0 }
+  .bookmarks button { font-size: 13px; padding: 0 2px }
+  .transport { gap: 15px; margin-top: 0 }
+  .transport .play { width: 44px; height: 44px }
+  .scale div, .source { font-size: 11px }
+  .source { min-height: 44px }
+  .source button { padding: 0 }
+}
+@media(max-width: 385px) {
+  .era { font-size: 10px; letter-spacing: 0 }
+  .story p { font-size: 13px }
+  .actions button, .actions select { padding: 0 7px }
+  .scale div span:nth-child(even) { display:none }
+  .bookmarks button { font-size: 12px }
+}

@@ -14,6 +14,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    date: '2027-01-01',
+    title: '地球时间轴：两亿年的大陆漂移',
+    kind: '新功能',
+    apps: ['earth'],
+    items: [
+      '拖动时间轴或点播放，看南美洲和非洲之间如何出现大西洋。转动地球，随时叠加今天的海岸线。',
+      '选北京、西雅图等 12 座城市中的一座，跟着今天这座城市脚下的地块一起移动。',
+    ],
+  },
+  {
     date: '2026-12-31',
     title: '健身记录：滑雪成了第四项',
     kind: '新功能',
